@@ -335,17 +335,42 @@ export async function moveDealStage(access: CrmAccess, data: MoveDealStageData):
 
   const status = statusOf(model, data.stage);
   const from = current.stage;
+  const byId: Where[] = [{ field: "id", value: current.id }, ...crmScopeWhere(access)];
   const updated = await access.adapter.transaction(async (trx) => {
-    const deal = await trx.update<CrmDeal>({
+    // Compare-and-set: the transition was validated against `from`, so the
+    // write applies only while the deal is still in `from` (and its
+    // pipeline). One conditional UPDATE is atomic, so of two concurrent moves
+    // from the same stage at most one is written — a final stage reached by
+    // one request cannot be left by the other.
+    //
+    // The result is checked by content, not only for null: `update` returns
+    // null when nothing matched on most adapters, but Better Auth 1.6's MySQL
+    // adapter re-selects the row by id regardless of the match. A returned
+    // row that is not in the requested stage therefore also means "not
+    // written". (`updateMany` counts are not portable either: 1.6.0 reports 0
+    // on SQLite and returns a record on the memory adapter.)
+    const written = await trx.update<CrmDeal>({
       model: CRM_MODELS.deal,
-      where: [{ field: "id", value: current.id }, ...crmScopeWhere(access)],
+      where: [
+        ...byId,
+        { field: "pipeline", value: current.pipeline },
+        { field: "stage", value: from },
+      ],
       update: {
         stage: data.stage,
         status,
         closedAt: status === "open" ? null : new Date(),
       },
     });
-    if (!deal) throw APIError.from("NOT_FOUND", CRM_ERROR_CODES.DEAL_NOT_FOUND);
+    if (!written || written.stage !== data.stage || written.pipeline !== current.pipeline) {
+      // Deleted meanwhile → the usual concealed 404; otherwise the stage
+      // moved under us. The caller was authorized for `deal:update` on this
+      // in-scope deal, so neither answer reveals anything new.
+      const latest = await trx.findOne<{ id: string }>({ model: CRM_MODELS.deal, where: byId });
+      if (!latest) throw APIError.from("NOT_FOUND", CRM_ERROR_CODES.DEAL_NOT_FOUND);
+      throw APIError.from("CONFLICT", CRM_ERROR_CODES.STAGE_CONFLICT);
+    }
+    const deal = written;
     if (access.options.lifecycle.recordTransitions) {
       await recordActivity(trx, access.options, {
         scopeId: access.scopeId,

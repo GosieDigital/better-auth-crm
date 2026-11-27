@@ -132,6 +132,7 @@ other record data.
 | Policy denies a create, collection or extra action      | 403    | `FORBIDDEN`                                                       |
 | Id-addressed record missing, out of scope **or** denied | 404    | `CONTACT_NOT_FOUND` / `COMPANY_NOT_FOUND` / `DEAL_NOT_FOUND`      |
 | Relationship already exists                             | 409    | `DUPLICATE_RELATIONSHIP`                                          |
+| Deal stage changed between the check and the write      | 409    | `STAGE_CONFLICT`                                                  |
 | Unexpected failure                                      | 500    | none: not caught; Better Auth logs it and returns a generic error |
 
 Add new codes to `core/errors.ts` in the PR that first throws them.

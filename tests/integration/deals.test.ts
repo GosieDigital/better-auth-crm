@@ -1,3 +1,5 @@
+import { betterAuth } from "better-auth";
+import { memoryAdapter } from "better-auth/adapters/memory";
 import type { DBAdapter } from "better-auth/types";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -1075,5 +1077,164 @@ describe("deal relationship writes under concurrent deletion", () => {
       auth.api.crmLinkDealContact({ body: { dealId: deal.id, contactId: doomed.id }, headers }),
     ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.INVALID_REFERENCE.code } });
     await expect(db.count({ model: CRM_MODELS.dealContact })).resolves.toBe(0);
+  });
+});
+
+describe.each(["sqlite", "memory"] as const)("concurrent deal stage moves on %s", (kind) => {
+  /**
+   * Deterministic interleaving: the policy runs after a move has loaded the
+   * deal and before it writes, so `race.during` executes a competing write
+   * exactly in that window — the stale-read situation of two concurrent
+   * requests. Neither SQLite (in-process, serialized) nor the memory adapter
+   * runs requests truly in parallel; this exercises the conditional update
+   * itself, not database-level isolation.
+   */
+  async function racing() {
+    const race: { during?: (() => Promise<unknown>) | undefined; verdict?: boolean } = {};
+    const authorize: CrmAuthorize = async ({ action }) => {
+      if (action === "deal:update" && race.during) {
+        const during = race.during;
+        race.during = undefined; // the competing request is authorized normally
+        await during();
+      }
+      return race.verdict ?? true;
+    };
+    const events = {
+      "deal.won": vi.fn(),
+      "deal.lost": vi.fn(),
+      "lifecycle.stageChanged": vi.fn(),
+    };
+    const config = { deals: true, activities: true, lifecycle, authorize, events } as const;
+
+    type Call = (input: unknown) => Promise<unknown>;
+    let auth: { api: { crmCreateDeal: Call; crmMoveDealStage: Call; crmDeleteDeal: Call } };
+    let db: DBAdapter;
+    let headers: Headers;
+    if (kind === "sqlite") {
+      const instance = await createCrmTestInstance("sqlite", { plugins: [crm(config)] });
+      auth = instance.auth as unknown as typeof auth;
+      db = instance.db as unknown as DBAdapter;
+      headers = (await instance.signInWithTestUser()).headers;
+    } else {
+      const tables: Record<string, unknown[]> = {
+        user: [],
+        session: [],
+        account: [],
+        verification: [],
+      };
+      for (const table of Object.keys(crm(config).schema)) tables[table] = [];
+      const memory = betterAuth({
+        database: memoryAdapter(tables),
+        emailAndPassword: { enabled: true },
+        plugins: [crm(config)],
+      });
+      const response = await memory.api.signUpEmail({
+        body: { email: "ops@example.com", password: "password1234", name: "Ops" },
+        asResponse: true,
+      });
+      headers = new Headers({
+        cookie: response.headers
+          .getSetCookie()
+          .map((cookie) => cookie.split(";")[0])
+          .join("; "),
+      });
+      auth = memory as unknown as typeof auth;
+      db = (await memory.$context).adapter as unknown as DBAdapter;
+    }
+
+    type Deal = { id: string; stage: string; status: string; closedAt?: Date | null };
+    const api = {
+      create: (body: Record<string, unknown>) =>
+        auth.api.crmCreateDeal({ body, headers }) as Promise<Deal>,
+      move: (dealId: string, stage: string) =>
+        auth.api.crmMoveDealStage({ body: { dealId, stage }, headers }) as Promise<Deal>,
+      remove: (dealId: string) => auth.api.crmDeleteDeal({ body: { dealId }, headers }),
+    };
+    const stored = (dealId: string) =>
+      db.findOne<Deal>({ model: CRM_MODELS.deal, where: [{ field: "id", value: dealId }] });
+    const activityTypes = async (dealId: string) =>
+      (
+        await db.findMany<{ type: string }>({
+          model: CRM_MODELS.activity,
+          where: [{ field: "dealId", value: dealId }],
+        })
+      )
+        .map((a) => a.type)
+        .sort();
+    return { race, events, api, stored, activityTypes };
+  }
+
+  it("rejects the losing move with 409 STAGE_CONFLICT; a final stage cannot be left", async () => {
+    const { race, events, api, stored, activityTypes } = await racing();
+    const deal = await api.create({ name: "Raced", pipeline: "deal" });
+    await api.move(deal.id, "proposal");
+    events["lifecycle.stageChanged"].mockClear();
+
+    // Both requests validated proposal → won / proposal → lost; "won" commits first.
+    race.during = () => api.move(deal.id, "won");
+    await expect(rejection(api.move(deal.id, "lost"))).resolves.toEqual({
+      status: "CONFLICT",
+      code: CRM_ERROR_CODES.STAGE_CONFLICT.code,
+      message: CRM_ERROR_CODES.STAGE_CONFLICT.message,
+    });
+
+    const row = await stored(deal.id);
+    expect(row).toMatchObject({ stage: "won", status: "won" });
+    expect(row?.closedAt).toBeTruthy();
+    expect(events["deal.won"]).toHaveBeenCalledTimes(1);
+    expect(events["deal.lost"]).not.toHaveBeenCalled();
+    expect(events["lifecycle.stageChanged"]).toHaveBeenCalledTimes(1);
+    await expect(activityTypes(deal.id)).resolves.toEqual(
+      [
+        CRM_ACTIVITY_TYPES.dealCreated,
+        CRM_ACTIVITY_TYPES.lifecycleStageChanged,
+        CRM_ACTIVITY_TYPES.lifecycleStageChanged,
+        CRM_ACTIVITY_TYPES.dealWon,
+      ].sort(),
+    );
+
+    // Retrying against the fresh state applies the normal rules: won is final.
+    await expect(rejection(api.move(deal.id, "lost"))).resolves.toMatchObject({
+      code: CRM_ERROR_CODES.INVALID_TRANSITION.code,
+    });
+  });
+
+  it("does not overwrite a stage that changed, even when the move would be valid from it", async () => {
+    const { race, api, stored } = await racing();
+    const deal = await api.create({ name: "Raced", pipeline: "deal" });
+    // discovery → lost is allowed, and so is proposal → lost; the move was
+    // still decided on a stale stage, so it must not apply.
+    race.during = () => api.move(deal.id, "proposal");
+    await expect(rejection(api.move(deal.id, "lost"))).resolves.toMatchObject({
+      status: "CONFLICT",
+      code: CRM_ERROR_CODES.STAGE_CONFLICT.code,
+    });
+    await expect(stored(deal.id)).resolves.toMatchObject({ stage: "proposal", status: "open" });
+  });
+
+  it("answers 404 DEAL_NOT_FOUND when the deal was deleted before the write", async () => {
+    const { race, events, api, stored } = await racing();
+    const deal = await api.create({ name: "Raced", pipeline: "deal" });
+    race.during = () => api.remove(deal.id);
+    await expect(rejection(api.move(deal.id, "proposal"))).resolves.toMatchObject({
+      status: "NOT_FOUND",
+      code: CRM_ERROR_CODES.DEAL_NOT_FOUND.code,
+    });
+    await expect(stored(deal.id)).resolves.toBeNull();
+    expect(events["lifecycle.stageChanged"]).toHaveBeenCalledTimes(1); // creation only
+  });
+
+  it("checks authorization before the conflict: a denied caller only ever sees 404", async () => {
+    const { race, api, stored } = await racing();
+    const deal = await api.create({ name: "Raced", pipeline: "deal" });
+    race.during = async () => {
+      await api.move(deal.id, "proposal");
+      race.verdict = false; // the racing caller is not allowed deal:update
+    };
+    await expect(rejection(api.move(deal.id, "lost"))).resolves.toMatchObject({
+      status: "NOT_FOUND",
+      code: CRM_ERROR_CODES.DEAL_NOT_FOUND.code,
+    });
+    await expect(stored(deal.id)).resolves.toMatchObject({ stage: "proposal" });
   });
 });
