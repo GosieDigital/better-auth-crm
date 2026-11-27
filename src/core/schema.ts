@@ -13,6 +13,7 @@ export const CRM_MODELS = {
   contact: "crmContact",
   company: "crmCompany",
   activity: "crmActivity",
+  activityRecord: "crmActivityRecord",
   note: "crmNote",
   tag: "crmTag",
   contactTag: "crmContactTag",

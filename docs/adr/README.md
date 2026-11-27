@@ -29,6 +29,7 @@ the old one.
 | [0020](0020-companies-api-and-contact-company-relationship.md) | Companies API and the contact ↔ company relationship                         | Accepted                                     |
 | [0021](0021-relationship-architecture.md)                      | Relationship architecture: declared references, portable referential actions | Accepted                                     |
 | [0022](0022-deals-http-api.md)                                 | Deals HTTP API and deal relationships                                        | Accepted                                     |
+| [0023](0023-activities-api.md)                                 | Activities API: activity records separate from the timeline, kept on delete  | Accepted                                     |
 
 **Terminology:** ADRs before 0020 call the CRM business entity "account"; it
 is named **company** since [ADR 0020](0020-companies-api-and-contact-company-relationship.md).

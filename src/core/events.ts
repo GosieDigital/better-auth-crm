@@ -1,4 +1,4 @@
-import type { CrmActivity } from "../modules/activities/types";
+import type { CrmActivity, CrmActivityRecord } from "../modules/activities/types";
 import type { CrmCompany } from "../modules/companies/types";
 import type { CrmContact } from "../modules/contacts/types";
 import type { CrmDeal } from "../modules/deals/types";
@@ -36,7 +36,8 @@ export type LifecycleStageChangedEvent<M> = {
  * Emitted today: `contact.created`, `contact.updated`, `contact.deleted`,
  * `contact.linked`, `contact.unlinked`, `company.created`, `company.updated`,
  * `company.deleted`, `deal.created`, `deal.updated`, `deal.deleted`,
- * `deal.contactLinked`, `deal.contactUnlinked`, `deal.won`, `deal.lost` and
+ * `deal.contactLinked`, `deal.contactUnlinked`, `deal.won`, `deal.lost`,
+ * `activity.created`, `activity.updated`, `activity.deleted` and
  * `lifecycle.stageChanged` (contacts, companies and deals). The remaining
  * events are reserved for their modules' endpoints. Payloads stay serializable so they can later be written to an outbox.
  */
@@ -45,7 +46,7 @@ export interface CrmEventMap<M = LifecycleModelsInput> {
   "contact.created": { contact: CrmContact<ContactStageOf<M>> };
   /** `changes` lists the names of the fields that changed, never their values. */
   "contact.updated": { contact: CrmContact<ContactStageOf<M>>; changes: string[] };
-  /** Only ids: the record and its dependent rows no longer exist. */
+  /** Only ids: the record and its dependent rows no longer exist; activity records were detached. */
   "contact.deleted": { contactId: string; scopeId: string };
   /** The contact was linked to a Better Auth user (`contact.linkedUserId === userId`). */
   "contact.linked": { contact: CrmContact<ContactStageOf<M>>; userId: string };
@@ -54,18 +55,30 @@ export interface CrmEventMap<M = LifecycleModelsInput> {
   "company.created": { company: CrmCompany<CompanyStageOf<M>> };
   /** `changes` lists the names of the fields that changed, never their values. */
   "company.updated": { company: CrmCompany<CompanyStageOf<M>>; changes: string[] };
-  /** Only ids: the company and its dependent rows no longer exist; contacts and deals were detached. */
+  /**
+   * Only ids: the company and its dependent rows no longer exist; contacts,
+   * deals and activity records were detached.
+   */
   "company.deleted": { companyId: string; scopeId: string };
   "deal.created": { deal: CrmDeal<PipelineStagePair<M>> };
   /** `changes` lists the names of the fields that changed, never their values. */
   "deal.updated": { deal: CrmDeal<PipelineStagePair<M>>; changes: string[] };
-  /** Only ids: the deal and its links, tag assignments, activities and notes no longer exist. */
+  /**
+   * Only ids: the deal and its links, tag assignments, timeline entries and
+   * notes no longer exist; linked activity records were kept and detached.
+   */
   "deal.deleted": { dealId: string; scopeId: string };
   "deal.contactLinked": { dealId: string; contactId: string };
   "deal.contactUnlinked": { dealId: string; contactId: string };
   "deal.won": { deal: CrmDeal<PipelineStagePair<M>> };
   "deal.lost": { deal: CrmDeal<PipelineStagePair<M>> };
   "activity.tracked": { activity: CrmActivity };
+  /** An activity record (call, meeting, email, task) was created. */
+  "activity.created": { activity: CrmActivityRecord };
+  /** `changes` lists the names of the fields that changed, never their values. */
+  "activity.updated": { activity: CrmActivityRecord; changes: string[] };
+  /** Only ids: the activity record no longer exists. */
+  "activity.deleted": { activityId: string; scopeId: string };
   "note.created": { note: CrmNote };
   "tag.assigned": { tag: CrmTag; contactId?: string; companyId?: string; dealId?: string };
   "tag.unassigned": { tag: CrmTag; contactId?: string; companyId?: string; dealId?: string };

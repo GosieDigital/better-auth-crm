@@ -22,3 +22,102 @@ export interface CrmActivity<Properties extends Record<string, unknown> = Record
   actorUserId?: string | null;
   createdAt: Date;
 }
+
+/** Types of activity records. Validated server-side; not extensible through input. */
+export const CRM_ACTIVITY_RECORD_TYPES = ["call", "meeting", "email", "task"] as const;
+export type CrmActivityRecordType = (typeof CRM_ACTIVITY_RECORD_TYPES)[number];
+
+/** Status of a `task` activity record. Other types have no status. */
+export const CRM_TASK_STATUSES = ["open", "completed", "cancelled"] as const;
+export type CrmTaskStatus = (typeof CRM_TASK_STATUSES)[number];
+
+/**
+ * An activity record: a call, meeting, email or task managed by CRM users
+ * (`crmCreateActivity` …), stored in `crmActivityRecord`. Not to be confused
+ * with `CrmActivity`, the system timeline entry written by the CRM itself.
+ *
+ * - Links are optional and independent: an activity may concern a contact, a
+ *   company and a deal at once, or none of them. Deleting a linked record
+ *   keeps the activity and clears that link.
+ * - `status`, `dueAt` and `completedAt` apply to tasks only (`null`
+ *   otherwise). `completedAt` is set by the server exactly when `status` is
+ *   `completed`.
+ * - `ownerUserId` is the CRM operator responsible for the activity — an
+ *   assignment, not an identity and not the access scope.
+ */
+export interface CrmActivityRecord {
+  id: string;
+  /** CRM scope the activity belongs to. Never changes. */
+  scopeId: string;
+  /** Immutable after creation. */
+  type: CrmActivityRecordType;
+  title: string;
+  description?: string | null;
+  status?: CrmTaskStatus | null;
+  dueAt?: Date | null;
+  completedAt?: Date | null;
+  /** When the call, meeting or email happened (or is scheduled); for tasks, when logged unless given. */
+  occurredAt: Date;
+  /** CRM operator (Better Auth user) responsible for the activity. */
+  ownerUserId?: string | null;
+  contactId?: string | null;
+  companyId?: string | null;
+  dealId?: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/**
+ * Input of `crmCreateActivity`. `status` and `dueAt` are allowed for tasks
+ * only (`TASK_ONLY_FIELD` otherwise); a task starts `open` unless given.
+ * `ownerUserId` additionally requires `activity:assign`; each link requires
+ * read access to the linked record. Dates accept `Date` or ISO 8601 strings.
+ */
+export type CreateActivityInput = {
+  type: CrmActivityRecordType;
+  title: string;
+  description?: string;
+  occurredAt?: Date | string;
+  status?: CrmTaskStatus;
+  dueAt?: Date | string;
+  ownerUserId?: string;
+  contactId?: string;
+  companyId?: string;
+  dealId?: string;
+};
+
+/**
+ * Input of `crmUpdateActivity`. `null` clears an optional field or link;
+ * omitted fields are unchanged. `type`, `scopeId`, `completedAt` and
+ * timestamps cannot be set.
+ */
+export type UpdateActivityInput = {
+  activityId: string;
+  title?: string;
+  description?: string | null;
+  occurredAt?: Date | string;
+  status?: CrmTaskStatus;
+  dueAt?: Date | string | null;
+  ownerUserId?: string | null;
+  contactId?: string | null;
+  companyId?: string | null;
+  dealId?: string | null;
+};
+
+/** Query of `crmListActivities`. Dates accept `Date` or ISO 8601 date-time strings. */
+export type ListActivitiesInput = {
+  limit?: number | string;
+  cursor?: string;
+  type?: CrmActivityRecordType;
+  status?: CrmTaskStatus;
+  ownerUserId?: string;
+  contactId?: string;
+  companyId?: string;
+  dealId?: string;
+  occurredAfter?: Date | string;
+  occurredBefore?: Date | string;
+  dueAfter?: Date | string;
+  dueBefore?: Date | string;
+  sortBy?: "createdAt" | "occurredAt";
+  sortDirection?: "asc" | "desc";
+};

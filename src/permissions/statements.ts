@@ -20,12 +20,15 @@ import { createAccessControl } from "better-auth/plugins/access";
  * separate because self-service policies usually key off that link.
  * `company:assign` / `deal:assign` govern setting or clearing a company's /
  * deal's `ownerUserId`, in addition to the create / update action.
+ * `activity:*` governs activity records (calls, meetings, emails, tasks);
+ * `activity:assign` sets or clears their `ownerUserId`. Linking an activity
+ * to a contact, company or deal also needs `<entity>:read` on that record.
  */
 export const crmStatements = {
   contact: ["read", "list", "create", "update", "delete", "assign", "link"],
   company: ["read", "list", "create", "update", "delete", "assign"],
   deal: ["read", "list", "create", "update", "delete", "assign"],
-  activity: ["read", "create"],
+  activity: ["read", "list", "create", "update", "delete", "assign"],
   note: ["read", "create", "update", "delete"],
   tag: ["read", "create", "update", "delete", "assign"],
 } as const;

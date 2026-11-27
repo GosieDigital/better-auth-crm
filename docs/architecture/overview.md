@@ -59,7 +59,7 @@ src/
 │   ├── contacts/          Reference module: types, schema, validation, service, endpoints
 │   ├── companies/
 │   ├── deals/             types, schema, validation, service, HTTP endpoints
-│   ├── activities/
+│   ├── activities/        timeline (crmActivity) + activity records API (crmActivityRecord)
 │   ├── notes/
 │   ├── tags/
 │   ├── custom-attributes/ Planned: draft types only

@@ -1,5 +1,6 @@
 import { APIError } from "better-auth/api";
 import type { DBAdapter, Session, User, Where } from "better-auth/types";
+import type { CrmActivityRecord } from "../modules/activities/types";
 import type { CrmCompanyBase } from "../modules/companies/types";
 import type { CrmContactBase } from "../modules/contacts/types";
 import type { CrmDealBase } from "../modules/deals/types";
@@ -144,6 +145,7 @@ export interface CrmEntityRecords {
   contact: CrmContactBase;
   company: CrmCompanyBase;
   deal: CrmDealBase & { pipeline: string; stage: string };
+  activity: CrmActivityRecord;
 }
 
 const ENTITY: {
@@ -160,6 +162,11 @@ const ENTITY: {
     notFound: CRM_ERROR_CODES.COMPANY_NOT_FOUND,
   },
   deal: { model: CRM_MODELS.deal, module: "deals", notFound: CRM_ERROR_CODES.DEAL_NOT_FOUND },
+  activity: {
+    model: CRM_MODELS.activityRecord,
+    module: "activities",
+    notFound: CRM_ERROR_CODES.ACTIVITY_NOT_FOUND,
+  },
 };
 
 type ActionTarget = Pick<CrmAuthorizeContext, "action" | "entity" | "targetUserId">;

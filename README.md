@@ -5,7 +5,7 @@
 > [!WARNING]
 > **Early development (`0.0.0`). Not usable in production yet.**
 > The architecture, schema, lifecycle system and tooling are in place, with
-> working HTTP APIs for contacts, companies and deals. Activities, notes and
+> working HTTP APIs for contacts, companies, deals and activities. Notes and
 > tags have no API yet. See [Project status](#project-status).
 
 ## Vision
@@ -60,6 +60,7 @@ compilation alone does not count. The peer range is
 | **Contacts API**: create, get, list (filters, pagination), update (lifecycle transitions), delete — HTTP + `auth.api`                                                          | ✅ Implemented ([contacts.md](docs/architecture/contacts.md))                           |
 | **Companies API**: create, get, list (filters, pagination), update (owner assignment, lifecycle transitions), delete; contacts ↔ companies (0..1)                              | ✅ Implemented ([companies.md](docs/architecture/companies.md))                         |
 | **Deals API**: create, get, list (filters, pagination), update (owner assignment), stage moves, delete; deal → company (0..1), deal ↔ contacts (n..m)                          | ✅ Implemented ([deals.md](docs/architecture/deals.md#api))                             |
+| **Activities API**: calls, meetings, emails, tasks (status, due date, completion); optional links to a contact, company and deal; kept when those are deleted                  | ✅ Implemented ([activities.md](docs/architecture/activities.md))                       |
 | Lifecycle activities (`crm.lifecycle.stage_changed`, `crm.deal.*`, `crm.contact.*`, `crm.company.*`) and events (`contact.*`, `company.*`, `deal.*`, `lifecycle.stageChanged`) | ✅ Emitted by the contact, company and deal endpoints                                   |
 | Activity tracking (`track`), notes and tag endpoints                                                                                                                           | ⏳ Planned                                                                              |
 | Custom attributes                                                                                                                                                              | ⏳ Planned, storage design open ([ADR 0008](docs/adr/0008-custom-attribute-storage.md)) |
@@ -138,7 +139,7 @@ Deals are a first-class entity. A deal has a pipeline, a stage, a status
 derived from the stage outcome (`open`/`won`/`lost`), an amount in integer
 minor units with a currency, an expected close date, an owner and a
 description. A deal can optionally belong to one company and relate to any
-number of contacts. Notes, tags and activities attach to deals, as they do to
+number of contacts. Notes, tags, timeline entries and activities attach to deals, as they do to
 contacts and companies. Every deal endpoint is an HTTP endpoint
 (`authClient.crm.deal.*`) with session, scope and policy; stages change only
 through `crmMoveDealStage`. See [docs/architecture/deals.md](docs/architecture/deals.md).
@@ -327,7 +328,7 @@ See [docs/architecture/testing.md](docs/architecture/testing.md).
 2. **Lifecycle & compatibility**: configurable lifecycles, transitions, deal scaffolding, Better Auth 1.6–1.8 matrix. ✅ (current)
 3. **CRM API foundation** (authorization, CRM scope, lists) ✅, **Contacts API** ✅ (independent of Better Auth users, [ADR 0019](docs/adr/0019-independent-crm-domain-and-scope.md)), **Companies API** ✅ (with contacts ↔ companies, [ADR 0020](docs/adr/0020-companies-api-and-contact-company-relationship.md)).
 4. **Deals, part 2**: get/list/update/delete, HTTP endpoints, contact/company linking.
-5. **Activities**: `track` and timeline listing. Then **notes & tags** endpoints.
+5. **Activities** API ✅. Next: `track` and timeline listing, then **notes & tags** endpoints.
 6. **Custom attributes** (after ADR 0008), then **segments**.
 7. **0.1.0 release**: schema freeze, verify Better Auth 1.8.0 stable, npm publish.
 8. **Later**: webhooks/outbox, automations, import/export, integrations.

@@ -507,7 +507,8 @@ export async function unlinkContactUser(
 
 /**
  * Hard delete. The schema's declared `onDelete` actions for contacts
- * (activities, notes, tag assignments and deal links: `cascade`) are applied
+ * (timeline entries, notes, tag assignments and deal links: `cascade`;
+ * linked activity records are kept and detached: `set null`) are applied
  * explicitly in the same transaction (`applyCrmDeleteActions`), so the result
  * does not depend on the database enforcing foreign keys (memory and MongoDB
  * adapters do not). Deals, tags, companies, the scope and any linked

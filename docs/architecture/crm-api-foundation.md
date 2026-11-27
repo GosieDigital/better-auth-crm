@@ -72,16 +72,16 @@ records by a Better Auth user or organization id from the input.
 
 Access helpers (`src/core/access.ts`):
 
-| Helper                                                           | Use for                                                                                                          | Not found / denied                                            |
-| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `authorizeCrmAction(access, { action, entity?, targetUserId? })` | Create and collection actions (before any read), and extra checks on a loaded record (`assign`, `link`).         | `403 FORBIDDEN`                                               |
-| `findCrmRecord(access, { type, id, action })`                    | Any id-addressed contact/company/deal. Loads **within the scope**, authorizes against the stored record.         | `404 <ENTITY>_NOT_FOUND` for missing, out-of-scope and denied |
-| `findCrmRecordWhere(access, { type, action, where })`            | Same, by another field unique within the scope (a contact's `linkedUserId`).                                     | as above                                                      |
-| `assertCrmReference(access, { type, id, action })`               | The _other_ side of a relationship in a write; must be in the same scope.                                        | `400 INVALID_REFERENCE` for every case                        |
-| `assertBetterAuthUser(access, userId, adapter?)`                 | An owner / linked-user reference. Reads only existence. Pass the transaction adapter to re-check inside a write. | `400 INVALID_REFERENCE`                                       |
-| `crmScopeWhere(access)`                                          | The scope clause for list queries and scoped writes.                                                             | n/a                                                           |
-| `assertCrmRelationshipAbsent(adapter, { model, where })`         | Before inserting a relationship row.                                                                             | `409 DUPLICATE_RELATIONSHIP`                                  |
-| `assertCrmRecordInScope(trx, access, { type, id })`              | Inside a write transaction: re-check a reference validated with `assertCrmReference` (concurrent deletes).       | `400 INVALID_REFERENCE`                                       |
+| Helper                                                           | Use for                                                                                                           | Not found / denied                                            |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `authorizeCrmAction(access, { action, entity?, targetUserId? })` | Create and collection actions (before any read), and extra checks on a loaded record (`assign`, `link`).          | `403 FORBIDDEN`                                               |
+| `findCrmRecord(access, { type, id, action })`                    | Any id-addressed contact/company/deal/activity. Loads **within the scope**, authorizes against the stored record. | `404 <ENTITY>_NOT_FOUND` for missing, out-of-scope and denied |
+| `findCrmRecordWhere(access, { type, action, where })`            | Same, by another field unique within the scope (a contact's `linkedUserId`).                                      | as above                                                      |
+| `assertCrmReference(access, { type, id, action })`               | The _other_ side of a relationship in a write; must be in the same scope.                                         | `400 INVALID_REFERENCE` for every case                        |
+| `assertBetterAuthUser(access, userId, adapter?)`                 | An owner / linked-user reference. Reads only existence. Pass the transaction adapter to re-check inside a write.  | `400 INVALID_REFERENCE`                                       |
+| `crmScopeWhere(access)`                                          | The scope clause for list queries and scoped writes.                                                              | n/a                                                           |
+| `assertCrmRelationshipAbsent(adapter, { model, where })`         | Before inserting a relationship row.                                                                              | `409 DUPLICATE_RELATIONSHIP`                                  |
+| `assertCrmRecordInScope(trx, access, { type, id })`              | Inside a write transaction: re-check a reference validated with `assertCrmReference` (concurrent deletes).        | `400 INVALID_REFERENCE`                                       |
 
 Rules:
 
@@ -119,21 +119,23 @@ All errors are `APIError.from(status, CRM_ERROR_CODES.X)`; clients match on
 `error.code`. Messages are fixed strings: they never contain ids, names or
 other record data.
 
-| Situation                                               | Status | Code                                                              |
-| ------------------------------------------------------- | ------ | ----------------------------------------------------------------- |
-| Schema validation failure                               | 400    | Better Auth's (`VALIDATION_ERROR`)                                |
-| Invalid cursor                                          | 400    | `INVALID_CURSOR`                                                  |
-| Trusted call without / with a disallowed scope          | 400    | `INVALID_SCOPE`                                                   |
-| Unknown stage / disallowed transition                   | 400    | `INVALID_STAGE` / `INVALID_TRANSITION`                            |
-| Pipeline mismatch / unconfigured                        | 400    | `PIPELINE_MISMATCH` / `PIPELINE_NOT_CONFIGURED`                   |
-| Referenced record missing or inaccessible               | 400    | `INVALID_REFERENCE`                                               |
-| No session                                              | 401    | `UNAUTHORIZED` (Better Auth's `sessionMiddleware` answers first)  |
-| Scope resolver returned no scope                        | 403    | `SCOPE_NOT_RESOLVED`                                              |
-| Policy denies a create, collection or extra action      | 403    | `FORBIDDEN`                                                       |
-| Id-addressed record missing, out of scope **or** denied | 404    | `CONTACT_NOT_FOUND` / `COMPANY_NOT_FOUND` / `DEAL_NOT_FOUND`      |
-| Relationship already exists                             | 409    | `DUPLICATE_RELATIONSHIP`                                          |
-| Deal stage changed between the check and the write      | 409    | `STAGE_CONFLICT`                                                  |
-| Unexpected failure                                      | 500    | none: not caught; Better Auth logs it and returns a generic error |
+| Situation                                               | Status | Code                                                                                |
+| ------------------------------------------------------- | ------ | ----------------------------------------------------------------------------------- |
+| Schema validation failure                               | 400    | Better Auth's (`VALIDATION_ERROR`)                                                  |
+| Invalid cursor                                          | 400    | `INVALID_CURSOR`                                                                    |
+| Trusted call without / with a disallowed scope          | 400    | `INVALID_SCOPE`                                                                     |
+| Unknown stage / disallowed transition                   | 400    | `INVALID_STAGE` / `INVALID_TRANSITION`                                              |
+| Pipeline mismatch / unconfigured                        | 400    | `PIPELINE_MISMATCH` / `PIPELINE_NOT_CONFIGURED`                                     |
+| Referenced record missing or inaccessible               | 400    | `INVALID_REFERENCE`                                                                 |
+| No session                                              | 401    | `UNAUTHORIZED` (Better Auth's `sessionMiddleware` answers first)                    |
+| Scope resolver returned no scope                        | 403    | `SCOPE_NOT_RESOLVED`                                                                |
+| Policy denies a create, collection or extra action      | 403    | `FORBIDDEN`                                                                         |
+| Id-addressed record missing, out of scope **or** denied | 404    | `CONTACT_NOT_FOUND` / `COMPANY_NOT_FOUND` / `DEAL_NOT_FOUND` / `ACTIVITY_NOT_FOUND` |
+| Relationship already exists                             | 409    | `DUPLICATE_RELATIONSHIP`                                                            |
+| Deal stage changed between the check and the write      | 409    | `STAGE_CONFLICT`                                                                    |
+| Task status changed between the check and the write     | 409    | `STATUS_CONFLICT`                                                                   |
+| `status` / `dueAt` on a non-task activity               | 400    | `TASK_ONLY_FIELD`                                                                   |
+| Unexpected failure                                      | 500    | none: not caught; Better Auth logs it and returns a generic error                   |
 
 Add new codes to `core/errors.ts` in the PR that first throws them.
 
