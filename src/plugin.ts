@@ -17,6 +17,7 @@ import { type CrmOptions, resolveCrmOptions } from "./core/options";
 import type { CrmAccount } from "./modules/accounts/types";
 import { type CrmContactEndpoints, createContactEndpoints } from "./modules/contacts/endpoints";
 import type { CrmContact } from "./modules/contacts/types";
+import { clearDeletedUserFromContacts } from "./modules/contacts/user-cleanup";
 import { type CrmDealEndpoints, createDealEndpoints } from "./modules/deals/endpoints";
 import type { CrmDeal } from "./modules/deals/types";
 
@@ -88,6 +89,23 @@ function createCrmPlugin(options: CrmOptions | undefined): CrmPlugin<LifecycleMo
           );
         }
       }
+      if (!resolved.modules.contacts) return;
+      const { adapter } = ctx;
+      return {
+        options: {
+          databaseHooks: {
+            user: {
+              delete: {
+                // After the user row is gone (and its transaction committed):
+                // contacts stay, their references to the user are cleared.
+                after: async (user: { id: string }) => {
+                  await clearDeletedUserFromContacts(adapter, resolved, user.id);
+                },
+              },
+            },
+          },
+        },
+      };
     },
     schema: buildCrmSchema(resolved),
     endpoints,

@@ -5,10 +5,19 @@ import { crmPath } from "../../core/endpoints";
 import type { ContactStageOf } from "../../core/lifecycle/types";
 import type { CrmPage } from "../../core/listing";
 import type { ResolvedCrmOptions } from "../../core/options";
-import { createContact, deleteContact, getContact, listContacts, updateContact } from "./service";
+import {
+  createContact,
+  deleteContact,
+  getContact,
+  linkContactUser,
+  listContacts,
+  unlinkContactUser,
+  updateContact,
+} from "./service";
 import type {
   CreateContactInput,
   CrmContact,
+  GetContactInput,
   ListContactsInput,
   UpdateContactInput,
 } from "./types";
@@ -16,14 +25,17 @@ import {
   createContactInputSchema,
   deleteContactInputSchema,
   getContactInputSchema,
+  linkContactUserInputSchema,
   listContactsInputSchema,
+  unlinkContactUserInputSchema,
   updateContactInputSchema,
 } from "./validation";
 
 /**
  * Contact endpoints — **HTTP** (session + `authorize` policy), also callable
  * from server code through `auth.api.*` with the caller's `headers`.
- * Handlers are thin: validated input → `crmSessionAccess` → service.
+ * Handlers are thin: validated input → `crmSessionAccess` (session +
+ * server-resolved CRM scope) → service. No endpoint accepts a scope.
  *
  * Schemas that depend on the contact lifecycle are built at runtime, so the
  * static input types are attached with one documented assertion per schema
@@ -52,21 +64,26 @@ export function createContactEndpoints<M>(options: ResolvedCrmOptions) {
     },
     ListContactsInput<Stage>
   >;
+  // Runtime: exactly one of the two (refined); statically a union.
+  const getQuery = getContactInputSchema as unknown as z.ZodType<
+    { contactId?: string; linkedUserId?: string },
+    GetContactInput
+  >;
 
   return {
     crmCreateContact: createAuthEndpoint(
       crmPath("/contact/create"),
       { method: "POST", body: createBody, use: [sessionMiddleware] },
       async (ctx): Promise<Contact> => {
-        const contact = await createContact(crmSessionAccess(ctx, options), ctx.body);
+        const contact = await createContact(await crmSessionAccess(ctx, options), ctx.body);
         return contact as Contact;
       },
     ),
     crmGetContact: createAuthEndpoint(
       crmPath("/contact/get"),
-      { method: "GET", query: getContactInputSchema, use: [sessionMiddleware] },
+      { method: "GET", query: getQuery, use: [sessionMiddleware] },
       async (ctx): Promise<Contact> => {
-        const contact = await getContact(crmSessionAccess(ctx, options), ctx.query);
+        const contact = await getContact(await crmSessionAccess(ctx, options), ctx.query);
         return contact as Contact;
       },
     ),
@@ -74,7 +91,7 @@ export function createContactEndpoints<M>(options: ResolvedCrmOptions) {
       crmPath("/contact/list"),
       { method: "GET", query: listQuery, use: [sessionMiddleware] },
       async (ctx): Promise<CrmPage<Contact>> => {
-        const page = await listContacts(crmSessionAccess(ctx, options), ctx.query);
+        const page = await listContacts(await crmSessionAccess(ctx, options), ctx.query);
         return page as CrmPage<Contact>;
       },
     ),
@@ -82,7 +99,23 @@ export function createContactEndpoints<M>(options: ResolvedCrmOptions) {
       crmPath("/contact/update"),
       { method: "POST", body: updateBody, use: [sessionMiddleware] },
       async (ctx): Promise<Contact> => {
-        const contact = await updateContact(crmSessionAccess(ctx, options), ctx.body);
+        const contact = await updateContact(await crmSessionAccess(ctx, options), ctx.body);
+        return contact as Contact;
+      },
+    ),
+    crmLinkContactUser: createAuthEndpoint(
+      crmPath("/contact/link-user"),
+      { method: "POST", body: linkContactUserInputSchema, use: [sessionMiddleware] },
+      async (ctx): Promise<Contact> => {
+        const contact = await linkContactUser(await crmSessionAccess(ctx, options), ctx.body);
+        return contact as Contact;
+      },
+    ),
+    crmUnlinkContactUser: createAuthEndpoint(
+      crmPath("/contact/unlink-user"),
+      { method: "POST", body: unlinkContactUserInputSchema, use: [sessionMiddleware] },
+      async (ctx): Promise<Contact> => {
+        const contact = await unlinkContactUser(await crmSessionAccess(ctx, options), ctx.body);
         return contact as Contact;
       },
     ),
@@ -90,7 +123,7 @@ export function createContactEndpoints<M>(options: ResolvedCrmOptions) {
       crmPath("/contact/delete"),
       { method: "POST", body: deleteContactInputSchema, use: [sessionMiddleware] },
       async (ctx): Promise<{ success: true }> =>
-        deleteContact(crmSessionAccess(ctx, options), ctx.body),
+        deleteContact(await crmSessionAccess(ctx, options), ctx.body),
     ),
   };
 }

@@ -6,6 +6,9 @@ import { contactSchema } from "./schema";
  * layout: `types.ts`, `schema.ts`, `validation.ts`, `service.ts`,
  * `endpoints.ts`, `index.ts`. See docs/architecture/module-conventions.md
  * and docs/architecture/contacts.md.
+ *
+ * Contacts are independent CRM records; they do not require Better Auth
+ * users (ADR 0019).
  */
 export const contactsModule = defineCrmModule({
   id: "contacts",
@@ -13,10 +16,14 @@ export const contactsModule = defineCrmModule({
   schema: contactSchema,
 });
 
+export { crmContactDisplayName } from "./display";
 export type {
   CreateContactInput,
   CrmContact,
   CrmContactBase,
+  GetContactInput,
+  LinkContactUserInput,
   ListContactsInput,
+  UnlinkContactUserInput,
   UpdateContactInput,
 } from "./types";

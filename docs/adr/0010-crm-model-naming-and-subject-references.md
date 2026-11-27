@@ -1,6 +1,6 @@
 # 0010. CRM model naming and subject references
 
-- **Status:** Accepted
+- **Status:** Accepted; decision 4 superseded for contacts and accounts by [0019](0019-independent-crm-domain-and-scope.md)
 - **Date:** 2026-11-27
 
 ## Context

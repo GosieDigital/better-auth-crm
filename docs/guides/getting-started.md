@@ -44,8 +44,6 @@ They always fail at startup with `CrmConfigurationError`. Examples:
 - `deals: true` with no pipeline.
 - A `defaultStage` or transition target that isn't a stage.
 - A planned module such as `customAttributes: true`.
-- `accounts: true` without the organization plugin, which fails at
-  initialization.
 
 ## 2. Create the tables
 
@@ -89,7 +87,9 @@ type Deal = typeof auth.$Infer.CrmDeal;
 ## 6. Rename tables (optional)
 
 ```ts
-crm({ schema: { crmContact: { modelName: "contacts", fields: { userId: "user_id" } } } });
+crm({
+  schema: { crmContact: { modelName: "contacts", fields: { linkedUserId: "linked_user_id" } } },
+});
 ```
 
 ## 7. Client

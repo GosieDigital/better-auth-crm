@@ -13,11 +13,25 @@ type Stage = "lead" | "customer" | "churned";
 
 describe("contact endpoint types", () => {
   it("types inputs from the contact lifecycle", () => {
-    auth.api.crmCreateContact({ body: { userId: "u", lifecycleStage: "lead" }, headers });
+    auth.api.crmCreateContact({ body: { firstName: "Ada", lifecycleStage: "lead" }, headers });
     // @ts-expect-error unknown stage
-    auth.api.crmCreateContact({ body: { userId: "u", lifecycleStage: "vip" }, headers });
-    // @ts-expect-error userId is required
-    auth.api.crmCreateContact({ body: { jobTitle: "CTO" }, headers });
+    auth.api.crmCreateContact({ body: { firstName: "Ada", lifecycleStage: "vip" }, headers });
+    // A contact needs no Better Auth user; identity linking is optional.
+    auth.api.crmCreateContact({ body: { email: "ada@example.com" }, headers });
+    auth.api.crmCreateContact({
+      body: { lastName: "L", linkedUserId: "u", ownerUserId: "o" },
+      headers,
+    });
+    // @ts-expect-error contacts are not addressed by a Better Auth user id
+    auth.api.crmCreateContact({ body: { userId: "u" }, headers });
+    // @ts-expect-error the scope is resolved server-side, never taken from input
+    auth.api.crmCreateContact({ body: { firstName: "A", scopeId: "s" }, headers });
+    // @ts-expect-error the identity link is not part of update
+    auth.api.crmUpdateContact({ body: { contactId: "c", linkedUserId: "u" }, headers });
+    auth.api.crmLinkContactUser({ body: { contactId: "c", userId: "u" }, headers });
+    auth.api.crmUnlinkContactUser({ body: { contactId: "c" }, headers });
+    auth.api.crmGetContact({ query: { linkedUserId: "u" }, headers });
+    auth.api.crmListContacts({ query: { linkedUserId: "u", email: "a@b.co" }, headers });
     auth.api.crmUpdateContact({
       body: { contactId: "c", lifecycleStage: "customer", phone: null },
       headers,
@@ -32,10 +46,17 @@ describe("contact endpoint types", () => {
   });
 
   it("returns contacts typed with the configured stages", async () => {
-    const contact = await auth.api.crmCreateContact({ body: { userId: "u" }, headers });
+    const contact = await auth.api.crmCreateContact({ body: { firstName: "A" }, headers });
     expectTypeOf(contact.lifecycleStage).toEqualTypeOf<Stage>();
-    expectTypeOf(contact.userId).toEqualTypeOf<string>();
+    expectTypeOf(contact.scopeId).toEqualTypeOf<string>();
     expectTypeOf(contact.ownerUserId).toEqualTypeOf<string | null | undefined>();
+    expectTypeOf(contact.linkedUserId).toEqualTypeOf<string | null | undefined>();
+    expectTypeOf(contact).not.toHaveProperty("userId");
+    const linked = await auth.api.crmLinkContactUser({
+      body: { contactId: "c", userId: "u" },
+      headers,
+    });
+    expectTypeOf(linked.lifecycleStage).toEqualTypeOf<Stage>();
 
     const page = await auth.api.crmListContacts({ query: {}, headers });
     expectTypeOf(page).toExtend<CrmPage<{ lifecycleStage: Stage }>>();
@@ -44,10 +65,10 @@ describe("contact endpoint types", () => {
   });
 
   it("has no lifecycle field without a contact lifecycle", async () => {
-    const contact = await plain.api.crmGetContact({ query: { userId: "u" }, headers });
+    const contact = await plain.api.crmGetContact({ query: { contactId: "c" }, headers });
     expectTypeOf(contact).not.toHaveProperty("lifecycleStage");
     // @ts-expect-error no contact lifecycle configured
-    plain.api.crmCreateContact({ body: { userId: "u", lifecycleStage: "lead" }, headers });
+    plain.api.crmCreateContact({ body: { firstName: "A", lifecycleStage: "lead" }, headers });
   });
 
   it("removes the endpoints when contacts are disabled", () => {
@@ -58,6 +79,9 @@ describe("contact endpoint types", () => {
     });
     expectTypeOf<
       "crmCreateContact" extends keyof typeof withoutContacts.api ? true : false
+    >().toEqualTypeOf<false>();
+    expectTypeOf<
+      "crmLinkContactUser" extends keyof typeof withoutContacts.api ? true : false
     >().toEqualTypeOf<false>();
     expectTypeOf<
       "crmCreateDeal" extends keyof typeof withoutContacts.api ? true : false
@@ -71,8 +95,11 @@ describe("contact endpoint types", () => {
     expectTypeOf(client.crm.contact.list).toBeFunction();
     expectTypeOf(client.crm.contact.update).toBeFunction();
     expectTypeOf(client.crm.contact.delete).toBeFunction();
-    client.crm.contact.create({ userId: "u", lifecycleStage: "lead" });
+    expectTypeOf(client.crm.contact.linkUser).toBeFunction();
+    expectTypeOf(client.crm.contact.unlinkUser).toBeFunction();
+    client.crm.contact.create({ firstName: "Ada", lifecycleStage: "lead" });
     // @ts-expect-error unknown stage
-    client.crm.contact.create({ userId: "u", lifecycleStage: "vip" });
+    client.crm.contact.create({ firstName: "Ada", lifecycleStage: "vip" });
+    client.crm.contact.linkUser({ contactId: "c", userId: "u" });
   });
 });

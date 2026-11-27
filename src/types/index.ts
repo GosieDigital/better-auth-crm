@@ -36,13 +36,17 @@ export type { CrmPage } from "../core/listing";
 export type { CrmModuleId, CrmModuleStatus } from "../core/module";
 export type { CrmLifecycleOptions, CrmOptions, CrmSchemaOverrides } from "../core/options";
 export type { CrmModelName } from "../core/schema";
+export type { CrmScopeOptions, CrmScopeResolveContext } from "../core/scope";
 export type { CrmAccount, CrmAccountBase } from "../modules/accounts/types";
 export type { CrmActivity } from "../modules/activities/types";
 export type {
   CreateContactInput,
   CrmContact,
   CrmContactBase,
+  GetContactInput,
+  LinkContactUserInput,
   ListContactsInput,
+  UnlinkContactUserInput,
   UpdateContactInput,
 } from "../modules/contacts/types";
 export type {
@@ -72,7 +76,6 @@ export type {
   CrmEntityRef,
   CrmEntityType,
   CrmOrganizationMember,
-  CrmSubjectRef,
 } from "../permissions/authorize";
 export type { CrmAction, CrmResource, CrmStatements } from "../permissions/statements";
 export type { CrmEndpoints, CrmPlugin } from "../plugin";

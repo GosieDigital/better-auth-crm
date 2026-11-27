@@ -4,16 +4,16 @@
 
 Contacts API.
 
-- New HTTP endpoints (session + `authorize`, also available as `auth.api.*`
-  and `authClient.crm.contact.*`): `crmCreateContact`, `crmGetContact`,
-  `crmListContacts`, `crmUpdateContact`, `crmDeleteContact`.
+- New HTTP endpoints (session + scope + `authorize`, also available as
+  `auth.api.*` and `authClient.crm.contact.*`): `crmCreateContact`,
+  `crmGetContact`, `crmListContacts`, `crmUpdateContact`, `crmDeleteContact`
+  (see also the "decouple contacts" changeset for linking and scope).
 - `crmContact` gains nullable `ownerUserId`, `jobTitle`, `phone` and
   `description` columns. Run your Better Auth migration.
 - Contact lifecycle stages are validated and typed from
   `lifecycle.models.contact`. Updates go through the configured transition
   rules.
-- New `contact:create`, `contact:delete` and `contact:assign` actions. The
-  new error code is `CONTACT_ALREADY_EXISTS`.
+- New `contact:create`, `contact:delete` and `contact:assign` actions.
 - New events: `contact.updated` and `contact.deleted`. `contact.created` and
   `lifecycle.stageChanged` are now emitted for contacts. New activity types:
   `crm.contact.created` and `crm.contact.updated`.

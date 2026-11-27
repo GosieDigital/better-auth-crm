@@ -1,6 +1,6 @@
 # 0009. MVP scope and explicit non-goals
 
-- **Status:** Accepted, partially superseded by [0015](0015-deal-entity-architecture.md) (deals are in scope)
+- **Status:** Partially superseded by [0015](0015-deal-entity-architecture.md) and [0019](0019-independent-crm-domain-and-scope.md) (CRM scope)
 - **Date:** 2026-11-27
 
 ## Decision

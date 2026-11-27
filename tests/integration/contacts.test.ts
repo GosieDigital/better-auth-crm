@@ -1,9 +1,18 @@
+import { organization } from "better-auth/plugins";
 import { describe, expect, it, vi } from "vitest";
-import { CRM_ACTIVITY_TYPES, CRM_ERROR_CODES, CRM_MODELS, type CrmAuthorize, crm } from "../../src";
+import {
+  CRM_ACTIVITY_TYPES,
+  CRM_ERROR_CODES,
+  CRM_MODELS,
+  type CrmAuthorize,
+  type CrmScopeOptions,
+  crm,
+} from "../../src";
 import { createCrmTestInstance, getTestAdapters } from "../helpers/test-instance";
 
 const STAFF_EMAIL = "staff@example.com";
 const REP_EMAIL = "rep@example.com";
+const SCOPE_HEADER = "x-crm-scope";
 
 const lifecycle = {
   models: {
@@ -16,31 +25,45 @@ const lifecycle = {
 } as const;
 
 /**
- * Example policy:
- * - staff: everything;
- * - a sales rep: read/update contacts they own (`entity.ownerUserId`);
- * - any user: create, read and update their **own** contact, but not assign
- *   an owner, delete, or list.
+ * Scope = a workspace selected with a header and verified server-side
+ * against Better Auth organization membership.
  */
-const policy: CrmAuthorize = ({ action, session, subject, entity }) => {
-  const email = session.user.email;
-  if (email === STAFF_EMAIL) return true;
-  if (
-    email === REP_EMAIL &&
-    entity?.ownerUserId === session.user.id &&
-    (action === "contact:read" || action === "contact:update")
-  ) {
-    return true;
+const scope: CrmScopeOptions = {
+  async resolve({ headers, getOrganizationMember }) {
+    const requested = headers?.get(SCOPE_HEADER);
+    if (!requested) return null;
+    return (await getOrganizationMember(requested)) ? requested : null;
+  },
+};
+
+/**
+ * Example policy (scope membership is already verified by the resolver):
+ * - staff: everything;
+ * - a sales rep: create contacts and read/update the contacts they own;
+ * - any member: read the contact linked to them, and create a contact
+ *   linked to *themselves* (self-registration) — but not assign owners,
+ *   link other users, delete or list.
+ */
+const policy: CrmAuthorize = ({ action, session, entity, targetUserId }) => {
+  const me = session.user.id;
+  if (session.user.email === STAFF_EMAIL) return true;
+  if (session.user.email === REP_EMAIL) {
+    if (action === "contact:create") return true;
+    if (action === "contact:read" || action === "contact:update") {
+      return entity?.ownerUserId === me;
+    }
   }
-  const own = subject !== undefined && "userId" in subject && subject.userId === session.user.id;
-  return own && ["contact:create", "contact:read", "contact:update"].includes(action);
+  if (action === "contact:read") return entity?.linkedUserId === me;
+  if (action === "contact:create") return true;
+  // Only on create (no entity): link the new contact to oneself.
+  return action === "contact:link" && entity === undefined && targetUserId === me;
 };
 
 function codeOf(error: unknown): unknown {
   return (error as { body?: { code?: unknown } }).body?.code;
 }
 
-/** Errors for id-probing: missing and forbidden must look identical. */
+/** Errors for id-probing: missing, out-of-scope and forbidden must look identical. */
 async function notFoundError(promise: Promise<unknown>) {
   const error = await promise.then(
     () => {
@@ -57,10 +80,13 @@ describe.each(getTestAdapters())("contacts API on %s", (adapter) => {
       "contact.created": vi.fn(),
       "contact.updated": vi.fn(),
       "contact.deleted": vi.fn(),
+      "contact.linked": vi.fn(),
+      "contact.unlinked": vi.fn(),
       "lifecycle.stageChanged": vi.fn(),
     };
     const instance = await createCrmTestInstance(adapter, {
       plugins: [
+        organization(),
         crm({
           deals: true,
           activities: true,
@@ -69,6 +95,7 @@ describe.each(getTestAdapters())("contacts API on %s", (adapter) => {
           lifecycle,
           authorize,
           events,
+          scope,
         }),
       ],
     });
@@ -81,193 +108,552 @@ describe.each(getTestAdapters())("contacts API on %s", (adapter) => {
     }
 
     const staff = await user(STAFF_EMAIL);
-    return { ...instance, events, user, staff };
+    /** Creates a workspace owned by staff; `members` join it. Returns per-user headers. */
+    async function workspace(slug: string, members: { id: string }[] = []) {
+      const org = await auth.api.createOrganization({
+        body: { name: slug, slug },
+        headers: staff.headers,
+      });
+      if (!org) throw new Error("organization not created");
+      for (const member of members) {
+        await auth.api.addMember({
+          body: { userId: member.id, role: "member", organizationId: org.id },
+        });
+      }
+      return {
+        scopeId: org.id,
+        as(caller: { headers: Headers }) {
+          const headers = new Headers(caller.headers);
+          headers.set(SCOPE_HEADER, org.id);
+          return headers;
+        },
+      };
+    }
+    const ws = await workspace("acme");
+    return { ...instance, events, user, staff, workspace, ws };
   }
+
+  describe("independence from Better Auth identity", () => {
+    it("runs the full lifecycle of a contact that has no Better Auth user", async () => {
+      const { auth, db, ws, staff } = await setup();
+      const usersBefore = await db.count({ model: "user" });
+      const headers = ws.as(staff);
+
+      const created = await auth.api.crmCreateContact({
+        body: { firstName: "Ada", lastName: "Lovelace", email: "Ada@Example.com" },
+        headers,
+      });
+      expect(created).toMatchObject({
+        scopeId: ws.scopeId,
+        firstName: "Ada",
+        lastName: "Lovelace",
+        email: "ada@example.com",
+        lifecycleStage: "lead",
+      });
+      expect(created.linkedUserId ?? null).toBeNull();
+      expect(created.ownerUserId ?? null).toBeNull();
+
+      await expect(
+        auth.api.crmGetContact({ query: { contactId: created.id }, headers }),
+      ).resolves.toMatchObject({ id: created.id });
+      const page = await auth.api.crmListContacts({ query: {}, headers });
+      expect(page.items.map((c) => c.id)).toEqual([created.id]);
+      await expect(
+        auth.api.crmUpdateContact({
+          body: { contactId: created.id, jobTitle: "Analyst", lifecycleStage: "customer" },
+          headers,
+        }),
+      ).resolves.toMatchObject({ jobTitle: "Analyst", lifecycleStage: "customer" });
+      await expect(
+        auth.api.crmDeleteContact({ body: { contactId: created.id }, headers }),
+      ).resolves.toEqual({ success: true });
+
+      // No Better Auth user was created, required or touched.
+      await expect(db.count({ model: "user" })).resolves.toBe(usersBefore);
+    });
+
+    it("requires a name or email, on create and after updates", async () => {
+      const { auth, ws, staff } = await setup();
+      const headers = ws.as(staff);
+      await expect(
+        auth.api.crmCreateContact({ body: { jobTitle: "CTO" }, headers }),
+      ).rejects.toMatchObject({ statusCode: 400 });
+      const contact = await auth.api.crmCreateContact({ body: { firstName: "Ada" }, headers });
+      await expect(
+        auth.api.crmUpdateContact({ body: { contactId: contact.id, firstName: null }, headers }),
+      ).rejects.toMatchObject({
+        body: { code: CRM_ERROR_CODES.CONTACT_NAME_OR_EMAIL_REQUIRED.code },
+      });
+      await expect(
+        auth.api.crmUpdateContact({
+          body: { contactId: contact.id, firstName: null, email: "ada@example.com" },
+          headers,
+        }),
+      ).resolves.toMatchObject({ firstName: null, email: "ada@example.com" });
+    });
+
+    it("keeps the contact (and clears its references) when a linked or owning user is deleted", async () => {
+      const { auth, db, user, ws, staff } = await setup();
+      const alice = await user("alice@example.com");
+      const contact = await auth.api.crmCreateContact({
+        body: { firstName: "Alice", linkedUserId: alice.id, ownerUserId: alice.id },
+        headers: ws.as(staff),
+      });
+      const ctx = await auth.$context;
+      await ctx.internalAdapter.deleteUser(alice.id);
+
+      const stored = await db.findOne<{
+        id: string;
+        linkedUserId?: string | null;
+        ownerUserId?: string | null;
+      }>({
+        model: CRM_MODELS.contact,
+        where: [{ field: "id", value: contact.id }],
+      });
+      expect(stored).toMatchObject({ id: contact.id });
+      expect(stored?.linkedUserId ?? null).toBeNull();
+      expect(stored?.ownerUserId ?? null).toBeNull();
+    });
+  });
 
   describe("create", () => {
     it("creates a contact with the default stage, activity and events", async () => {
-      const { auth, db, events, user, staff } = await setup();
-      const alice = await user("alice@example.com");
+      const { auth, db, events, ws, staff } = await setup();
       const contact = await auth.api.crmCreateContact({
-        body: { userId: alice.id, jobTitle: "CTO", phone: "+49 30 1234567" },
-        headers: staff.headers,
+        body: { firstName: "Ada", jobTitle: "CTO", phone: "+49 30 1234567" },
+        headers: ws.as(staff),
       });
       expect(contact).toMatchObject({
-        userId: alice.id,
         lifecycleStage: "lead",
         jobTitle: "CTO",
         phone: "+49 30 1234567",
       });
 
-      const activities = await db.findMany<{ type: string; actorUserId: string }>({
+      const activities = await db.findMany<{ type: string; actorUserId: string; scopeId: string }>({
         model: CRM_MODELS.activity,
         where: [{ field: "contactId", value: contact.id }],
       });
+      // The actor is the authenticated CRM operator; the contact needs no user.
       expect(activities).toEqual([
-        expect.objectContaining({ type: CRM_ACTIVITY_TYPES.contactCreated, actorUserId: staff.id }),
+        expect.objectContaining({
+          type: CRM_ACTIVITY_TYPES.contactCreated,
+          actorUserId: staff.id,
+          scopeId: ws.scopeId,
+        }),
       ]);
       expect(events["contact.created"]).toHaveBeenCalledWith({
         contact: expect.objectContaining({ id: contact.id }),
       });
+      expect(events["contact.linked"]).not.toHaveBeenCalled();
       expect(events["lifecycle.stageChanged"]).toHaveBeenCalledWith(
         expect.objectContaining({ model: "contact", recordId: contact.id, from: null, to: "lead" }),
       );
     });
 
     it("accepts an explicit configured initial stage and rejects unknown stages", async () => {
-      const { auth, user, staff } = await setup();
-      const alice = await user("alice@example.com");
-      const bob = await user("bob@example.com");
+      const { auth, ws, staff } = await setup();
       await expect(
         auth.api.crmCreateContact({
-          body: { userId: alice.id, lifecycleStage: "customer" },
-          headers: staff.headers,
+          body: { firstName: "A", lifecycleStage: "customer" },
+          headers: ws.as(staff),
         }),
       ).resolves.toMatchObject({ lifecycleStage: "customer" });
       await expect(
         auth.api.crmCreateContact({
           // @ts-expect-error runtime validation of an unknown stage
-          body: { userId: bob.id, lifecycleStage: "vip" },
-          headers: staff.headers,
+          body: { firstName: "B", lifecycleStage: "vip" },
+          headers: ws.as(staff),
         }),
       ).rejects.toMatchObject({ statusCode: 400 });
     });
 
-    it("lets users create only their own contact, without choosing an owner", async () => {
-      const { auth, user } = await setup();
-      const alice = await user("alice@example.com");
-      const bob = await user("bob@example.com");
-
-      await expect(
-        auth.api.crmCreateContact({ body: { userId: bob.id }, headers: alice.headers }),
-      ).rejects.toMatchObject({ status: "FORBIDDEN" });
-      await expect(
-        auth.api.crmCreateContact({
-          body: { userId: alice.id, ownerUserId: alice.id },
-          headers: alice.headers,
-        }),
-      ).rejects.toMatchObject({ status: "FORBIDDEN" });
-      await expect(
-        auth.api.crmCreateContact({ body: { userId: alice.id }, headers: alice.headers }),
-      ).resolves.toMatchObject({ userId: alice.id, ownerUserId: null });
-    });
-
-    it("ignores server-owned fields in the input", async () => {
-      const { auth, user, staff } = await setup();
-      const alice = await user("alice@example.com");
-      const body = { userId: alice.id, id: "chosen-id", createdAt: new Date(0) };
-      const contact = await auth.api.crmCreateContact({ body, headers: staff.headers });
+    it("ignores server-owned fields in the input, including the scope", async () => {
+      const { auth, workspace, ws, staff } = await setup();
+      const other = await workspace("other");
+      const body = {
+        firstName: "A",
+        id: "chosen-id",
+        scopeId: other.scopeId,
+        createdAt: new Date(0),
+      };
+      const contact = await auth.api.crmCreateContact({ body, headers: ws.as(staff) });
       expect(contact.id).not.toBe("chosen-id");
+      expect(contact.scopeId).toBe(ws.scopeId);
       expect(new Date(contact.createdAt).getTime()).toBeGreaterThan(0);
     });
 
-    it("validates referenced users and rejects duplicates", async () => {
-      const { auth, user, staff } = await setup();
-      const alice = await user("alice@example.com");
-      for (const body of [
-        { userId: "missing-user" },
-        { userId: alice.id, ownerUserId: "missing" },
-      ]) {
-        await expect(
-          auth.api.crmCreateContact({ body, headers: staff.headers }),
-        ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.INVALID_REFERENCE.code } });
-      }
-      await auth.api.crmCreateContact({ body: { userId: alice.id }, headers: staff.headers });
-      await expect(
-        auth.api.crmCreateContact({ body: { userId: alice.id }, headers: staff.headers }),
-      ).rejects.toMatchObject({
-        status: "CONFLICT",
-        body: { code: CRM_ERROR_CODES.CONTACT_ALREADY_EXISTS.code },
-      });
-    });
-
     it.each([
-      ["empty userId", { userId: "" }],
-      ["invalid phone", { userId: "u", phone: "call me" }],
-      ["oversized job title", { userId: "u", jobTitle: "x".repeat(201) }],
+      ["no name or email", { phone: "+1 555 0100" }],
+      ["invalid email", { email: "not-an-email" }],
+      ["invalid phone", { firstName: "A", phone: "call me" }],
+      ["oversized job title", { firstName: "A", jobTitle: "x".repeat(201) }],
+      ["empty owner", { firstName: "A", ownerUserId: "" }],
     ])("rejects invalid input: %s", async (_label, body) => {
-      const { auth, staff } = await setup();
+      const { auth, ws, staff } = await setup();
       await expect(
-        auth.api.crmCreateContact({ body, headers: staff.headers }),
+        auth.api.crmCreateContact({ body, headers: ws.as(staff) }),
       ).rejects.toMatchObject({ statusCode: 400 });
     });
 
-    it("requires a session", async () => {
-      const { auth } = await setup();
-      await expect(auth.api.crmCreateContact({ body: { userId: "u" } })).rejects.toMatchObject({
+    it("requires a session and a resolvable scope", async () => {
+      const { auth, user, ws, staff } = await setup();
+      const outsider = await user("outsider@example.com");
+      await expect(auth.api.crmCreateContact({ body: { firstName: "A" } })).rejects.toMatchObject({
         status: "UNAUTHORIZED",
       });
+      for (const headers of [staff.headers, ws.as(outsider)]) {
+        await expect(
+          auth.api.crmCreateContact({ body: { firstName: "A" }, headers }),
+        ).rejects.toMatchObject({
+          status: "FORBIDDEN",
+          body: { code: CRM_ERROR_CODES.SCOPE_NOT_RESOLVED.code },
+        });
+      }
+    });
+  });
+
+  describe("ownership", () => {
+    it("keeps owner and linked user distinct; assigning does not link", async () => {
+      const { auth, user, workspace, staff } = await setup();
+      const rep = await user(REP_EMAIL);
+      const ws = await workspace("sales", [rep]);
+      const contact = await auth.api.crmCreateContact({
+        body: { firstName: "Ada", ownerUserId: rep.id },
+        headers: ws.as(staff),
+      });
+      expect(contact.ownerUserId).toBe(rep.id);
+      expect(contact.linkedUserId ?? null).toBeNull();
+      // The owner may work with the contact (policy uses entity.ownerUserId) …
+      await expect(
+        auth.api.crmGetContact({ query: { contactId: contact.id }, headers: ws.as(rep) }),
+      ).resolves.toMatchObject({ id: contact.id });
+      // … but is not the contact: no contact is linked to the rep.
+      await expect(
+        auth.api.crmGetContact({ query: { linkedUserId: rep.id }, headers: ws.as(staff) }),
+      ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.CONTACT_NOT_FOUND.code } });
+    });
+
+    it("allows unassigned contacts and requires contact:assign to (re)assign", async () => {
+      const { auth, db, user, workspace, staff } = await setup();
+      const rep = await user(REP_EMAIL);
+      const ws = await workspace("sales", [rep]);
+      const contact = await auth.api.crmCreateContact({
+        body: { firstName: "Ada" },
+        headers: ws.as(rep),
+      });
+      expect(contact.ownerUserId ?? null).toBeNull();
+
+      // The rep may create but not assign.
+      await expect(
+        auth.api.crmCreateContact({
+          body: { firstName: "B", ownerUserId: rep.id },
+          headers: ws.as(rep),
+        }),
+      ).rejects.toMatchObject({ status: "FORBIDDEN" });
+      await expect(
+        auth.api.crmUpdateContact({
+          body: { contactId: contact.id, ownerUserId: "missing" },
+          headers: ws.as(staff),
+        }),
+      ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.INVALID_REFERENCE.code } });
+      const assigned = await auth.api.crmUpdateContact({
+        body: { contactId: contact.id, ownerUserId: rep.id },
+        headers: ws.as(staff),
+      });
+      expect(assigned).toMatchObject({ ownerUserId: rep.id });
+      expect(assigned.linkedUserId ?? null).toBeNull();
+      // The new owner may now update it.
+      await expect(
+        auth.api.crmUpdateContact({
+          body: { contactId: contact.id, description: "Met at conference" },
+          headers: ws.as(rep),
+        }),
+      ).resolves.toMatchObject({ description: "Met at conference" });
+      // Unassign.
+      await expect(
+        auth.api.crmUpdateContact({
+          body: { contactId: contact.id, ownerUserId: null },
+          headers: ws.as(staff),
+        }),
+      ).resolves.toMatchObject({ ownerUserId: null });
+
+      const ownerChanges = await db.findMany<{ properties: unknown }>({
+        model: CRM_MODELS.activity,
+        where: [
+          { field: "contactId", value: contact.id },
+          { field: "type", value: CRM_ACTIVITY_TYPES.contactOwnerChanged },
+        ],
+        sortBy: { field: "occurredAt", direction: "asc" },
+      });
+      expect(ownerChanges.map((a) => a.properties)).toEqual([
+        { from: null, to: rep.id },
+        { from: rep.id, to: null },
+      ]);
+    });
+
+    it("passes the assignee to the policy", async () => {
+      const authorize = vi.fn<CrmAuthorize>(() => true);
+      const { auth, user, ws, staff } = await setup(authorize);
+      const rep = await user(REP_EMAIL);
+      const contact = await auth.api.crmCreateContact({
+        body: { firstName: "A" },
+        headers: ws.as(staff),
+      });
+      await auth.api.crmUpdateContact({
+        body: { contactId: contact.id, ownerUserId: rep.id },
+        headers: ws.as(staff),
+      });
+      expect(authorize).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: "contact:assign",
+          scope: ws.scopeId,
+          targetUserId: rep.id,
+          entity: expect.objectContaining({ type: "contact", id: contact.id }),
+        }),
+      );
+    });
+  });
+
+  describe("identity linking", () => {
+    it("links and unlinks an existing user without touching the user's data", async () => {
+      const { auth, db, events, user, ws, staff } = await setup();
+      const alice = await user("alice@example.com");
+      const userBefore = await db.findOne({
+        model: "user",
+        where: [{ field: "id", value: alice.id }],
+      });
+      const contact = await auth.api.crmCreateContact({
+        body: { firstName: "Alice", email: "alice.work@example.com" },
+        headers: ws.as(staff),
+      });
+
+      const linked = await auth.api.crmLinkContactUser({
+        body: { contactId: contact.id, userId: alice.id },
+        headers: ws.as(staff),
+      });
+      expect(linked.linkedUserId).toBe(alice.id);
+      // The contact keeps its own CRM email; nothing is copied from the user.
+      expect(linked.email).toBe("alice.work@example.com");
+      expect(events["contact.linked"]).toHaveBeenCalledWith({
+        contact: expect.objectContaining({ id: contact.id }),
+        userId: alice.id,
+      });
+      await expect(
+        auth.api.crmGetContact({ query: { linkedUserId: alice.id }, headers: ws.as(staff) }),
+      ).resolves.toMatchObject({ id: contact.id });
+      // Idempotent.
+      await expect(
+        auth.api.crmLinkContactUser({
+          body: { contactId: contact.id, userId: alice.id },
+          headers: ws.as(staff),
+        }),
+      ).resolves.toMatchObject({ linkedUserId: alice.id });
+
+      const unlinked = await auth.api.crmUnlinkContactUser({
+        body: { contactId: contact.id },
+        headers: ws.as(staff),
+      });
+      expect(unlinked.linkedUserId).toBeNull();
+      expect(events["contact.unlinked"]).toHaveBeenCalledWith({
+        contact: expect.objectContaining({ id: contact.id }),
+        userId: alice.id,
+      });
+      await expect(
+        auth.api.crmUnlinkContactUser({ body: { contactId: contact.id }, headers: ws.as(staff) }),
+      ).resolves.toMatchObject({ linkedUserId: null });
+
+      // The Better Auth user is byte-for-byte unchanged and still exists.
+      await expect(
+        db.findOne({ model: "user", where: [{ field: "id", value: alice.id }] }),
+      ).resolves.toEqual(userBefore);
+      const types = (
+        await db.findMany<{ type: string; properties: unknown }>({
+          model: CRM_MODELS.activity,
+          where: [{ field: "contactId", value: contact.id }],
+          sortBy: { field: "occurredAt", direction: "asc" },
+        })
+      ).map((a) => a.type);
+      expect(types).toEqual([
+        CRM_ACTIVITY_TYPES.contactCreated,
+        CRM_ACTIVITY_TYPES.contactLinked,
+        CRM_ACTIVITY_TYPES.contactUnlinked,
+      ]);
+    });
+
+    it("rejects invalid user references", async () => {
+      const { auth, ws, staff } = await setup();
+      const contact = await auth.api.crmCreateContact({
+        body: { firstName: "A" },
+        headers: ws.as(staff),
+      });
+      await expect(
+        auth.api.crmLinkContactUser({
+          body: { contactId: contact.id, userId: "missing-user" },
+          headers: ws.as(staff),
+        }),
+      ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.INVALID_REFERENCE.code } });
+      await expect(
+        auth.api.crmCreateContact({
+          body: { firstName: "B", linkedUserId: "missing-user" },
+          headers: ws.as(staff),
+        }),
+      ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.INVALID_REFERENCE.code } });
+    });
+
+    it("allows one linked contact per user per scope", async () => {
+      const { auth, user, workspace, ws, staff } = await setup();
+      const alice = await user("alice@example.com");
+      const bob = await user("bob@example.com");
+      const other = await workspace("other");
+      const first = await auth.api.crmCreateContact({
+        body: { firstName: "Alice", linkedUserId: alice.id },
+        headers: ws.as(staff),
+      });
+      const second = await auth.api.crmCreateContact({
+        body: { firstName: "Alice 2" },
+        headers: ws.as(staff),
+      });
+      await expect(
+        auth.api.crmLinkContactUser({
+          body: { contactId: second.id, userId: alice.id },
+          headers: ws.as(staff),
+        }),
+      ).rejects.toMatchObject({
+        status: "CONFLICT",
+        body: { code: CRM_ERROR_CODES.USER_ALREADY_LINKED.code },
+      });
+      await expect(
+        auth.api.crmCreateContact({
+          body: { firstName: "Alice 3", linkedUserId: alice.id },
+          headers: ws.as(staff),
+        }),
+      ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.USER_ALREADY_LINKED.code } });
+      // Re-linking a linked contact to someone else requires unlinking first.
+      await expect(
+        auth.api.crmLinkContactUser({
+          body: { contactId: first.id, userId: bob.id },
+          headers: ws.as(staff),
+        }),
+      ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.CONTACT_ALREADY_LINKED.code } });
+      // The same user may be a contact in another scope.
+      await expect(
+        auth.api.crmCreateContact({
+          body: { firstName: "Alice", linkedUserId: alice.id },
+          headers: other.as(staff),
+        }),
+      ).resolves.toMatchObject({ linkedUserId: alice.id, scopeId: other.scopeId });
+    });
+
+    it("prevents unauthorized linking and unlinking", async () => {
+      const { auth, user, workspace, staff } = await setup();
+      const alice = await user("alice@example.com");
+      const bob = await user("bob@example.com");
+      const ws = await workspace("members", [alice, bob]);
+      const target = await auth.api.crmCreateContact({
+        body: { firstName: "Target" },
+        headers: ws.as(staff),
+      });
+      const alices = await auth.api.crmCreateContact({
+        body: { firstName: "Alice", linkedUserId: alice.id },
+        headers: ws.as(alice), // self-registration: allowed by the policy
+      });
+      expect(alices.linkedUserId).toBe(alice.id);
+
+      // Alice cannot claim another contact (it is concealed from her) …
+      await expect(
+        auth.api.crmLinkContactUser({
+          body: { contactId: target.id, userId: alice.id },
+          headers: ws.as(alice),
+        }),
+      ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.CONTACT_NOT_FOUND.code } });
+      // … nor create a contact linked to someone else, nor unlink herself.
+      await expect(
+        auth.api.crmCreateContact({
+          body: { firstName: "Bob", linkedUserId: bob.id },
+          headers: ws.as(alice),
+        }),
+      ).rejects.toMatchObject({ status: "FORBIDDEN" });
+      await expect(
+        auth.api.crmUnlinkContactUser({ body: { contactId: alices.id }, headers: ws.as(alice) }),
+      ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.CONTACT_NOT_FOUND.code } });
+      await expect(
+        auth.api.crmGetContact({ query: { contactId: target.id }, headers: ws.as(staff) }),
+      ).resolves.toMatchObject({ linkedUserId: null });
+    });
+
+    it("cannot set the link through update (mass assignment)", async () => {
+      const { auth, user, ws, staff } = await setup();
+      const alice = await user("alice@example.com");
+      const contact = await auth.api.crmCreateContact({
+        body: { firstName: "A" },
+        headers: ws.as(staff),
+      });
+      const body = { contactId: contact.id, linkedUserId: alice.id, jobTitle: "x" };
+      const updated = await auth.api.crmUpdateContact({ body, headers: ws.as(staff) });
+      expect(updated.linkedUserId ?? null).toBeNull();
     });
   });
 
   describe("get", () => {
-    it("returns the caller's own contact by id or by user", async () => {
-      const { auth, user } = await setup();
+    it("lets a member read the contact linked to them, by id or by user", async () => {
+      const { auth, user, workspace, staff } = await setup();
       const alice = await user("alice@example.com");
+      const ws = await workspace("members", [alice]);
       const created = await auth.api.crmCreateContact({
-        body: { userId: alice.id },
-        headers: alice.headers,
+        body: { firstName: "Alice", linkedUserId: alice.id },
+        headers: ws.as(staff),
       });
       await expect(
-        auth.api.crmGetContact({ query: { contactId: created.id }, headers: alice.headers }),
+        auth.api.crmGetContact({ query: { contactId: created.id }, headers: ws.as(alice) }),
       ).resolves.toMatchObject({ id: created.id });
       await expect(
-        auth.api.crmGetContact({ query: { userId: alice.id }, headers: alice.headers }),
+        auth.api.crmGetContact({ query: { linkedUserId: alice.id }, headers: ws.as(alice) }),
       ).resolves.toMatchObject({ id: created.id });
     });
 
-    it("does not reveal whether another tenant's contact exists", async () => {
-      const { auth, user, staff } = await setup();
+    it("does not reveal whether an inaccessible or out-of-scope contact exists", async () => {
+      const { auth, user, workspace, ws, staff } = await setup();
       const alice = await user("alice@example.com");
       const bob = await user("bob@example.com");
+      const members = await workspace("members", [alice]);
       const bobs = await auth.api.crmCreateContact({
-        body: { userId: bob.id },
-        headers: staff.headers,
+        body: { firstName: "Bob", linkedUserId: bob.id },
+        headers: members.as(staff),
+      });
+      const elsewhere = await auth.api.crmCreateContact({
+        body: { firstName: "Elsewhere" },
+        headers: ws.as(staff),
       });
 
-      const denied = await notFoundError(
-        auth.api.crmGetContact({ query: { contactId: bobs.id }, headers: alice.headers }),
-      );
       const missing = await notFoundError(
-        auth.api.crmGetContact({ query: { contactId: "missing" }, headers: alice.headers }),
+        auth.api.crmGetContact({ query: { contactId: "missing" }, headers: members.as(alice) }),
       );
-      expect(denied).toEqual(missing);
-      expect(denied).toMatchObject({ status: "NOT_FOUND", code: "CONTACT_NOT_FOUND" });
-
-      // By user: authorized before any read, so existence is not revealed either.
-      for (const userId of [bob.id, "missing-user"]) {
+      expect(missing).toMatchObject({ status: "NOT_FOUND", code: "CONTACT_NOT_FOUND" });
+      for (const query of [
+        { contactId: bobs.id },
+        { linkedUserId: bob.id },
+        { linkedUserId: "unknown-user" },
+      ]) {
         await expect(
-          auth.api.crmGetContact({ query: { userId }, headers: alice.headers }),
-        ).rejects.toMatchObject({ status: "FORBIDDEN" });
+          notFoundError(auth.api.crmGetContact({ query, headers: members.as(alice) })),
+        ).resolves.toEqual(missing);
       }
+      // Staff, too, only sees the scope of the request.
+      await expect(
+        notFoundError(
+          auth.api.crmGetContact({
+            query: { contactId: elsewhere.id },
+            headers: members.as(staff),
+          }),
+        ),
+      ).resolves.toEqual(missing);
     });
 
-    it("lets owners read the contacts they own", async () => {
-      const { auth, user, staff } = await setup();
-      const rep = await user(REP_EMAIL);
-      const alice = await user("alice@example.com");
-      const bob = await user("bob@example.com");
-      const owned = await auth.api.crmCreateContact({
-        body: { userId: alice.id, ownerUserId: rep.id },
-        headers: staff.headers,
-      });
-      const other = await auth.api.crmCreateContact({
-        body: { userId: bob.id },
-        headers: staff.headers,
-      });
-      await expect(
-        auth.api.crmGetContact({ query: { contactId: owned.id }, headers: rep.headers }),
-      ).resolves.toMatchObject({ id: owned.id });
-      await expect(
-        auth.api.crmGetContact({ query: { contactId: other.id }, headers: rep.headers }),
-      ).rejects.toMatchObject({ status: "NOT_FOUND" });
-    });
-
-    it("requires exactly one of contactId or userId", async () => {
-      const { auth, staff } = await setup();
-      for (const query of [{}, { contactId: "c", userId: "u" }]) {
+    it("requires exactly one of contactId or linkedUserId", async () => {
+      const { auth, ws, staff } = await setup();
+      for (const query of [{}, { contactId: "c", linkedUserId: "u" }]) {
         await expect(
-          auth.api.crmGetContact({ query, headers: staff.headers }),
+          auth.api.crmGetContact({ query: query as never, headers: ws.as(staff) }),
         ).rejects.toMatchObject({ statusCode: 400 });
       }
     });
@@ -276,80 +662,109 @@ describe.each(getTestAdapters())("contacts API on %s", (adapter) => {
   describe("list", () => {
     async function seeded() {
       const ctx = await setup();
-      const { auth, user, staff } = ctx;
+      const { auth, user, workspace, staff } = ctx;
       const rep = await user(REP_EMAIL);
+      const linked = await user("linked@example.com");
+      const sales = await workspace("sales", [rep]);
       const ids: Record<string, string> = {};
       for (const [name, stage, owner] of [
-        ["u1", "lead", rep.id],
-        ["u2", "lead", undefined],
-        ["u3", "customer", rep.id],
-        ["u4", "customer", undefined],
-        ["u5", "lead", undefined],
+        ["c1", "lead", rep.id],
+        ["c2", "lead", undefined],
+        ["c3", "customer", rep.id],
+        ["c4", "customer", undefined],
+        ["c5", "lead", undefined],
       ] as const) {
-        const u = await user(`${name}@example.com`);
         const contact = await auth.api.crmCreateContact({
-          body: { userId: u.id, lifecycleStage: stage, ...(owner ? { ownerUserId: owner } : {}) },
-          headers: staff.headers,
+          body: {
+            firstName: name,
+            email: `${name}@example.com`,
+            lifecycleStage: stage,
+            ...(owner ? { ownerUserId: owner } : {}),
+            ...(name === "c5" ? { linkedUserId: linked.id } : {}),
+          },
+          headers: sales.as(staff),
         });
         ids[name] = contact.id;
       }
-      return { ...ctx, rep, ids };
+      // Another scope's contacts must never appear.
+      await auth.api.crmCreateContact({
+        body: { firstName: "other", ownerUserId: rep.id, lifecycleStage: "lead" },
+        headers: ctx.ws.as(staff),
+      });
+      return { ...ctx, rep, linked, sales, ids };
     }
 
+    const idsOf = (page: { items: { id: string }[] }) => page.items.map((c) => c.id).sort();
+
     it("is authorized separately from read", async () => {
-      const { auth, user, rep } = await seeded();
-      const alice = await user("alice@example.com");
-      await auth.api.crmCreateContact({ body: { userId: alice.id }, headers: alice.headers });
-      for (const headers of [alice.headers, rep.headers]) {
-        await expect(auth.api.crmListContacts({ query: {}, headers })).rejects.toMatchObject({
-          status: "FORBIDDEN",
-        });
-        // Filters do not change the authorization decision.
+      const { auth, rep, sales } = await seeded();
+      for (const query of [{}, { ownerUserId: rep.id }]) {
         await expect(
-          auth.api.crmListContacts({ query: { ownerUserId: rep.id }, headers }),
+          auth.api.crmListContacts({ query, headers: sales.as(rep) }),
         ).rejects.toMatchObject({ status: "FORBIDDEN" });
       }
     });
 
-    it("filters by stage, owner and creation date", async () => {
-      const { auth, staff, rep, ids } = await seeded();
-      const idsOf = (page: { items: { id: string }[] }) => page.items.map((c) => c.id).sort();
+    it("is isolated to the request's scope; filters only narrow it", async () => {
+      const { auth, staff, rep, linked, sales, ids } = await seeded();
+      const all = await auth.api.crmListContacts({ query: {}, headers: sales.as(staff) });
+      expect(idsOf(all)).toEqual(Object.values(ids).sort());
+      expect(all.items.every((c) => c.scopeId === sales.scopeId)).toBe(true);
 
       const leads = await auth.api.crmListContacts({
         query: { lifecycleStage: "lead" },
-        headers: staff.headers,
+        headers: sales.as(staff),
       });
-      expect(idsOf(leads)).toEqual([ids.u1, ids.u2, ids.u5].sort());
-
+      expect(idsOf(leads)).toEqual([ids.c1, ids.c2, ids.c5].sort());
       const owned = await auth.api.crmListContacts({
         query: { ownerUserId: rep.id, lifecycleStage: "customer" },
-        headers: staff.headers,
+        headers: sales.as(staff),
       });
-      expect(idsOf(owned)).toEqual([ids.u3]);
+      expect(idsOf(owned)).toEqual([ids.c3]);
+      const byLink = await auth.api.crmListContacts({
+        query: { linkedUserId: linked.id },
+        headers: sales.as(staff),
+      });
+      expect(idsOf(byLink)).toEqual([ids.c5]);
+      const byEmail = await auth.api.crmListContacts({
+        query: { email: "C2@Example.com" },
+        headers: sales.as(staff),
+      });
+      expect(idsOf(byEmail)).toEqual([ids.c2]);
 
+      // A scope "filter" from the client is dropped, never applied.
+      const tampered = await auth.api.crmListContacts({
+        query: { scopeId: "other" } as never,
+        headers: sales.as(staff),
+      });
+      expect(idsOf(tampered)).toEqual(Object.values(ids).sort());
+    });
+
+    it("filters by creation date", async () => {
+      const { auth, staff, sales } = await seeded();
       const future = new Date(Date.now() + 60_000).toISOString();
       const past = new Date(Date.now() - 60_000).toISOString();
       const none = await auth.api.crmListContacts({
         query: { createdAfter: future },
-        headers: staff.headers,
+        headers: sales.as(staff),
       });
       expect(none.items).toEqual([]);
       const all = await auth.api.crmListContacts({
         query: { createdAfter: past, createdBefore: future },
-        headers: staff.headers,
+        headers: sales.as(staff),
       });
       expect(all.items).toHaveLength(5);
     });
 
-    it("paginates newest first, visiting every contact once", async () => {
-      const { auth, staff, ids } = await seeded();
+    it("paginates newest first, visiting every contact of the scope once", async () => {
+      const { auth, staff, sales, ids } = await seeded();
       const seen: string[] = [];
       let cursor: string | undefined;
       let pages = 0;
       do {
         const page = await auth.api.crmListContacts({
           query: { limit: 2, ...(cursor ? { cursor } : {}) },
-          headers: staff.headers,
+          headers: sales.as(staff),
         });
         seen.push(...page.items.map((c) => c.id));
         cursor = page.nextCursor ?? undefined;
@@ -360,10 +775,10 @@ describe.each(getTestAdapters())("contacts API on %s", (adapter) => {
     });
 
     it("works over HTTP with string query values", async () => {
-      const { auth, staff } = await seeded();
+      const { auth, staff, sales } = await seeded();
       const response = await auth.handler(
         new Request("http://localhost:3000/api/auth/crm/contact/list?limit=2&lifecycleStage=lead", {
-          headers: staff.headers,
+          headers: sales.as(staff),
         }),
       );
       expect(response.status).toBe(200);
@@ -375,6 +790,10 @@ describe.each(getTestAdapters())("contacts API on %s", (adapter) => {
         new Request("http://localhost:3000/api/auth/crm/contact/list"),
       );
       expect(anonymous.status).toBe(401);
+      const unscoped = await auth.handler(
+        new Request("http://localhost:3000/api/auth/crm/contact/list", { headers: staff.headers }),
+      );
+      expect(unscoped.status).toBe(403);
     });
 
     it.each([
@@ -382,48 +801,48 @@ describe.each(getTestAdapters())("contacts API on %s", (adapter) => {
       ["unknown stage", { lifecycleStage: "vip" }],
       ["invalid date", { createdAfter: "yesterday" }],
       ["empty owner", { ownerUserId: "" }],
+      ["invalid email", { email: "nope" }],
     ])("rejects invalid filters: %s", async (_label, query) => {
-      const { auth, staff } = await setup();
+      const { auth, ws, staff } = await setup();
       await expect(
-        auth.api.crmListContacts({ query: query as never, headers: staff.headers }),
+        auth.api.crmListContacts({ query: query as never, headers: ws.as(staff) }),
       ).rejects.toMatchObject({ statusCode: 400 });
     });
 
     it("rejects tampered cursors", async () => {
-      const { auth, staff } = await setup();
+      const { auth, ws, staff } = await setup();
       const error = await auth.api
-        .crmListContacts({ query: { cursor: "bm9wZQ" }, headers: staff.headers })
+        .crmListContacts({ query: { cursor: "bm9wZQ" }, headers: ws.as(staff) })
         .catch((e: unknown) => e);
       expect(codeOf(error)).toBe(CRM_ERROR_CODES.INVALID_CURSOR.code);
     });
   });
 
   describe("update", () => {
-    async function withAlice() {
+    async function withContact() {
       const ctx = await setup();
-      const alice = await ctx.user("alice@example.com");
       const contact = await ctx.auth.api.crmCreateContact({
-        body: { userId: alice.id },
-        headers: alice.headers,
+        body: { firstName: "Ada" },
+        headers: ctx.ws.as(ctx.staff),
       });
-      return { ...ctx, alice, contact };
+      return { ...ctx, headers: ctx.ws.as(ctx.staff), contact };
     }
 
-    it("updates explicit fields, clears with null, and emits changes", async () => {
-      const { auth, db, events, alice, contact } = await withAlice();
+    it("updates explicit fields, clears with null, and records names not values", async () => {
+      const { auth, db, events, headers, contact } = await withContact();
       const updated = await auth.api.crmUpdateContact({
         body: { contactId: contact.id, jobTitle: "CEO", phone: "+1 555 0100" },
-        headers: alice.headers,
+        headers,
       });
       expect(updated).toMatchObject({ jobTitle: "CEO", phone: "+1 555 0100" });
       expect(events["contact.updated"]).toHaveBeenLastCalledWith({
         contact: expect.objectContaining({ id: contact.id }),
-        changes: ["jobTitle", "phone"],
+        changes: ["phone", "jobTitle"],
       });
 
       const cleared = await auth.api.crmUpdateContact({
-        body: { contactId: contact.id, phone: null },
-        headers: alice.headers,
+        body: { contactId: contact.id, phone: null, email: "secret.person@example.com" },
+        headers,
       });
       expect(cleared.phone).toBeNull();
       expect(cleared.jobTitle).toBe("CEO");
@@ -437,83 +856,48 @@ describe.each(getTestAdapters())("contacts API on %s", (adapter) => {
       });
       expect(activities).toHaveLength(2);
       // Field names only: values are not copied into the timeline.
-      expect(JSON.stringify(activities)).not.toContain("555");
+      const serialized = JSON.stringify(activities);
+      expect(serialized).not.toContain("555");
+      expect(serialized).not.toContain("secret.person");
     });
 
     it("is a no-op when nothing changes", async () => {
-      const { auth, events, alice, contact } = await withAlice();
+      const { auth, events, headers, contact } = await withContact();
       const same = await auth.api.crmUpdateContact({
-        body: { contactId: contact.id, lifecycleStage: "lead" },
-        headers: alice.headers,
+        body: { contactId: contact.id, lifecycleStage: "lead", firstName: "Ada" },
+        headers,
       });
       expect(same.updatedAt).toEqual(contact.updatedAt);
       expect(events["contact.updated"]).not.toHaveBeenCalled();
     });
 
-    it("cannot change the tenant or another tenant's contact", async () => {
-      const { auth, user, staff, alice, contact } = await withAlice();
-      const bob = await user("bob@example.com");
-      const bobs = await auth.api.crmCreateContact({
-        body: { userId: bob.id },
-        headers: staff.headers,
+    it("cannot change the scope or reach another scope's contact", async () => {
+      const { auth, workspace, staff, headers, contact } = await withContact();
+      const other = await workspace("other");
+      const foreign = await auth.api.crmCreateContact({
+        body: { firstName: "Foreign" },
+        headers: other.as(staff),
       });
 
-      // `userId` is not part of the update schema and is stripped.
-      const body = { contactId: contact.id, userId: bob.id, jobTitle: "x" };
-      const updated = await auth.api.crmUpdateContact({ body, headers: alice.headers });
-      expect(updated.userId).toBe(alice.id);
+      const body = { contactId: contact.id, scopeId: other.scopeId, jobTitle: "x" };
+      const updated = await auth.api.crmUpdateContact({ body, headers });
+      expect(updated.scopeId).toBe(contact.scopeId);
 
       const denied = await notFoundError(
-        auth.api.crmUpdateContact({
-          body: { contactId: bobs.id, jobTitle: "hacked" },
-          headers: alice.headers,
-        }),
+        auth.api.crmUpdateContact({ body: { contactId: foreign.id, jobTitle: "hacked" }, headers }),
       );
       expect(denied.code).toBe(CRM_ERROR_CODES.CONTACT_NOT_FOUND.code);
       const reloaded = await auth.api.crmGetContact({
-        query: { contactId: bobs.id },
-        headers: staff.headers,
+        query: { contactId: foreign.id },
+        headers: other.as(staff),
       });
-      expect(reloaded.jobTitle).toBeNull();
-    });
-
-    it("requires contact:assign to change the owner and validates the owner", async () => {
-      const { auth, user, staff, alice, contact } = await withAlice();
-      const rep = await user(REP_EMAIL);
-      await expect(
-        auth.api.crmUpdateContact({
-          body: { contactId: contact.id, ownerUserId: alice.id },
-          headers: alice.headers,
-        }),
-      ).rejects.toMatchObject({ status: "FORBIDDEN" });
-      await expect(
-        auth.api.crmUpdateContact({
-          body: { contactId: contact.id, ownerUserId: "missing" },
-          headers: staff.headers,
-        }),
-      ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.INVALID_REFERENCE.code } });
-      await expect(
-        auth.api.crmUpdateContact({
-          body: { contactId: contact.id, ownerUserId: rep.id },
-          headers: staff.headers,
-        }),
-      ).resolves.toMatchObject({ ownerUserId: rep.id });
-      // The new owner may now update it (policy uses entity.ownerUserId).
-      await expect(
-        auth.api.crmUpdateContact({
-          body: { contactId: contact.id, description: "Met at conference" },
-          headers: rep.headers,
-        }),
-      ).resolves.toMatchObject({ description: "Met at conference" });
+      expect(reloaded.jobTitle ?? null).toBeNull();
     });
 
     it("enforces configured lifecycle transitions", async () => {
-      const { auth, db, events, alice, contact } = await withAlice();
+      const { auth, db, events, headers, contact } = await withContact();
       const move = (lifecycleStage: "lead" | "customer" | "churned") =>
-        auth.api.crmUpdateContact({
-          body: { contactId: contact.id, lifecycleStage },
-          headers: alice.headers,
-        });
+        auth.api.crmUpdateContact({ body: { contactId: contact.id, lifecycleStage }, headers });
 
       await expect(move("churned")).rejects.toMatchObject({
         body: { code: CRM_ERROR_CODES.INVALID_TRANSITION.code },
@@ -528,7 +912,7 @@ describe.each(getTestAdapters())("contacts API on %s", (adapter) => {
         auth.api.crmUpdateContact({
           // @ts-expect-error runtime validation of an unknown stage
           body: { contactId: contact.id, lifecycleStage: "vip" },
-          headers: alice.headers,
+          headers,
         }),
       ).rejects.toMatchObject({ statusCode: 400 });
 
@@ -548,53 +932,69 @@ describe.each(getTestAdapters())("contacts API on %s", (adapter) => {
 
   describe("delete", () => {
     it("is denied (and concealed) without contact:delete", async () => {
-      const { auth, user } = await setup();
+      const { auth, user, workspace, staff } = await setup();
       const alice = await user("alice@example.com");
+      const ws = await workspace("members", [alice]);
       const contact = await auth.api.crmCreateContact({
-        body: { userId: alice.id },
-        headers: alice.headers,
+        body: { firstName: "Alice", linkedUserId: alice.id },
+        headers: ws.as(staff),
       });
       const denied = await notFoundError(
-        auth.api.crmDeleteContact({ body: { contactId: contact.id }, headers: alice.headers }),
+        auth.api.crmDeleteContact({ body: { contactId: contact.id }, headers: ws.as(alice) }),
       );
       const missing = await notFoundError(
-        auth.api.crmDeleteContact({ body: { contactId: "missing" }, headers: alice.headers }),
+        auth.api.crmDeleteContact({ body: { contactId: "missing" }, headers: ws.as(alice) }),
       );
       expect(denied).toEqual(missing);
       await expect(
-        auth.api.crmGetContact({ query: { contactId: contact.id }, headers: alice.headers }),
+        auth.api.crmGetContact({ query: { contactId: contact.id }, headers: ws.as(alice) }),
       ).resolves.toMatchObject({ id: contact.id });
     });
 
-    it("deletes the contact and its dependent rows, keeping the user", async () => {
-      const { auth, db, events, user, staff } = await setup();
+    it("deletes the contact and its dependent rows only, keeping users, deals, tags and other scopes", async () => {
+      const { auth, db, events, user, workspace, ws, staff } = await setup();
       const alice = await user("alice@example.com");
-      const bob = await user("bob@example.com");
+      const other = await workspace("other");
       const contact = await auth.api.crmCreateContact({
-        body: { userId: alice.id },
-        headers: staff.headers,
+        body: { firstName: "Alice", linkedUserId: alice.id, ownerUserId: staff.id },
+        headers: ws.as(staff),
       });
       const kept = await auth.api.crmCreateContact({
-        body: { userId: bob.id },
-        headers: staff.headers,
+        body: { firstName: "Kept" },
+        headers: ws.as(staff),
       });
-      const deal = await auth.api.crmCreateDeal({ body: { name: "ACME" } });
+      const foreign = await auth.api.crmCreateContact({
+        body: { firstName: "Foreign" },
+        headers: other.as(staff),
+      });
+      const deal = await auth.api.crmCreateDeal({ body: { name: "ACME", scopeId: ws.scopeId } });
       const tag = await db.create<Record<string, unknown>, { id: string }>({
         model: CRM_MODELS.tag,
-        data: { name: "VIP", slug: "vip" },
+        data: { scopeId: ws.scopeId, name: "VIP", slug: "vip" },
       });
-      for (const contactId of [contact.id, kept.id]) {
-        await db.create({ model: CRM_MODELS.note, data: { contactId, content: "note" } });
-        await db.create({ model: CRM_MODELS.contactTag, data: { contactId, tagId: tag.id } });
-        await db.create({ model: CRM_MODELS.dealContact, data: { contactId, dealId: deal.id } });
+      for (const c of [contact, kept, foreign]) {
+        await db.create({
+          model: CRM_MODELS.note,
+          data: { scopeId: c.scopeId, contactId: c.id, content: "note" },
+        });
+        await db.create({ model: CRM_MODELS.contactTag, data: { contactId: c.id, tagId: tag.id } });
+        await db.create({
+          model: CRM_MODELS.dealContact,
+          data: { contactId: c.id, dealId: deal.id },
+        });
       }
 
+      // Deleting from another scope is impossible (concealed).
       await expect(
-        auth.api.crmDeleteContact({ body: { contactId: contact.id }, headers: staff.headers }),
+        auth.api.crmDeleteContact({ body: { contactId: contact.id }, headers: other.as(staff) }),
+      ).rejects.toMatchObject({ status: "NOT_FOUND" });
+
+      await expect(
+        auth.api.crmDeleteContact({ body: { contactId: contact.id }, headers: ws.as(staff) }),
       ).resolves.toEqual({ success: true });
       expect(events["contact.deleted"]).toHaveBeenCalledWith({
         contactId: contact.id,
-        userId: alice.id,
+        scopeId: ws.scopeId,
       });
 
       for (const model of [
@@ -609,17 +1009,27 @@ describe.each(getTestAdapters())("contacts API on %s", (adapter) => {
           db.count({ model, where: [{ field, value: contact.id }] }),
           model,
         ).resolves.toBe(0);
-        // The other contact's rows are untouched.
+        for (const survivor of [kept, foreign]) {
+          await expect(
+            db.count({ model, where: [{ field, value: survivor.id }] }),
+            model,
+          ).resolves.toBeGreaterThan(0);
+        }
+      }
+      for (const [model, id] of [
+        ["user", alice.id],
+        ["user", staff.id],
+        [CRM_MODELS.deal, deal.id],
+        [CRM_MODELS.tag, tag.id],
+        ["organization", ws.scopeId],
+      ] as const) {
         await expect(
-          db.count({ model, where: [{ field, value: kept.id }] }),
+          db.findOne({ model, where: [{ field: "id", value: id }] }),
           model,
-        ).resolves.toBeGreaterThan(0);
+        ).resolves.toBeTruthy();
       }
       await expect(
-        db.findOne({ model: "user", where: [{ field: "id", value: alice.id }] }),
-      ).resolves.toBeTruthy();
-      await expect(
-        auth.api.crmDeleteContact({ body: { contactId: contact.id }, headers: staff.headers }),
+        auth.api.crmDeleteContact({ body: { contactId: contact.id }, headers: ws.as(staff) }),
       ).rejects.toMatchObject({ status: "NOT_FOUND" });
     });
   });
@@ -637,19 +1047,21 @@ describe("contacts API configuration", () => {
       ],
     });
     expect("crmCreateContact" in auth.api).toBe(false);
+    expect("crmLinkContactUser" in auth.api).toBe(false);
     const response = await auth.handler(
       new Request("http://localhost:3000/api/auth/crm/contact/list"),
     );
     expect(response.status).toBe(404);
   });
 
-  it("works without a contact lifecycle", async () => {
+  it("works in single-scope mode without a contact lifecycle", async () => {
     const { auth, signInWithTestUser } = await createCrmTestInstance("sqlite", {
       plugins: [crm({ authorize: () => true })],
     });
-    const { headers, user } = await signInWithTestUser();
-    const contact = await auth.api.crmCreateContact({ body: { userId: user.id }, headers });
+    const { headers } = await signInWithTestUser();
+    const contact = await auth.api.crmCreateContact({ body: { firstName: "Ada" }, headers });
     expect(contact).not.toHaveProperty("lifecycleStage");
+    expect(contact.scopeId).toBe("default");
     const updated = await auth.api.crmUpdateContact({
       body: { contactId: contact.id, jobTitle: "Founder" },
       headers,
@@ -663,10 +1075,13 @@ describe("contacts API configuration", () => {
     });
     const { headers, user } = await signInWithTestUser();
     await expect(
-      auth.api.crmCreateContact({ body: { userId: user.id }, headers }),
+      auth.api.crmCreateContact({ body: { firstName: "A", linkedUserId: user.id }, headers }),
     ).rejects.toMatchObject({ status: "FORBIDDEN" });
     await expect(auth.api.crmListContacts({ query: {}, headers })).rejects.toMatchObject({
       status: "FORBIDDEN",
     });
+    await expect(
+      auth.api.crmGetContact({ query: { linkedUserId: user.id }, headers }),
+    ).rejects.toMatchObject({ status: "NOT_FOUND" });
   });
 });

@@ -6,8 +6,9 @@ import {
   type CrmEntityRef,
   type CrmOrganizationMember,
   type CrmPage,
-  type CrmSubjectRef,
+  type CrmScopeOptions,
   crm,
+  crmOrganizationScope,
 } from "../../src";
 import type { paginationSchema } from "../../src/validation/primitives";
 import { crmAccessProbe } from "../helpers/access-probe";
@@ -19,17 +20,28 @@ describe("CRM API foundation types", () => {
     expectTypeOf<"note:list">().toExtend<CrmAction>();
   });
 
-  it("gives policies the record, tenant and membership lookup", () => {
+  it("gives policies the scope, record, target user and membership lookup", () => {
     crm({
-      authorize: async ({ subject, entity, getOrganizationMember }) => {
-        expectTypeOf(subject).toEqualTypeOf<CrmSubjectRef | undefined>();
+      authorize: async ({ scope, entity, targetUserId, getOrganizationMember }) => {
+        expectTypeOf(scope).toEqualTypeOf<string>();
         expectTypeOf(entity).toEqualTypeOf<CrmEntityRef | undefined>();
+        expectTypeOf(targetUserId).toEqualTypeOf<string | null | undefined>();
+        expectTypeOf<CrmEntityRef["linkedUserId"]>().toEqualTypeOf<string | null | undefined>();
         expectTypeOf(
           getOrganizationMember,
         ).returns.resolves.toEqualTypeOf<CrmOrganizationMember | null>();
         return false;
       },
     });
+  });
+
+  it("accepts application-defined and organization-based scope resolvers", () => {
+    crm({ scope: crmOrganizationScope() });
+    crm({ scope: { resolve: ({ headers }) => headers?.get("x-workspace") ?? null } });
+    expectTypeOf<CrmScopeOptions["resolve"]>().returns.toEqualTypeOf<
+      string | null | undefined | Promise<string | null | undefined>
+    >();
+    expectTypeOf<"contact:link" | "contact:assign">().toExtend<CrmAction>();
   });
 
   it("keeps pagination input typed for HTTP query strings and JSON", () => {

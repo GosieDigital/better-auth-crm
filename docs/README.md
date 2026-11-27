@@ -12,7 +12,7 @@
 |              | [module-conventions.md](architecture/module-conventions.md)               | How a module is laid out, where each concern lives                               |
 |              | [type-system.md](architecture/type-system.md)                             | Inference strategy and type-safety rules                                         |
 |              | [extensibility.md](architecture/extensibility.md)                         | Events, future webhooks/automations/integrations                                 |
-|              | [crm-api-foundation.md](architecture/crm-api-foundation.md)               | Endpoint contract: authorization, tenant scope, validation, errors, lists        |
+|              | [crm-api-foundation.md](architecture/crm-api-foundation.md)               | Endpoint contract: authorization, CRM scope, validation, errors, lists           |
 |              | [multi-tenancy.md](architecture/multi-tenancy.md)                         | Tenancy model and isolation rules                                                |
 |              | [security.md](architecture/security.md)                                   | Authorization and security principles                                            |
 |              | [testing.md](architecture/testing.md)                                     | Test layers, adapter matrix, conventions                                         |

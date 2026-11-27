@@ -16,22 +16,32 @@
 4. **Validate everything at the boundary.** All endpoint input goes through
    Zod schemas. Ids are opaque, bounded strings. JSON properties are bounded
    objects ❓ (a size limit is to be defined with `track`).
-5. **No identity duplication.** The CRM never stores email, name or other
-   identity PII copies. It references Better Auth's `user` instead. Deleting
-   a user cascades to their contact, activities and notes.
+5. **CRM data is not authentication data.** Contacts hold their own CRM
+   fields (name, email, phone) because most contacts never have a login; no
+   field is copied from Better Auth's `user`, and the optional `linkedUserId`
+   only references it. Deleting a Better Auth user never deletes CRM data:
+   references are cleared (`set null` plus a `user.delete.after` hook).
+   Deleting CRM PII is an explicit `crmDeleteContact`. Activities record
+   changed field **names**, never values.
 6. **Rate limiting.** CRM endpoints will declare `rateLimit` rules through the
    plugin's `rateLimit` field ⏳.
 7. **Error hygiene.** Errors use `APIError.from(status, CRM_ERROR_CODES.X)`
    and fixed messages without record data. Requests must not reveal whether
-   a record exists: subject-addressed input is authorized before any read
-   (`FORBIDDEN`), and an id-addressed record that is missing or denied
-   answers the same `<ENTITY>_NOT_FOUND`
+   a record exists: create and list actions are authorized before any read
+   (`FORBIDDEN`), and an id-addressed record that is missing, in another
+   scope or denied answers the same `<ENTITY>_NOT_FOUND`
    ([ADR 0018](../adr/0018-tenant-scoped-access-and-list-contract.md)).
 8. **Events never leak across trust boundaries.** Event handlers are
    server-side configuration. Webhooks, when they exist, will be signed.
 
-9. **Tenant derived from storage.** Policies see the tenant of a record as
-   stored (`core/access.ts`), never as claimed by the client. See
-   [crm-api-foundation.md](crm-api-foundation.md).
+9. **Scope is server-side and structural.** The CRM scope is resolved from
+   the session and headers by application code (never from body or query),
+   added to every query, and never part of an input schema. A client-selected
+   scope must be verified by the resolver. See [multi-tenancy.md](multi-tenancy.md)
+   and [crm-api-foundation.md](crm-api-foundation.md).
+10. **Identity linking is privileged.** `contact:link` is separate from
+    `contact:update`, linking is not possible through update, and one user
+    links to at most one contact per scope. Never grant `contact:link` on
+    existing contacts to ordinary users ([contacts.md](contacts.md#authorization)).
 
 Please report vulnerabilities as described in [SECURITY.md](../../SECURITY.md).

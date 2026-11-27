@@ -1,6 +1,13 @@
 import { organization } from "better-auth/plugins/organization";
 import { describe, expect, it } from "vitest";
-import { CRM_MODELS, type CrmActivity, type CrmContact, type CrmTag, crm } from "../../src";
+import {
+  CRM_MODELS,
+  type CrmAccount,
+  type CrmActivity,
+  type CrmContact,
+  type CrmTag,
+  crm,
+} from "../../src";
 import { betterAuthCapabilities } from "../helpers/better-auth-version";
 import { createCrmTestInstance, getTestAdapters } from "../helpers/test-instance";
 
@@ -29,23 +36,43 @@ describe.each(getTestAdapters())("crm schema on %s", (adapter) => {
       ],
     });
     const { user } = await signInWithTestUser();
+    const scopeId = "workspace-1";
 
+    // A contact needs no Better Auth user …
+    const standalone = await db.create<Record<string, unknown>, CrmContact<"lead" | "customer">>({
+      model: CRM_MODELS.contact,
+      data: { scopeId, firstName: "Ada", email: "ada@example.com" },
+    });
+    expect(standalone).toMatchObject({ scopeId, firstName: "Ada", lifecycleStage: "lead" });
+    expect(standalone.linkedUserId ?? null).toBeNull();
+    expect(standalone.ownerUserId ?? null).toBeNull();
+    // … but may be linked to one.
     const contact = await db.create<Record<string, unknown>, CrmContact<"lead" | "customer">>({
       model: CRM_MODELS.contact,
-      data: { userId: user.id },
+      data: { scopeId, lastName: "Linked", linkedUserId: user.id, ownerUserId: user.id },
     });
-    expect(contact.userId).toBe(user.id);
-    expect(contact.lifecycleStage).toBe("lead");
+    expect(contact.linkedUserId).toBe(user.id);
+
+    const account = await db.create<Record<string, unknown>, CrmAccount>({
+      model: CRM_MODELS.account,
+      data: { scopeId, name: "Acme Corp" },
+    });
+    expect(account).toMatchObject({ scopeId, name: "Acme Corp" });
 
     const activity = await db.create<Record<string, unknown>, CrmActivity>({
       model: CRM_MODELS.activity,
-      data: { contactId: contact.id, type: "feature_used", properties: { feature: "analytics" } },
+      data: {
+        scopeId,
+        contactId: contact.id,
+        type: "feature_used",
+        properties: { feature: "analytics" },
+      },
     });
     expect(activity.contactId).toBe(contact.id);
 
     const deal = await db.create<Record<string, unknown>, { id: string; pipeline: string }>({
       model: CRM_MODELS.deal,
-      data: { name: "ACME", stage: "open" },
+      data: { scopeId, name: "ACME", stage: "open", accountId: account.id },
     });
     expect(deal.pipeline).toBe("deal");
     await db.create({
@@ -55,8 +82,15 @@ describe.each(getTestAdapters())("crm schema on %s", (adapter) => {
 
     const tag = await db.create<Record<string, unknown>, CrmTag>({
       model: CRM_MODELS.tag,
-      data: { name: "Enterprise", slug: "enterprise" },
+      data: { scopeId, name: "Enterprise", slug: "enterprise" },
     });
+    // Tag slugs are unique per scope, not globally.
+    await expect(
+      db.create({
+        model: CRM_MODELS.tag,
+        data: { scopeId: "workspace-2", name: "Enterprise", slug: "enterprise" },
+      }),
+    ).resolves.toBeDefined();
     await db.create({
       model: CRM_MODELS.contactTag,
       data: { contactId: contact.id, tagId: tag.id },
@@ -82,21 +116,27 @@ describe.each(getTestAdapters())("crm schema on %s", (adapter) => {
   });
 
   it("creates contacts without a lifecycle column when no contact model is configured", async () => {
-    const { db, signInWithTestUser } = await createCrmTestInstance(adapter, { plugins: [crm()] });
-    const { user } = await signInWithTestUser();
+    const { db } = await createCrmTestInstance(adapter, { plugins: [crm()] });
     const contact = await db.create<Record<string, unknown>, Record<string, unknown>>({
       model: CRM_MODELS.contact,
-      data: { userId: user.id },
+      data: { scopeId: "default", firstName: "Ada" },
     });
     expect(contact).not.toHaveProperty("lifecycleStage");
   });
 
-  it("enforces one contact per user", async () => {
-    const { db, signInWithTestUser } = await createCrmTestInstance(adapter, { plugins: [crm()] });
-    const { user } = await signInWithTestUser();
-    await db.create({ model: CRM_MODELS.contact, data: { userId: user.id } });
-    await expect(
-      db.create({ model: CRM_MODELS.contact, data: { userId: user.id } }),
-    ).rejects.toThrow();
+  it("has no structural dependency of contacts or accounts on Better Auth identity", () => {
+    const { schema } = crm({ accounts: true });
+    for (const model of [CRM_MODELS.contact, CRM_MODELS.account]) {
+      const fields = schema[model]?.fields ?? {};
+      expect(Object.keys(fields)).not.toContain("userId");
+      expect(Object.keys(fields)).not.toContain("organizationId");
+      for (const [name, field] of Object.entries(fields)) {
+        if (field.references?.model === "user" || field.references?.model === "organization") {
+          expect(field.required, `${model}.${name}`).toBe(false);
+          expect(field.references.onDelete, `${model}.${name}`).toBe("set null");
+        }
+      }
+      expect(fields.scopeId?.required).toBe(true);
+    }
   });
 });

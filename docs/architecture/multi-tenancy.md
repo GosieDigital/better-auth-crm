@@ -1,56 +1,115 @@
-# Multi-tenancy strategy
+# CRM scope (multi-tenancy)
 
-## The tenancy model
+> Decision record: [ADR 0019](../adr/0019-independent-crm-domain-and-scope.md).
 
-`better-auth-crm` is an **operator CRM**. It describes the application's
-customers (users and organizations) from the point of view of the team that
-runs the application. There is one CRM per Better Auth instance.
+## Four separate concepts
 
-| Concept                          | Mapping                                                    |
-| -------------------------------- | ---------------------------------------------------------- |
-| Your customer (person)           | Better Auth `user` → `crmContact`                          |
-| Your customer (company / tenant) | Better Auth `organization` → `crmAccount`                  |
-| Who may use the CRM              | Decided by the `authorize` policy (for example staff only) |
+| Concept               | What it answers                       | Where it lives                                        |
+| --------------------- | ------------------------------------- | ----------------------------------------------------- |
+| **CRM identity**      | Who is this contact / account?        | The CRM record's own fields (`firstName`, `name`, …)  |
+| **Authentication**    | Who is calling, and can they log in?  | Better Auth `user` / `session`                        |
+| **Ownership**         | Which operator is responsible?        | `ownerUserId` (a Better Auth user acting as operator) |
+| **Scope (isolation)** | Which CRM does this record belong to? | `scopeId` on every CRM-owned record                   |
 
-So in a multi-tenant SaaS, **tenants are subjects of the CRM, not owners of
-separate CRMs.**
+None of them is derived from another. A contact is not a user, a scope is
+not a user, and a scope is not necessarily an organization.
 
-A **tenant-scoped CRM** is explicitly out of scope for the MVP. That would be
-a product where each organization manages its own contacts, and it would need
-an owning-organization column on every table plus scoped tags and segments
-([ADR 0009](../adr/0009-mvp-scope.md)). The schema does not add speculative
-scope columns.
+## What a scope is
+
+A scope is an **opaque, application-defined string** stored as `scopeId` on
+every CRM-owned record (contacts, accounts, deals, activities, notes, tags).
+It can mean whatever your product needs:
+
+- one CRM for the whole application (single-scope mode, the default);
+- a SaaS tenant or workspace;
+- an agency's client workspace;
+- a sales team or business unit;
+- a Better Auth organization.
+
+The plugin owns **no** workspace/tenant table and no membership model. It
+does not claim to be a tenant-management system: creating workspaces,
+inviting members and assigning roles stay in your application (or in Better
+Auth's `organization` plugin).
+
+## Resolving the scope
+
+The scope of every HTTP request is resolved **server-side**:
+
+```ts
+crm({
+  // 1. Default: omit `scope` → single-scope mode, every record in "default".
+
+  // 2. Better Auth organizations as the scope source (membership re-checked):
+  scope: crmOrganizationScope(),
+
+  // 3. Your own resolver, e.g. a workspace chosen by the client and verified:
+  scope: {
+    async resolve({ session, headers }) {
+      const workspaceId = headers?.get("x-workspace-id");
+      if (!workspaceId) return null;
+      return (await isWorkspaceMember(session.user.id, workspaceId)) ? workspaceId : null;
+    },
+  },
+});
+```
+
+The resolver receives `{ session, headers, getOrganizationMember }` — never
+the request body or query. Returning `null`, `undefined` or `""` denies the
+request with `403 SCOPE_NOT_RESOLVED` before any database read or policy call.
+
+> ⚠️ If the client selects the scope (a header, a cookie, a subdomain), the
+> resolver **must verify** that the caller may use it. The resolver is a
+> trust boundary; the `authorize` policy additionally receives the resolved
+> `scope` and can apply finer rules.
+
+Trusted, server-only endpoints (deal writes today) have no session; trusted
+code names the scope explicitly with `scopeId`. It is optional in
+single-scope mode (and must then be `"default"`) and required when a
+resolver is configured (`400 INVALID_SCOPE` otherwise).
 
 ## Isolation rules (apply to every endpoint)
 
-1. **HTTP endpoints always authenticate** (`sessionMiddleware`) and always
-   authorize. With no `authorize` policy, every action is denied.
-2. **Self-service is subject-bound.** If the application lets users read or
-   write their own CRM data, the policy must compare the subject against the
-   session: `subject.userId === session.user.id`, or for an organization,
-   membership checked via the organization plugin. These checks are done in
-   the policy, not by trusting client-supplied ids.
-3. **Lookups go through the Better Auth identity.** Inputs use `userId` or
-   `organizationId`, and services resolve the CRM row
-   (`findCrmSubjectRecord`). CRM-owned records addressed by id are loaded
-   through `findCrmRecord`, which authorizes against the tenant **stored on
-   the record**. Ids cannot be probed: missing and denied look the same.
-4. **List endpoints are scoped and authorized once.** Listing is its own
-   action (`contact:list`, `account:list`, `deal:list`). Allowing
-   `contact:read` for a subject never implies listing contacts. A list is
-   authorized for its scope (a subject, or operator-wide), and the query is
-   constrained to that scope.
-5. **Relationships check both sides.** Both records must be in the caller's
-   permitted context (`assertCrmReference`).
+1. **HTTP endpoints always authenticate** (`sessionMiddleware`), resolve the
+   scope and authorize. With no `authorize` policy every action is denied:
+   a session alone never grants access.
+2. **Scope is structural.** Every lookup adds `scopeId = <resolved scope>` to
+   its `where` (`core/access.ts`). A record in another scope is never loaded,
+   so it is indistinguishable from a missing id (`404 <ENTITY>_NOT_FOUND`).
+3. **Scope is immutable and never client input.** Services write `scopeId`
+   from the resolved scope; no create or update schema contains it; unknown
+   keys are stripped.
+4. **Lists are scoped and authorized once.** `crmListWhere(crmScopeWhere(access), filters)`
+   ANDs the scope with explicit equality filters, so filters can only narrow.
+   Listing is its own action (`contact:list`); reading one record never
+   implies listing.
+5. **Relationships stay inside one scope.** `assertCrmReference` loads the
+   referenced record in the same scope (`400 INVALID_REFERENCE` otherwise).
+6. **Self-service is a policy decision.** "A user may read their own contact"
+   is expressed with the contact's optional `linkedUserId`
+   (`entity.linkedUserId === session.user.id`), not by making the user the
+   tenant.
 
-The tenant of each record and the helpers are described in
-[crm-api-foundation.md](crm-api-foundation.md#2-tenant-isolation).
+## Choosing a setup
+
+| Application                                  | Setup                                                              |
+| -------------------------------------------- | ------------------------------------------------------------------ |
+| One CRM, operated by your staff              | No `scope` option; `authorize` restricts to staff.                 |
+| SaaS where each organization has its own CRM | `scope: crmOrganizationScope()`; policy by member role.            |
+| Agency / workspaces not modeled as orgs      | Custom resolver backed by your workspace membership table.         |
+| Hybrid                                       | Custom resolver that maps your workspace ↔ organization as needed. |
+
+## Limits (current implementation)
+
+- One scope per request. Cross-scope reporting needs one request per scope
+  (or trusted server code).
+- No scope table, so the plugin cannot validate that a scope id "exists";
+  that is the resolver's job.
+- Uniqueness within a scope (tag slugs on Better Auth 1.6, one linked contact
+  per user) is enforced by check-then-insert in the service.
 
 ## Tests
 
-`tests/integration/access.test.ts` covers the foundation (cross-user and
-cross-organization isolation, concealment, relation checks, scoped lists).
-`tests/integration` will also include **cross-tenant tests** for every endpoint:
-user A must not read or modify user B's or organization B's CRM data under a
-self-service policy. These tests are required in the PR that adds the
-endpoint.
+`tests/integration/access.test.ts` (resolver denial, client-selected scope
+verification, organization scope, cross-scope isolation and relationships),
+`tests/integration/contacts.test.ts` (scope isolation for every contact
+endpoint) and `tests/unit/scope.test.ts`.

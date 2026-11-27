@@ -1,21 +1,32 @@
 /**
- * A CRM contact: the customer-relationship profile of one Better Auth user.
+ * A CRM contact: a person the CRM tracks — a lead, customer, partner or any
+ * other external person. A contact is **not** a Better Auth user: it needs
+ * no account, credentials, session or organization membership.
  *
- * Identity data (name, email, image) is **not** duplicated here; it is read
- * from the Better Auth `user` model via `userId`. `userId` is the contact's
- * tenant and never changes after creation.
+ * - `scopeId`: the CRM scope the contact belongs to; set at creation from the
+ *   server-resolved scope and never changed.
+ * - `ownerUserId`: the CRM operator (a Better Auth user) the contact is
+ *   assigned to. Assignment, not identity.
+ * - `linkedUserId`: optional link to the Better Auth user this person *is*,
+ *   if they have one. Managed by the link/unlink endpoints.
  *
  * `lifecycleStage` exists only when `lifecycle.models.contact` is configured;
  * `Stage` is then the union of its stage ids.
  */
 export interface CrmContactBase {
   id: string;
-  userId: string;
-  /** Better Auth user responsible for the contact (e.g. an account manager). */
-  ownerUserId?: string | null;
-  jobTitle?: string | null;
+  scopeId: string;
+  firstName?: string | null;
+  lastName?: string | null;
+  /** Lower-cased. Not unique: duplicates are allowed (merging is a future feature). */
+  email?: string | null;
   phone?: string | null;
+  jobTitle?: string | null;
   description?: string | null;
+  /** CRM operator (Better Auth user) responsible for the contact. */
+  ownerUserId?: string | null;
+  /** Better Auth user this contact is linked to, if any. */
+  linkedUserId?: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -27,29 +38,58 @@ type StageField<Stage extends string, Nullable = never> = [Stage] extends [never
   ? unknown
   : { lifecycleStage?: Stage | Nullable };
 
-/** Input of `crmCreateContact`. */
+/**
+ * Input of `crmCreateContact`. At least one of `firstName`, `lastName` or
+ * `email` is required (checked at runtime). `ownerUserId` additionally
+ * requires `contact:assign`, `linkedUserId` requires `contact:link`.
+ */
 export type CreateContactInput<Stage extends string = never> = {
-  userId: string;
-  ownerUserId?: string;
-  jobTitle?: string;
+  firstName?: string;
+  lastName?: string;
+  email?: string;
   phone?: string;
+  jobTitle?: string;
   description?: string;
+  ownerUserId?: string;
+  linkedUserId?: string;
 } & StageField<Stage>;
 
-/** Input of `crmUpdateContact`. `null` clears an optional field; omitted fields are unchanged. */
+/**
+ * Input of `crmUpdateContact`. `null` clears an optional field; omitted
+ * fields are unchanged. `scopeId` and `linkedUserId` cannot be changed here.
+ */
 export type UpdateContactInput<Stage extends string = never> = {
   contactId: string;
-  ownerUserId?: string | null;
-  jobTitle?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
+  email?: string | null;
   phone?: string | null;
+  jobTitle?: string | null;
   description?: string | null;
+  ownerUserId?: string | null;
 } & StageField<Stage>;
+
+/** Query of `crmGetContact`: by CRM id or by the linked Better Auth user. */
+export type GetContactInput = { contactId: string } | { linkedUserId: string };
+
+/** Body of `crmLinkContactUser`. */
+export interface LinkContactUserInput {
+  contactId: string;
+  userId: string;
+}
+
+/** Body of `crmUnlinkContactUser`. */
+export interface UnlinkContactUserInput {
+  contactId: string;
+}
 
 /** Query of `crmListContacts`. Dates accept `Date` or ISO 8601 strings. */
 export type ListContactsInput<Stage extends string = never> = {
   limit?: number | string;
   cursor?: string;
   ownerUserId?: string;
+  linkedUserId?: string;
+  email?: string;
   createdAfter?: Date | string;
   createdBefore?: Date | string;
 } & StageField<Stage>;

@@ -6,17 +6,17 @@ external integrations.
 
 ## Extension points
 
-| Extension point           | Status     | Mechanism                                                                                                                                                |
-| ------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **New modules**           | ✅         | `CrmModuleDefinition` + static registry ([module conventions](module-conventions.md))                                                                    |
-| **Typed domain events**   | ✅ partial | `CrmEventMap<M>` + `events` option. Emitted today: `contact.created/updated/deleted`, `deal.created`, `deal.won`, `deal.lost`, `lifecycle.stageChanged`. |
-| **Lifecycle models**      | ✅         | `lifecycle.models` ([lifecycle.md](lifecycle.md)). New entity kinds go through the reserved `entity` field.                                              |
-| **Custom activity types** | ✅ types   | Open strings outside the reserved `crm.` prefix, typed by augmenting `CrmActivityTypeRegistry`.                                                          |
-| **Schema customization**  | ✅         | `schema` option (Better Auth `mergeSchema` convention)                                                                                                   |
-| **Authorization policy**  | 🧱         | `authorize` option + `crmStatements` / `crmAccessControl`                                                                                                |
-| **Better Auth hooks**     | ⏳         | `hooks.before/after` and `databaseHooks` returned from `init` (for example, contact provisioning on user creation)                                       |
-| **Custom attributes**     | ⏳         | ADR 0008                                                                                                                                                 |
-| **Segments**              | ⏳         | Filter AST compiled to adapter `where` clauses                                                                                                           |
+| Extension point           | Status     | Mechanism                                                                                                                                                                |
+| ------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **New modules**           | ✅         | `CrmModuleDefinition` + static registry ([module conventions](module-conventions.md))                                                                                    |
+| **Typed domain events**   | ✅ partial | `CrmEventMap<M>` + `events` option. Emitted today: `contact.created/updated/deleted/linked/unlinked`, `deal.created`, `deal.won`, `deal.lost`, `lifecycle.stageChanged`. |
+| **Lifecycle models**      | ✅         | `lifecycle.models` ([lifecycle.md](lifecycle.md)). New entity kinds go through the reserved `entity` field.                                                              |
+| **Custom activity types** | ✅ types   | Open strings outside the reserved `crm.` prefix, typed by augmenting `CrmActivityTypeRegistry`.                                                                          |
+| **Schema customization**  | ✅         | `schema` option (Better Auth `mergeSchema` convention)                                                                                                                   |
+| **Authorization policy**  | 🧱         | `authorize` option + `crmStatements` / `crmAccessControl`                                                                                                                |
+| **Better Auth hooks**     | ✅ partial | `databaseHooks` returned from `init`: `user.delete.after` clears contact references. Contact provisioning on user creation stays an application hook.                    |
+| **Custom attributes**     | ⏳         | ADR 0008                                                                                                                                                                 |
+| **Segments**              | ⏳         | Filter AST compiled to adapter `where` clauses                                                                                                                           |
 
 ## Events as the integration backbone
 

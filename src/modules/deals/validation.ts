@@ -9,6 +9,7 @@ export const dealAmountSchema = z.number().int().min(0).max(Number.MAX_SAFE_INTE
 export const currencySchema = z.string().regex(/^[A-Z]{3}$/, "Expected an ISO 4217 code");
 
 const dealFields = {
+  scopeId: idSchema.optional(),
   name: dealNameSchema,
   amount: dealAmountSchema.optional(),
   currency: currencySchema.optional(),
@@ -48,6 +49,7 @@ export function moveDealStageInputSchema(lifecycle: ResolvedLifecycle) {
     ...new Set(pipelines.flatMap((key) => lifecycle.models[key]?.stageIds ?? [])),
   ] as [string, ...string[]];
   return z.object({
+    scopeId: idSchema.optional(),
     dealId: idSchema,
     pipeline: z.enum(pipelines).optional(),
     stage: z.enum(allStages),

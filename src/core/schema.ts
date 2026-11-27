@@ -44,6 +44,19 @@ export function timestampFields() {
 }
 
 /**
+ * `scopeId`: the CRM scope a record belongs to (see core/scope.ts). Required,
+ * indexed, set once by the service from the server-resolved scope and never
+ * part of an update. It is an opaque application-defined value — **not** a
+ * foreign key — so a scope can be a workspace, a tenant or an organization
+ * without the CRM owning a tenant table.
+ */
+export function scopeField() {
+  return {
+    scopeId: { type: "string", required: true, index: true },
+  } as const satisfies Record<string, DBFieldAttribute>;
+}
+
+/**
  * Optional foreign keys to the CRM subject tables (contact, account, deal),
  * included only for the subject modules that are enabled.
  *

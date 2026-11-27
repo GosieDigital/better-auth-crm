@@ -49,7 +49,8 @@ src/
 │   ├── options.ts         CrmOptions<M>, resolveCrmOptions()
 │   ├── module.ts          CrmModuleDefinition contract + module ids
 │   ├── compose.ts         Enabled modules, dependency rules, schema building
-│   ├── schema.ts          Model names, shared fields (timestamps, subject FKs, lifecycleStage)
+│   ├── schema.ts          Model names, shared fields (scopeId, timestamps, subject FKs, lifecycleStage)
+│   ├── scope.ts           CRM scope resolution (single-scope default, crmOrganizationScope)
 │   ├── endpoints.ts       Endpoint path conventions (crmPath)
 │   ├── errors.ts          CRM_ERROR_CODES, CrmConfigurationError (client-safe)
 │   └── events.ts          CrmEventMap<M>, emitCrmEvent()
@@ -64,7 +65,7 @@ src/
 │   ├── custom-attributes/ Planned: draft types only
 │   └── segments/          Planned: draft types only
 ├── permissions/           Access-control statements and authorize policy
-├── validation/            Shared Zod primitives (ids, subjects, pagination)
+├── validation/            Shared Zod primitives (ids, pagination)
 ├── types/index.ts         Public type barrel
 └── utils/                 Small pure helpers (slug)
 scripts/compat.sh          Full suite against chosen Better Auth versions

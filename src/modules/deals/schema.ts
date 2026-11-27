@@ -1,9 +1,10 @@
 import type { CrmSchema } from "../../core/compat";
 import type { ResolvedCrmOptions } from "../../core/options";
-import { CRM_MODELS, timestampFields } from "../../core/schema";
+import { CRM_MODELS, scopeField, timestampFields } from "../../core/schema";
 
 /**
  * Deals are standalone records: they do not require an account or contacts.
+ * - `scopeId` is the CRM scope; linked accounts/contacts must share it.
  * - `pipeline` stores the lifecycle model key, `stage` the stage id.
  * - `accountId` (optional, set null on delete) exists when accounts are enabled.
  * - Contacts relate many-to-many through `crmDealContact` (contacts enabled).
@@ -13,6 +14,7 @@ export function dealSchema(options: ResolvedCrmOptions): CrmSchema {
   const schema: CrmSchema = {
     [CRM_MODELS.deal]: {
       fields: {
+        ...scopeField(),
         name: { type: "string", required: true },
         pipeline: {
           type: "string",

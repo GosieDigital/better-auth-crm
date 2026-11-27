@@ -147,17 +147,17 @@ pnpm add better-auth-crm better-auth
 // auth.ts
 import { betterAuth } from "better-auth";
 import { organization } from "better-auth/plugins/organization";
-import { crm } from "better-auth-crm";
+import { crm, crmOrganizationScope } from "better-auth-crm";
 
 export const auth = betterAuth({
   database: /* any Better Auth adapter */,
   plugins: [
-    organization(), // only required when `accounts: true`
+    organization(), // optional: one possible source of CRM scope
     crm({
-      accounts: true,
       deals: true,
       activities: true,
       lifecycle: { models: { deal: { stages: ["open", "won", "lost"] } } },
+      scope: crmOrganizationScope(), // optional; omit for a single CRM ("default" scope)
       authorize: ({ session, action }) => isStaff(session.user), // your policy (HTTP endpoints)
       events: { "deal.won": ({ deal }) => notifySales(deal) },
     }),
@@ -165,11 +165,18 @@ export const auth = betterAuth({
 });
 
 // HTTP endpoints (session + authorize), also callable server-side with headers.
-const contact = await auth.api.crmCreateContact({ body: { userId: user.id, jobTitle: "CTO" }, headers });
+// Contacts are CRM records: no Better Auth user needed. Linking one is optional.
+const contact = await auth.api.crmCreateContact({
+  body: { firstName: "Ada", lastName: "Lovelace", email: "ada@example.com", jobTitle: "CTO" },
+  headers,
+});
+await auth.api.crmLinkContactUser({ body: { contactId: contact.id, userId: user.id }, headers });
 
-// Trusted server code only: these endpoints have no HTTP route.
-const deal = await auth.api.crmCreateDeal({ body: { name: "ACME", amount: 120_000, currency: "EUR" } });
-await auth.api.crmMoveDealStage({ body: { dealId: deal.id, stage: "won" } });
+// Trusted server code only: these endpoints have no HTTP route and name the scope.
+const deal = await auth.api.crmCreateDeal({
+  body: { scopeId: organizationId, name: "ACME", amount: 120_000, currency: "EUR" },
+});
+await auth.api.crmMoveDealStage({ body: { scopeId: organizationId, dealId: deal.id, stage: "won" } });
 ```
 
 ```ts
@@ -247,7 +254,7 @@ See [docs/architecture/testing.md](docs/architecture/testing.md).
 
 1. **Foundation**: architecture, schema, tooling, docs. ✅
 2. **Lifecycle & compatibility**: configurable lifecycles, transitions, deal scaffolding, Better Auth 1.6–1.8 matrix. ✅ (current)
-3. **CRM API foundation** (authorization, tenant scope, lists) ✅ and **Contacts API** ✅, then **Accounts**.
+3. **CRM API foundation** (authorization, CRM scope, lists) ✅, **Contacts API** ✅ (independent of Better Auth users, [ADR 0019](docs/adr/0019-independent-crm-domain-and-scope.md)), then **Accounts**.
 4. **Deals, part 2**: get/list/update/delete, HTTP endpoints, contact/account linking.
 5. **Activities**: `track` and timeline listing. Then **notes & tags** endpoints.
 6. **Custom attributes** (after ADR 0008), then **segments**.

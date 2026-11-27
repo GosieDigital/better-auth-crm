@@ -1,17 +1,19 @@
 # CRM API foundation
 
-> **Status:** ✅ implemented foundation, no CRUD endpoints yet. This is the
-> contract that the Contacts, Accounts and Deals endpoints must follow.
-> Decision record: [ADR 0018](../adr/0018-tenant-scoped-access-and-list-contract.md).
+> **Status:** ✅ implemented; used by the Contacts API. This is the contract
+> that the Contacts, Accounts and Deals endpoints must follow.
+> Decision records: [ADR 0018](../adr/0018-tenant-scoped-access-and-list-contract.md),
+> [ADR 0019](../adr/0019-independent-crm-domain-and-scope.md) (scope).
 
-| Concern                     | Where                                                                                                                                       |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Authorization               | `src/permissions/authorize.ts`, `src/permissions/statements.ts`                                                                             |
-| Tenant-scoped access        | `src/core/access.ts`                                                                                                                        |
-| Lists (filters, pagination) | `src/core/listing.ts`                                                                                                                       |
-| Shared input schemas        | `src/validation/primitives.ts`                                                                                                              |
-| Error codes                 | `src/core/errors.ts`                                                                                                                        |
-| Tests                       | `tests/unit/permissions.test.ts`, `tests/unit/listing.test.ts`, `tests/integration/access.test.ts`, `tests/type-tests/foundation.test-d.ts` |
+| Concern                     | Where                                                                                                                                                                   |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Authorization               | `src/permissions/authorize.ts`, `src/permissions/statements.ts`                                                                                                         |
+| Scope resolution            | `src/core/scope.ts`                                                                                                                                                     |
+| Scoped access               | `src/core/access.ts`                                                                                                                                                    |
+| Lists (filters, pagination) | `src/core/listing.ts`                                                                                                                                                   |
+| Shared input schemas        | `src/validation/primitives.ts`                                                                                                                                          |
+| Error codes                 | `src/core/errors.ts`                                                                                                                                                    |
+| Tests                       | `tests/unit/permissions.test.ts`, `tests/unit/listing.test.ts`, `tests/unit/scope.test.ts`, `tests/integration/access.test.ts`, `tests/type-tests/foundation.test-d.ts` |
 
 `tests/helpers/access-probe.ts` is a test-only plugin whose endpoints show the
 intended endpoint shape end to end. Copy from it.
@@ -24,77 +26,71 @@ server-only surfaces have different trust.
 
 **Callers are explicit.** Every endpoint builds a `CrmAccess` first:
 
-| Endpoint kind                                     | Constructor                      | Policy           | Missing session                       |
-| ------------------------------------------------- | -------------------------------- | ---------------- | ------------------------------------- |
-| HTTP (`crmPath(...)`, `use: [sessionMiddleware]`) | `crmSessionAccess(ctx, options)` | always consulted | `401 UNAUTHORIZED` (defense in depth) |
-| Server-only (`SERVER_ONLY_METADATA`, no path)     | `crmTrustedAccess(ctx, options)` | not consulted    | n/a                                   |
+| Endpoint kind                                     | Constructor                                    | Scope                                            | Policy           | Missing session                       |
+| ------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------ | ---------------- | ------------------------------------- |
+| HTTP (`crmPath(...)`, `use: [sessionMiddleware]`) | `await crmSessionAccess(ctx, options)`         | resolved server-side (`403 SCOPE_NOT_RESOLVED`)  | always consulted | `401 UNAUTHORIZED` (defense in depth) |
+| Server-only (`SERVER_ONLY_METADATA`, no path)     | `crmTrustedAccess(ctx, options, body.scopeId)` | explicit from trusted code (`400 INVALID_SCOPE`) | not consulted    | n/a                                   |
 
 **Policy context** (`CrmAuthorizeContext`):
 
-| Field                          | Meaning                                                                                                                                                                                                                                                 |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `action`                       | `"<resource>:<action>"` from `crmStatements`. `contact`, `account` and `deal` now have a separate **`list`** action: reading one subject never implies enumerating.                                                                                     |
-| `session`                      | Caller's Better Auth session.                                                                                                                                                                                                                           |
-| `subject`                      | Tenant of the target: `{ userId }` or `{ organizationId }`. For id-addressed records it is **derived from the stored record**, never from input. Absent for collection-wide actions and for records not linked to a tenant (a deal without an account). |
-| `entity`                       | `{ type, id, ownerUserId? }` when the action concerns one stored record.                                                                                                                                                                                |
-| `getOrganizationMember(orgId)` | The caller's `member` row from Better Auth's `organization` plugin (same lookup as Better Auth's `requireOrgRole`), memoized per request. `null` if not a member or the plugin is not installed. `role` is the raw, possibly comma-separated, string.   |
+| Field                          | Meaning                                                                                                                                                                                                                                               |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `action`                       | `"<resource>:<action>"` from `crmStatements`. `contact`, `account` and `deal` now have a separate **`list`** action: reading one subject never implies enumerating.                                                                                   |
+| `session`                      | Caller's Better Auth session.                                                                                                                                                                                                                         |
+| `scope`                        | The request's CRM scope, resolved server-side. Records outside it are never loaded, so the policy never sees them.                                                                                                                                    |
+| `entity`                       | `{ type, id, scopeId, ownerUserId?, linkedUserId? }` (from the stored record) when the action concerns one record. `linkedUserId` exists for contacts.                                                                                                |
+| `targetUserId`                 | The Better Auth user being assigned (`contact:assign`) or linked (`contact:link`); `null` when unassigning/unlinking.                                                                                                                                 |
+| `getOrganizationMember(orgId)` | The caller's `member` row from Better Auth's `organization` plugin (same lookup as Better Auth's `requireOrgRole`), memoized per request. `null` if not a member or the plugin is not installed. `role` is the raw, possibly comma-separated, string. |
 
-Example policy (staff can do everything; members work on their
-organization's deals; users read their own contact):
+Example policy, with `scope: crmOrganizationScope()` (the scope is the
+active organization; admins do everything, members work on deals, anyone
+reads the contact linked to them):
 
 ```ts
-authorize: async ({ action, session, subject, getOrganizationMember }) => {
-  if (isStaff(session.user)) return true;
-  if (!subject) return false; // collection-wide or tenant-less records: staff only
-  if ("userId" in subject) return action === "contact:read" && subject.userId === session.user.id;
-  return (
-    action.startsWith("deal:") && (await getOrganizationMember(subject.organizationId)) !== null
-  );
+authorize: async ({ action, session, scope, entity, getOrganizationMember }) => {
+  const member = await getOrganizationMember(scope);
+  if (member?.role.split(",").includes("admin")) return true;
+  if (action.startsWith("deal:")) return member !== null;
+  return action === "contact:read" && entity?.linkedUserId === session.user.id;
 };
 ```
 
 The plugin ships no default policy and no permission DSL. Roles built with
 `crmAccessControl.newRole(...)` remain an option inside the policy.
 
-## 2. Tenant isolation
+## 2. Scope isolation
 
-The CRM is an **operator CRM** ([multi-tenancy.md](multi-tenancy.md)): users
-and organizations are the CRM's _subjects_, not owners of separate CRMs. The
-"tenant" of a record is the Better Auth identity it describes. No new tenancy
-columns or tables exist.
-
-| Record                                | Tenant (`subject`)                                                         |
-| ------------------------------------- | -------------------------------------------------------------------------- |
-| `crmContact`                          | `{ userId }`                                                               |
-| `crmAccount`                          | `{ organizationId }`                                                       |
-| `crmDeal`                             | `{ organizationId }` of its account, if `accountId` is set; otherwise none |
-| notes, activities, tag assignments ⏳ | the tenant of the contact/account/deal they attach to                      |
+Every CRM-owned record has a required, immutable `scopeId`
+([multi-tenancy.md](multi-tenancy.md)). Every `CrmAccess` carries exactly one
+scope, and the helpers below add `scopeId = access.scopeId` to every query.
+Authentication identity is never used as the scope, and no helper addresses
+records by a Better Auth user or organization id from the input.
 
 Access helpers (`src/core/access.ts`):
 
-| Helper                                                   | Use for                                                                                      | Not found / denied                                                  |
-| -------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `authorizeCrmAction(access, { action, subject? })`       | Collection actions (`deal:list`) and subject-addressed input. Runs **before** any read.      | `403 FORBIDDEN`                                                     |
-| `findCrmSubjectRecord(access, { subject, action })`      | Contact of a user / account of an organization (the preferred addressing). Authorizes first. | `403 FORBIDDEN`, then `404 CONTACT_NOT_FOUND` / `ACCOUNT_NOT_FOUND` |
-| `findCrmRecord(access, { type, id, action })`            | Any id-addressed contact/account/deal. Loads, derives the tenant, authorizes.                | `404 <ENTITY>_NOT_FOUND` for **both** missing and denied            |
-| `assertCrmReference(access, { type, id, action })`       | The _other_ side of a relationship in a write.                                               | `400 INVALID_REFERENCE` for both missing and denied                 |
-| `assertCrmRelationshipAbsent(adapter, { model, where })` | Before inserting a relationship row.                                                         | `409 DUPLICATE_RELATIONSHIP`                                        |
+| Helper                                                           | Use for                                                                                                  | Not found / denied                                            |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `authorizeCrmAction(access, { action, entity?, targetUserId? })` | Create and collection actions (before any read), and extra checks on a loaded record (`assign`, `link`). | `403 FORBIDDEN`                                               |
+| `findCrmRecord(access, { type, id, action })`                    | Any id-addressed contact/account/deal. Loads **within the scope**, authorizes against the stored record. | `404 <ENTITY>_NOT_FOUND` for missing, out-of-scope and denied |
+| `findCrmRecordWhere(access, { type, action, where })`            | Same, by another field unique within the scope (a contact's `linkedUserId`).                             | as above                                                      |
+| `assertCrmReference(access, { type, id, action })`               | The _other_ side of a relationship in a write; must be in the same scope.                                | `400 INVALID_REFERENCE` for every case                        |
+| `assertBetterAuthUser(access, userId)`                           | An owner / linked-user reference. Reads only existence.                                                  | `400 INVALID_REFERENCE`                                       |
+| `crmScopeWhere(access)`                                          | The scope clause for list queries and scoped writes.                                                     | n/a                                                           |
+| `assertCrmRelationshipAbsent(adapter, { model, where })`         | Before inserting a relationship row.                                                                     | `409 DUPLICATE_RELATIONSHIP`                                  |
 
 Rules:
 
-1. **No id-only access.** A handler never reads a record by id with the raw
+1. **No unscoped access.** A handler never reads a record with the raw
    adapter and returns it. It goes through `findCrmRecord`, which applies the
-   policy to the record's actual tenant.
-2. **Existence is not observable.** Id-addressed lookups answer "missing" and
-   "not yours" identically. Subject-addressed lookups authorize before
-   reading, so `FORBIDDEN` reveals nothing either.
+   scope and the policy.
+2. **Existence is not observable.** Id-addressed lookups answer "missing",
+   "other scope" and "not yours" identically. Create and list actions are
+   authorized before reading.
 3. **Relationships check both sides.** Load the primary record with the write
    action (`deal:update`), then the referenced record with at least its read
-   action (`contact:read`). Both must be in the caller's permitted context.
+   action (`contact:read`). Both must be in the request's scope.
 4. **Disabled modules** behave as "not found" / "invalid reference".
-5. **Trusted callers** skip the policy but still use the same lookups.
-   Existing server-only deal endpoints read by id, which is acceptable for
-   that surface.
+5. **Trusted callers** skip the policy but use the same scoped lookups.
 
 ## 3. Validation
 
@@ -102,8 +98,7 @@ Rules:
   `query`. Better Auth rejects invalid input with **HTTP 400** before the
   handler runs (code `VALIDATION_ERROR` on current Better Auth versions).
 - Reuse `src/validation/primitives.ts`: `idSchema` (opaque, 1–255 chars),
-  `crmSubjectSchema` (exactly one of `userId` / `organizationId`),
-  `paginationSchema`. Module schemas live in `modules/<m>/validation.ts`.
+  `paginationSchema`. Never put `scopeId` in an HTTP input schema. Module schemas live in `modules/<m>/validation.ts`.
 - `GET` query values arrive as strings. Numeric query fields accept
   `number | decimal string` via an explicit union (see
   `paginationLimitSchema`), **not** `z.coerce`, which would widen the input
@@ -119,19 +114,20 @@ All errors are `APIError.from(status, CRM_ERROR_CODES.X)`; clients match on
 `error.code`. Messages are fixed strings: they never contain ids, names or
 other record data.
 
-| Situation                                              | Status | Code                                                              |
-| ------------------------------------------------------ | ------ | ----------------------------------------------------------------- |
-| Schema validation failure                              | 400    | Better Auth's (`VALIDATION_ERROR`)                                |
-| Invalid cursor                                         | 400    | `INVALID_CURSOR`                                                  |
-| Invalid subject                                        | 400    | `INVALID_SUBJECT`                                                 |
-| Unknown stage / disallowed transition                  | 400    | `INVALID_STAGE` / `INVALID_TRANSITION`                            |
-| Pipeline mismatch / unconfigured                       | 400    | `PIPELINE_MISMATCH` / `PIPELINE_NOT_CONFIGURED`                   |
-| Referenced record missing or inaccessible              | 400    | `INVALID_REFERENCE`                                               |
-| No session                                             | 401    | `UNAUTHORIZED` (Better Auth's `sessionMiddleware` answers first)  |
-| Policy denies a subject-addressed or collection action | 403    | `FORBIDDEN`                                                       |
-| Id-addressed record missing **or** denied              | 404    | `CONTACT_NOT_FOUND` / `ACCOUNT_NOT_FOUND` / `DEAL_NOT_FOUND`      |
-| Relationship already exists                            | 409    | `DUPLICATE_RELATIONSHIP`                                          |
-| Unexpected failure                                     | 500    | none: not caught; Better Auth logs it and returns a generic error |
+| Situation                                               | Status | Code                                                              |
+| ------------------------------------------------------- | ------ | ----------------------------------------------------------------- |
+| Schema validation failure                               | 400    | Better Auth's (`VALIDATION_ERROR`)                                |
+| Invalid cursor                                          | 400    | `INVALID_CURSOR`                                                  |
+| Trusted call without / with a disallowed scope          | 400    | `INVALID_SCOPE`                                                   |
+| Unknown stage / disallowed transition                   | 400    | `INVALID_STAGE` / `INVALID_TRANSITION`                            |
+| Pipeline mismatch / unconfigured                        | 400    | `PIPELINE_MISMATCH` / `PIPELINE_NOT_CONFIGURED`                   |
+| Referenced record missing or inaccessible               | 400    | `INVALID_REFERENCE`                                               |
+| No session                                              | 401    | `UNAUTHORIZED` (Better Auth's `sessionMiddleware` answers first)  |
+| Scope resolver returned no scope                        | 403    | `SCOPE_NOT_RESOLVED`                                              |
+| Policy denies a create, collection or extra action      | 403    | `FORBIDDEN`                                                       |
+| Id-addressed record missing, out of scope **or** denied | 404    | `CONTACT_NOT_FOUND` / `ACCOUNT_NOT_FOUND` / `DEAL_NOT_FOUND`      |
+| Relationship already exists                             | 409    | `DUPLICATE_RELATIONSHIP`                                          |
+| Unexpected failure                                      | 500    | none: not caught; Better Auth logs it and returns a generic error |
 
 Add new codes to `core/errors.ts` in the PR that first throws them.
 
@@ -163,17 +159,16 @@ shift offsets: this is the accepted trade-off of the first version.
 - **Explicit filters per endpoint.** Each list endpoint declares its filters
   as optional fields in its own Zod schema (`paginationSchema.extend({ stage, status })`).
   There is no generic query language and no client-supplied `where`.
-- **Equality only for now.** `crmListWhere(scope, filters)` AND-s the
-  server-built tenant **scope** with the defined filters (`eq`). `undefined`
+- **Equality only for now.** `crmListWhere(crmScopeWhere(access), filters)`
+  AND-s the server-resolved **scope** with the defined filters (`eq`). `undefined`
   filters are skipped. An `OR` in the scope is refused because it could
   widen the result set.
-- **Scope first, then filters.** The scope comes from the authorized subject
-  (e.g. `accountId` of the requested organization). A list without a subject
-  is operator-wide and needs a policy that allows the action without a
-  subject.
+- **Scope first, then filters.** The scope always comes from the access,
+  never from a filter; a filter that names another scope's record simply
+  matches nothing.
 - **One authorization per list.** Lists are authorized once with
-  `authorizeCrmAction({ action: "<entity>:list", subject })`, then the query
-  is constrained to that scope. Results are not filtered row by row by the
+  `authorizeCrmAction(access, { action: "<entity>:list" })`, then the query
+  is constrained to the scope. Results are not filtered row by row by the
   policy, which would break pagination.
 - Range or text filters are added per endpoint when a feature needs them,
   using only portable adapter operators.
@@ -183,8 +178,8 @@ shift offsets: this is the accepted trade-off of the first version.
 1. Key `crm<Verb><Noun>`, path `/crm/<resource>/<action>`, `GET + query` for reads, `POST + body` for writes.
 2. HTTP: `use: [sessionMiddleware]` and `crmSessionAccess`; server-only: `SERVER_ONLY_METADATA` and `crmTrustedAccess`.
 3. Validate input with Zod, built from the shared primitives.
-4. Address subjects by `{ userId }` / `{ organizationId }`; address CRM-owned records by id through `findCrmRecord`.
+4. Address CRM records by id through `findCrmRecord` (or `findCrmRecordWhere` for a field unique within the scope); write `scopeId` only from `access.scopeId`.
 5. Validate every referenced record with `assertCrmReference`, and every new relationship with `assertCrmRelationshipAbsent`.
 6. Lists: `authorizeCrmAction(<entity>:list)`, scope, `crmListWhere`, `findCrmPage`, return `CrmPage<T>`.
 7. Lifecycle changes go through `checkTransition` (see [lifecycle.md](lifecycle.md)).
-8. Tests: authorized path, denied path, cross-tenant isolation (another user and another organization), not-found indistinguishable from denied, invalid input.
+8. Tests: authorized path, denied path, unresolved scope, cross-scope isolation (lookups, lists, relationships), not-found indistinguishable from denied, invalid input.
