@@ -28,3 +28,5 @@ pnpm check               # lint, typecheck, test, build, package checks
 Biome formats and lints everything (`pnpm lint:fix`). Use no `any`, no
 database-specific code, and no imports from `@better-auth/core`. Use the public
 `better-auth/*` entry points instead.
+
+Releases are manual and follow [docs/guides/releasing.md](docs/guides/releasing.md).
