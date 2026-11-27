@@ -22,7 +22,9 @@ Activities API (ADR 0023): calls, meetings, emails and tasks.
 - Optional links to a contact, company and deal (each needs read access to
   the linked record of the same scope). Deleting a linked contact, company or
   deal **keeps** the activity and clears only that link; deleting a user
-  clears `ownerUserId`.
+  clears `ownerUserId`. Activity titles and descriptions therefore outlive
+  the contact they were about: to erase a person's data, delete or edit their
+  activities (`crmListActivities({ contactId })`) before deleting the contact.
 - `activity` actions are now `read`, `list`, `create`, `update`, `delete` and
   `assign`. `CrmEntityType` / `CrmEntityRef["type"]` include `"activity"`:
   policies that switch exhaustively over entity types must handle it.

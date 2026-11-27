@@ -1058,6 +1058,30 @@ describe.each(KINDS)("activities API on %s", (kind) => {
         }),
       ).resolves.toBe(0);
     });
+
+    it("rejects a new owner deleted after the user check on update", async () => {
+      const { api, headers, member, graph, race, deleteUser, stored } = await setup({
+        wrap: () => () => true,
+      });
+      const rep = await member("rep@example.com", { a: "rep" });
+      const { contact } = await graph("Owner race");
+      const activity = await api.crmCreateActivity({ body: { type: "call", title: "a" }, headers });
+      // The owner check passed; the user goes away while the new link is checked.
+      race.on = "contact:read";
+      race.during = () => deleteUser(rep.id);
+      await expect(
+        rejection(
+          api.crmUpdateActivity({
+            body: { activityId: activity.id, ownerUserId: rep.id, contactId: contact.id },
+            headers,
+          }),
+        ),
+      ).resolves.toEqual(invalidReference);
+      await expect(stored(activity.id)).resolves.toMatchObject({
+        ownerUserId: null,
+        contactId: null,
+      });
+    });
   });
 });
 
