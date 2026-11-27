@@ -13,6 +13,10 @@ export const CRM_ACTIVITY_TYPES = {
   contactOwnerChanged: "crm.contact.owner_changed",
   contactLinked: "crm.contact.linked",
   contactUnlinked: "crm.contact.unlinked",
+  contactCompanyChanged: "crm.contact.company_changed",
+  companyCreated: "crm.company.created",
+  companyUpdated: "crm.company.updated",
+  companyOwnerChanged: "crm.company.owner_changed",
   dealCreated: "crm.deal.created",
   dealWon: "crm.deal.won",
   dealLost: "crm.deal.lost",
@@ -31,6 +35,13 @@ export interface CrmBuiltInActivityProperties {
   /** Identity link to a Better Auth user id. No authentication data is copied. */
   "crm.contact.linked": { userId: string };
   "crm.contact.unlinked": { userId: string };
+  /** Contact moved between companies (CRM company ids); `null` = no company. */
+  "crm.contact.company_changed": { from: string | null; to: string | null };
+  "crm.company.created": { stage: string | null };
+  /** Names of the changed fields; values are not copied into the timeline. */
+  "crm.company.updated": { fields: string[] };
+  /** CRM operator assignment (Better Auth user ids); `null` = unassigned. */
+  "crm.company.owner_changed": { from: string | null; to: string | null };
   "crm.deal.created": { pipeline: string; stage: string };
   "crm.deal.won": { pipeline: string; stage: string };
   "crm.deal.lost": { pipeline: string; stage: string };
@@ -63,7 +74,7 @@ export interface ActivitySubject {
   /** CRM scope of the subject record; the activity inherits it. */
   scopeId: string;
   contactId?: string;
-  accountId?: string;
+  companyId?: string;
   dealId?: string;
 }
 

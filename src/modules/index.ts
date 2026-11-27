@@ -1,6 +1,6 @@
 import type { CrmModuleDefinition, CrmModuleId } from "../core/module";
-import { accountsModule } from "./accounts";
 import { activitiesModule } from "./activities";
+import { companiesModule } from "./companies";
 import { contactsModule } from "./contacts";
 import { customAttributesModule } from "./custom-attributes";
 import { dealsModule } from "./deals";
@@ -14,7 +14,7 @@ import { tagsModule } from "./tags";
  */
 export const CRM_MODULES = {
   contacts: contactsModule,
-  accounts: accountsModule,
+  companies: companiesModule,
   deals: dealsModule,
   activities: activitiesModule,
   notes: notesModule,

@@ -1,7 +1,14 @@
 import * as z from "zod";
 import type { ResolvedLifecycleModel } from "../../core/lifecycle/configuration";
 import { stageSchema } from "../../core/lifecycle/validation";
-import { idSchema, paginationSchema } from "../../validation/primitives";
+import {
+  dateInputSchema,
+  idSchema,
+  paginationSchema,
+  phoneSchema,
+} from "../../validation/primitives";
+
+export { dateInputSchema };
 
 /**
  * Input schemas for the contact endpoints. Each schema lists its fields
@@ -16,19 +23,8 @@ export const contactNameSchema = z.string().trim().min(1).max(200);
 /** Trimmed and lower-cased so equality filters and duplicate checks are predictable. */
 export const contactEmailSchema = z.string().trim().toLowerCase().max(320).pipe(z.email());
 export const contactJobTitleSchema = z.string().trim().min(1).max(200);
-export const contactPhoneSchema = z
-  .string()
-  .trim()
-  .min(3)
-  .max(40)
-  .regex(/^\+?[0-9 ().-]+$/, "Invalid phone number");
+export const contactPhoneSchema = phoneSchema;
 export const contactDescriptionSchema = z.string().max(10_000);
-
-/** `Date` (server calls) or an ISO 8601 date-time string (HTTP query values). */
-export const dateInputSchema = z.union([
-  z.date(),
-  z.iso.datetime({ offset: true }).transform((value) => new Date(value)),
-]);
 
 function stageField(lifecycle: ResolvedLifecycleModel | undefined) {
   return lifecycle ? { lifecycleStage: stageSchema(lifecycle).optional() } : {};
@@ -54,6 +50,7 @@ export function createContactInputSchema(lifecycle: ResolvedLifecycleModel | und
       description: contactDescriptionSchema.optional(),
       ownerUserId: idSchema.optional(),
       linkedUserId: idSchema.optional(),
+      companyId: idSchema.optional(),
       ...stageField(lifecycle),
     })
     .refine(hasContactIdentifier, {
@@ -71,6 +68,7 @@ export function updateContactInputSchema(lifecycle: ResolvedLifecycleModel | und
     jobTitle: contactJobTitleSchema.nullable().optional(),
     description: contactDescriptionSchema.nullable().optional(),
     ownerUserId: idSchema.nullable().optional(),
+    companyId: idSchema.nullable().optional(),
     ...stageField(lifecycle),
   });
 }
@@ -93,6 +91,7 @@ export function listContactsInputSchema(lifecycle: ResolvedLifecycleModel | unde
     ownerUserId: idSchema.optional(),
     linkedUserId: idSchema.optional(),
     email: contactEmailSchema.optional(),
+    companyId: idSchema.optional(),
     createdAfter: dateInputSchema.optional(),
     createdBefore: dateInputSchema.optional(),
     ...stageField(lifecycle),

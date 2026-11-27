@@ -68,11 +68,11 @@ describe("cursor encoding", () => {
 });
 
 describe("crmListWhere", () => {
-  const scope: Where[] = [{ field: "accountId", value: "acc1" }];
+  const scope: Where[] = [{ field: "companyId", value: "acc1" }];
 
   it("AND-s scope and defined filters, scope first", () => {
     expect(crmListWhere(scope, { stage: "won", status: undefined, archived: false })).toEqual([
-      { field: "accountId", value: "acc1", connector: "AND" },
+      { field: "companyId", value: "acc1", connector: "AND" },
       { field: "stage", value: "won", operator: "eq", connector: "AND" },
       { field: "archived", value: false, operator: "eq", connector: "AND" },
     ]);

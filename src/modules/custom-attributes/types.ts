@@ -5,7 +5,7 @@
  */
 export type CrmAttributeType = "string" | "number" | "boolean" | "date" | "enum";
 
-export type CrmAttributeEntity = "contact" | "account";
+export type CrmAttributeEntity = "contact" | "company";
 
 export interface CrmAttributeDefinition {
   id: string;

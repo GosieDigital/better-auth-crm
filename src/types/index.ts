@@ -2,6 +2,8 @@
  * Public type surface. Types are defined next to the code that owns them;
  * this barrel is the single place consumers import them from (via the root).
  */
+
+export type { CrmClientModules } from "../client";
 export type {
   CrmActivityProperties,
   CrmActivityTypeRegistry,
@@ -15,8 +17,8 @@ export type {
 } from "../core/events";
 export type { ResolvedLifecycleModel, ResolvedStage, TransitionCheck } from "../core/lifecycle";
 export type {
-  AccountStageOf,
   AllowedTransitionOf,
+  CompanyStageOf,
   ContactStageOf,
   DealStageOf,
   LifecycleEntity,
@@ -37,8 +39,14 @@ export type { CrmModuleId, CrmModuleStatus } from "../core/module";
 export type { CrmLifecycleOptions, CrmOptions, CrmSchemaOverrides } from "../core/options";
 export type { CrmModelName } from "../core/schema";
 export type { CrmScopeOptions, CrmScopeResolveContext } from "../core/scope";
-export type { CrmAccount, CrmAccountBase } from "../modules/accounts/types";
 export type { CrmActivity } from "../modules/activities/types";
+export type {
+  CreateCompanyInput,
+  CrmCompany,
+  CrmCompanyBase,
+  ListCompaniesInput,
+  UpdateCompanyInput,
+} from "../modules/companies/types";
 export type {
   CreateContactInput,
   CrmContact,
@@ -69,7 +77,7 @@ export type {
   CrmSegmentFilter,
   CrmSegmentOperator,
 } from "../modules/segments/types";
-export type { CrmAccountTag, CrmContactTag, CrmDealTag, CrmTag } from "../modules/tags/types";
+export type { CrmCompanyTag, CrmContactTag, CrmDealTag, CrmTag } from "../modules/tags/types";
 export type {
   CrmAuthorize,
   CrmAuthorizeContext,

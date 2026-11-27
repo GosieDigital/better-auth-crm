@@ -6,7 +6,7 @@ import type { CrmAction } from "./statements";
 type Awaitable<T> = T | Promise<T>;
 
 /** CRM entities that can be addressed by their own row id. */
-export type CrmEntityType = "contact" | "account" | "deal";
+export type CrmEntityType = "contact" | "company" | "deal";
 
 /**
  * A specific CRM record targeted by an action, as loaded from the database

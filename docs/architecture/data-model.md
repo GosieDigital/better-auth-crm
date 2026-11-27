@@ -5,8 +5,8 @@
 | Category                          | Entities                                                                                                        | Owner                                      | Notes                                                                                     |
 | --------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------- |
 | **Better Auth-owned**             | `user`, `session`, `account` (auth accounts), `verification`; `organization`, `member`, … (organization plugin) | Better Auth                                | Never duplicated or altered by the CRM. Optionally referenced by id (nullable, set null). |
-| **CRM-owned**                     | `crmContact`, `crmAccount`, `crmDeal`, `crmActivity`, `crmNote`, `crmTag`                                       | this plugin                                | Prefixed with `crm` ([ADR 0010](../adr/0010-crm-model-naming-and-subject-references.md)). |
-| **Relationship**                  | `crmContactTag`, `crmAccountTag`, `crmDealTag`, `crmDealContact`                                                | this plugin                                | Join tables with a compound unique index (Better Auth ≥ 1.7).                             |
+| **CRM-owned**                     | `crmContact`, `crmCompany`, `crmDeal`, `crmActivity`, `crmNote`, `crmTag`                                       | this plugin                                | Prefixed with `crm` ([ADR 0010](../adr/0010-crm-model-naming-and-subject-references.md)). |
+| **Relationship**                  | `crmContactTag`, `crmCompanyTag`, `crmDealTag`, `crmDealContact`                                                | this plugin                                | Join tables with a compound unique index (Better Auth ≥ 1.7).                             |
 | **Configuration (not persisted)** | lifecycle models, stages, transitions                                                                           | your `crm()` options                       | Rows store stage ids only ([lifecycle.md](lifecycle.md)).                                 |
 | **Customizable fields**           | custom attributes                                                                                               | app-defined                                | ⏳ Storage undecided ([ADR 0008](../adr/0008-custom-attribute-storage.md)).               |
 | **Event data**                    | `crmActivity.properties`                                                                                        | app-defined, or built-in for `crm.*` types | Opaque JSON. Not queryable across adapters.                                               |
@@ -14,31 +14,33 @@
 ## Conceptual model
 
 ```
- CRM (every record carries scopeId)                         Better Auth (optional references)
- ──────────────────────────────────                         ─────────────────────────────────
- crmContact ──┬── * crmActivity / crmNote / crmContactTag     user ◀── 0..1 crmContact.linkedUserId (identity link)
-   │  *       │                                               user ◀──    * crmContact.ownerUserId  (operator)
-   │  └── crmDealContact ── * crmDeal ──┬── * crmActivity …    user ◀──    * crmDeal.ownerUserId, crmActivity.actorUserId,
-   │                           │ 0..1   │                                   crmNote.authorUserId    (all set null)
- crmAccount ◀─────────────────┘        └── * crmDealTag
-   └── * crmActivity / crmNote / crmAccountTag              organization: not referenced (optional scope source only)
+ CRM (every record carries scopeId)                          Better Auth (optional references)
+ ──────────────────────────────────                          ─────────────────────────────────
+ crmCompany ──┬── * crmActivity / crmNote / crmCompanyTag     user ◀── 0..1 crmContact.linkedUserId (identity link)
+   ▲ 0..1  ▲ 0..1                                            user ◀──    * crmContact.ownerUserId, crmCompany.ownerUserId,
+   │       └──────── * crmDeal ──┬── * crmActivity …                     crmDeal.ownerUserId (operators)
+   │ companyId                   │ *                          user ◀──    * crmActivity.actorUserId, crmNote.authorUserId
+ * crmContact ── crmDealContact ─┘                                       (all set null)
+   └── * crmActivity / crmNote / crmContactTag               organization: not referenced (optional scope source only)
 ```
 
 - **CRM entities are independent** of Better Auth entities
   ([ADR 0019](../adr/0019-independent-crm-domain-and-scope.md)). A contact
-  needs no user; an account needs no organization. No CRM table has a
+  needs no user; a company needs no organization. No CRM table has a
   required foreign key to a Better Auth table, and every reference to `user`
   is nullable with `set null`.
 - **Scope:** every CRM-owned record has a required, immutable `scopeId`
   (opaque string, not a foreign key). Join tables inherit the scope of both
   sides, which services keep identical ([multi-tenancy.md](multi-tenancy.md)).
-- **Deals stand alone.** They have an optional account and any number of
+- **Deals stand alone.** They have an optional company and any number of
   contacts ([deals.md](deals.md)).
-- **Subjects** (contact, account, deal) receive activities, notes and tags
+- **Subjects** (contact, company, deal) receive activities, notes and tags
   through one nullable FK per subject type. "Exactly one is set" is enforced
   by services.
-- **Contact ↔ account** is not modeled yet; it is decided with the Accounts
-  API.
+- **Contact → company is 0..1** (`crmContact.companyId`, set null), same
+  scope, when the companies module is enabled. Deleting a company detaches
+  its contacts and deals ([companies.md](companies.md),
+  [ADR 0020](../adr/0020-companies-api-and-contact-company-relationship.md)).
 
 ## Current physical schema (draft; ✅ migrates on SQLite with Better Auth 1.6.0, 1.6.35, 1.7.0, 1.7.28, 1.8.0-beta.11)
 
@@ -47,38 +49,44 @@ related module or lifecycle model is enabled are marked †.
 
 ### `crmContact` (contacts)
 
-| Field                 | Type   | Constraints                                                                                       |
-| --------------------- | ------ | ------------------------------------------------------------------------------------------------- |
-| scopeId               | string | required, indexed, immutable                                                                      |
-| firstName / lastName  | string | optional (at least one of firstName, lastName, email — enforced by service)                       |
-| email                 | string | optional, indexed, lower-cased, **not** unique                                                    |
-| phone / jobTitle      | string | optional                                                                                          |
-| description           | string | optional                                                                                          |
-| lifecycleStage †      | string | only with `lifecycle.models.contact`. Required, indexed, default `defaultStage`.                  |
-| ownerUserId           | string | optional, indexed, → `user` (set null). CRM operator.                                             |
-| linkedUserId          | string | optional, indexed, → `user` (set null). Identity link; ≤ 1 per user per scope (service-enforced). |
-| createdAt / updatedAt | date   |                                                                                                   |
-| _indexes_ (≥ 1.7)     |        | (scopeId, email), (scopeId, linkedUserId) — non-unique                                            |
+| Field                 | Type   | Constraints                                                                                               |
+| --------------------- | ------ | --------------------------------------------------------------------------------------------------------- |
+| scopeId               | string | required, indexed, immutable                                                                              |
+| firstName / lastName  | string | optional (at least one of firstName, lastName, email — enforced by service)                               |
+| email                 | string | optional, indexed, lower-cased, **not** unique                                                            |
+| phone / jobTitle      | string | optional                                                                                                  |
+| description           | string | optional                                                                                                  |
+| lifecycleStage †      | string | only with `lifecycle.models.contact`. Required, indexed, default `defaultStage`.                          |
+| ownerUserId           | string | optional, indexed, → `user` (set null). CRM operator.                                                     |
+| linkedUserId          | string | optional, indexed, → `user` (set null). Identity link; ≤ 1 per user per scope (service-enforced).         |
+| companyId †           | string | optional, indexed, → `crmCompany` (set null). Only with `companies: true`; same scope (service-enforced). |
+| createdAt / updatedAt | date   |                                                                                                           |
+| _indexes_ (≥ 1.7)     |        | (scopeId, email), (scopeId, linkedUserId) — non-unique                                                    |
 
 See [contacts.md](contacts.md#fields-crmcontact).
 
-### `crmAccount` (accounts — schema only, no API yet)
+### `crmCompany` (companies)
 
-| Field                 | Type   | Constraints                          |
-| --------------------- | ------ | ------------------------------------ |
-| scopeId               | string | required, indexed, immutable         |
-| name                  | string | required                             |
-| lifecycleStage †      | string | only with `lifecycle.models.account` |
-| createdAt / updatedAt | date   |                                      |
+| Field                      | Type   | Constraints                                              |
+| -------------------------- | ------ | -------------------------------------------------------- |
+| scopeId                    | string | required, indexed, immutable                             |
+| name                       | string | required                                                 |
+| description                | string | optional                                                 |
+| domain                     | string | optional, indexed, lower-cased host name, **not** unique |
+| industry / website / phone | string | optional                                                 |
+| lifecycleStage †           | string | only with `lifecycle.models.company`                     |
+| ownerUserId                | string | optional, indexed, → `user` (set null). CRM operator.    |
+| createdAt / updatedAt      | date   |                                                          |
+| _indexes_ (≥ 1.7)          |        | (scopeId, domain) — non-unique                           |
 
-No reference to `organization`; the accounts module does not require the
-organization plugin.
+No reference to `organization`; the companies module does not require the
+organization plugin ([companies.md](companies.md)).
 
 ### `crmDeal` (deals)
 
 See [deals.md](deals.md#fields-crmdeal--in-schema): scopeId, name, pipeline, stage,
 status, amount, currency, expectedCloseDate, closedAt, description,
-ownerUserId, accountId †, timestamps. Index on (pipeline, stage).
+ownerUserId, companyId †, timestamps. Index on (pipeline, stage).
 
 ### `crmDealContact` † (deals + contacts)
 
@@ -89,7 +97,7 @@ dealId, contactId, role?, createdAt. Unique (dealId, contactId).
 | Field                                | Type   | Constraints                                                |
 | ------------------------------------ | ------ | ---------------------------------------------------------- |
 | scopeId                              | string | required, indexed (the subject's scope)                    |
-| contactId † / accountId † / dealId † | string | optional, indexed, cascade                                 |
+| contactId † / companyId † / dealId † | string | optional, indexed, cascade                                 |
 | type                                 | string | required, indexed. `crm.*` is reserved for built-in types. |
 | properties                           | json   | optional                                                   |
 | occurredAt                           | date   | required, default now                                      |
@@ -99,14 +107,14 @@ dealId, contactId, role?, createdAt. Unique (dealId, contactId).
 
 ### `crmNote` (notes)
 
-scopeId, contactId † / accountId † / dealId †, authorUserId?, content
+scopeId, contactId † / companyId † / dealId †, authorUserId?, content
 (≤ 10,000 characters), timestamps.
 
 ### Tags
 
 `crmTag` (scopeId, name, slug, color?) with a compound unique index
 `(scopeId, slug)`: slugs are unique per scope, not globally (enforced by the
-database on Better Auth ≥ 1.7 only). `crmContactTag` †, `crmAccountTag` † and
+database on Better Auth ≥ 1.7 only). `crmContactTag` †, `crmCompanyTag` † and
 `crmDealTag` † each have a compound unique index.
 
 ## Planned, not in the schema
@@ -126,9 +134,10 @@ database on Better Auth ≥ 1.7 only). `crmContactTag` †, `crmAccountTag` † 
 
 ## Migrating from the pre-release contact schema
 
-The pre-release schema (PR #2 before ADR 0019) had `crmContact.userId`
-(required, unique, cascade) and `crmAccount.organizationId` (required,
-unique). **The package has never been published**, so this project assumes
+The pre-release schemas (before ADRs 0019 and 0020) had `crmContact.userId`
+(required, unique, cascade), the business entity under its old name
+`crmAccount` (with `organizationId`, required, unique), `crmAccountTag`, and
+`accountId` columns on contacts, deals, activities and notes. **The package has never been published**, so this project assumes
 no production data exists and a **schema reset** of development databases is
 the supported path: drop the `crm*` tables and run the Better Auth migration
 again. This deletes all CRM rows in those databases.
@@ -143,8 +152,11 @@ pre-release data, migrate by hand, per table, before using the new version:
    `linkedUserId = userId`, optionally copy `firstName`/`email` from the
    linked `user` (they are now CRM data and will no longer follow the user),
    then drop `userId` and its unique index.
-3. `crmAccount`: set `scopeId`, set `name` (e.g. from `organization.name`),
-   drop `organizationId`.
+3. Rename `crmAccount` → `crmCompany`, `crmAccountTag` → `crmCompanyTag`,
+   and every CRM `accountId` column → `companyId` (Better Auth's own
+   `account` table is unrelated and stays as it is). In `crmCompany`: set
+   `scopeId`, set `name` (e.g. from `organization.name`), drop
+   `organizationId`.
 4. `crmDeal`, `crmActivity`, `crmNote`, `crmTag`: set `scopeId`; drop the
    old unique index on `crmTag.slug`.
 
@@ -156,7 +168,7 @@ No data is lost this way; the identity link is preserved as `linkedUserId`.
    signed-up user: an application `user.create.after` hook calling
    `crmCreateContact` with `linkedUserId` works today; a built-in option may
    follow.
-2. **Contact ↔ account relationship:** a primary `accountId` on contacts, a
-   join table, or both — decided with the Accounts API.
-3. **Owner on accounts** and team/queue ownership — decided with the
-   Accounts API.
+2. ~~**Contact ↔ company relationship.**~~ Resolved: 0..1 `companyId` on
+   contacts (ADR 0020). Secondary affiliations (a join table) remain open.
+3. ~~**Owner on companies.**~~ Resolved: `crmCompany.ownerUserId`. Team/queue
+   ownership remains open.

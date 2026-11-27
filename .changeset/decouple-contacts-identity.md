@@ -18,8 +18,8 @@ Contacts are independent CRM records; CRM scope replaces identity-based tenancy
   `CRM_DEFAULT_SCOPE_ID`. Without `scope`, everything is in `"default"`.
   Every lookup, list and relationship check is confined to the resolved
   scope. Server-only deal endpoints accept `scopeId`.
-- **Accounts are independent of organizations:** `crmAccount.organizationId`
-  is replaced by `name`; the accounts module no longer requires the
+- **Companies are independent of organizations:** the company model has its
+  own `name` and no `organizationId`; the companies module does not require the
   `organization` plugin. Tag slugs are unique per scope.
 - **Policy context:** `subject` is removed; policies receive `scope`,
   `entity` (with `scopeId` and, for contacts, `linkedUserId`) and

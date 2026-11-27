@@ -11,12 +11,12 @@ import type { ResolvedCrmOptions } from "./options";
  */
 export const CRM_MODELS = {
   contact: "crmContact",
-  account: "crmAccount",
+  company: "crmCompany",
   activity: "crmActivity",
   note: "crmNote",
   tag: "crmTag",
   contactTag: "crmContactTag",
-  accountTag: "crmAccountTag",
+  companyTag: "crmCompanyTag",
   deal: "crmDeal",
   dealContact: "crmDealContact",
   dealTag: "crmDealTag",
@@ -57,7 +57,7 @@ export function scopeField() {
 }
 
 /**
- * Optional foreign keys to the CRM subject tables (contact, account, deal),
+ * Optional foreign keys to the CRM subject tables (contact, company, deal),
  * included only for the subject modules that are enabled.
  *
  * Two nullable FKs are used instead of a polymorphic `subjectType/subjectId`
@@ -75,12 +75,12 @@ export function subjectReferenceFields(options: ResolvedCrmOptions) {
       references: { model: CRM_MODELS.contact, field: "id", onDelete: "cascade" },
     };
   }
-  if (options.modules.accounts) {
-    fields.accountId = {
+  if (options.modules.companies) {
+    fields.companyId = {
       type: "string",
       required: false,
       index: true,
-      references: { model: CRM_MODELS.account, field: "id", onDelete: "cascade" },
+      references: { model: CRM_MODELS.company, field: "id", onDelete: "cascade" },
     };
   }
   if (options.modules.deals) {
@@ -95,7 +95,7 @@ export function subjectReferenceFields(options: ResolvedCrmOptions) {
 }
 
 /** Subject modules: activities, notes and tags can attach to any of these. */
-export const SUBJECT_MODULES = ["contacts", "accounts", "deals"] as const;
+export const SUBJECT_MODULES = ["contacts", "companies", "deals"] as const;
 
 /**
  * `lifecycleStage` column for an entity governed by a lifecycle model, or no

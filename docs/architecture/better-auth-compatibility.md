@@ -89,7 +89,7 @@ On Better Auth 1.6 the database does **not** enforce these compound unique
 indexes:
 
 - `crmContactTag (contactId, tagId)`
-- `crmAccountTag (accountId, tagId)`
+- `crmCompanyTag (companyId, tagId)`
 - `crmDealTag (dealId, tagId)`
 - `crmDealContact (dealId, contactId)`
 

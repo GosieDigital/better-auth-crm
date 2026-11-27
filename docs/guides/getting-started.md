@@ -10,15 +10,14 @@ Supported Better Auth versions: 1.6.x, 1.7.x and 1.8 betas from
 
 ```ts
 import { betterAuth } from "better-auth";
-import { organization } from "better-auth/plugins/organization";
 import { crm } from "better-auth-crm";
 
 export const auth = betterAuth({
   database: /* your adapter */,
   plugins: [
-    organization(), // required only for `accounts: true`
+    // No organization plugin needed: companies are CRM records, not organizations.
     crm({
-      accounts: true,
+      companies: true,
       deals: true,
       activities: true,
       notes: true,

@@ -3,10 +3,10 @@ import type { ResolvedCrmOptions } from "../../core/options";
 import { CRM_MODELS, scopeField, timestampFields } from "../../core/schema";
 
 /**
- * Deals are standalone records: they do not require an account or contacts.
- * - `scopeId` is the CRM scope; linked accounts/contacts must share it.
+ * Deals are standalone records: they do not require a company or contacts.
+ * - `scopeId` is the CRM scope; linked companies/contacts must share it.
  * - `pipeline` stores the lifecycle model key, `stage` the stage id.
- * - `accountId` (optional, set null on delete) exists when accounts are enabled.
+ * - `companyId` (optional, set null on delete) exists when companies are enabled.
  * - Contacts relate many-to-many through `crmDealContact` (contacts enabled).
  */
 export function dealSchema(options: ResolvedCrmOptions): CrmSchema {
@@ -35,13 +35,13 @@ export function dealSchema(options: ResolvedCrmOptions): CrmSchema {
           index: true,
           references: { model: "user", field: "id", onDelete: "set null" },
         },
-        ...(options.modules.accounts
+        ...(options.modules.companies
           ? {
-              accountId: {
+              companyId: {
                 type: "string",
                 required: false,
                 index: true,
-                references: { model: CRM_MODELS.account, field: "id", onDelete: "set null" },
+                references: { model: CRM_MODELS.company, field: "id", onDelete: "set null" },
               },
             }
           : {}),

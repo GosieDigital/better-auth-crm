@@ -14,10 +14,10 @@ describe("crm plugin registration", () => {
     expect(auth.$ERROR_CODES.SCOPE_NOT_RESOLVED).toEqual(CRM_ERROR_CODES.SCOPE_NOT_RESOLVED);
   });
 
-  it("enables accounts without the organization plugin (accounts are CRM entities)", async () => {
+  it("enables companies without the organization plugin (companies are CRM entities)", async () => {
     const auth = betterAuth({
       database: memoryAdapter({}),
-      plugins: [crm({ accounts: true })],
+      plugins: [crm({ companies: true })],
     });
     await expect(auth.$context).resolves.toBeDefined();
   });
@@ -29,8 +29,15 @@ describe("crm plugin registration", () => {
 
 describe("Better Auth user deletion", () => {
   it("keeps contacts and clears their user references on adapters without foreign keys", async () => {
-    const db = { user: [], session: [], account: [], verification: [], crmContact: [] };
-    const auth = betterAuth({ database: memoryAdapter(db), plugins: [crm()] });
+    const db = {
+      user: [],
+      session: [],
+      account: [],
+      verification: [],
+      crmContact: [],
+      crmCompany: [],
+    };
+    const auth = betterAuth({ database: memoryAdapter(db), plugins: [crm({ companies: true })] });
     const ctx = await auth.$context;
     const createUser = (email: string) =>
       ctx.adapter.create<Record<string, unknown>, { id: string }>({
@@ -61,5 +68,18 @@ describe("Better Auth user deletion", () => {
       linkedUserId: other.id,
       ownerUserId: other.id,
     });
+
+    // Companies keep existing too; only the owner assignment is cleared.
+    const ownedCompany = await ctx.adapter.create<Record<string, unknown>, { id: string }>({
+      model: CRM_MODELS.company,
+      data: { scopeId: "default", name: "Acme", ownerUserId: other.id },
+    });
+    await ctx.internalAdapter.deleteUser(other.id);
+    expect(
+      await ctx.adapter.findOne({
+        model: CRM_MODELS.company,
+        where: [{ field: "id", value: ownedCompany.id }],
+      }),
+    ).toMatchObject({ id: ownedCompany.id, ownerUserId: null });
   });
 });

@@ -54,18 +54,18 @@ export function tagSchema(options: ResolvedCrmOptions): CrmSchema {
       indexes: [{ fields: ["contactId", "tagId"], unique: true }],
     };
   }
-  if (options.modules.accounts) {
-    schema[CRM_MODELS.accountTag] = {
+  if (options.modules.companies) {
+    schema[CRM_MODELS.companyTag] = {
       fields: {
-        accountId: {
+        companyId: {
           type: "string",
           required: true,
-          references: { model: CRM_MODELS.account, field: "id", onDelete: "cascade" },
+          references: { model: CRM_MODELS.company, field: "id", onDelete: "cascade" },
         },
         tagId: tagReference,
         createdAt,
       },
-      indexes: [{ fields: ["accountId", "tagId"], unique: true }],
+      indexes: [{ fields: ["companyId", "tagId"], unique: true }],
     };
   }
   if (options.modules.deals) {

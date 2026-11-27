@@ -377,9 +377,9 @@ describe.each(getTestAdapters())("Better Auth organization scope on %s", (adapte
   const policy: CrmAuthorize = () => true;
 
   it("is optional: the schema does not depend on it", () => {
-    const plain = crm({ accounts: true, deals: true, lifecycle });
+    const plain = crm({ companies: true, deals: true, lifecycle });
     const orgScoped = crm({
-      accounts: true,
+      companies: true,
       deals: true,
       lifecycle,
       scope: crmOrganizationScope(),

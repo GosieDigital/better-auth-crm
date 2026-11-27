@@ -45,7 +45,7 @@ export interface ResolvedLifecycle {
 }
 
 const STAGE_ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
-const RESERVED: Record<string, LifecycleEntity> = { contact: "contact", account: "account" };
+const RESERVED: Record<string, LifecycleEntity> = { contact: "contact", company: "company" };
 
 function fail(model: string, message: string): never {
   throw new CrmConfigurationError(`lifecycle.models.${model}: ${message}`);

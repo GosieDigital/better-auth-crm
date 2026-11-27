@@ -16,7 +16,7 @@
 | -------------------------------------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `const` type parameters                                  | `crm()`                                                     | `crm({ lifecycle: { models: { deal: { stages: ["open", "won"] } } } })` infers `"open" \| "won"`, with no `as const`.   |
 | Validation by intersection                               | `lifecycle.models`                                          | `M & ValidateLifecycleModels<NoInfer<M>>` rejects unknown `defaultStage` and transition stages.                         |
-| `$Infer`                                                 | `CrmLifecycleStages`, `CrmContact`, `CrmAccount`, `CrmDeal` | Available as `auth.$Infer.CrmLifecycleStages`.                                                                          |
+| `$Infer`                                                 | `CrmLifecycleStages`, `CrmContact`, `CrmCompany`, `CrmDeal` | Available as `auth.$Infer.CrmLifecycleStages`.                                                                          |
 | `satisfies BetterAuthPlugin` + structural `CrmPlugin<M>` | `src/plugin.ts`                                             | The implementation is checked against both Better Auth's contract and the declared plugin type.                         |
 | Type-only server reference                               | `crmClient()`                                               | `$InferServerPlugin: {} as CrmPlugin<M>`. Zero runtime cost.                                                            |
 | Template literal unions                                  | `CrmAction`                                                 | `"note:create" \| "tag:assign" \| …`, derived from `crmStatements`.                                                     |
@@ -38,10 +38,13 @@
 
 ## Open questions ❓
 
-- **Conditional endpoint types: resolved** for deals. Deal endpoints appear
-  in `auth.api` only when a pipeline is configured, derived from the
-  lifecycle models rather than from extra generic toggles. Contact and
-  account endpoints will follow the same rule. See
+- **Conditional endpoint types: resolved.** Deal endpoints appear in
+  `auth.api` only when a pipeline is configured (derived from the lifecycle
+  models). Contact and company endpoints follow literal module toggles:
+  `contacts: false` removes the contact endpoints and `companies: true` adds
+  the company endpoints (`crm()` overloads, `CrmPlugin<M, C, Co>`); a
+  non-literal boolean falls back to the defaults. The client takes the same
+  toggles: `crmClient<M, { companies: true }>()`. See
   [ADR 0017](../adr/0017-type-inference-strategy.md) for the overload and
   structural-interface technique this requires.
 - **Custom attribute typing.** Can attribute definitions given in options be

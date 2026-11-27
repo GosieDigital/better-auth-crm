@@ -57,7 +57,7 @@ src/
 ├── modules/               One folder per capability
 │   ├── index.ts           Static module registry (CRM_MODULES)
 │   ├── contacts/          Reference module: types, schema, validation, service, endpoints
-│   ├── accounts/
+│   ├── companies/
 │   ├── deals/             types, schema, validation, service, endpoints (server-only so far)
 │   ├── activities/
 │   ├── notes/

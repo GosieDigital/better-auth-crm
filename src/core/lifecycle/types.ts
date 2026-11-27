@@ -31,14 +31,14 @@ export type StageInput = string | StageDefinition;
 export type StageList = readonly [StageInput, ...StageInput[]];
 
 /** Entity kinds a lifecycle model can govern. */
-export type LifecycleEntity = "contact" | "account" | "deal";
+export type LifecycleEntity = "contact" | "company" | "deal";
 
 /**
  * Configuration of one lifecycle model (a named state machine).
  *
  * The model key decides what it governs:
  * - `contact` → `crmContact.lifecycleStage`
- * - `account` → `crmAccount.lifecycleStage`
+ * - `company` → `crmCompany.lifecycleStage`
  * - any other key → a **deal pipeline** (`crmDeal.pipeline` = the key)
  */
 export interface LifecycleModelInput {
@@ -58,8 +58,8 @@ export interface LifecycleModelInput {
 
 export type LifecycleModelsInput = { readonly [model: string]: LifecycleModelInput };
 
-/** Model keys bound to contact/account. Every other key is a deal pipeline. */
-export type ReservedLifecycleKey = "contact" | "account";
+/** Model keys bound to contact/company. Every other key is a deal pipeline. */
+export type ReservedLifecycleKey = "contact" | "company";
 
 /** An object type with no known keys ("nothing configured"). */
 export type EmptyObject = Record<never, never>;
@@ -102,8 +102,8 @@ export type PipelineOf<M> = Exclude<keyof M & string, ReservedLifecycleKey>;
 /** Stage ids of the contact lifecycle, or `never` when not configured. */
 export type ContactStageOf<M> = "contact" extends keyof M ? StageOf<M, "contact"> : never;
 
-/** Stage ids of the account lifecycle, or `never` when not configured. */
-export type AccountStageOf<M> = "account" extends keyof M ? StageOf<M, "account"> : never;
+/** Stage ids of the company lifecycle, or `never` when not configured. */
+export type CompanyStageOf<M> = "company" extends keyof M ? StageOf<M, "company"> : never;
 
 /** Union of stages across every deal pipeline. */
 export type DealStageOf<M> = { [P in PipelineOf<M>]: StageOf<M, P> }[PipelineOf<M>];

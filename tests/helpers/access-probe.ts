@@ -18,7 +18,7 @@ import { idSchema, paginationSchema } from "../../src/validation/primitives";
 
 /**
  * Test-only plugin with endpoints shaped exactly like future CRM endpoints
- * (deals, accounts), built on the scoped access / listing foundation. It lets
+ * (deals, companies), built on the scoped access / listing foundation. It lets
  * the foundation be tested through real Better Auth routing, sessions and
  * adapters without shipping those endpoints.
  */
@@ -52,18 +52,18 @@ export function crmAccessProbe(crmOptions: CrmOptions) {
         {
           method: "GET",
           query: paginationSchema.extend({
-            accountId: idSchema.optional(),
+            companyId: idSchema.optional(),
             stage: z.string().min(1).max(100).optional(),
           }),
           use: [sessionMiddleware],
         },
         async (ctx) => {
           const access = await crmSessionAccess(ctx, options);
-          const { accountId, stage, limit, cursor } = ctx.query;
+          const { companyId, stage, limit, cursor } = ctx.query;
           await authorizeCrmAction(access, { action: "deal:list" });
           return findCrmScopedPage(access, {
             model: CRM_MODELS.deal,
-            filters: { accountId, stage },
+            filters: { companyId, stage },
             sortBy: { field: "createdAt", direction: "asc" },
             limit,
             cursor,

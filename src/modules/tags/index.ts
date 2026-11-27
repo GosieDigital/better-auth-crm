@@ -9,4 +9,4 @@ export const tagsModule = defineCrmModule({
   schema: tagSchema,
 });
 
-export type { CrmAccountTag, CrmContactTag, CrmDealTag, CrmTag } from "./types";
+export type { CrmCompanyTag, CrmContactTag, CrmDealTag, CrmTag } from "./types";

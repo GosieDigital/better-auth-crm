@@ -9,6 +9,8 @@
   ("tenant = the Better Auth subject", `subject` in the policy context).
   The rest of those ADRs stays in force.
 
+> **Terminology:** the CRM business entity this ADR calls "account" (`crmAccount`, `accountId`, `account:*`) is named **company** (`crmCompany`, `companyId`, `company:*`) since [ADR 0020](0020-companies-api-and-contact-company-relationship.md). The decision itself is unchanged. Mentions of Better Auth's own `account` model are unaffected.
+
 ## Context
 
 The goal of this package is a headless, database-agnostic CRM engine that

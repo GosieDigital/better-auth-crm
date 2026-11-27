@@ -2,8 +2,8 @@ import { organization } from "better-auth/plugins/organization";
 import { describe, expect, it } from "vitest";
 import {
   CRM_MODELS,
-  type CrmAccount,
   type CrmActivity,
+  type CrmCompany,
   type CrmContact,
   type CrmTag,
   crm,
@@ -21,7 +21,7 @@ describe.each(getTestAdapters())("crm schema on %s", (adapter) => {
       plugins: [
         organization(),
         crm({
-          accounts: true,
+          companies: true,
           deals: true,
           activities: true,
           notes: true,
@@ -53,11 +53,11 @@ describe.each(getTestAdapters())("crm schema on %s", (adapter) => {
     });
     expect(contact.linkedUserId).toBe(user.id);
 
-    const account = await db.create<Record<string, unknown>, CrmAccount>({
-      model: CRM_MODELS.account,
+    const company = await db.create<Record<string, unknown>, CrmCompany>({
+      model: CRM_MODELS.company,
       data: { scopeId, name: "Acme Corp" },
     });
-    expect(account).toMatchObject({ scopeId, name: "Acme Corp" });
+    expect(company).toMatchObject({ scopeId, name: "Acme Corp" });
 
     const activity = await db.create<Record<string, unknown>, CrmActivity>({
       model: CRM_MODELS.activity,
@@ -72,7 +72,7 @@ describe.each(getTestAdapters())("crm schema on %s", (adapter) => {
 
     const deal = await db.create<Record<string, unknown>, { id: string; pipeline: string }>({
       model: CRM_MODELS.deal,
-      data: { scopeId, name: "ACME", stage: "open", accountId: account.id },
+      data: { scopeId, name: "ACME", stage: "open", companyId: company.id },
     });
     expect(deal.pipeline).toBe("deal");
     await db.create({
@@ -124,9 +124,9 @@ describe.each(getTestAdapters())("crm schema on %s", (adapter) => {
     expect(contact).not.toHaveProperty("lifecycleStage");
   });
 
-  it("has no structural dependency of contacts or accounts on Better Auth identity", () => {
-    const { schema } = crm({ accounts: true });
-    for (const model of [CRM_MODELS.contact, CRM_MODELS.account]) {
+  it("has no structural dependency of contacts or companies on Better Auth identity", () => {
+    const { schema } = crm({ companies: true });
+    for (const model of [CRM_MODELS.contact, CRM_MODELS.company]) {
       const fields = schema[model]?.fields ?? {};
       expect(Object.keys(fields)).not.toContain("userId");
       expect(Object.keys(fields)).not.toContain("organizationId");
