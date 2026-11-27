@@ -35,22 +35,29 @@ instance:
 
 ```
 src/
-├── index.ts               Public server entry (crm, constants, errors, types)
-├── plugin.ts              crm() factory: composes modules into a BetterAuthPlugin
+├── index.ts               Public server entry (crm, lifecycle helpers, constants, errors, types)
+├── plugin.ts              crm() overloads + structural CrmPlugin<M> type
 ├── client/index.ts        crmClient(): imports the server plugin type-only
-├── core/                  Cross-module composition. No CRM domain logic here.
-│   ├── constants.ts       Plugin id, base path, version
-│   ├── options.ts         CrmOptions, defaults, resolveCrmOptions()
+├── core/                  Cross-module concerns. No entity persistence here.
+│   ├── lifecycle/         Pure lifecycle engine (no database access)
+│   │   ├── types.ts         Config types + inference helpers (StageOf, PipelineStagePair, …)
+│   │   ├── configuration.ts Normalization + validation → ResolvedLifecycleModel
+│   │   ├── transitions.ts   checkTransition / getAllowedTransitions (single decision point)
+│   │   └── validation.ts    Zod stage schemas
+│   ├── compat.ts          The entire Better Auth multi-version layer (2 exports)
+│   ├── activity-log.ts    Built-in activity types, type registry, recordActivity()
+│   ├── options.ts         CrmOptions<M>, resolveCrmOptions()
 │   ├── module.ts          CrmModuleDefinition contract + module ids
 │   ├── compose.ts         Enabled modules, dependency rules, schema building
-│   ├── schema.ts          Model names and shared field builders (timestamps, subject FKs)
+│   ├── schema.ts          Model names, shared fields (timestamps, subject FKs, lifecycleStage)
 │   ├── endpoints.ts       Endpoint path conventions (crmPath)
 │   ├── errors.ts          CRM_ERROR_CODES, CrmConfigurationError (client-safe)
-│   └── events.ts          Typed CrmEventMap and emitCrmEvent()
+│   └── events.ts          CrmEventMap<M>, emitCrmEvent()
 ├── modules/               One folder per capability
 │   ├── index.ts           Static module registry (CRM_MODULES)
 │   ├── contacts/          Reference module: types, schema, validation
 │   ├── accounts/
+│   ├── deals/             types, schema, validation, service, endpoints (first module with endpoints)
 │   ├── activities/
 │   ├── notes/
 │   ├── tags/
@@ -60,16 +67,32 @@ src/
 ├── validation/            Shared Zod primitives (ids, subjects, pagination)
 ├── types/index.ts         Public type barrel
 └── utils/                 Small pure helpers (slug)
+scripts/compat.sh          Full suite against chosen Better Auth versions
 ```
+
+### Dependency direction
+
+```
+plugin.ts ──▶ core/compose ──▶ modules/* ──▶ core/{schema,lifecycle,activity-log,compat,errors,events}
+                                   │                     ▲
+                                   └──▶ validation/, permissions/, utils/
+core/lifecycle ──▶ core/errors only (pure; never imports modules or the adapter)
+```
+
+The lifecycle core separates **definitions** (configuration), **rules**
+(transitions) and **validation** (Zod) from **persistence**. Persistence
+lives in each module's `service.ts`, which calls `checkTransition` and
+`recordActivity`.
 
 ### Changes from the initially proposed layout
 
-| Proposed                   | Chosen                                                                           | Reason                                                                                  |
-| -------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| Top-level `src/schema/`    | Schema lives in each module, composed by `core/compose.ts`                       | A module owns its tables. A global schema folder would couple every module to one file. |
-| Top-level `src/endpoints/` | Endpoints will live in each module. Path conventions are in `core/endpoints.ts`. | Same reason. Endpoints change together with their module's schema and validation.       |
-| `scripts/`                 | Not created                                                                      | No scripts are needed yet. Tooling is driven by `package.json` scripts.                 |
-| Monorepo                   | Single package                                                                   | See [ADR 0006](../adr/0006-standalone-package.md).                                      |
+| Proposed                                                         | Chosen                                                                                                     | Reason                                                                                                                  |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Top-level `src/schema/`                                          | Schema lives in each module, composed by `core/compose.ts`                                                 | A module owns its tables. A global schema folder would couple every module to one file.                                 |
+| Top-level `src/endpoints/`                                       | Endpoints live in each module (`modules/deals/endpoints.ts`). Path conventions are in `core/endpoints.ts`. | Same reason. Endpoints change together with their module's schema and validation.                                       |
+| `scripts/`                                                       | Only `compat.sh`                                                                                           | The Better Auth version matrix needs an isolated-copy runner.                                                           |
+| Monorepo                                                         | Single package                                                                                             | See [ADR 0006](../adr/0006-standalone-package.md).                                                                      |
+| `core/lifecycle/{configuration,types,validation,transitions}.ts` | Adopted, plus `index.ts`                                                                                   | Pure engine, separated from persistence and endpoints ([ADR 0014](../adr/0014-configurable-lifecycle-architecture.md)). |
 
 ## Module boundaries
 
@@ -91,8 +114,8 @@ HTTP request
   → JSON response
 ```
 
-Server-only endpoints (`createAuthEndpoint.serverOnly`) skip the session and
-`authorize` steps. They can only be invoked from trusted server code through
+Server-only endpoints (path-less `createAuthEndpoint` + `SERVER_ONLY_METADATA`,
+see `core/compat.ts`) skip the session and `authorize` steps. They can only be invoked from trusted server code through
 `auth.api.*`.
 
 ## Related documents

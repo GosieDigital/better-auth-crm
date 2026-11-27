@@ -1,4 +1,5 @@
 import type { DBFieldAttribute } from "better-auth/db";
+import type { ResolvedLifecycleModel } from "./lifecycle/configuration";
 import type { ResolvedCrmOptions } from "./options";
 
 /**
@@ -16,6 +17,9 @@ export const CRM_MODELS = {
   tag: "crmTag",
   contactTag: "crmContactTag",
   accountTag: "crmAccountTag",
+  deal: "crmDeal",
+  dealContact: "crmDealContact",
+  dealTag: "crmDealTag",
 } as const;
 
 export type CrmModelName = (typeof CRM_MODELS)[keyof typeof CRM_MODELS];
@@ -40,12 +44,12 @@ export function timestampFields() {
 }
 
 /**
- * Optional foreign keys to the CRM subject tables (contact and/or account),
+ * Optional foreign keys to the CRM subject tables (contact, account, deal),
  * included only for the subject modules that are enabled.
  *
  * Two nullable FKs are used instead of a polymorphic `subjectType/subjectId`
  * pair so every adapter can enforce referential integrity. "Exactly one is
- * set" is a domain invariant enforced by the validation layer, because
+ * set" is a domain invariant enforced by the service layer, because
  * Better Auth's schema abstraction has no portable CHECK constraint.
  */
 export function subjectReferenceFields(options: ResolvedCrmOptions) {
@@ -66,5 +70,35 @@ export function subjectReferenceFields(options: ResolvedCrmOptions) {
       references: { model: CRM_MODELS.account, field: "id", onDelete: "cascade" },
     };
   }
+  if (options.modules.deals) {
+    fields.dealId = {
+      type: "string",
+      required: false,
+      index: true,
+      references: { model: CRM_MODELS.deal, field: "id", onDelete: "cascade" },
+    };
+  }
   return fields;
+}
+
+/** Subject modules: activities, notes and tags can attach to any of these. */
+export const SUBJECT_MODULES = ["contacts", "accounts", "deals"] as const;
+
+/**
+ * `lifecycleStage` column for an entity governed by a lifecycle model, or no
+ * column at all when the model is not configured. The column stores only the
+ * stage id; the definition stays in configuration.
+ */
+export function lifecycleStageField(model: ResolvedLifecycleModel | undefined): {
+  lifecycleStage?: DBFieldAttribute;
+} {
+  if (!model) return {};
+  return {
+    lifecycleStage: {
+      type: "string",
+      required: true,
+      index: true,
+      defaultValue: model.defaultStage,
+    },
+  };
 }

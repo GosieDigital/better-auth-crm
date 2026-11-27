@@ -11,16 +11,31 @@ All tests run with **Vitest**. Type tests use Vitest's built-in
 
 ## Coverage areas
 
-| Area                   | How                                                                                                                                                         | Status                        |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
-| Schema compatibility   | `schema.test.ts` runs Better Auth's own migrations via `getTestInstance`, then round-trips rows, uniqueness and compound unique indexes through the adapter | ✅                            |
-| Plugin registration    | `plugin.test.ts`: `hasPlugin`, `$ERROR_CODES` merge, missing organization plugin                                                                            | ✅                            |
-| Configuration          | `options.test.ts`, `compose.test.ts`                                                                                                                        | ✅                            |
-| Authorization          | `permissions.test.ts`: deny by default, explicit allow                                                                                                      | ✅                            |
-| API behavior           | Per-endpoint integration tests through `auth.api.*` **and** the HTTP client (`getTestInstance().client`)                                                    | ⏳ with endpoints             |
-| Multi-tenant isolation | Cross-tenant tests per endpoint ([multi-tenancy.md](multi-tenancy.md))                                                                                      | ⏳ with endpoints             |
-| Adapter compatibility  | `CRM_TEST_ADAPTERS` matrix                                                                                                                                  | ✅ sqlite. Others are opt-in. |
-| Type inference         | `plugin.test-d.ts`                                                                                                                                          | ✅                            |
+| Area                   | How                                                                                                                                                                                           | Status                                         |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| Schema compatibility   | `schema.test.ts` runs Better Auth's own migrations via `getTestInstance`, then round-trips rows, uniqueness and compound unique indexes through the adapter                                   | ✅                                             |
+| Plugin registration    | `plugin.test.ts`: `hasPlugin`, `$ERROR_CODES` merge, missing organization plugin                                                                                                              | ✅                                             |
+| Configuration          | `options.test.ts`, `compose.test.ts`, `lifecycle.test.ts` (normalization, validation, transitions), `deal-validation.test.ts`                                                                 | ✅                                             |
+| Authorization          | `permissions.test.ts`: deny by default, explicit allow                                                                                                                                        | ✅                                             |
+| API behavior           | `deals.test.ts`: create, defaults, transitions, final stages, no-op moves, pipeline mismatch, activities, events, server-only exposure. HTTP-client tests come with the first HTTP endpoints. | ✅ deals                                       |
+| Multi-tenant isolation | Cross-tenant tests per endpoint ([multi-tenancy.md](multi-tenancy.md))                                                                                                                        | ⏳ with endpoints                              |
+| Adapter compatibility  | `CRM_TEST_ADAPTERS` matrix                                                                                                                                                                    | ✅ sqlite. Others are opt-in.                  |
+| Type inference         | `plugin.test-d.ts`, `lifecycle.test-d.ts` (stage unions, config errors, transitions, events), `deals.test-d.ts` (`auth.api` inputs/results, no endpoint leakage)                              | ✅                                             |
+| Better Auth versions   | `scripts/compat.sh`                                                                                                                                                                           | ✅ 1.6.0, 1.6.35, 1.7.0, 1.7.28, 1.8.0-beta.11 |
+
+## Better Auth version matrix
+
+`scripts/compat.sh <versions…>` copies the repository (tracked and
+untracked, non-ignored files) into a temporary directory, installs the
+requested `better-auth` version, and runs `pnpm typecheck && pnpm test`.
+`pnpm test:compat` runs `1.6.0 release-1.6 1.7.0 latest beta`. CI runs the
+same matrix per PR and weekly. Results and the version-difference table are
+in [better-auth-compatibility.md](better-auth-compatibility.md).
+
+Tests that depend on a version difference branch on
+`betterAuthCapabilities` (`tests/helpers/better-auth-version.ts`), never on
+version strings. Example: the duplicate tag assignment test expects a
+rejection only when `tableIndexes` is available.
 
 ## Adapter matrix
 

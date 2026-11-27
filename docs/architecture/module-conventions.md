@@ -44,6 +44,16 @@ Do not create files a module does not need. `custom-attributes` and
 7. Add unit tests for the schema shape and an integration assertion in `tests/integration/schema.test.ts`.
 8. Update the status table in `README.md` and `docs/architecture/data-model.md`.
 
+## Lifecycle-enabled entities
+
+An entity governed by a lifecycle model:
+
+1. binds a model key in `core/lifecycle/configuration.ts` (`LifecycleEntity`),
+2. adds its stage column through `lifecycleStageField()` (or its own
+   `pipeline` + `stage` columns, like deals),
+3. changes stages only through `checkTransition`, recording
+   `crm.lifecycle.stage_changed` and emitting `lifecycle.stageChanged`.
+
 ## Rules
 
 - Names: models are `crm<PascalCase>`, endpoint keys are `crm<Verb><Noun>`, paths are `/crm/<resource>/<action>`, error codes are `UPPER_SNAKE_CASE`.

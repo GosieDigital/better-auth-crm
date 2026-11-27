@@ -20,7 +20,7 @@ describe("activityTypeSchema", () => {
     expect(activityTypeSchema.safeParse(type).success).toBe(true);
   });
 
-  it.each(["", "_leading", "has space"])("rejects %j", (type) => {
+  it.each(["", "_leading", "has space", "crm.deal.won"])("rejects %j", (type) => {
     expect(activityTypeSchema.safeParse(type).success).toBe(false);
   });
 });

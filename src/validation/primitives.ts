@@ -37,8 +37,3 @@ export const crmSubjectSchema = z
   });
 
 export type CrmSubjectInput = z.infer<typeof crmSubjectSchema>;
-
-/** Factory for a lifecycle-stage validator bound to the configured stages. */
-export function lifecycleStageSchema(stages: readonly [string, ...string[]]) {
-  return z.enum(stages);
-}

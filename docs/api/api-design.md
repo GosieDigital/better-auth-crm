@@ -1,8 +1,10 @@
 # API design (proposed)
 
-> **Status:** Proposal. Nothing on this page is implemented except plugin
-> registration, the configuration and the client plugin shell. Examples marked
-> ⏳ are design targets.
+> **Status:** Proposal. Implemented so far: plugin registration,
+> configuration, the client plugin shell, and the two server-only deal
+> endpoints (`crmCreateDeal`, `crmMoveDealStage`; see
+> [deals.md](../architecture/deals.md#api)). Examples marked ⏳ are design
+> targets.
 
 ## Setup (✅ works today)
 
@@ -33,12 +35,19 @@ The resulting conventions are:
 
 ## Two surfaces
 
-|               | HTTP endpoints                           | Server-only endpoints                     |
-| ------------- | ---------------------------------------- | ----------------------------------------- |
-| Created with  | `createAuthEndpoint(crmPath("/…"), …)`   | `createAuthEndpoint.serverOnly(…)`        |
-| Reachable via | `auth.handler`, `authClient`, `auth.api` | `auth.api` only                           |
-| Auth          | session + `authorize` policy             | trusted caller                            |
-| Typical use   | Admin UIs, self-service profile          | Tracking from backend code, imports, jobs |
+|               | HTTP endpoints                           | Server-only endpoints                                                                       |
+| ------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Created with  | `createAuthEndpoint(crmPath("/…"), …)`   | `createAuthEndpoint({ …, metadata: SERVER_ONLY_METADATA }, …)` (path-less; works on 1.6.0+) |
+| Reachable via | `auth.handler`, `authClient`, `auth.api` | `auth.api` only                                                                             |
+| Auth          | session + `authorize` policy             | trusted caller                                                                              |
+| Typical use   | Admin UIs, self-service profile          | Tracking from backend code, imports, jobs                                                   |
+
+## Implemented endpoints ✅
+
+| Key                | Surface     | Input (typed from configuration)                                                                                                    |
+| ------------------ | ----------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `crmCreateDeal`    | server-only | `{ name, pipeline?, stage?, amount?, currency?, expectedCloseDate?, description?, ownerUserId? }`. `stage` is typed per `pipeline`. |
+| `crmMoveDealStage` | server-only | `{ dealId, stage, pipeline? }`. `stage` is narrowed when `pipeline` is given.                                                       |
 
 ## Proposed endpoints ⏳
 
@@ -65,17 +74,18 @@ await authClient.crm.contact.get({ query: { userId: "user_123" } });
 await authClient.crm.note.create({ userId: "user_123", content: "…" });
 ```
 
-| Key                                                                | Path                   | Method   | Surface     | Action            |
-| ------------------------------------------------------------------ | ---------------------- | -------- | ----------- | ----------------- |
-| `crmGetContact`                                                    | `/crm/contact/get`     | GET      | http        | `contact:read`    |
-| `crmListContacts`                                                  | `/crm/contact/list`    | GET      | http        | ❓ `contact:list` |
-| `crmUpdateContact`                                                 | `/crm/contact/update`  | POST     | http        | `contact:update`  |
-| `crmGetAccount` / `crmUpdateAccount`                               | `/crm/account/*`       | GET/POST | http        | `account:*`       |
-| `crmTrackActivity`                                                 | (none)                 | n/a      | server-only | n/a               |
-| `crmCreateActivity`                                                | `/crm/activity/create` | POST     | http        | `activity:create` |
-| `crmListActivities`                                                | `/crm/activity/list`   | GET      | http        | `activity:read`   |
-| `crmAddNote` / `crmUpdateNote` / `crmDeleteNote` / `crmListNotes`  | `/crm/note/*`          |          | http        | `note:*`          |
-| `crmCreateTag` / `crmAssignTag` / `crmUnassignTag` / `crmListTags` | `/crm/tag/*`           |          | http        | `tag:*`           |
+| Key                                                                | Path                   | Method   | Surface       | Action            |
+| ------------------------------------------------------------------ | ---------------------- | -------- | ------------- | ----------------- |
+| `crmGetContact`                                                    | `/crm/contact/get`     | GET      | http          | `contact:read`    |
+| `crmListContacts`                                                  | `/crm/contact/list`    | GET      | http          | ❓ `contact:list` |
+| `crmUpdateContact`                                                 | `/crm/contact/update`  | POST     | http          | `contact:update`  |
+| `crmGetDeal` / `crmListDeals` / `crmUpdateDeal` / `crmDeleteDeal`  | `/crm/deal/*`          | GET/POST | http + server | `deal:*`          |
+| `crmGetAccount` / `crmUpdateAccount`                               | `/crm/account/*`       | GET/POST | http          | `account:*`       |
+| `crmTrackActivity`                                                 | (none)                 | n/a      | server-only   | n/a               |
+| `crmCreateActivity`                                                | `/crm/activity/create` | POST     | http          | `activity:create` |
+| `crmListActivities`                                                | `/crm/activity/list`   | GET      | http          | `activity:read`   |
+| `crmAddNote` / `crmUpdateNote` / `crmDeleteNote` / `crmListNotes`  | `/crm/note/*`          |          | http          | `note:*`          |
+| `crmCreateTag` / `crmAssignTag` / `crmUnassignTag` / `crmListTags` | `/crm/tag/*`           |          | http          | `tag:*`           |
 
 ## Conventions
 
@@ -95,9 +105,7 @@ await authClient.crm.note.create({ userId: "user_123", content: "…" });
 
 ## Unresolved design questions ❓
 
-1. **Conditional endpoint typing.** Should disabled modules disappear from
-   `auth.api`'s type, or should they be present and return
-   `MODULE_DISABLED`? See [type-system.md](../architecture/type-system.md).
+1. ~~**Conditional endpoint typing.**~~ Resolved: endpoints follow the configuration (deals appear only with a pipeline, [ADR 0017](../adr/0017-type-inference-strategy.md)).
 2. **`track` throughput.** Is a synchronous adapter write per event acceptable?
    Should there be a batch variant (`crmTrackActivities`)?
 3. **Listing authorization.** Listing needs its own action and filtered

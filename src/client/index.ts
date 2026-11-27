@@ -1,7 +1,7 @@
 import type { BetterAuthClientPlugin } from "better-auth/client";
 import { CRM_PLUGIN_ID } from "../core/constants";
 import { CRM_ERROR_CODES } from "../core/errors";
-import type { DEFAULT_LIFECYCLE_STAGES, LifecycleStages } from "../core/options";
+import type { EmptyObject, LifecycleModelsInput } from "../core/lifecycle/types";
 import type { CrmPlugin } from "../plugin";
 
 /**
@@ -11,21 +11,16 @@ import type { CrmPlugin } from "../plugin";
  * createAuthClient({ plugins: [crmClient()] });
  * ```
  *
- * Pass the server's lifecycle stages as a type argument to keep them in sync:
- * `crmClient<["lead", "customer"]>()`.
- *
- * The server plugin is referenced **type-only**, so no server code (schema,
- * Zod, access control) is bundled into client applications.
- *
- * Current status: provides typed error codes; HTTP actions appear
- * automatically once server endpoints exist.
+ * The server plugin is referenced **type-only**, so no server code is bundled
+ * into clients. Current deal endpoints are server-only and therefore (by
+ * design) do not appear on the client; HTTP endpoints will appear
+ * automatically when added. Pass the server's lifecycle models type to keep
+ * future client inputs typed: `crmClient<typeof lifecycleModels>()`.
  */
-export const crmClient = <
-  const Stages extends LifecycleStages = typeof DEFAULT_LIFECYCLE_STAGES,
->() => {
+export const crmClient = <M extends LifecycleModelsInput = EmptyObject>() => {
   return {
     id: CRM_PLUGIN_ID,
-    $InferServerPlugin: {} as CrmPlugin<Stages>,
+    $InferServerPlugin: {} as CrmPlugin<M>,
     $ERROR_CODES: CRM_ERROR_CODES,
   } satisfies BetterAuthClientPlugin;
 };

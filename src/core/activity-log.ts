@@ -1,0 +1,82 @@
+import type { DBAdapter } from "better-auth/types";
+import type { ResolvedCrmOptions } from "./options";
+import { CRM_MODELS } from "./schema";
+
+/**
+ * Built-in activity types. The `crm.` prefix is reserved: user-defined
+ * activity types may be any valid name that does not start with `crm.`.
+ */
+export const CRM_ACTIVITY_TYPES = {
+  lifecycleStageChanged: "crm.lifecycle.stage_changed",
+  dealCreated: "crm.deal.created",
+  dealWon: "crm.deal.won",
+  dealLost: "crm.deal.lost",
+} as const;
+
+export const RESERVED_ACTIVITY_PREFIX = "crm.";
+
+/** Typed `properties` of built-in activity types. */
+export interface CrmBuiltInActivityProperties {
+  "crm.lifecycle.stage_changed": { model: string; from: string | null; to: string };
+  "crm.deal.created": { pipeline: string; stage: string };
+  "crm.deal.won": { pipeline: string; stage: string };
+  "crm.deal.lost": { pipeline: string; stage: string };
+}
+
+/**
+ * Registry for **user-defined** activity types. Augment it to get typed
+ * `properties` for your own events:
+ *
+ * ```ts
+ * declare module "better-auth-crm" {
+ *   interface CrmActivityTypeRegistry {
+ *     feature_used: { feature: string };
+ *   }
+ * }
+ * ```
+ *
+ * Unregistered types remain allowed (with `Record<string, unknown>` properties).
+ */
+// biome-ignore lint/suspicious/noEmptyInterface: augmentation target
+export interface CrmActivityTypeRegistry {}
+
+export type CrmActivityProperties<T extends string> = T extends keyof CrmBuiltInActivityProperties
+  ? CrmBuiltInActivityProperties[T]
+  : T extends keyof CrmActivityTypeRegistry
+    ? CrmActivityTypeRegistry[T]
+    : Record<string, unknown>;
+
+export interface ActivitySubject {
+  contactId?: string;
+  accountId?: string;
+  dealId?: string;
+}
+
+/**
+ * Writes an activity row when the activities module is enabled; otherwise a
+ * no-op. Shared by every module that records timeline entries, so modules do
+ * not import the activities module's internals.
+ */
+export async function recordActivity<T extends string>(
+  adapter: Pick<DBAdapter, "create">,
+  options: ResolvedCrmOptions,
+  input: ActivitySubject & {
+    type: T;
+    properties: CrmActivityProperties<T>;
+    actorUserId?: string | null;
+    occurredAt?: Date;
+  },
+): Promise<void> {
+  if (!options.modules.activities) return;
+  const { type, properties, actorUserId, occurredAt, ...subject } = input;
+  await adapter.create({
+    model: CRM_MODELS.activity,
+    data: {
+      ...subject,
+      type,
+      properties,
+      actorUserId: actorUserId ?? null,
+      occurredAt: occurredAt ?? new Date(),
+    },
+  });
+}

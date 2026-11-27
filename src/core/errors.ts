@@ -40,7 +40,11 @@ export function defineCrmErrorCodes<const T extends Record<Uppercase<string>, st
 export const CRM_ERROR_CODES = defineCrmErrorCodes({
   FORBIDDEN: "You are not allowed to perform this CRM action",
   INVALID_SUBJECT: "Exactly one of userId or organizationId must be provided",
-  INVALID_LIFECYCLE_STAGE: "Unknown lifecycle stage",
+  INVALID_STAGE: "The stage does not exist in this lifecycle model",
+  INVALID_TRANSITION: "This lifecycle transition is not allowed",
+  DEAL_NOT_FOUND: "Deal not found",
+  PIPELINE_MISMATCH: "The deal is not in the given pipeline",
+  PIPELINE_NOT_CONFIGURED: "The deal's pipeline is no longer configured",
 });
 
 export type CrmErrorCode = keyof typeof CRM_ERROR_CODES;

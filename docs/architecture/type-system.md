@@ -1,5 +1,9 @@
 # Type system strategy
 
+> Lifecycle-specific inference (stages, pipelines, transitions, events) is
+> covered in [lifecycle.md](lifecycle.md#type-inference-strategy) and
+> [ADR 0017](../adr/0017-type-inference-strategy.md).
+
 ## Goals
 
 1. Configuration errors should surface **in the editor**, not at runtime.
@@ -8,17 +12,17 @@
 
 ## Techniques in use
 
-| Technique                    | Where                                                  | Example                                                                                                                 |
-| ---------------------------- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| `const` type parameters      | `crm()`                                                | `crm({ lifecycle: { stages: ["lead", "customer"] } })` infers `"lead" \| "customer"`.                                   |
-| Constrained defaults         | `CrmLifecycleOptions<Stages>`                          | `defaultStage` must be one of `stages`, which is a compile error otherwise.                                             |
-| `$Infer`                     | `plugin.$Infer.Contact`, `.Account`, `.LifecycleStage` | Available as `auth.$Infer.LifecycleStage`.                                                                              |
-| `satisfies BetterAuthPlugin` | `src/plugin.ts`                                        | Checks the contract without widening the inferred return type.                                                          |
-| Type-only server reference   | `crmClient()`                                          | `$InferServerPlugin: {} as CrmPlugin<Stages>`. Zero runtime cost.                                                       |
-| Template literal unions      | `CrmAction`                                            | `"note:create" \| "tag:assign" \| …`, derived from `crmStatements`.                                                     |
-| Mapped registry              | `CRM_MODULES`                                          | `satisfies { [K in CrmModuleId]: CrmModuleDefinition & { id: K } }` makes a missing or mismatched module a build error. |
-| Typed event map              | `CrmEventMap`                                          | Handler payloads are inferred per event name.                                                                           |
-| Error-code key validation    | `defineCrmErrorCodes`                                  | Keys are constrained to `Uppercase<string>`.                                                                            |
+| Technique                                                | Where                                                       | Example                                                                                                                 |
+| -------------------------------------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `const` type parameters                                  | `crm()`                                                     | `crm({ lifecycle: { models: { deal: { stages: ["open", "won"] } } } })` infers `"open" \| "won"`, with no `as const`.   |
+| Validation by intersection                               | `lifecycle.models`                                          | `M & ValidateLifecycleModels<NoInfer<M>>` rejects unknown `defaultStage` and transition stages.                         |
+| `$Infer`                                                 | `CrmLifecycleStages`, `CrmContact`, `CrmAccount`, `CrmDeal` | Available as `auth.$Infer.CrmLifecycleStages`.                                                                          |
+| `satisfies BetterAuthPlugin` + structural `CrmPlugin<M>` | `src/plugin.ts`                                             | The implementation is checked against both Better Auth's contract and the declared plugin type.                         |
+| Type-only server reference                               | `crmClient()`                                               | `$InferServerPlugin: {} as CrmPlugin<M>`. Zero runtime cost.                                                            |
+| Template literal unions                                  | `CrmAction`                                                 | `"note:create" \| "tag:assign" \| …`, derived from `crmStatements`.                                                     |
+| Mapped registry                                          | `CRM_MODULES`                                               | `satisfies { [K in CrmModuleId]: CrmModuleDefinition & { id: K } }` makes a missing or mismatched module a build error. |
+| Typed event map                                          | `CrmEventMap`                                               | Handler payloads are inferred per event name.                                                                           |
+| Error-code key validation                                | `defineCrmErrorCodes`                                       | Keys are constrained to `Uppercase<string>`.                                                                            |
 
 ## Rules
 
@@ -34,12 +38,15 @@
 
 ## Open questions ❓
 
-- **Conditional endpoint types.** Should `auth.api` expose only the endpoints
-  of enabled modules? This requires carrying module toggles as generic
-  parameters (`crm<Stages, Modules>()`). It is feasible, but adds generic
-  complexity, so it will be decided when the first endpoints land.
+- **Conditional endpoint types: resolved** for deals. Deal endpoints appear
+  in `auth.api` only when a pipeline is configured, derived from the
+  lifecycle models rather than from extra generic toggles. Contact and
+  account endpoints will follow the same rule. See
+  [ADR 0017](../adr/0017-type-inference-strategy.md) for the overload and
+  structural-interface technique this requires.
 - **Custom attribute typing.** Can attribute definitions given in options be
   inferred into a typed `attributes` object on `CrmContact`? That depends on
   ADR 0008.
-- **Client stage sync.** `crmClient<["lead", "customer"]>()` repeats the stage
-  list. An `InferCrmClient<typeof auth>` helper would remove the repetition.
+- **Client model sync.** `crmClient<typeof models>()` needs the models type
+  passed in. An `InferCrmClient<typeof auth>` helper would remove the
+  repetition.

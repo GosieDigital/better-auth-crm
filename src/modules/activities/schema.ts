@@ -1,8 +1,9 @@
-import type { BetterAuthPluginDBSchema, DBFieldAttribute } from "better-auth/db";
+import type { DBFieldAttribute } from "better-auth/db";
+import type { CrmSchema } from "../../core/compat";
 import type { ResolvedCrmOptions } from "../../core/options";
 import { CRM_MODELS, subjectReferenceFields } from "../../core/schema";
 
-export function activitySchema(options: ResolvedCrmOptions): BetterAuthPluginDBSchema {
+export function activitySchema(options: ResolvedCrmOptions): CrmSchema {
   const fields: Record<string, DBFieldAttribute> = {
     ...subjectReferenceFields(options),
     type: { type: "string", required: true, index: true },
@@ -22,6 +23,7 @@ export function activitySchema(options: ResolvedCrmOptions): BetterAuthPluginDBS
       indexes: [
         ...(options.modules.contacts ? [{ fields: ["contactId", "occurredAt"] as const }] : []),
         ...(options.modules.accounts ? [{ fields: ["accountId", "occurredAt"] as const }] : []),
+        ...(options.modules.deals ? [{ fields: ["dealId", "occurredAt"] as const }] : []),
       ],
     },
   };

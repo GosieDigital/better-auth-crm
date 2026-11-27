@@ -1,6 +1,6 @@
 # 0009. MVP scope and explicit non-goals
 
-- **Status:** Accepted
+- **Status:** Accepted, partially superseded by [0015](0015-deal-entity-architecture.md) (deals are in scope)
 - **Date:** 2026-11-27
 
 ## Decision

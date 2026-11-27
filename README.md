@@ -4,15 +4,16 @@
 
 > [!WARNING]
 > **Early development (`0.0.0`). Not usable in production yet.**
-> The architecture, schema and tooling are in place. **No CRM endpoints exist yet.**
-> See [Project status](#project-status) for what works today.
+> The architecture, schema, lifecycle system and tooling are in place. The only
+> working endpoints are two **server-only** deal endpoints (create a deal,
+> move a deal's stage). See [Project status](#project-status).
 
 ## Vision
 
 Better Auth already knows your users and organizations. `better-auth-crm` adds
-customer context on top of them: lifecycle stages, activity timelines, notes,
-tags, custom attributes and segments. It lives inside your existing Better Auth
-instance and database, with no extra service.
+customer context on top of them: lifecycles you define yourself, deals,
+activity timelines, notes, tags, custom attributes and segments. It lives
+inside your existing Better Auth instance and database, with no extra service.
 
 It is **headless**. There is no UI, dashboard or hosted service. You get a
 typed server API, optional HTTP endpoints and a typed client plugin, and you
@@ -20,43 +21,116 @@ build whatever interface you need on top of them.
 
 ## Key principles
 
-| Principle              | What it means here                                                                             |
-| ---------------------- | ---------------------------------------------------------------------------------------------- |
-| **Headless**           | No UI, components or dashboard. Ever.                                                          |
-| **Framework-agnostic** | Works wherever Better Auth works: no Next.js, Hono, SvelteKit or other framework dependency.   |
-| **Database-agnostic**  | All persistence goes through Better Auth's adapter. No direct database driver, no extra ORM.   |
-| **Better Auth native** | Plugin schema, `createAuthEndpoint`, `$ERROR_CODES`, access-control statements, client plugin. |
-| **Type-safe**          | Inferred lifecycle stages, typed events and actions, no `any` in the public API.               |
-| **Modular**            | Each capability is a module you switch on. Disabled modules add no tables.                     |
-| **Secure by default**  | HTTP CRM actions are denied unless you configure an `authorize` policy.                        |
-| **Lightweight**        | Runtime dependencies: `zod`, plus `better-auth` as a peer.                                     |
+| Principle                 | What it means here                                                                                     |
+| ------------------------- | ------------------------------------------------------------------------------------------------------ |
+| **Headless**              | No UI, components or dashboard. Ever.                                                                  |
+| **Framework-agnostic**    | Works wherever Better Auth works: no Next.js, Hono, SvelteKit or other framework dependency.           |
+| **Database-agnostic**     | All persistence goes through Better Auth's adapter. No direct database driver, no extra ORM.           |
+| **Better Auth native**    | Plugin schema, `createAuthEndpoint`, `$ERROR_CODES`, access-control statements, client plugin.         |
+| **No built-in lifecycle** | You define lifecycle models, stages and transitions. The stage names in this README are only examples. |
+| **Type-safe**             | Configured stage names become TypeScript unions in endpoint inputs, results and events.                |
+| **Modular**               | Each capability is a module you switch on. Disabled modules add no tables.                             |
+| **Secure by default**     | HTTP CRM actions are denied unless you configure an `authorize` policy.                                |
+| **Lightweight**           | Runtime dependencies: `zod`, plus `better-auth` as a peer.                                             |
+
+## Better Auth compatibility
+
+| Better Auth    | Status         | Tested versions | Notes                                                                                                                                              |
+| -------------- | -------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **1.6.x**      | ✅ Supported   | 1.6.0, 1.6.35   | Compound (multi-column) unique indexes are not created on 1.6; see [compatibility](docs/architecture/better-auth-compatibility.md#16-limitations). |
+| **1.7.x**      | ✅ Supported   | 1.7.0, 1.7.28   | Reference version for development.                                                                                                                 |
+| **1.8.x beta** | 🧪 Beta-tested | 1.8.0-beta.11   | The peer range admits `1.8.0-beta.11` and later betas/RCs. **1.8.0 stable is not admitted until it is tested.**                                    |
+
+"Tested" means the **full** typecheck and test suite passed against that exact
+version, including migrations and endpoint calls on SQLite. Passing
+compilation alone does not count. The peer range is
+`>=1.6.0 <1.8.0 || >=1.8.0-beta.11 <1.8.0`. Reproduce the matrix with
+`pnpm test:compat`. Details: [docs/architecture/better-auth-compatibility.md](docs/architecture/better-auth-compatibility.md).
 
 ## Project status
 
-| Capability                                                       | Status                                                                                  |
-| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| Plugin registration (`crm()`, `crmClient()`)                     | ✅ Implemented                                                                          |
-| Configuration validation and module dependencies                 | ✅ Implemented                                                                          |
-| Schema / migrations: contacts, accounts, activities, notes, tags | ✅ Implemented (draft schema, may still change before 0.1)                              |
-| Typed error codes, access-control statements                     | ✅ Implemented                                                                          |
-| Typed event map (`CrmEventMap`)                                  | 🧱 Types only. Nothing emits events yet.                                                |
-| Contact / account endpoints (get, update lifecycle)              | ⏳ Planned (next step)                                                                  |
-| Activity tracking (`track`)                                      | ⏳ Planned                                                                              |
-| Notes, tag endpoints                                             | ⏳ Planned                                                                              |
-| Custom attributes                                                | ⏳ Planned, storage design open ([ADR 0008](docs/adr/0008-custom-attribute-storage.md)) |
-| Segmentation                                                     | ⏳ Planned (filter types drafted)                                                       |
-| Webhooks, automations, integrations                              | 💭 Future, outside the MVP                                                              |
+| Capability                                                                                                         | Status                                                                                  |
+| ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| Plugin registration (`crm()`, `crmClient()`)                                                                       | ✅ Implemented                                                                          |
+| Configuration validation and module dependencies                                                                   | ✅ Implemented                                                                          |
+| **Configurable lifecycle models** (stages, labels, metadata, defaults, order, outcomes)                            | ✅ Implemented                                                                          |
+| **Transition rules** (optional allow-lists, final stages), centralized checks                                      | ✅ Implemented                                                                          |
+| Type inference of configured stages (`$Infer`, endpoint inputs/results, events)                                    | ✅ Implemented                                                                          |
+| Schema / migrations: contacts, accounts, **deals**, activities, notes, tags                                        | ✅ Implemented (draft schema, may change before 0.1)                                    |
+| **Deals**: `auth.api.crmCreateDeal`, `auth.api.crmMoveDealStage` (server-only)                                     | ✅ Implemented                                                                          |
+| Lifecycle activities (`crm.lifecycle.stage_changed`, `crm.deal.*`) and events (`deal.*`, `lifecycle.stageChanged`) | ✅ Emitted by the deal endpoints                                                        |
+| Deal read/list/update/delete, HTTP deal endpoints, deal ↔ contact/account linking endpoints                        | ⏳ Planned                                                                              |
+| Contact / account endpoints (including lifecycle changes)                                                          | ⏳ Planned (next step)                                                                  |
+| Activity tracking (`track`), notes and tag endpoints                                                               | ⏳ Planned                                                                              |
+| Custom attributes                                                                                                  | ⏳ Planned, storage design open ([ADR 0008](docs/adr/0008-custom-attribute-storage.md)) |
+| Segmentation                                                                                                       | ⏳ Planned (filter types drafted)                                                       |
+| Webhooks, automations, integrations                                                                                | 💭 Future, outside the MVP                                                              |
 
-## Planned features
+## Lifecycles: you define them
 
-- **Contacts**: a CRM profile per Better Auth user, with no copy of identity data.
-- **Accounts**: a CRM profile per Better Auth organization (requires the `organization` plugin).
-- **Lifecycle**: configurable, type-inferred lifecycle stages for contacts and accounts.
-- **Activities**: an append-only event timeline (`feature_used`, `invoice_paid`, …).
-- **Notes**: free-form notes on contacts and accounts.
-- **Tags**: tags you can assign to contacts and accounts.
-- **Custom attributes**: typed, app-defined fields.
-- **Segments**: saved filters over contacts and accounts.
+No lifecycle is built in. A **lifecycle model** is a named list of stages. It
+can optionally have transitions and per-stage metadata. The model key decides
+what the model governs:
+
+| Model key                                      | Governs             | Stored in                            |
+| ---------------------------------------------- | ------------------- | ------------------------------------ |
+| `contact`                                      | contacts            | `crmContact.lifecycleStage`          |
+| `account`                                      | accounts            | `crmAccount.lifecycleStage`          |
+| any other key (`deal`, `sales`, `renewals`, …) | a **deal pipeline** | `crmDeal.pipeline` + `crmDeal.stage` |
+
+```ts
+crm({
+  deals: true,
+  activities: true,
+  lifecycle: {
+    models: {
+      contact: { stages: ["lead", "trial", "customer", "churned"] },
+      deal: {
+        label: "New business",
+        stages: [
+          "discovery",
+          { id: "proposal", label: "Proposal sent", meta: { probability: 0.4 } },
+          "negotiation",
+          { id: "won", outcome: "won", final: true },
+          { id: "lost", outcome: "lost", final: true },
+        ],
+        // Optional. Without it, any stage may move to any non-final stage.
+        transitions: {
+          discovery: ["proposal", "lost"],
+          proposal: ["negotiation", "won", "lost"],
+          negotiation: ["won", "lost"],
+        },
+      },
+      renewals: { stages: ["upcoming", "negotiating", { id: "renewed", outcome: "won" }] },
+    },
+  },
+});
+```
+
+Each configured stage name becomes a type:
+
+```ts
+await auth.api.crmCreateDeal({ body: { name: "ACME", pipeline: "deal", stage: "proposal" } }); // ✅
+await auth.api.crmCreateDeal({ body: { name: "ACME", pipeline: "deal", stage: "closed" } }); // ❌ type error
+await auth.api.crmCreateDeal({ body: { name: "ACME", pipeline: "renewals", stage: "won" } }); // ❌ wrong pipeline
+```
+
+Invalid configurations are compile errors, such as a `defaultStage` or a
+transition target that isn't a configured stage. They are also rejected at
+startup for JavaScript users.
+
+Lifecycle **definitions** live only in your configuration. The database stores
+only stage ids. See [docs/architecture/lifecycle.md](docs/architecture/lifecycle.md)
+for the full design and its known limitations.
+
+## Deals
+
+Deals are a first-class entity. A deal has a pipeline, a stage, a status
+derived from the stage outcome (`open`/`won`/`lost`), an amount in integer
+minor units with a currency, an expected close date, an owner and a
+description. A deal can optionally belong to one account and relate to any
+number of contacts. Notes, tags and activities attach to deals, as they do to
+contacts and accounts. See [docs/architecture/deals.md](docs/architecture/deals.md).
 
 ## Installation
 
@@ -67,8 +141,6 @@ pnpm add better-auth-crm better-auth
 ```
 
 ## Usage
-
-The following works today. It creates the CRM tables, but it does not register endpoints yet:
 
 ```ts
 // auth.ts
@@ -81,16 +153,19 @@ export const auth = betterAuth({
   plugins: [
     organization(), // only required when `accounts: true`
     crm({
-      contacts: true, // default
       accounts: true,
+      deals: true,
       activities: true,
-      notes: true,
-      tags: true,
-      lifecycle: { stages: ["lead", "trial", "customer", "churned"] },
-      authorize: ({ session, action }) => isStaff(session.user), // your policy
+      lifecycle: { models: { deal: { stages: ["open", "won", "lost"] } } },
+      authorize: ({ session, action }) => isStaff(session.user), // your policy (HTTP endpoints)
+      events: { "deal.won": ({ deal }) => notifySales(deal) },
     }),
   ],
 });
+
+// Trusted server code only: these endpoints have no HTTP route.
+const deal = await auth.api.crmCreateDeal({ body: { name: "ACME", amount: 120_000, currency: "EUR" } });
+await auth.api.crmMoveDealStage({ body: { dealId: deal.id, stage: "won" } });
 ```
 
 ```ts
@@ -101,16 +176,29 @@ import { crmClient } from "better-auth-crm/client";
 export const authClient = createAuthClient({ plugins: [crmClient()] });
 ```
 
-Then generate or run migrations with the Better Auth CLI as usual (`npx @better-auth/cli generate` / `migrate`).
+Generate or run migrations with the Better Auth CLI as usual (`npx @better-auth/cli generate` / `migrate`).
+The planned API is described in [docs/api/api-design.md](docs/api/api-design.md).
 
-The planned API, which is **not implemented** yet, is described in [docs/api/api-design.md](docs/api/api-design.md).
+## Database portability
+
+Every table is declared through Better Auth's plugin schema, using only
+portable field types (`string`, `number`, `boolean`, `date`, `json`). There
+is no raw SQL, no ORM, no JSON operators and no CHECK constraints.
+Lifecycle configuration is never persisted: adding, renaming the labels of,
+or reordering stages and pipelines needs no migration. Two configuration
+changes do touch the schema. Configuring a lifecycle for contacts or accounts
+for the first time adds a `lifecycleStage` column. Changing a default stage
+changes a SQL column default, which only matters for rows written outside
+Better Auth. Known limitations: [lifecycle.md › Known limitations](docs/architecture/lifecycle.md#known-limitations).
 
 ## Documentation
 
 - [Architecture overview](docs/architecture/overview.md)
+- [Lifecycle architecture](docs/architecture/lifecycle.md)
+- [Deal architecture](docs/architecture/deals.md)
+- [Better Auth compatibility](docs/architecture/better-auth-compatibility.md)
 - [Better Auth integration & database strategy](docs/architecture/better-auth-integration.md)
 - [Data model](docs/architecture/data-model.md)
-- [Module conventions](docs/architecture/module-conventions.md)
 - [API design](docs/api/api-design.md)
 - [Architecture Decision Records](docs/adr/README.md)
 - [Full docs index](docs/README.md)
@@ -125,35 +213,38 @@ pnpm check            # everything CI runs: lint, typecheck, test, build, packag
 
 pnpm lint             # Biome lint + format check
 pnpm lint:fix         # apply safe fixes
-pnpm format           # format all files
 pnpm typecheck        # tsc --noEmit (src, tests, examples)
 pnpm test             # unit + integration + type tests (Vitest)
-pnpm test:watch       # watch mode
 pnpm test:types       # type tests only
+pnpm test:compat      # full suite against Better Auth 1.6.0, 1.6.x, 1.7.0, latest, beta
 pnpm build            # tsdown → dist/ (ESM + .d.ts)
 pnpm check:package    # publint + are-the-types-wrong on the packed tarball
 pnpm changeset        # record a change for the next release
 ```
 
+`scripts/compat.sh <versions…>` runs the suite against any Better Auth
+versions or dist-tags, each in an isolated copy, so your lockfile is never
+touched.
+
 ### Testing
 
-- `tests/unit`: pure logic, with no Better Auth instance.
-- `tests/integration`: real Better Auth instances. Schema tests run Better Auth's own migrations through `getTestInstance`.
-- `tests/type-tests`: `*.test-d.ts` files checked with `expectTypeOf`.
+- `tests/unit`: pure logic (lifecycle configuration, transitions, validation, schema composition).
+- `tests/integration`: real Better Auth instances. Migrations, adapter round-trips, and deal endpoints called through `auth.api`.
+- `tests/type-tests`: `*.test-d.ts` checks of inference, including negative cases.
 
-Integration tests run against SQLite by default. You can widen the adapter matrix with
-`CRM_TEST_ADAPTERS=sqlite,postgres,mysql,mongodb pnpm test`, which needs the drivers and servers to be available.
+Integration tests run on SQLite by default. Widen the adapter matrix with
+`CRM_TEST_ADAPTERS=sqlite,postgres,mysql,mongodb pnpm test` (needs drivers and servers).
 See [docs/architecture/testing.md](docs/architecture/testing.md).
 
 ## Roadmap
 
-1. **Foundation** (current): architecture, schema, tooling, docs.
-2. **Contacts & accounts**: get/list/update endpoints, lifecycle transitions, authorization wiring, `contact.*` events.
-3. **Activities**: server-only `track`, timeline listing with cursor pagination.
-4. **Notes & tags**: CRUD and assignment endpoints.
-5. **Custom attributes**: after ADR 0008 is accepted.
-6. **Segments**: filter evaluation through adapter `where` clauses.
-7. **0.1.0 release**: schema freeze and npm publish.
+1. **Foundation**: architecture, schema, tooling, docs. ✅
+2. **Lifecycle & compatibility**: configurable lifecycles, transitions, deal scaffolding, Better Auth 1.6–1.8 matrix. ✅ (current)
+3. **Contacts & accounts**: get/list/update endpoints, lifecycle changes, authorization wiring.
+4. **Deals, part 2**: get/list/update/delete, HTTP endpoints, contact/account linking.
+5. **Activities**: `track` and timeline listing. Then **notes & tags** endpoints.
+6. **Custom attributes** (after ADR 0008), then **segments**.
+7. **0.1.0 release**: schema freeze, verify Better Auth 1.8.0 stable, npm publish.
 8. **Later**: webhooks/outbox, automations, import/export, integrations.
 
 ## Contributing

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { assertValidModuleSelection, buildCrmSchema } from "../../src/core/compose";
 import { CrmConfigurationError } from "../../src/core/errors";
-import { resolveCrmOptions } from "../../src/core/options";
+import { type CrmOptions, resolveCrmOptions } from "../../src/core/options";
 
-const schemaFor = (options: Parameters<typeof resolveCrmOptions>[0]) =>
-  buildCrmSchema(resolveCrmOptions(options));
+const schemaFor = (options: CrmOptions) => buildCrmSchema(resolveCrmOptions(options));
+const pipeline = { lifecycle: { models: { deal: { stages: ["open", "won"] } } } } as const;
 
 describe("module selection", () => {
   it.each(["customAttributes", "segments"] as const)("rejects the planned %s module", (id) => {
@@ -16,7 +16,15 @@ describe("module selection", () => {
   it("requires a subject module for dependent modules", () => {
     expect(() =>
       assertValidModuleSelection(resolveCrmOptions({ contacts: false, notes: true })),
-    ).toThrow(/requires at least one of: contacts, accounts/);
+    ).toThrow(/requires at least one of: contacts, accounts, deals/);
+  });
+
+  it("accepts deals as the only subject module", () => {
+    expect(() =>
+      assertValidModuleSelection(
+        resolveCrmOptions({ contacts: false, deals: true, notes: true, ...pipeline }),
+      ),
+    ).not.toThrow();
   });
 });
 
@@ -28,21 +36,40 @@ describe("buildCrmSchema", () => {
       "crmTag",
       "crmContactTag",
     ]);
+    expect(Object.keys(schemaFor({ deals: true, tags: true, ...pipeline }))).toEqual([
+      "crmContact",
+      "crmDeal",
+      "crmDealContact",
+      "crmTag",
+      "crmContactTag",
+      "crmDealTag",
+    ]);
   });
 
   it("adds subject foreign keys only for enabled subject modules", () => {
     const contactsOnly = schemaFor({ notes: true }).crmNote?.fields ?? {};
-    expect(contactsOnly).toHaveProperty("contactId");
-    expect(contactsOnly).not.toHaveProperty("accountId");
+    expect(Object.keys(contactsOnly)).toContain("contactId");
+    expect(Object.keys(contactsOnly)).not.toContain("accountId");
+    expect(Object.keys(contactsOnly)).not.toContain("dealId");
 
-    const both = schemaFor({ accounts: true, notes: true }).crmNote?.fields ?? {};
-    expect(both).toHaveProperty("contactId");
-    expect(both).toHaveProperty("accountId");
+    const withDeals = schemaFor({ notes: true, deals: true, ...pipeline }).crmNote?.fields ?? {};
+    expect(Object.keys(withDeals)).toContain("dealId");
   });
 
-  it("uses the configured default lifecycle stage", () => {
-    const schema = schemaFor({ lifecycle: { stages: ["lead", "customer"] } });
+  it("adds lifecycleStage only when the entity has a lifecycle model", () => {
+    expect(schemaFor({}).crmContact?.fields).not.toHaveProperty("lifecycleStage");
+    const schema = schemaFor({
+      lifecycle: { models: { contact: { stages: ["lead", "customer"] } } },
+    });
     expect(schema.crmContact?.fields.lifecycleStage?.defaultValue).toBe("lead");
+  });
+
+  it("defaults the deal pipeline column to the first pipeline", () => {
+    const schema = schemaFor({
+      deals: true,
+      lifecycle: { models: { sales: { stages: ["a"] }, renewals: { stages: ["b"] } } },
+    });
+    expect(schema.crmDeal?.fields.pipeline?.defaultValue).toBe("sales");
   });
 
   it("applies Better Auth style schema overrides", () => {

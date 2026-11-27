@@ -3,6 +3,7 @@ import { accountsModule } from "./accounts";
 import { activitiesModule } from "./activities";
 import { contactsModule } from "./contacts";
 import { customAttributesModule } from "./custom-attributes";
+import { dealsModule } from "./deals";
 import { notesModule } from "./notes";
 import { segmentsModule } from "./segments";
 import { tagsModule } from "./tags";
@@ -14,6 +15,7 @@ import { tagsModule } from "./tags";
 export const CRM_MODULES = {
   contacts: contactsModule,
   accounts: accountsModule,
+  deals: dealsModule,
   activities: activitiesModule,
   notes: notesModule,
   tags: tagsModule,

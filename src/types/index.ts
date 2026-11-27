@@ -1,26 +1,56 @@
 /**
- * Public type surface. Implementation files define types next to the code
- * that owns them; this barrel is the only place consumers should import
- * types from (via the package root).
+ * Public type surface. Types are defined next to the code that owns them;
+ * this barrel is the single place consumers import them from (via the root).
  */
-export type { CrmEventHandlers, CrmEventMap, CrmEventName } from "../core/events";
-export type { CrmModuleId, CrmModuleStatus } from "../core/module";
 export type {
-  CrmLifecycleOptions,
-  CrmOptions,
-  CrmSchemaOverrides,
-  InferLifecycleStage,
-  LifecycleStages,
-} from "../core/options";
+  CrmActivityProperties,
+  CrmActivityTypeRegistry,
+  CrmBuiltInActivityProperties,
+} from "../core/activity-log";
+export type {
+  CrmEventHandlers,
+  CrmEventMap,
+  CrmEventName,
+  LifecycleStageChangedEvent,
+} from "../core/events";
+export type { ResolvedLifecycleModel, ResolvedStage, TransitionCheck } from "../core/lifecycle";
+export type {
+  AccountStageOf,
+  AllowedTransitionOf,
+  ContactStageOf,
+  DealStageOf,
+  LifecycleEntity,
+  LifecycleModelInput,
+  LifecycleModelsInput,
+  PipelineOf,
+  PipelineStagePair,
+  StageDefinition,
+  StageIdOf,
+  StageInput,
+  StageList,
+  StageOf,
+  StageOutcome,
+  StagesByModel,
+} from "../core/lifecycle/types";
+export type { CrmModuleId, CrmModuleStatus } from "../core/module";
+export type { CrmLifecycleOptions, CrmOptions, CrmSchemaOverrides } from "../core/options";
 export type { CrmModelName } from "../core/schema";
-export type { CrmAccount } from "../modules/accounts/types";
+export type { CrmAccount, CrmAccountBase } from "../modules/accounts/types";
 export type { CrmActivity } from "../modules/activities/types";
-export type { CrmContact } from "../modules/contacts/types";
+export type { CrmContact, CrmContactBase } from "../modules/contacts/types";
 export type {
   CrmAttributeDefinition,
   CrmAttributeEntity,
   CrmAttributeType,
 } from "../modules/custom-attributes/types";
+export type {
+  CreateDealInput,
+  CrmDeal,
+  CrmDealBase,
+  CrmDealContact,
+  DealStatus,
+  MoveDealStageInput,
+} from "../modules/deals/types";
 export type { CrmNote } from "../modules/notes/types";
 export type {
   CrmSegment,
@@ -28,11 +58,7 @@ export type {
   CrmSegmentFilter,
   CrmSegmentOperator,
 } from "../modules/segments/types";
-export type { CrmAccountTag, CrmContactTag, CrmTag } from "../modules/tags/types";
-export type {
-  CrmAuthorize,
-  CrmAuthorizeContext,
-  CrmSubjectRef,
-} from "../permissions/authorize";
+export type { CrmAccountTag, CrmContactTag, CrmDealTag, CrmTag } from "../modules/tags/types";
+export type { CrmAuthorize, CrmAuthorizeContext, CrmSubjectRef } from "../permissions/authorize";
 export type { CrmAction, CrmResource, CrmStatements } from "../permissions/statements";
-export type { CrmPlugin } from "../plugin";
+export type { CrmEndpoints, CrmPlugin } from "../plugin";

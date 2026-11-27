@@ -1,4 +1,5 @@
 import type { BetterAuthOptions } from "better-auth";
+import type { BetterAuthClientOptions } from "better-auth/client";
 import { getTestInstance } from "better-auth/test";
 
 /**
@@ -29,9 +30,14 @@ export function getTestAdapters(): TestAdapter[] {
   return adapters as TestAdapter[];
 }
 
+/**
+ * The return type is spelled out: inferred, it references a module path that
+ * is internal to Better Auth 1.6 (`dist/cookies/cookie-utils`) and fails
+ * declaration checks there (TS2883).
+ */
 export function createCrmTestInstance<O extends Partial<BetterAuthOptions>>(
   adapter: TestAdapter,
   options: O,
-) {
-  return getTestInstance(options, { testWith: adapter });
+): ReturnType<typeof getTestInstance<O, BetterAuthClientOptions>> {
+  return getTestInstance<O, BetterAuthClientOptions>(options, { testWith: adapter });
 }

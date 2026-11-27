@@ -1,4 +1,4 @@
-import type { BetterAuthPluginDBSchema } from "better-auth/db";
+import type { CrmSchema } from "./compat";
 import type { ResolvedCrmOptions } from "./options";
 
 /**
@@ -10,6 +10,7 @@ import type { ResolvedCrmOptions } from "./options";
 export const CRM_MODULE_IDS = [
   "contacts",
   "accounts",
+  "deals",
   "activities",
   "notes",
   "tags",
@@ -45,7 +46,7 @@ export interface CrmModuleDefinition {
    * options because relations depend on which other modules are enabled
    * (for example `crmContactTag` only exists when contacts are enabled).
    */
-  schema?: (options: ResolvedCrmOptions) => BetterAuthPluginDBSchema;
+  schema?: (options: ResolvedCrmOptions) => CrmSchema;
 }
 
 export function defineCrmModule<const M extends CrmModuleDefinition>(module: M): M {

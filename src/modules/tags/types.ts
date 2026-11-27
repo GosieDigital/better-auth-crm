@@ -16,6 +16,14 @@ export interface CrmContactTag {
   createdAt: Date;
 }
 
+/** Relationship entity: tag ↔ deal. */
+export interface CrmDealTag {
+  id: string;
+  dealId: string;
+  tagId: string;
+  createdAt: Date;
+}
+
 /** Relationship entity: tag ↔ account. */
 export interface CrmAccountTag {
   id: string;

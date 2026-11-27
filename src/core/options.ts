@@ -1,28 +1,33 @@
 import type { CrmAuthorize } from "../permissions/authorize";
 import { CrmConfigurationError } from "./errors";
 import type { CrmEventHandlers } from "./events";
+import { type ResolvedLifecycle, resolveLifecycle } from "./lifecycle/configuration";
+import type { LifecycleModelsInput, ValidateLifecycleModels } from "./lifecycle/types";
 import type { CrmModuleId } from "./module";
 
-/** Default lifecycle stages. Override with `lifecycle.stages`. */
-export const DEFAULT_LIFECYCLE_STAGES = ["new", "active", "customer", "churned"] as const;
-
-export type LifecycleStages = readonly [string, ...string[]];
-
-export interface CrmLifecycleOptions<Stages extends LifecycleStages = LifecycleStages> {
+export interface CrmLifecycleOptions<M = LifecycleModelsInput> {
   /**
-   * Ordered list of lifecycle stages a contact or account can be in.
-   * Declare it `as const` (or inline) to get a literal union type.
+   * Lifecycle models keyed by name. No lifecycle is built in: configure only
+   * the models your business uses.
    *
-   * @default ["new", "active", "customer", "churned"]
+   * ```ts
+   * models: {
+   *   contact: { stages: ["lead", "customer", "churned"] },
+   *   deal: {
+   *     stages: ["discovery", "proposal", { id: "won", outcome: "won" }, { id: "lost", outcome: "lost" }],
+   *     transitions: { discovery: ["proposal", "lost"], proposal: ["won", "lost"] },
+   *   },
+   * }
+   * ```
    */
-  stages?: Stages;
+  models?: M & ValidateLifecycleModels<NoInfer<M>>;
   /**
-   * Stage assigned to newly created contacts and accounts.
-   * Must be one of `stages`.
+   * Record every stage change as a `crm.lifecycle.stage_changed` activity.
+   * Requires the activities module; ignored otherwise.
    *
-   * @default the first entry of `stages`
+   * @default true
    */
-  defaultStage?: Stages[number];
+  recordTransitions?: boolean;
 }
 
 /**
@@ -39,100 +44,96 @@ export type CrmSchemaOverrides = {
 };
 
 /**
- * Options accepted by `crm()`.
+ * Options accepted by `crm()`. `M` is inferred from `lifecycle.models`.
  *
  * Module toggles are booleans for now. Per-module option objects will be
- * introduced (as `boolean | ModuleOptions`) when the module is implemented,
- * which is a non-breaking widening of the type.
+ * introduced (as `boolean | ModuleOptions`) when needed — a non-breaking
+ * widening.
  */
-export interface CrmOptions<Stages extends LifecycleStages = LifecycleStages> {
+export interface CrmOptions<M = LifecycleModelsInput> {
   /** Contact profiles linked 1:1 to Better Auth users. @default true */
   contacts?: boolean;
-  /**
-   * Account profiles linked 1:1 to Better Auth organizations.
-   * Requires the Better Auth `organization` plugin. @default false
-   */
+  /** Account profiles linked 1:1 to organizations. Requires the `organization` plugin. @default false */
   accounts?: boolean;
-  /** Activity / event timeline. Requires contacts or accounts. @default false */
+  /** Deals. Requires at least one deal pipeline in `lifecycle.models`. @default false */
+  deals?: boolean;
+  /** Activity timeline. Requires contacts, accounts or deals. @default false */
   activities?: boolean;
-  /** Free-form notes. Requires contacts or accounts. @default false */
+  /** Notes. Requires contacts, accounts or deals. @default false */
   notes?: boolean;
-  /** Tags and tag assignments. Requires contacts or accounts. @default false */
+  /** Tags. Requires contacts, accounts or deals. @default false */
   tags?: boolean;
   /** **Planned — not yet available.** Enabling it throws. */
   customAttributes?: boolean;
   /** **Planned — not yet available.** Enabling it throws. */
   segments?: boolean;
 
-  lifecycle?: CrmLifecycleOptions<Stages>;
+  lifecycle?: CrmLifecycleOptions<M>;
   /** Rename CRM tables / columns. */
   schema?: CrmSchemaOverrides;
   /**
-   * Authorization policy for **HTTP** CRM endpoints.
-   *
-   * Secure by default: when omitted, every HTTP CRM action is denied. Calls
-   * made on the server through `auth.api` to server-only endpoints are trusted
-   * and do not consult this function.
+   * Authorization policy for **HTTP** CRM endpoints. Secure by default: when
+   * omitted every HTTP CRM action is denied. Server-only endpoints (called via
+   * `auth.api` from trusted code) do not consult it.
    */
   authorize?: CrmAuthorize;
-  /** Typed lifecycle event handlers (foundation for webhooks/automations). */
-  events?: CrmEventHandlers;
+  /** Typed domain event handlers (foundation for webhooks/automations). */
+  events?: CrmEventHandlers<M>;
 }
 
 /** Normalized options used internally by every module. */
 export interface ResolvedCrmOptions {
   modules: Readonly<Record<CrmModuleId, boolean>>;
-  lifecycle: {
-    stages: LifecycleStages;
-    defaultStage: string;
-  };
+  lifecycle: ResolvedLifecycle & { recordTransitions: boolean };
   schema: CrmSchemaOverrides | undefined;
   authorize: CrmAuthorize | undefined;
+  /** Stored untyped internally; handlers are only invoked with matching payloads. */
   events: CrmEventHandlers;
 }
 
 /**
- * Applies defaults and validates the configuration. Pure and synchronous so it
- * can be unit tested without a Better Auth instance.
- *
- * Dependency rules that need module metadata (requiresAnyOf, planned status)
- * are validated in `src/plugin.ts`, which has access to the module registry.
+ * Applies defaults and validates the configuration. Pure and synchronous.
+ * Module dependency rules are validated in `core/compose.ts`.
  */
-export function resolveCrmOptions(options: CrmOptions = {}): ResolvedCrmOptions {
-  const stages = options.lifecycle?.stages ?? DEFAULT_LIFECYCLE_STAGES;
-  if (stages.length === 0) {
-    throw new CrmConfigurationError("lifecycle.stages must contain at least one stage.");
+export function resolveCrmOptions<M extends LifecycleModelsInput>(
+  options: CrmOptions<M> = {},
+): ResolvedCrmOptions {
+  const lifecycle = resolveLifecycle(options.lifecycle?.models);
+  const modules = {
+    contacts: options.contacts ?? true,
+    accounts: options.accounts ?? false,
+    deals: options.deals ?? false,
+    activities: options.activities ?? false,
+    notes: options.notes ?? false,
+    tags: options.tags ?? false,
+    customAttributes: options.customAttributes ?? false,
+    segments: options.segments ?? false,
+  } satisfies Record<CrmModuleId, boolean>;
+
+  // Lifecycle models must be bound to an enabled entity.
+  for (const model of Object.values(lifecycle.models)) {
+    const moduleId = ({ contact: "contacts", account: "accounts", deal: "deals" } as const)[
+      model.entity
+    ];
+    if (!modules[moduleId]) {
+      throw new CrmConfigurationError(
+        `lifecycle.models.${model.key} governs ${model.entity}s, but the "${moduleId}" module is disabled.`,
+      );
+    }
   }
-  if (new Set(stages).size !== stages.length) {
-    throw new CrmConfigurationError("lifecycle.stages must not contain duplicates.");
-  }
-  const defaultStage = options.lifecycle?.defaultStage ?? stages[0];
-  if (!stages.includes(defaultStage)) {
+  if (modules.deals && lifecycle.pipelines.length === 0) {
     throw new CrmConfigurationError(
-      `lifecycle.defaultStage "${defaultStage}" is not one of lifecycle.stages (${stages.join(", ")}).`,
+      'The "deals" module requires at least one deal pipeline in lifecycle.models (e.g. models.deal).',
     );
   }
 
   return {
-    modules: {
-      contacts: options.contacts ?? true,
-      accounts: options.accounts ?? false,
-      activities: options.activities ?? false,
-      notes: options.notes ?? false,
-      tags: options.tags ?? false,
-      customAttributes: options.customAttributes ?? false,
-      segments: options.segments ?? false,
-    },
-    lifecycle: { stages, defaultStage },
+    modules,
+    lifecycle: { ...lifecycle, recordTransitions: options.lifecycle?.recordTransitions ?? true },
     schema: options.schema,
     authorize: options.authorize,
-    events: options.events ?? {},
+    // Handlers are contravariant in M; internally they are only invoked with
+    // payloads built from the same configuration, so widening is sound.
+    events: (options.events ?? {}) as unknown as CrmEventHandlers,
   };
 }
-
-/** Literal union of configured lifecycle stages (or the defaults). */
-export type InferLifecycleStage<O> = O extends {
-  lifecycle: { stages: infer S extends LifecycleStages };
-}
-  ? S[number]
-  : (typeof DEFAULT_LIFECYCLE_STAGES)[number];

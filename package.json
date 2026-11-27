@@ -57,10 +57,11 @@
     "changeset": "changeset",
     "version-packages": "changeset version",
     "release": "pnpm build && changeset publish",
-    "prepublishOnly": "pnpm build"
+    "prepublishOnly": "pnpm build",
+    "test:compat": "scripts/compat.sh 1.6.0 release-1.6 1.7.0 latest beta"
   },
   "peerDependencies": {
-    "better-auth": "^1.7.0"
+    "better-auth": ">=1.6.0 <1.8.0 || >=1.8.0-beta.11 <1.8.0"
   },
   "dependencies": {
     "zod": "^4.5.4"

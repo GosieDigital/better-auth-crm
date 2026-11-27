@@ -1,12 +1,16 @@
 /**
  * A CRM account: the customer-relationship profile of one Better Auth
- * organization. Named "account" in CRM vocabulary; stored as `crmAccount`
- * to avoid colliding with Better Auth's own `account` model.
+ * organization. Stored as `crmAccount` to avoid colliding with Better Auth's
+ * own `account` model.
+ *
+ * `lifecycleStage` exists only when `lifecycle.models.account` is configured.
  */
-export interface CrmAccount<Stage extends string = string> {
+export interface CrmAccountBase {
   id: string;
   organizationId: string;
-  lifecycleStage: Stage;
   createdAt: Date;
   updatedAt: Date;
 }
+
+export type CrmAccount<Stage extends string = never> = CrmAccountBase &
+  ([Stage] extends [never] ? unknown : { lifecycleStage: Stage });

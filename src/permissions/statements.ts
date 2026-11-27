@@ -14,6 +14,7 @@ import { createAccessControl } from "better-auth/plugins/access";
 export const crmStatements = {
   contact: ["read", "update"],
   account: ["read", "update"],
+  deal: ["read", "create", "update", "delete"],
   activity: ["read", "create"],
   note: ["read", "create", "update", "delete"],
   tag: ["read", "create", "update", "delete", "assign"],

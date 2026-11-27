@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    # Weekly: catches new Better Auth patch releases and betas early.
+    - cron: "17 4 * * 1"
 
 permissions:
   contents: read
@@ -35,14 +38,21 @@ jobs:
       - run: pnpm check:package
 
   better-auth-compat:
-    # Guards the peer range: the plugin must keep working with the lowest
-    # supported Better Auth minor and with the newest release.
+    # Full typecheck + test suite against each supported Better Auth series.
+    # See docs/architecture/better-auth-compatibility.md.
     name: Better Auth ${{ matrix.better-auth }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        better-auth: ["1.7.0", "latest"]
+        include:
+          - better-auth: "1.6.0" # lowest supported
+          - better-auth: "release-1.6" # newest 1.6.x (npm dist-tag)
+          - better-auth: "1.7.0"
+          - better-auth: "latest" # newest 1.7.x today
+          - better-auth: "beta" # 1.8 beta: informational until 1.8.0 is verified
+            experimental: true
+    continue-on-error: ${{ matrix.experimental == true }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -50,7 +60,6 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm add -D better-auth@${{ matrix.better-auth }}
-      - run: pnpm typecheck
-      - run: pnpm test
+      - name: Typecheck + tests against better-auth@${{ matrix.better-auth }}
+        shell: bash # -eo pipefail: the tee must not hide a failure
+        run: scripts/compat.sh "${{ matrix.better-auth }}" | tee -a "$GITHUB_STEP_SUMMARY"

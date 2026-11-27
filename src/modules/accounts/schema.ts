@@ -1,6 +1,6 @@
 import type { DBFieldAttribute } from "better-auth/db";
 import type { ResolvedCrmOptions } from "../../core/options";
-import { CRM_MODELS, timestampFields } from "../../core/schema";
+import { CRM_MODELS, lifecycleStageField, timestampFields } from "../../core/schema";
 
 export function accountFields(options: ResolvedCrmOptions) {
   return {
@@ -10,12 +10,7 @@ export function accountFields(options: ResolvedCrmOptions) {
       unique: true,
       references: { model: "organization", field: "id", onDelete: "cascade" },
     },
-    lifecycleStage: {
-      type: "string",
-      required: true,
-      index: true,
-      defaultValue: options.lifecycle.defaultStage,
-    },
+    ...lifecycleStageField(options.lifecycle.models.account),
     ...timestampFields(),
   } satisfies Record<string, DBFieldAttribute>;
 }

@@ -1,8 +1,8 @@
-import type { BetterAuthPluginDBSchema } from "better-auth/db";
+import type { CrmSchema } from "../../core/compat";
 import type { ResolvedCrmOptions } from "../../core/options";
 import { CRM_MODELS, subjectReferenceFields, timestampFields } from "../../core/schema";
 
-export function noteSchema(options: ResolvedCrmOptions): BetterAuthPluginDBSchema {
+export function noteSchema(options: ResolvedCrmOptions): CrmSchema {
   return {
     [CRM_MODELS.note]: {
       fields: {

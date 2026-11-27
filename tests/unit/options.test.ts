@@ -1,38 +1,52 @@
 import { describe, expect, it } from "vitest";
 import { CrmConfigurationError } from "../../src/core/errors";
-import { DEFAULT_LIFECYCLE_STAGES, resolveCrmOptions } from "../../src/core/options";
+import { resolveCrmOptions } from "../../src/core/options";
 
 describe("resolveCrmOptions", () => {
-  it("enables only contacts by default", () => {
-    const { modules } = resolveCrmOptions();
-    expect(modules).toEqual({
+  it("enables only contacts by default and configures no lifecycle", () => {
+    const resolved = resolveCrmOptions();
+    expect(resolved.modules).toEqual({
       contacts: true,
       accounts: false,
+      deals: false,
       activities: false,
       notes: false,
       tags: false,
       customAttributes: false,
       segments: false,
     });
+    expect(resolved.lifecycle.models).toEqual({});
+    expect(resolved.lifecycle.recordTransitions).toBe(true);
   });
 
-  it("defaults lifecycle to the built-in stages and the first stage", () => {
-    const { lifecycle } = resolveCrmOptions();
-    expect(lifecycle.stages).toEqual(DEFAULT_LIFECYCLE_STAGES);
-    expect(lifecycle.defaultStage).toBe("new");
+  it("binds reserved model keys to contacts/accounts and other keys to deal pipelines", () => {
+    const { lifecycle } = resolveCrmOptions({
+      accounts: true,
+      deals: true,
+      lifecycle: {
+        models: {
+          contact: { stages: ["lead", "customer"] },
+          account: { stages: ["prospect", "active"] },
+          sales: { stages: ["open", "won"] },
+          renewals: { stages: ["due", "renewed"], entity: "deal" },
+        },
+      },
+    });
+    expect(lifecycle.models.contact?.entity).toBe("contact");
+    expect(lifecycle.models.account?.entity).toBe("account");
+    expect(lifecycle.pipelines).toEqual(["sales", "renewals"]);
   });
 
-  it("rejects a defaultStage that is not a configured stage", () => {
+  it("rejects lifecycle models whose entity module is disabled", () => {
     expect(() =>
-      resolveCrmOptions({
-        lifecycle: { stages: ["lead", "customer"], defaultStage: "vip" as "lead" },
-      }),
-    ).toThrow(CrmConfigurationError);
+      resolveCrmOptions({ lifecycle: { models: { account: { stages: ["a"] } } } }),
+    ).toThrow(/"accounts" module is disabled/);
+    expect(() => resolveCrmOptions({ lifecycle: { models: { deal: { stages: ["a"] } } } })).toThrow(
+      /"deals" module is disabled/,
+    );
   });
 
-  it("rejects duplicate stages", () => {
-    expect(() => resolveCrmOptions({ lifecycle: { stages: ["lead", "lead"] } })).toThrow(
-      CrmConfigurationError,
-    );
+  it("requires a pipeline when deals are enabled", () => {
+    expect(() => resolveCrmOptions({ deals: true })).toThrow(CrmConfigurationError);
   });
 });

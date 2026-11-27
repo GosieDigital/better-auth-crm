@@ -1,5 +1,6 @@
-import { type BetterAuthPluginDBSchema, mergeSchema } from "better-auth/db";
+import { mergeSchema } from "better-auth/db";
 import { CRM_MODULES } from "../modules";
+import type { CrmSchema } from "./compat";
 import { CrmConfigurationError } from "./errors";
 import type { CrmModuleDefinition } from "./module";
 import type { ResolvedCrmOptions } from "./options";
@@ -39,8 +40,8 @@ export function getRequiredPlugins(options: ResolvedCrmOptions): string[] {
  * Builds the Better Auth plugin schema from the enabled modules and applies
  * the user's `schema` overrides with Better Auth's own `mergeSchema`.
  */
-export function buildCrmSchema(options: ResolvedCrmOptions): BetterAuthPluginDBSchema {
-  const schema: BetterAuthPluginDBSchema = {};
+export function buildCrmSchema(options: ResolvedCrmOptions): CrmSchema {
+  const schema: CrmSchema = {};
   for (const module of getEnabledModules(options)) {
     if (module.schema) Object.assign(schema, module.schema(options));
   }

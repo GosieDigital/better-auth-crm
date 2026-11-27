@@ -1,37 +1,37 @@
 # Better Auth integration & database strategy
 
-Verified against **better-auth 1.7.28** (latest stable on 2026-11-27) by
-reading the published type declarations and the first-party plugin sources in
-`node_modules/better-auth/dist/plugins/*`. The full test suite also passes
-against **1.7.0**, the lowest version in the peer range.
+Verified against the published packages of **1.6.0, 1.6.35, 1.7.0, 1.7.28
+and 1.8.0-beta.11**. That means their type declarations, first-party plugin
+sources, and a full test run per version. Version differences and the peer
+range are documented in [better-auth-compatibility.md](better-auth-compatibility.md).
 
 ## APIs used (verified)
 
-| Need                    | Better Auth API                                                                                                                | Import                       | Status                            |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------- | --------------------------------- |
-| Plugin contract         | `BetterAuthPlugin` (`id`, `version`, `init`, `schema`, `endpoints`, `hooks`, `$ERROR_CODES`, `$Infer`, `options`, `rateLimit`) | `better-auth`                | ✅ used                           |
-| Plugin schema           | `BetterAuthPluginDBSchema`, `DBFieldAttribute`, table-level `indexes` (incl. compound unique)                                  | `better-auth/db`             | ✅ used                           |
-| Schema overrides        | `mergeSchema(schema, options.schema)` (same convention as first-party plugins)                                                 | `better-auth/db`             | ✅ used                           |
-| Plugin dependency check | `ctx.hasPlugin(id)` in `init`                                                                                                  | (AuthContext)                | ✅ used                           |
-| Error codes             | `$ERROR_CODES: Record<string, { code, message }>` merged into `auth.$ERROR_CODES`                                              | n/a                          | ✅ used (local helper, see below) |
-| Access control          | `createAccessControl(statements)`                                                                                              | `better-auth/plugins/access` | ✅ used                           |
-| Session types           | `User`, `Session`                                                                                                              | `better-auth/types`          | ✅ used                           |
-| Errors                  | `APIError.from(status, { code, message })`                                                                                     | `better-auth/api`            | ✅ used                           |
-| HTTP endpoints          | `createAuthEndpoint(path, options, handler)`                                                                                   | `better-auth/api`            | ⏳ next step                      |
-| Server-only endpoints   | `createAuthEndpoint.serverOnly(options, handler)` (path-less)                                                                  | `better-auth/api`            | ⏳ verified to exist at runtime   |
-| Session guard           | `sessionMiddleware`                                                                                                            | `better-auth/api`            | ⏳                                |
-| DB access in handlers   | `ctx.context.adapter` (`create`, `findOne`, `findMany`, `update`, `delete`, `count`)                                           | (endpoint context)           | ⏳                                |
-| Client plugin           | `BetterAuthClientPlugin` with `$InferServerPlugin`                                                                             | `better-auth/client`         | ✅ used                           |
-| Test harness            | `getTestInstance(options, { testWith })`                                                                                       | `better-auth/test`           | ✅ used in tests                  |
+| Need                    | Better Auth API                                                                                                                                                | Import                       | Status                            |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- | --------------------------------- |
+| Plugin contract         | `BetterAuthPlugin` (`id`, `version`, `init`, `schema`, `endpoints`, `hooks`, `$ERROR_CODES`, `$Infer`, `options`, `rateLimit`)                                 | `better-auth`                | ✅ used                           |
+| Plugin schema           | `BetterAuthPluginDBSchema`, `DBFieldAttribute`, table-level `indexes` (incl. compound unique)                                                                  | `better-auth/db`             | ✅ used                           |
+| Schema overrides        | `mergeSchema(schema, options.schema)` (same convention as first-party plugins)                                                                                 | `better-auth/db`             | ✅ used                           |
+| Plugin dependency check | `ctx.hasPlugin(id)` in `init`                                                                                                                                  | (AuthContext)                | ✅ used                           |
+| Error codes             | `$ERROR_CODES: Record<string, { code, message }>` merged into `auth.$ERROR_CODES`                                                                              | n/a                          | ✅ used (local helper, see below) |
+| Access control          | `createAccessControl(statements)`                                                                                                                              | `better-auth/plugins/access` | ✅ used                           |
+| Session types           | `User`, `Session`                                                                                                                                              | `better-auth/types`          | ✅ used                           |
+| Errors                  | `APIError.from(status, { code, message })`                                                                                                                     | `better-auth/api`            | ✅ used                           |
+| HTTP endpoints          | `createAuthEndpoint(path, options, handler)`                                                                                                                   | `better-auth/api`            | ⏳ next step                      |
+| Server-only endpoints   | path-less `createAuthEndpoint(options, handler)` + `SERVER_ONLY_METADATA` (what `createAuthEndpoint.serverOnly` does; `serverOnly` itself is missing in 1.6.0) | `better-auth/api`            | ✅ used (deal endpoints)          |
+| Session guard           | `sessionMiddleware`                                                                                                                                            | `better-auth/api`            | ⏳                                |
+| DB access in handlers   | `ctx.context.adapter` (`create`, `findOne`, `update`, `transaction`, …)                                                                                        | (endpoint context)           | ✅ used (deal service)            |
+| Client plugin           | `BetterAuthClientPlugin` with `$InferServerPlugin`                                                                                                             | `better-auth/client`         | ✅ used                           |
+| Test harness            | `getTestInstance(options, { testWith })`                                                                                                                       | `better-auth/test`           | ✅ used in tests                  |
 
 ### Deliberately avoided
 
-| API                                            | Why                                                                                                                                                                                                                                                                                             |
-| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `metadata.SERVER_ONLY`, `metadata.isAction`    | Marked `@deprecated` in better-call 1.4. Use `createAuthEndpoint.serverOnly` or `metadata.scope`.                                                                                                                                                                                               |
-| `@better-auth/core` imports                    | Not a declared dependency of this package. With strict package managers (pnpm) it may not resolve for consumers. Everything needed is re-exported from `better-auth/*`, except `defineErrorCodes`. We replicate that one helper locally (`defineCrmErrorCodes`) with an identical output shape. |
-| `BetterAuthPluginRegistry` module augmentation | It types `ctx.getPlugin("crm")`, but it requires `declare module "@better-auth/core"`. If consumers cannot resolve `@better-auth/core`, that declaration becomes an ambient module and shadows the real types. Revisit once the pattern is documented for third-party plugins. ❓               |
-| Raw SQL / Kysely                               | It would break database agnosticism.                                                                                                                                                                                                                                                            |
+| API                                             | Why                                                                                                                                                                                                                                                                                             |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `metadata.isAction`, `metadata.scope: "server"` | `isAction` is deprecated. `scope: "server"` still registers the endpoint on the HTTP router, so it is not "server-only". `SERVER_ONLY` is deprecated in typings, but `serverOnly` itself sets it. It is used only through `SERVER_ONLY_METADATA`, on path-less endpoints, as defense in depth.  |
+| `@better-auth/core` imports                     | Not a declared dependency of this package. With strict package managers (pnpm) it may not resolve for consumers. Everything needed is re-exported from `better-auth/*`, except `defineErrorCodes`. We replicate that one helper locally (`defineCrmErrorCodes`) with an identical output shape. |
+| `BetterAuthPluginRegistry` module augmentation  | It types `ctx.getPlugin("crm")`, but it requires `declare module "@better-auth/core"`. If consumers cannot resolve `@better-auth/core`, that declaration becomes an ambient module and shadows the real types. Revisit once the pattern is documented for third-party plugins. ❓               |
+| Raw SQL / Kysely                                | It would break database agnosticism.                                                                                                                                                                                                                                                            |
 
 ## Database abstraction strategy
 

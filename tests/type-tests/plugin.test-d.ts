@@ -5,52 +5,36 @@ import { describe, expectTypeOf, it } from "vitest";
 import { type CrmAction, type CrmContact, crm } from "../../src";
 import { crmClient } from "../../src/client";
 
-describe("crm() types", () => {
-  it("is a valid Better Auth plugin", () => {
+describe("crm() plugin contract", () => {
+  it("is a valid Better Auth server and client plugin", () => {
     expectTypeOf(crm()).toExtend<BetterAuthPlugin>();
+    expectTypeOf(
+      crm({ deals: true, lifecycle: { models: { deal: { stages: ["a", "b"] } } } }),
+    ).toExtend<BetterAuthPlugin>();
     expectTypeOf(crmClient()).toExtend<BetterAuthClientPlugin>();
   });
 
-  it("infers lifecycle stages from options", () => {
-    const plugin = crm({ lifecycle: { stages: ["lead", "customer"] } });
-    expectTypeOf(plugin.$Infer.LifecycleStage).toEqualTypeOf<"lead" | "customer">();
-    expectTypeOf(plugin.$Infer.Contact.lifecycleStage).toEqualTypeOf<"lead" | "customer">();
+  it("merges CRM error codes into auth.$ERROR_CODES", () => {
+    const auth = betterAuth({ plugins: [crm()] });
+    expectTypeOf(auth.$ERROR_CODES.INVALID_TRANSITION.code).toEqualTypeOf<"INVALID_TRANSITION">();
   });
 
-  it("falls back to the default stages", () => {
-    expectTypeOf(crm().$Infer.LifecycleStage).toEqualTypeOf<
-      "new" | "active" | "customer" | "churned"
-    >();
-  });
-
-  it("only allows configured stages as defaultStage", () => {
-    // @ts-expect-error "vip" is not a configured stage
-    crm({ lifecycle: { stages: ["lead", "customer"], defaultStage: "vip" } });
-  });
-
-  it("contextually types callbacks in options", () => {
+  it("contextually types callbacks with and without lifecycle models", () => {
     crm({
-      lifecycle: { stages: ["lead", "customer"] },
       authorize: ({ session, action }) => {
         expectTypeOf(session.user.id).toEqualTypeOf<string>();
         expectTypeOf(action).toEqualTypeOf<CrmAction>();
         return true;
       },
     });
-  });
-
-  it("surfaces $Infer on the Better Auth instance", () => {
-    const auth = betterAuth({ plugins: [crm({ lifecycle: { stages: ["lead", "customer"] } })] });
-    expectTypeOf<(typeof auth.$Infer)["LifecycleStage"]>().toEqualTypeOf<"lead" | "customer">();
-  });
-
-  it("merges CRM error codes into auth.$ERROR_CODES", () => {
-    const auth = betterAuth({ plugins: [crm()] });
-    expectTypeOf(auth.$ERROR_CODES.INVALID_SUBJECT.code).toEqualTypeOf<"INVALID_SUBJECT">();
+    crm({
+      lifecycle: { models: { contact: { stages: ["lead", "customer"] } } },
+      authorize: ({ action }) => action === "contact:read",
+    });
   });
 
   it("exposes resource:action strings", () => {
-    expectTypeOf<"note:create">().toExtend<CrmAction>();
+    expectTypeOf<"deal:update">().toExtend<CrmAction>();
     // @ts-expect-error unknown action
     expectTypeOf<"note:explode">().toExtend<CrmAction>();
   });
@@ -59,6 +43,6 @@ describe("crm() types", () => {
     type ContactFields = keyof ReturnType<
       typeof import("../../src/modules/contacts/schema").contactFields
     >;
-    expectTypeOf<ContactFields>().toEqualTypeOf<Exclude<keyof CrmContact, "id">>();
+    expectTypeOf<ContactFields>().toEqualTypeOf<Exclude<keyof CrmContact<"x">, "id">>();
   });
 });

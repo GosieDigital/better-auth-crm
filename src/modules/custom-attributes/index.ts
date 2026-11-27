@@ -1,4 +1,5 @@
 import { defineCrmModule } from "../../core/module";
+import { SUBJECT_MODULES } from "../../core/schema";
 
 /**
  * Custom attributes — **planned**. No schema is contributed until the storage
@@ -7,7 +8,7 @@ import { defineCrmModule } from "../../core/module";
 export const customAttributesModule = defineCrmModule({
   id: "customAttributes",
   status: "planned",
-  requiresAnyOf: ["contacts", "accounts"],
+  requiresAnyOf: SUBJECT_MODULES,
 });
 
 export type { CrmAttributeDefinition, CrmAttributeEntity, CrmAttributeType } from "./types";

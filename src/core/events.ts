@@ -1,43 +1,67 @@
 import type { CrmAccount } from "../modules/accounts/types";
 import type { CrmActivity } from "../modules/activities/types";
 import type { CrmContact } from "../modules/contacts/types";
+import type { CrmDeal } from "../modules/deals/types";
 import type { CrmNote } from "../modules/notes/types";
 import type { CrmTag } from "../modules/tags/types";
+import type {
+  AccountStageOf,
+  ContactStageOf,
+  LifecycleEntity,
+  LifecycleModelsInput,
+  PipelineStagePair,
+  StageOf,
+} from "./lifecycle/types";
 
 type Awaitable<T> = T | Promise<T>;
 
 /**
- * Typed map of CRM domain events.
- *
- * Status: **design foundation**. No module emits these yet; they are emitted
- * once the corresponding module operations are implemented. The map is the
- * single extension point that future webhooks and automations will consume,
- * so payloads must stay serializable (plain objects, dates, primitives).
+ * Lifecycle stage change, as a union discriminated by `model` so `from`/`to`
+ * are narrowed to that model's stages.
  */
-export interface CrmEventMap {
-  "contact.created": { contact: CrmContact };
-  "contact.lifecycleChanged": { contact: CrmContact; from: string; to: string };
-  "account.created": { account: CrmAccount };
-  "account.lifecycleChanged": { account: CrmAccount; from: string; to: string };
+export type LifecycleStageChangedEvent<M> = {
+  [K in keyof M & string]: {
+    model: K;
+    entity: LifecycleEntity;
+    recordId: string;
+    /** `null` when the record was created directly in `to`. */
+    from: StageOf<M, K> | null;
+    to: StageOf<M, K>;
+  };
+}[keyof M & string];
+
+/**
+ * Typed map of CRM domain events, generic over the configured lifecycle models.
+ *
+ * Emitted today: `deal.created`, `deal.won`, `deal.lost`, `lifecycle.stageChanged`
+ * (deals only, so far). The remaining events are reserved for their modules'
+ * endpoints. Payloads stay serializable so they can later be written to an outbox.
+ */
+export interface CrmEventMap<M = LifecycleModelsInput> {
+  "lifecycle.stageChanged": LifecycleStageChangedEvent<M>;
+  "contact.created": { contact: CrmContact<ContactStageOf<M>> };
+  "account.created": { account: CrmAccount<AccountStageOf<M>> };
+  "deal.created": { deal: CrmDeal<PipelineStagePair<M>> };
+  "deal.won": { deal: CrmDeal<PipelineStagePair<M>> };
+  "deal.lost": { deal: CrmDeal<PipelineStagePair<M>> };
   "activity.tracked": { activity: CrmActivity };
   "note.created": { note: CrmNote };
-  "tag.assigned": { tag: CrmTag; contactId?: string; accountId?: string };
-  "tag.unassigned": { tag: CrmTag; contactId?: string; accountId?: string };
+  "tag.assigned": { tag: CrmTag; contactId?: string; accountId?: string; dealId?: string };
+  "tag.unassigned": { tag: CrmTag; contactId?: string; accountId?: string; dealId?: string };
 }
 
 export type CrmEventName = keyof CrmEventMap;
 
-export type CrmEventHandlers = {
-  [E in CrmEventName]?: (payload: CrmEventMap[E]) => Awaitable<void>;
+export type CrmEventHandlers<M = LifecycleModelsInput> = {
+  [E in CrmEventName]?: (payload: CrmEventMap<M>[E]) => Awaitable<void>;
 };
 
 /**
  * Invokes the configured handler for `event`, if any.
  *
  * Handlers run after the triggering write. A failing handler must not undo or
- * fail the write that caused it, so errors are reported to `onError` instead
- * of being thrown. Delivery guarantees (retries, outbox) are intentionally out
- * of scope until webhooks are designed — see docs/architecture/extensibility.md.
+ * fail that write, so errors go to `onError` instead of being thrown. Delivery
+ * guarantees (retries, outbox) are out of scope until webhooks are designed.
  */
 export async function emitCrmEvent<E extends CrmEventName>(
   handlers: CrmEventHandlers,
