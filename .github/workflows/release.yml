@@ -12,6 +12,11 @@ name: Release
 #                 `npm-publish` environment — add required reviewers there.
 #
 # See docs/guides/releasing.md for the one-time repository setup.
+#
+# The `if:` and guard steps below only stop honest mistakes: a dispatch runs
+# the workflow file of the selected branch, so a branch could drop them. The
+# security boundary for publishing is the `npm-publish` environment (main-only
+# deployment branches, required reviewers, NPM_TOKEN stored there only).
 
 on:
   workflow_dispatch:
@@ -53,7 +58,9 @@ jobs:
 
   version:
     name: Open or update the Version Packages PR
-    if: inputs.task == 'version'
+    # From main only: on another branch changesets/action would open a
+    # Version PR against that branch.
+    if: inputs.task == 'version' && github.ref == 'refs/heads/main'
     needs: check
     runs-on: ubuntu-latest
     permissions:
@@ -88,7 +95,8 @@ jobs:
 
   publish:
     name: Publish to npm
-    if: inputs.task == 'publish'
+    # Skipped (no environment approval requested) unless dispatched from main.
+    if: inputs.task == 'publish' && github.ref == 'refs/heads/main'
     needs: check
     runs-on: ubuntu-latest
     environment: npm-publish
@@ -115,11 +123,16 @@ jobs:
           cache: pnpm
           registry-url: https://registry.npmjs.org
       - run: pnpm install --frozen-lockfile
-      - name: Guard — no pending changesets
+      - name: Guard — no pending changesets, versioned package
         run: |
           pending=$(find .changeset -maxdepth 1 -name '*.md' ! -name 'README.md' | wc -l)
           if [ "$pending" -ne 0 ]; then
             echo "::error::$pending changeset(s) are pending. Run task=version and merge the Version Packages PR first."
+            exit 1
+          fi
+          version=$(node -p "require('./package.json').version")
+          if [ "$version" = "0.0.0" ]; then
+            echo "::error::package.json is still at 0.0.0. Version the package (task=version) before publishing."
             exit 1
           fi
       - uses: changesets/action@v1

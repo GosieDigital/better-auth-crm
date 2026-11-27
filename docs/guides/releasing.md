@@ -11,7 +11,8 @@ run it from **Actions → Release → Run workflow**, or with
 
 ## 1. Version — `task=version`
 
-Runs the full check, then turns the pending changesets into a
+Dispatch it from `main` (on any other branch the job is skipped). Runs the
+full check, then turns the pending changesets into a
 **"chore: version packages"** pull request from `changeset-release/main`
 (`package.json` version, `CHANGELOG.md`, changesets removed). Running it again
 updates that PR. Nothing is published. Review and merge it like any other PR.
@@ -21,12 +22,19 @@ updates that PR. Nothing is published. Review and merge it like any other PR.
 Publishes the version on `main` to npm (with provenance) and creates the git
 tag and GitHub release. It refuses to run:
 
-- from any branch other than `main`;
+- from any branch other than `main` (the job is skipped);
 - without typing the package name in `confirm`;
-- while changesets are still pending — the version PR is not merged yet, and
-  publishing would release the unversioned `package.json` (e.g. `0.0.0`).
+- while changesets are still pending — the version PR is not merged yet;
+- while `package.json` is still at the unversioned `0.0.0`.
 
-The job runs in the `npm-publish` environment, so it can require an approval.
+The job runs in the `npm-publish` environment and waits for a reviewer's
+approval there.
+
+These checks live in the workflow file, and a dispatch runs the workflow file
+**of the selected branch** — someone with write access could dispatch a branch
+whose copy drops them. They prevent mistakes; the **environment** is the
+security boundary. That is why the environment settings below are required,
+not optional.
 
 ## One-time repository setup (admins)
 
@@ -40,15 +48,24 @@ The job runs in the `npm-publish` environment, so it can require an approval.
 
    Without either, `task=version` pushes `changeset-release/main` but fails to
    open the PR — the failure seen on `main` before this workflow was changed.
-2. **Environment** — create `npm-publish` (_Settings → Environments_), add
-   required reviewers and restrict it to the `main` branch.
-3. **npm credentials** — add `NPM_TOKEN` as an `npm-publish` environment
-   secret (not a repository secret), or configure npm trusted publishing for
-   this repository and workflow.
+2. **Environment (required)** — create `npm-publish` (_Settings →
+   Environments_) with:
+   - _Required reviewers_ (consider _Prevent self-review_);
+   - _Deployment branches and tags_ → _Selected branches_ → `main` only.
+3. **npm credentials (required)** — add `NPM_TOKEN` as an `npm-publish`
+   **environment** secret. Never as a repository or organization secret: those
+   are readable by a workflow dispatched from any branch. Use a granular npm
+   token limited to this package, with an expiry.
+
+   npm trusted publishing (OIDC, no token) is not wired up or tested in this
+   workflow: it needs a newer npm than Node 22 bundles and a trusted-publisher
+   entry on npmjs.com. Treat it as a follow-up change, not a drop-in
+   alternative.
 
 ## Permissions
 
-The workflow defaults to no token permissions. The check job is read-only;
+The workflow defaults to no token permissions and never runs on push, so
+merging to `main` (including the Version Packages PR) starts nothing. The check job is read-only;
 only the version job can push and open PRs, and only the publish job can push
 tags, create releases and request an OIDC token (`id-token: write`, for
 provenance). The version job has no `publish` command at all.
