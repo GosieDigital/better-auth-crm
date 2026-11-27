@@ -15,9 +15,9 @@ import { crm } from "better-auth-crm";
 export const auth = betterAuth({
   database: /* your adapter */,
   plugins: [
-    // No organization plugin needed: accounts are CRM records, not organizations.
+    // No organization plugin needed: companies are CRM records, not organizations.
     crm({
-      accounts: true,
+      companies: true,
       deals: true,
       activities: true,
       notes: true,

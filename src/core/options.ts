@@ -58,19 +58,19 @@ export interface CrmOptions<M = LifecycleModelsInput> {
    */
   contacts?: boolean;
   /**
-   * Accounts (companies / customer organizations) with HTTP CRUD endpoints;
-   * contacts can then belong to an account. Pass a literal `true` so the
-   * account endpoints appear in `auth.api`'s type.
+   * Companies (businesses / customer organizations) with HTTP CRUD endpoints;
+   * contacts can then belong to a company. Pass a literal `true` so the
+   * company endpoints appear in `auth.api`'s type.
    * Independent of Better Auth organizations. @default false
    */
-  accounts?: boolean;
+  companies?: boolean;
   /** Deals. Requires at least one deal pipeline in `lifecycle.models`. @default false */
   deals?: boolean;
-  /** Activity timeline. Requires contacts, accounts or deals. @default false */
+  /** Activity timeline. Requires contacts, companies or deals. @default false */
   activities?: boolean;
-  /** Notes. Requires contacts, accounts or deals. @default false */
+  /** Notes. Requires contacts, companies or deals. @default false */
   notes?: boolean;
-  /** Tags. Requires contacts, accounts or deals. @default false */
+  /** Tags. Requires contacts, companies or deals. @default false */
   tags?: boolean;
   /** **Planned — not yet available.** Enabling it throws. */
   customAttributes?: boolean;
@@ -119,7 +119,7 @@ export function resolveCrmOptions<M extends LifecycleModelsInput>(
   const lifecycle = resolveLifecycle(options.lifecycle?.models);
   const modules = {
     contacts: options.contacts ?? true,
-    accounts: options.accounts ?? false,
+    companies: options.companies ?? false,
     deals: options.deals ?? false,
     activities: options.activities ?? false,
     notes: options.notes ?? false,
@@ -130,7 +130,7 @@ export function resolveCrmOptions<M extends LifecycleModelsInput>(
 
   // Lifecycle models must be bound to an enabled entity.
   for (const model of Object.values(lifecycle.models)) {
-    const moduleId = ({ contact: "contacts", account: "accounts", deal: "deals" } as const)[
+    const moduleId = ({ contact: "contacts", company: "companies", deal: "deals" } as const)[
       model.entity
     ];
     if (!modules[moduleId]) {

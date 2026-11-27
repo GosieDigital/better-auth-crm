@@ -3,6 +3,8 @@
 - **Status:** Accepted; decisions 1–2 superseded by [0019](0019-independent-crm-domain-and-scope.md) (scope replaces the identity-derived tenant)
 - **Date:** 2026-11-27
 
+> **Terminology:** the CRM business entity this ADR calls "account" (`crmAccount`, `accountId`, `account:*`) is named **company** (`crmCompany`, `companyId`, `company:*`) since [ADR 0020](0020-companies-api-and-contact-company-relationship.md). The decision itself is unchanged. Mentions of Better Auth's own `account` model are unaffected.
+
 ## Context
 
 The Contacts, Accounts and Deals APIs are about to add HTTP endpoints. ADR

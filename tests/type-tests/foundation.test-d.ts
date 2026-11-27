@@ -15,7 +15,7 @@ import { crmAccessProbe } from "../helpers/access-probe";
 
 describe("CRM API foundation types", () => {
   it("exposes list actions alongside read actions", () => {
-    expectTypeOf<"contact:list" | "account:list" | "deal:list">().toExtend<CrmAction>();
+    expectTypeOf<"contact:list" | "company:list" | "deal:list">().toExtend<CrmAction>();
     // @ts-expect-error notes are listed through their subject, there is no note:list
     expectTypeOf<"note:list">().toExtend<CrmAction>();
   });
@@ -55,7 +55,7 @@ describe("CRM API foundation types", () => {
   it("preserves endpoint inference for list endpoints built on the foundation", () => {
     const options = {
       contacts: true,
-      accounts: true,
+      companies: true,
       deals: true,
       lifecycle: { models: { deal: { stages: ["a"] } } },
     } as const;

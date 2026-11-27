@@ -16,7 +16,7 @@ describe("module selection", () => {
   it("requires a subject module for dependent modules", () => {
     expect(() =>
       assertValidModuleSelection(resolveCrmOptions({ contacts: false, notes: true })),
-    ).toThrow(/requires at least one of: contacts, accounts, deals/);
+    ).toThrow(/requires at least one of: contacts, companies, deals/);
   });
 
   it("accepts deals as the only subject module", () => {
@@ -49,7 +49,7 @@ describe("buildCrmSchema", () => {
   it("adds subject foreign keys only for enabled subject modules", () => {
     const contactsOnly = schemaFor({ notes: true }).crmNote?.fields ?? {};
     expect(Object.keys(contactsOnly)).toContain("contactId");
-    expect(Object.keys(contactsOnly)).not.toContain("accountId");
+    expect(Object.keys(contactsOnly)).not.toContain("companyId");
     expect(Object.keys(contactsOnly)).not.toContain("dealId");
 
     const withDeals = schemaFor({ notes: true, deals: true, ...pipeline }).crmNote?.fields ?? {};

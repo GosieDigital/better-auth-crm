@@ -11,7 +11,7 @@ import * as z from "zod";
 /** Better Auth ids are opaque strings; their format depends on `advanced.database.generateId`. */
 export const idSchema = z.string().min(1).max(255);
 
-/** Phone number of a CRM record (contact, account): digits, spaces and `+ ( ) . -`. */
+/** Phone number of a CRM record (contact, company): digits, spaces and `+ ( ) . -`. */
 export const phoneSchema = z
   .string()
   .trim()

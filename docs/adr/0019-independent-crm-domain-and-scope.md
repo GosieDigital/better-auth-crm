@@ -2,6 +2,8 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-27
+
+> **Terminology:** the CRM business entity this ADR calls "account" (`crmAccount`, `accountId`, `account:*`) is named **company** (`crmCompany`, `companyId`, `company:*`) since [ADR 0020](0020-companies-api-and-contact-company-relationship.md). The decision itself is unchanged. Mentions of Better Auth's own `account` model are unaffected.
 - **Supersedes:** [0009](0009-mvp-scope.md) (the "tenant-scoped CRM is out of
   scope" non-goal), [0010](0010-crm-model-naming-and-subject-references.md)
   decision 4 for contacts and accounts, and

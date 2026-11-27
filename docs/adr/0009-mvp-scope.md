@@ -3,6 +3,8 @@
 - **Status:** Partially superseded by [0015](0015-deal-entity-architecture.md) and [0019](0019-independent-crm-domain-and-scope.md) (CRM scope)
 - **Date:** 2026-11-27
 
+> **Terminology:** the CRM business entity this ADR calls "account" (`crmAccount`, `accountId`, `account:*`) is named **company** (`crmCompany`, `companyId`, `company:*`) since [ADR 0020](0020-companies-api-and-contact-company-relationship.md). The decision itself is unchanged. Mentions of Better Auth's own `account` model are unaffected.
+
 ## Decision
 
 **In the MVP (0.1):** contacts, accounts, lifecycle stages, activities

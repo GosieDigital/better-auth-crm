@@ -5,9 +5,9 @@
 Configurable lifecycle models, deals, and Better Auth 1.6–1.8 beta support.
 
 - **Breaking (pre-release):** `lifecycle: { stages, defaultStage }` is replaced
-  by `lifecycle: { models: { contact, account, <pipeline> } }`. There are no
+  by `lifecycle: { models: { contact, company, <pipeline> } }`. There are no
   built-in stages anymore. `DEFAULT_LIFECYCLE_STAGES` was removed, and the
-  `$Infer` keys are now `CrmContact`, `CrmAccount`, `CrmDeal` and
+  `$Infer` keys are now `CrmContact`, `CrmCompany`, `CrmDeal` and
   `CrmLifecycleStages`.
 - New: stage labels, descriptions, metadata, outcomes, final stages, and
   optional transition allow-lists, with compile-time validation.

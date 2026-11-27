@@ -20,7 +20,7 @@ decides every action (deny by default), and every CRM record carries a
 
 | Concept               | What it answers                       | Where it lives                                        |
 | --------------------- | ------------------------------------- | ----------------------------------------------------- |
-| **CRM identity**      | Who is this contact / account?        | The CRM record's own fields (`firstName`, `name`, …)  |
+| **CRM identity**      | Who is this contact / company?        | The CRM record's own fields (`firstName`, `name`, …)  |
 | **Authentication**    | Who is calling, and can they log in?  | Better Auth `user` / `session`                        |
 | **Ownership**         | Which operator is responsible?        | `ownerUserId` (a Better Auth user acting as operator) |
 | **Scope (isolation)** | Which CRM does this record belong to? | `scopeId` on every CRM-owned record                   |
@@ -205,7 +205,7 @@ betterAuth({
 
 ## Tests
 
-Accounts follow the same rules (`tests/integration/accounts.test.ts` runs
+Companies follow the same rules (`tests/integration/companies.test.ts` runs
 them with an application-defined tenancy and in single-tenant mode).
 
 `tests/integration/tenancy.test.ts` covers the three models end to end

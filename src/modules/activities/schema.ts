@@ -23,7 +23,7 @@ export function activitySchema(options: ResolvedCrmOptions): CrmSchema {
       // Timeline queries: "activities of X, newest first".
       indexes: [
         ...(options.modules.contacts ? [{ fields: ["contactId", "occurredAt"] as const }] : []),
-        ...(options.modules.accounts ? [{ fields: ["accountId", "occurredAt"] as const }] : []),
+        ...(options.modules.companies ? [{ fields: ["companyId", "occurredAt"] as const }] : []),
         ...(options.modules.deals ? [{ fields: ["dealId", "occurredAt"] as const }] : []),
       ],
     },

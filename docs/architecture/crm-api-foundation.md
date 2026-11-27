@@ -1,7 +1,7 @@
 # CRM API foundation
 
 > **Status:** ✅ implemented; used by the Contacts API. This is the contract
-> that the Contacts, Accounts and Deals endpoints must follow.
+> that the Contacts, Companies and Deals endpoints must follow.
 > Decision records: [ADR 0018](../adr/0018-tenant-scoped-access-and-list-contract.md),
 > [ADR 0019](../adr/0019-independent-crm-domain-and-scope.md) (scope).
 
@@ -35,7 +35,7 @@ server-only surfaces have different trust.
 
 | Field                          | Meaning                                                                                                                                                                                                                                               |
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `action`                       | `"<resource>:<action>"` from `crmStatements`. `contact`, `account` and `deal` now have a separate **`list`** action: reading one subject never implies enumerating.                                                                                   |
+| `action`                       | `"<resource>:<action>"` from `crmStatements`. `contact`, `company` and `deal` now have a separate **`list`** action: reading one subject never implies enumerating.                                                                                   |
 | `session`                      | Caller's Better Auth session.                                                                                                                                                                                                                         |
 | `scope`                        | The request's CRM scope, resolved server-side. Records outside it are never loaded, so the policy never sees them.                                                                                                                                    |
 | `entity`                       | `{ type, id, scopeId, ownerUserId?, linkedUserId? }` (from the stored record) when the action concerns one record. `linkedUserId` exists for contacts.                                                                                                |
@@ -71,7 +71,7 @@ Access helpers (`src/core/access.ts`):
 | Helper                                                           | Use for                                                                                                  | Not found / denied                                            |
 | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
 | `authorizeCrmAction(access, { action, entity?, targetUserId? })` | Create and collection actions (before any read), and extra checks on a loaded record (`assign`, `link`). | `403 FORBIDDEN`                                               |
-| `findCrmRecord(access, { type, id, action })`                    | Any id-addressed contact/account/deal. Loads **within the scope**, authorizes against the stored record. | `404 <ENTITY>_NOT_FOUND` for missing, out-of-scope and denied |
+| `findCrmRecord(access, { type, id, action })`                    | Any id-addressed contact/company/deal. Loads **within the scope**, authorizes against the stored record. | `404 <ENTITY>_NOT_FOUND` for missing, out-of-scope and denied |
 | `findCrmRecordWhere(access, { type, action, where })`            | Same, by another field unique within the scope (a contact's `linkedUserId`).                             | as above                                                      |
 | `assertCrmReference(access, { type, id, action })`               | The _other_ side of a relationship in a write; must be in the same scope.                                | `400 INVALID_REFERENCE` for every case                        |
 | `assertBetterAuthUser(access, userId)`                           | An owner / linked-user reference. Reads only existence.                                                  | `400 INVALID_REFERENCE`                                       |
@@ -125,7 +125,7 @@ other record data.
 | No session                                              | 401    | `UNAUTHORIZED` (Better Auth's `sessionMiddleware` answers first)  |
 | Scope resolver returned no scope                        | 403    | `SCOPE_NOT_RESOLVED`                                              |
 | Policy denies a create, collection or extra action      | 403    | `FORBIDDEN`                                                       |
-| Id-addressed record missing, out of scope **or** denied | 404    | `CONTACT_NOT_FOUND` / `ACCOUNT_NOT_FOUND` / `DEAL_NOT_FOUND`      |
+| Id-addressed record missing, out of scope **or** denied | 404    | `CONTACT_NOT_FOUND` / `COMPANY_NOT_FOUND` / `DEAL_NOT_FOUND`      |
 | Relationship already exists                             | 409    | `DUPLICATE_RELATIONSHIP`                                          |
 | Unexpected failure                                      | 500    | none: not caught; Better Auth logs it and returns a generic error |
 

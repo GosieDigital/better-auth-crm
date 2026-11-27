@@ -1,6 +1,6 @@
 /**
  * DRAFT types for segmentation. A segment is a named, serializable filter over
- * contacts or accounts. The filter AST mirrors Better Auth adapter `where`
+ * contacts or companies. The filter AST mirrors Better Auth adapter `where`
  * clauses (same operators, AND/OR connector) so it compiles down to them
  * directly and only uses operators every adapter can express.
  * Not implemented — subject to change.
@@ -34,7 +34,7 @@ export interface CrmSegment {
   id: string;
   name: string;
   slug: string;
-  entity: "contact" | "account";
+  entity: "contact" | "company";
   filter: CrmSegmentFilter;
   createdAt: Date;
   updatedAt: Date;

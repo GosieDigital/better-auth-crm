@@ -1,15 +1,16 @@
 /**
- * A CRM account: a company, customer organization, prospect or other
- * business entity tracked by the CRM. Stored as `crmAccount` to avoid
- * colliding with Better Auth's own `account` model.
+ * A CRM company: a business, customer organization, prospect or partner
+ * tracked by the CRM. Deliberately not called "account": Better Auth already
+ * has an `account` model (sign-in methods), and the CRM never reuses that
+ * name. Stored as `crmCompany`, like every CRM model (`crm` prefix).
  *
- * An account is **not** a Better Auth organization and does not require one.
+ * A company is **not** a Better Auth organization and does not require one.
  * `ownerUserId` is the CRM operator it is assigned to (not an identity).
- * `lifecycleStage` exists only when `lifecycle.models.account` is configured.
+ * `lifecycleStage` exists only when `lifecycle.models.company` is configured.
  */
-export interface CrmAccountBase {
+export interface CrmCompanyBase {
   id: string;
-  /** CRM scope the account belongs to. Never changes. */
+  /** CRM scope the company belongs to. Never changes. */
   scopeId: string;
   name: string;
   description?: string | null;
@@ -19,21 +20,21 @@ export interface CrmAccountBase {
   /** `http(s)` URL. */
   website?: string | null;
   phone?: string | null;
-  /** CRM operator (Better Auth user) responsible for the account. */
+  /** CRM operator (Better Auth user) responsible for the company. */
   ownerUserId?: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
 
-export type CrmAccount<Stage extends string = never> = CrmAccountBase &
+export type CrmCompany<Stage extends string = never> = CrmCompanyBase &
   ([Stage] extends [never] ? unknown : { lifecycleStage: Stage });
 
 type StageField<Stage extends string> = [Stage] extends [never]
   ? unknown
   : { lifecycleStage?: Stage };
 
-/** Input of `crmCreateAccount`. `ownerUserId` additionally requires `account:assign`. */
-export type CreateAccountInput<Stage extends string = never> = {
+/** Input of `crmCreateCompany`. `ownerUserId` additionally requires `company:assign`. */
+export type CreateCompanyInput<Stage extends string = never> = {
   name: string;
   description?: string;
   domain?: string;
@@ -44,11 +45,11 @@ export type CreateAccountInput<Stage extends string = never> = {
 } & StageField<Stage>;
 
 /**
- * Input of `crmUpdateAccount`. `null` clears an optional field; omitted
+ * Input of `crmUpdateCompany`. `null` clears an optional field; omitted
  * fields are unchanged. `scopeId`, `id` and timestamps cannot be changed.
  */
-export type UpdateAccountInput<Stage extends string = never> = {
-  accountId: string;
+export type UpdateCompanyInput<Stage extends string = never> = {
+  companyId: string;
   name?: string;
   description?: string | null;
   domain?: string | null;
@@ -58,8 +59,8 @@ export type UpdateAccountInput<Stage extends string = never> = {
   ownerUserId?: string | null;
 } & StageField<Stage>;
 
-/** Query of `crmListAccounts`. Dates accept `Date` or ISO 8601 strings. */
-export type ListAccountsInput<Stage extends string = never> = {
+/** Query of `crmListCompanies`. Dates accept `Date` or ISO 8601 strings. */
+export type ListCompaniesInput<Stage extends string = never> = {
   limit?: number | string;
   cursor?: string;
   ownerUserId?: string;

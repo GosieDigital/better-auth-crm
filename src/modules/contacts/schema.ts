@@ -40,16 +40,16 @@ export function contactFields(options: ResolvedCrmOptions) {
       index: true,
       references: { model: "user", field: "id", onDelete: "set null" },
     },
-    // Optional account (0..1) — only when the accounts module is enabled.
-    // `set null`: deleting an account keeps its contacts (the service also
+    // Optional company (0..1) — only when the companies module is enabled.
+    // `set null`: deleting a company keeps its contacts (the service also
     // detaches them explicitly for adapters without foreign keys).
-    ...(options.modules.accounts
+    ...(options.modules.companies
       ? {
-          accountId: {
+          companyId: {
             type: "string",
             required: false,
             index: true,
-            references: { model: CRM_MODELS.account, field: "id", onDelete: "set null" },
+            references: { model: CRM_MODELS.company, field: "id", onDelete: "set null" },
           } satisfies DBFieldAttribute,
         }
       : {}),

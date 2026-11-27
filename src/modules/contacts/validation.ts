@@ -50,7 +50,7 @@ export function createContactInputSchema(lifecycle: ResolvedLifecycleModel | und
       description: contactDescriptionSchema.optional(),
       ownerUserId: idSchema.optional(),
       linkedUserId: idSchema.optional(),
-      accountId: idSchema.optional(),
+      companyId: idSchema.optional(),
       ...stageField(lifecycle),
     })
     .refine(hasContactIdentifier, {
@@ -68,7 +68,7 @@ export function updateContactInputSchema(lifecycle: ResolvedLifecycleModel | und
     jobTitle: contactJobTitleSchema.nullable().optional(),
     description: contactDescriptionSchema.nullable().optional(),
     ownerUserId: idSchema.nullable().optional(),
-    accountId: idSchema.nullable().optional(),
+    companyId: idSchema.nullable().optional(),
     ...stageField(lifecycle),
   });
 }
@@ -91,7 +91,7 @@ export function listContactsInputSchema(lifecycle: ResolvedLifecycleModel | unde
     ownerUserId: idSchema.optional(),
     linkedUserId: idSchema.optional(),
     email: contactEmailSchema.optional(),
-    accountId: idSchema.optional(),
+    companyId: idSchema.optional(),
     createdAfter: dateInputSchema.optional(),
     createdBefore: dateInputSchema.optional(),
     ...stageField(lifecycle),

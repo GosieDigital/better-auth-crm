@@ -5,11 +5,11 @@
 A **deal** is a unit of potential or realized business that moves through a
 pipeline. Pipelines are deal lifecycle models
 ([lifecycle.md](lifecycle.md)). Deals are first-class CRM records, alongside
-contacts and accounts, and are not attributes of either.
+contacts and companies, and are not attributes of either.
 
 ```
-                      ┌──────────────┐ 0..1  accountId (set null)
-                      │   crmDeal    │──────────────────────────▶ crmAccount
+                      ┌──────────────┐ 0..1  companyId (set null)
+                      │   crmDeal    │──────────────────────────▶ crmCompany
  user ◀── ownerUserId │ pipeline     │
      (set null)       │ stage        │ *          *
                       │ status       │◀──── crmDealContact ────▶ crmContact ··▶ user (optional link)
@@ -36,27 +36,27 @@ contacts and accounts, and are not attributes of either.
 | closedAt              | date?                 | set when entering a won/lost stage, cleared when reopened                                |
 | description           | string?               |                                                                                          |
 | ownerUserId           | string?               | → `user.id`, set null                                                                    |
-| accountId             | string?               | → `crmAccount.id`, set null. Only exists when accounts are enabled.                      |
+| companyId             | string?               | → `crmCompany.id`, set null. Only exists when companies are enabled.                     |
 | createdAt / updatedAt | date                  |                                                                                          |
 
 Custom attributes will attach to deals in the same way as to contacts and
-accounts, once ADR 0008 is decided.
+companies, once ADR 0008 is decided.
 
 ## Relationship model
 
 | Relation                  | Cardinality  | Mechanism                                                | Why                                                                                                          |
 | ------------------------- | ------------ | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Deal → account            | 0..1         | nullable FK, `set null`                                  | Many deals have no company (B2C, self-serve). Deleting an account must not destroy sales history.            |
+| Deal → company            | 0..1         | nullable FK, `set null`                                  | Many deals have no company (B2C, self-serve). Deleting a company must not destroy sales history.             |
 | Deal ↔ contacts           | many-to-many | `crmDealContact (dealId, contactId, role?)`, unique pair | A deal may involve several people, and none is required. `role` is free text (`champion`, `decision_maker`). |
-| Deal → activities / notes | 1..*         | `dealId` FK on the subject tables, cascade               | Same "exactly one subject" rule as contacts and accounts (ADR 0010).                                         |
-| Deal ↔ tags               | many-to-many | `crmDealTag`, unique pair                                | Same pattern as contact and account tags.                                                                    |
+| Deal → activities / notes | 1..*         | `dealId` FK on the subject tables, cascade               | Same "exactly one subject" rule as contacts and companies (ADR 0010).                                        |
+| Deal ↔ tags               | many-to-many | `crmDealTag`, unique pair                                | Same pattern as contact and company tags.                                                                    |
 | Deal → owner              | 0..1         | `ownerUserId` → `user`                                   | The owner is a Better Auth user (for example a team member).                                                 |
 
 Deliberately **not** assumed:
 
-- Every deal has an account.
+- Every deal has a company.
 - A deal has exactly one contact.
-- The contacts on a deal belong to the deal's account. That is not enforced:
+- The contacts on a deal belong to the deal's company. That is not enforced:
   people change companies, and partners and agencies are involved too.
 
 ## Lifecycle integration
@@ -108,10 +108,10 @@ await auth.api.crmMoveDealStage({ body: { dealId: deal.id, pipeline: "deal", sta
 
 | Key                                                                                             | Surface       | Action                        |
 | ----------------------------------------------------------------------------------------------- | ------------- | ----------------------------- |
-| `crmGetDeal`, `crmListDeals` (filter by pipeline/stage/status/owner/account, cursor pagination) | HTTP + server | `deal:read`                   |
+| `crmGetDeal`, `crmListDeals` (filter by pipeline/stage/status/owner/company, cursor pagination) | HTTP + server | `deal:read`                   |
 | `crmUpdateDeal` (non-stage fields)                                                              | HTTP + server | `deal:update`                 |
 | `crmDeleteDeal`                                                                                 | HTTP + server | `deal:delete`                 |
-| `crmLinkDealContact` / `crmUnlinkDealContact`, `crmSetDealAccount`                              | HTTP + server | `deal:update`                 |
+| `crmLinkDealContact` / `crmUnlinkDealContact`, `crmSetDealCompany`                              | HTTP + server | `deal:update`                 |
 | HTTP variants of create/move                                                                    | HTTP          | `deal:create` / `deal:update` |
 
 HTTP variants will follow the security model: session, then `authorize`
@@ -132,6 +132,6 @@ with the `deal:*` actions already present in `crmStatements`.
 
 1. ✅ Schema, create, stage moves, lifecycle activities and events, type inference.
 2. ⏳ Read/list/update/delete, with HTTP variants and authorization.
-3. ⏳ Contact/account linking endpoints and deduplication on Better Auth 1.6.
+3. ⏳ Contact/company linking endpoints and deduplication on Better Auth 1.6.
 4. ⏳ Lifecycle guards (for example "amount required before `proposal`").
 5. ⏳ Custom attributes on deals.

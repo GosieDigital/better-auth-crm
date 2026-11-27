@@ -1,6 +1,6 @@
 /**
- * An immutable entry on a contact's, account's or deal's timeline.
- * Exactly one of `contactId` / `accountId` / `dealId` is set.
+ * An immutable entry on a contact's, company's or deal's timeline.
+ * Exactly one of `contactId` / `companyId` / `dealId` is set.
  * Built-in types use the reserved `crm.` prefix (see `CRM_ACTIVITY_TYPES`).
  */
 export interface CrmActivity<Properties extends Record<string, unknown> = Record<string, unknown>> {
@@ -8,7 +8,7 @@ export interface CrmActivity<Properties extends Record<string, unknown> = Record
   /** CRM scope; always the scope of the record it describes. */
   scopeId: string;
   contactId?: string | null;
-  accountId?: string | null;
+  companyId?: string | null;
   dealId?: string | null;
   /** Event name, e.g. `"feature_used"`. */
   type: string;

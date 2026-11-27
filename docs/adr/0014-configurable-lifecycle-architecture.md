@@ -3,6 +3,8 @@
 - **Status:** Accepted (supersedes the single `lifecycle.stages` option of the foundation)
 - **Date:** 2026-11-27
 
+> **Terminology:** the CRM business entity this ADR calls "account" (`crmAccount`, `accountId`, `account:*`) is named **company** (`crmCompany`, `companyId`, `company:*`) since [ADR 0020](0020-companies-api-and-contact-company-relationship.md). The decision itself is unchanged. Mentions of Better Auth's own `account` model are unaffected.
+
 ## Context
 
 CRMs differ: B2C lead funnels, B2B account health, multiple sales pipelines,

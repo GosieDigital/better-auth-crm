@@ -31,8 +31,8 @@ import { hasContactIdentifier } from "./validation";
  * - `scopeId` comes from the access, is set once and is never updatable;
  * - `ownerUserId` (assignment) and `linkedUserId` (identity link) are
  *   separate, optional, and each guarded by its own action;
- * - `accountId` (0..1) must reference an account of the same scope that the
- *   caller may read (`account:read`), in addition to the contact action.
+ * - `companyId` (0..1) must reference a company of the same scope that the
+ *   caller may read (`company:read`), in addition to the contact action.
  */
 
 /** Stored contact; `lifecycleStage` is present when a contact lifecycle is configured. */
@@ -50,14 +50,14 @@ interface ContactFields {
 export interface CreateContactData extends ContactFields {
   ownerUserId?: string | undefined;
   linkedUserId?: string | undefined;
-  accountId?: string | undefined;
+  companyId?: string | undefined;
   lifecycleStage?: string | undefined;
 }
 
 export type UpdateContactData = {
   contactId: string;
   ownerUserId?: string | null | undefined;
-  accountId?: string | null | undefined;
+  companyId?: string | null | undefined;
   lifecycleStage?: string | undefined;
 } & { [K in keyof ContactFields]?: string | null | undefined };
 
@@ -67,7 +67,7 @@ export interface ListContactsData {
   ownerUserId?: string | undefined;
   linkedUserId?: string | undefined;
   email?: string | undefined;
-  accountId?: string | undefined;
+  companyId?: string | undefined;
   lifecycleStage?: string | undefined;
   createdAfter?: Date | undefined;
   createdBefore?: Date | undefined;
@@ -110,12 +110,12 @@ async function assertUserNotLinked(access: CrmAccess, userId: string): Promise<v
 }
 
 /**
- * An account a contact is attached to must exist in the same scope and be
+ * A company a contact is attached to must exist in the same scope and be
  * readable by the caller; otherwise `400 INVALID_REFERENCE` (also when the
- * accounts module is disabled).
+ * companies module is disabled).
  */
-async function assertAccountReference(access: CrmAccess, accountId: string): Promise<void> {
-  await assertCrmReference(access, { type: "account", id: accountId, action: "account:read" });
+async function assertCompanyReference(access: CrmAccess, companyId: string): Promise<void> {
+  await assertCrmReference(access, { type: "company", id: companyId, action: "company:read" });
 }
 
 function assertIdentifiable(contact: Parameters<typeof hasContactIdentifier>[0]): void {
@@ -185,7 +185,7 @@ export async function createContact(
     }
     await assertUserNotLinked(access, data.linkedUserId);
   }
-  if (data.accountId !== undefined) await assertAccountReference(access, data.accountId);
+  if (data.companyId !== undefined) await assertCompanyReference(access, data.companyId);
 
   const lifecycle = lifecycleOf(access);
   const stage = lifecycle ? (data.lifecycleStage ?? lifecycle.defaultStage) : undefined;
@@ -263,16 +263,16 @@ export async function listContacts(
   data: ListContactsData,
 ): Promise<CrmPage<StoredContact>> {
   await authorizeCrmAction(access, { action: "contact:list" });
-  // Without the accounts module no contact has an account: the filter matches
+  // Without the companies module no contact has a company: the filter matches
   // nothing (it must never be dropped, which would widen the result).
-  if (data.accountId !== undefined && !access.options.modules.accounts) {
+  if (data.companyId !== undefined && !access.options.modules.companies) {
     return { items: [], nextCursor: null };
   }
   const filters = {
     ownerUserId: data.ownerUserId,
     linkedUserId: data.linkedUserId,
     email: data.email,
-    accountId: data.accountId,
+    companyId: data.companyId,
     lifecycleStage: lifecycleOf(access) ? data.lifecycleStage : undefined,
   };
   const ranges: Where[] = [];
@@ -328,11 +328,11 @@ export async function updateContact(
     if (data.ownerUserId) await assertBetterAuthUser(access, data.ownerUserId);
     update.ownerUserId = data.ownerUserId;
   }
-  const accountFrom = current.accountId ?? null;
-  const accountChanged = data.accountId !== undefined && data.accountId !== accountFrom;
-  if (accountChanged) {
-    if (data.accountId) await assertAccountReference(access, data.accountId);
-    update.accountId = data.accountId;
+  const companyFrom = current.companyId ?? null;
+  const companyChanged = data.companyId !== undefined && data.companyId !== companyFrom;
+  if (companyChanged) {
+    if (data.companyId) await assertCompanyReference(access, data.companyId);
+    update.companyId = data.companyId;
   }
   assertIdentifiable({ ...current, ...update });
 
@@ -377,11 +377,11 @@ export async function updateContact(
         properties: { from: ownerFrom, to: contact.ownerUserId ?? null },
       });
     }
-    if (accountChanged) {
+    if (companyChanged) {
       await recordActivity(trx, access.options, {
         ...base,
-        type: CRM_ACTIVITY_TYPES.contactAccountChanged,
-        properties: { from: accountFrom, to: contact.accountId ?? null },
+        type: CRM_ACTIVITY_TYPES.contactCompanyChanged,
+        properties: { from: companyFrom, to: contact.companyId ?? null },
       });
     }
     if (stageChanged && access.options.lifecycle.recordTransitions) {
@@ -503,7 +503,7 @@ function dependentModels(access: CrmAccess): { model: string; field: string }[] 
  * Hard delete. Dependent rows (activities, notes, tag assignments, deal
  * links) are deleted explicitly in the same transaction, so the result does
  * not depend on the database enforcing `ON DELETE CASCADE` (memory and
- * MongoDB adapters do not). Deals, tags, accounts, the scope and any linked
+ * MongoDB adapters do not). Deals, tags, companies, the scope and any linked
  * or owning Better Auth user are untouched.
  */
 export async function deleteContact(

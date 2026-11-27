@@ -24,12 +24,12 @@
 ```ts
 crm({
   deals: true,
-  accounts: true,
+  companies: true,
   lifecycle: {
     recordTransitions: true, // default; needs the activities module
     models: {
       contact: { stages: ["lead", "qualified", "customer", "churned"], defaultStage: "lead" },
-      account: { stages: ["prospect", "active", "at_risk", "churned"] },
+      company: { stages: ["prospect", "active", "at_risk", "churned"] },
       deal: {
         label: "New business",
         description: "Inbound and outbound sales",
@@ -69,7 +69,7 @@ crm({
 | Key       | Entity        | Persisted as                              | Requires                     |
 | --------- | ------------- | ----------------------------------------- | ---------------------------- |
 | `contact` | contact       | `crmContact.lifecycleStage`               | contacts module (default on) |
-| `account` | account       | `crmAccount.lifecycleStage`               | `accounts: true`             |
+| `company` | company       | `crmCompany.lifecycleStage`               | `companies: true`            |
 | any other | deal pipeline | `crmDeal.pipeline` = key, `crmDeal.stage` | `deals: true`                |
 
 `entity: "deal"` may be written explicitly on non-reserved keys. It is the
@@ -137,7 +137,7 @@ Type-level mirror: `AllowedTransitionOf<Models, "deal", "discovery">` gives
 for example to render the buttons in an app UI.
 
 **Status:** enforced by `crmMoveDealStage`, `crmUpdateContact` and
-`crmUpdateAccount`, all through the same function.
+`crmUpdateCompany`, all through the same function.
 
 ## Lifecycle events and activities
 
@@ -167,7 +167,7 @@ Conventions:
   never fails the write.
 - **Retention:** activities are append-only rows with no TTL. Retention and
   archival are application concerns for now; a future option may add pruning
-  by `occurredAt`. When a deal, contact or account is deleted, its activities
+  by `occurredAt`. When a deal, contact or company is deleted, its activities
   cascade-delete with it.
 
 ## Type inference strategy
@@ -179,7 +179,7 @@ See [ADR 0017](../adr/0017-type-inference-strategy.md) for the full reasoning.
 - `StageOf<M, K>`, `StagesByModel<M>`, `PipelineStagePair<M>`, `DealStageOf<M>`,
   `ContactStageOf<M>` and `AllowedTransitionOf<M, K, From>` derive everything
   else.
-- `auth.$Infer.CrmLifecycleStages`, `CrmContact`, `CrmAccount` and `CrmDeal`
+- `auth.$Infer.CrmLifecycleStages`, `CrmContact`, `CrmCompany` and `CrmDeal`
   expose the results.
 - Deal endpoint inputs:
   - **Create:** with several pipelines, `pipeline` is required and `stage` is
@@ -235,7 +235,7 @@ See [ADR 0017](../adr/0017-type-inference-strategy.md) for the full reasoning.
    adapter-level script.
 2. **Removing a pipeline** leaves its deals in place. Moves on them fail with
    `PIPELINE_NOT_CONFIGURED`.
-3. **Adding a contact or account lifecycle later** adds a `NOT NULL` column
+3. **Adding a contact or company lifecycle later** adds a `NOT NULL` column
    with a SQL default, which existing rows receive. Changing `defaultStage`
    later does not rewrite the SQL default (Better Auth's migration only adds
    missing columns). That only affects rows inserted outside Better Auth.

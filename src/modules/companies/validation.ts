@@ -9,18 +9,18 @@ import {
 } from "../../validation/primitives";
 
 /**
- * Input schemas for the account endpoints. Each schema lists its fields
+ * Input schemas for the company endpoints. Each schema lists its fields
  * explicitly (no mass assignment); `z.object` strips unknown keys, so
  * `scopeId`, `id` and timestamps can never be set through these endpoints.
  */
-export const accountNameSchema = z.string().trim().min(1).max(200);
-export const accountDescriptionSchema = z.string().max(10_000);
-export const accountIndustrySchema = z.string().trim().min(1).max(100);
+export const companyNameSchema = z.string().trim().min(1).max(200);
+export const companyDescriptionSchema = z.string().max(10_000);
+export const companyIndustrySchema = z.string().trim().min(1).max(100);
 /**
  * Host name only (`acme.com`, `eu.acme.co.uk`): trimmed and lower-cased, no
  * scheme, path or port. Use `website` for a full URL.
  */
-export const accountDomainSchema = z
+export const companyDomainSchema = z
   .string()
   .trim()
   .toLowerCase()
@@ -30,7 +30,7 @@ export const accountDomainSchema = z
     "Invalid domain",
   );
 /** Absolute `http` / `https` URL. */
-export const accountWebsiteSchema = z
+export const companyWebsiteSchema = z
   .string()
   .trim()
   .max(2048)
@@ -40,42 +40,42 @@ function stageField(lifecycle: ResolvedLifecycleModel | undefined) {
   return lifecycle ? { lifecycleStage: stageSchema(lifecycle).optional() } : {};
 }
 
-export function createAccountInputSchema(lifecycle: ResolvedLifecycleModel | undefined) {
+export function createCompanyInputSchema(lifecycle: ResolvedLifecycleModel | undefined) {
   return z.object({
-    name: accountNameSchema,
-    description: accountDescriptionSchema.optional(),
-    domain: accountDomainSchema.optional(),
-    industry: accountIndustrySchema.optional(),
-    website: accountWebsiteSchema.optional(),
+    name: companyNameSchema,
+    description: companyDescriptionSchema.optional(),
+    domain: companyDomainSchema.optional(),
+    industry: companyIndustrySchema.optional(),
+    website: companyWebsiteSchema.optional(),
     phone: phoneSchema.optional(),
     ownerUserId: idSchema.optional(),
     ...stageField(lifecycle),
   });
 }
 
-export function updateAccountInputSchema(lifecycle: ResolvedLifecycleModel | undefined) {
+export function updateCompanyInputSchema(lifecycle: ResolvedLifecycleModel | undefined) {
   return z.object({
-    accountId: idSchema,
-    name: accountNameSchema.optional(),
-    description: accountDescriptionSchema.nullable().optional(),
-    domain: accountDomainSchema.nullable().optional(),
-    industry: accountIndustrySchema.nullable().optional(),
-    website: accountWebsiteSchema.nullable().optional(),
+    companyId: idSchema,
+    name: companyNameSchema.optional(),
+    description: companyDescriptionSchema.nullable().optional(),
+    domain: companyDomainSchema.nullable().optional(),
+    industry: companyIndustrySchema.nullable().optional(),
+    website: companyWebsiteSchema.nullable().optional(),
     phone: phoneSchema.nullable().optional(),
     ownerUserId: idSchema.nullable().optional(),
     ...stageField(lifecycle),
   });
 }
 
-export const getAccountInputSchema = z.object({ accountId: idSchema });
+export const getCompanyInputSchema = z.object({ companyId: idSchema });
 
-export const deleteAccountInputSchema = z.object({ accountId: idSchema });
+export const deleteCompanyInputSchema = z.object({ companyId: idSchema });
 
-export function listAccountsInputSchema(lifecycle: ResolvedLifecycleModel | undefined) {
+export function listCompaniesInputSchema(lifecycle: ResolvedLifecycleModel | undefined) {
   return paginationSchema.extend({
     ownerUserId: idSchema.optional(),
-    domain: accountDomainSchema.optional(),
-    industry: accountIndustrySchema.optional(),
+    domain: companyDomainSchema.optional(),
+    industry: companyIndustrySchema.optional(),
     createdAfter: dateInputSchema.optional(),
     createdBefore: dateInputSchema.optional(),
     ...stageField(lifecycle),

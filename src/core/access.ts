@@ -1,6 +1,6 @@
 import { APIError } from "better-auth/api";
 import type { DBAdapter, Session, User, Where } from "better-auth/types";
-import type { CrmAccountBase } from "../modules/accounts/types";
+import type { CrmCompanyBase } from "../modules/companies/types";
 import type { CrmContactBase } from "../modules/contacts/types";
 import type { CrmDealBase } from "../modules/deals/types";
 import {
@@ -142,7 +142,7 @@ export function crmTrustedAccess(
 /** Records loaded by the access layer, keyed by entity type. */
 export interface CrmEntityRecords {
   contact: CrmContactBase;
-  account: CrmAccountBase;
+  company: CrmCompanyBase;
   deal: CrmDealBase & { pipeline: string; stage: string };
 }
 
@@ -154,10 +154,10 @@ const ENTITY: {
     module: "contacts",
     notFound: CRM_ERROR_CODES.CONTACT_NOT_FOUND,
   },
-  account: {
-    model: CRM_MODELS.account,
-    module: "accounts",
-    notFound: CRM_ERROR_CODES.ACCOUNT_NOT_FOUND,
+  company: {
+    model: CRM_MODELS.company,
+    module: "companies",
+    notFound: CRM_ERROR_CODES.COMPANY_NOT_FOUND,
   },
   deal: { model: CRM_MODELS.deal, module: "deals", notFound: CRM_ERROR_CODES.DEAL_NOT_FOUND },
 };

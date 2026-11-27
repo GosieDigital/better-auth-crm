@@ -25,8 +25,8 @@ export interface CrmDealBase {
   description?: string | null;
   /** Better Auth user (CRM operator) responsible for the deal. */
   ownerUserId?: string | null;
-  /** Optional account; present only when the accounts module is enabled. */
-  accountId?: string | null;
+  /** Optional company; present only when the companies module is enabled. */
+  companyId?: string | null;
   createdAt: Date;
   updatedAt: Date;
 }

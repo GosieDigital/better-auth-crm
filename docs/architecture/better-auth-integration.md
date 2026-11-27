@@ -49,7 +49,7 @@ range are documented in [better-auth-compatibility.md](better-auth-compatibility
    No database-specific column types.
 4. **Integrity through references.** Foreign keys use `references`, with
    explicit `onDelete` behavior. Invariants that need CHECK constraints
-   ("exactly one of contactId/accountId") are enforced in the validation layer.
+   ("exactly one of contactId/companyId") are enforced in the validation layer.
 5. **No independent ORM.** None is needed. Adding one would duplicate Better
    Auth's adapter layer and fork the user's database configuration.
 

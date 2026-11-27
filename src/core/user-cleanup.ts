@@ -5,7 +5,7 @@ import { CRM_MODELS } from "./schema";
 /**
  * Clears every CRM reference to a deleted Better Auth user across all
  * scopes: a contact's identity link (`linkedUserId`) and the operator
- * assignment (`ownerUserId`) of contacts and accounts. The records
+ * assignment (`ownerUserId`) of contacts and companies. The records
  * themselves are kept: deleting an authentication identity never deletes
  * CRM data.
  *
@@ -25,7 +25,7 @@ export async function clearDeletedUserReferences(
           { model: CRM_MODELS.contact, field: "ownerUserId" },
         ]
       : []),
-    ...(options.modules.accounts ? [{ model: CRM_MODELS.account, field: "ownerUserId" }] : []),
+    ...(options.modules.companies ? [{ model: CRM_MODELS.company, field: "ownerUserId" }] : []),
   ];
   for (const { model, field } of references) {
     await adapter.updateMany({

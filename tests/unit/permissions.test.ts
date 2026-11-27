@@ -46,7 +46,7 @@ describe("assertCrmAuthorized", () => {
 
 describe("crmStatements", () => {
   it("separates listing from reading for addressable entities", () => {
-    for (const resource of ["contact", "account", "deal"] as const) {
+    for (const resource of ["contact", "company", "deal"] as const) {
       expect(crmStatements[resource]).toContain("read");
       expect(crmStatements[resource]).toContain("list");
     }

@@ -13,7 +13,7 @@ import { type CrmAuthorize, crm } from "../../src";
 /** Stand-in for your own tenant membership table (user → tenant → role). */
 const tenantMembers = new Map<string, { tenantId: string; role: "admin" | "sales" }>();
 
-/** Admins: everything in their tenant. Sales: accounts and contacts, assigned to tenant members. */
+/** Admins: everything in their tenant. Sales: companies and contacts, assigned to tenant members. */
 const authorize: CrmAuthorize = ({ action, session, scope, entity, targetUserId }) => {
   const member = tenantMembers.get(session.user.id);
   if (member?.tenantId !== scope) return false;
@@ -28,7 +28,7 @@ const authorize: CrmAuthorize = ({ action, session, scope, entity, targetUserId 
 export const lifecycleModels = {
   // Lifecycle stages are yours to define — these are only examples.
   contact: { stages: ["lead", "trial", "customer", "churned"] },
-  account: { stages: ["prospect", "customer", { id: "churned", final: true }] },
+  company: { stages: ["prospect", "customer", { id: "churned", final: true }] },
   deal: {
     label: "Sales pipeline",
     stages: [
@@ -52,7 +52,7 @@ export const auth = betterAuth({
   emailAndPassword: { enabled: true },
   plugins: [
     crm({
-      accounts: true,
+      companies: true,
       deals: true,
       activities: true,
       notes: true,
@@ -73,27 +73,27 @@ export const auth = betterAuth({
 
 /** Server-side calls on behalf of a signed-in user (pass their request headers). */
 export async function demo(headers: Headers, salesRepUserId: string) {
-  const acme = await auth.api.crmCreateAccount({
+  const acme = await auth.api.crmCreateCompany({
     body: { name: "Acme Corp", domain: "acme.com", industry: "Manufacturing" },
     headers,
   });
-  // Assigning an owner needs `account:assign`.
-  await auth.api.crmUpdateAccount({
-    body: { accountId: acme.id, ownerUserId: salesRepUserId, lifecycleStage: "customer" },
+  // Assigning an owner needs `company:assign`.
+  await auth.api.crmUpdateCompany({
+    body: { companyId: acme.id, ownerUserId: salesRepUserId, lifecycleStage: "customer" },
     headers,
   });
-  const { items: manufacturers } = await auth.api.crmListAccounts({
+  const { items: manufacturers } = await auth.api.crmListCompanies({
     query: { industry: "Manufacturing", limit: 25 },
     headers,
   });
 
-  // A contact needs no Better Auth user; it can belong to one account.
+  // A contact needs no Better Auth user; it can belong to one company.
   const ada = await auth.api.crmCreateContact({
-    body: { firstName: "Ada", lastName: "Lovelace", email: "ada@acme.com", accountId: acme.id },
+    body: { firstName: "Ada", lastName: "Lovelace", email: "ada@acme.com", companyId: acme.id },
     headers,
   });
   const { items: acmeContacts } = await auth.api.crmListContacts({
-    query: { accountId: acme.id },
+    query: { companyId: acme.id },
     headers,
   });
 

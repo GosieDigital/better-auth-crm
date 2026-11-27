@@ -16,22 +16,22 @@ import type { ResolvedLifecycleModel } from "../../core/lifecycle/configuration"
 import { checkTransition } from "../../core/lifecycle/transitions";
 import type { CrmPage } from "../../core/listing";
 import { CRM_MODELS } from "../../core/schema";
-import type { CrmAccountBase } from "./types";
+import type { CrmCompanyBase } from "./types";
 
 /**
- * Account business logic. Every function takes a `CrmAccess` (session +
+ * Company business logic. Every function takes a `CrmAccess` (session +
  * server-resolved scope), so authorization and scope isolation go through
  * `core/access.ts` — never through ids or scopes taken from the input.
  *
- * An account is an independent CRM entity: `scopeId` comes from the access
+ * A company is an independent CRM entity: `scopeId` comes from the access
  * and never changes; `ownerUserId` is an operator assignment guarded by
- * `account:assign`. Nothing references Better Auth organizations.
+ * `company:assign`. Nothing references Better Auth organizations.
  */
 
-/** Stored account; `lifecycleStage` is present when an account lifecycle is configured. */
-export type StoredAccount = CrmAccountBase & { lifecycleStage?: string };
+/** Stored company; `lifecycleStage` is present when a company lifecycle is configured. */
+export type StoredCompany = CrmCompanyBase & { lifecycleStage?: string };
 
-interface AccountProfile {
+interface CompanyProfile {
   description?: string | undefined;
   domain?: string | undefined;
   industry?: string | undefined;
@@ -39,20 +39,20 @@ interface AccountProfile {
   phone?: string | undefined;
 }
 
-export interface CreateAccountData extends AccountProfile {
+export interface CreateCompanyData extends CompanyProfile {
   name: string;
   ownerUserId?: string | undefined;
   lifecycleStage?: string | undefined;
 }
 
-export type UpdateAccountData = {
-  accountId: string;
+export type UpdateCompanyData = {
+  companyId: string;
   name?: string | undefined;
   ownerUserId?: string | null | undefined;
   lifecycleStage?: string | undefined;
-} & { [K in keyof AccountProfile]?: string | null | undefined };
+} & { [K in keyof CompanyProfile]?: string | null | undefined };
 
-export interface ListAccountsData {
+export interface ListCompaniesData {
   limit?: number | undefined;
   cursor?: string | undefined;
   ownerUserId?: string | undefined;
@@ -66,8 +66,8 @@ export interface ListAccountsData {
 /** Fields an update may change (besides the guarded `ownerUserId` and the stage). */
 const PROFILE_FIELDS = ["name", "description", "domain", "industry", "website", "phone"] as const;
 
-function asEventAccount(account: StoredAccount): CrmEventMap["account.created"]["account"] {
-  return account as CrmEventMap["account.created"]["account"];
+function asEventCompany(company: StoredCompany): CrmEventMap["company.created"]["company"] {
+  return company as CrmEventMap["company.created"]["company"];
 }
 
 /** The authenticated CRM operator performing the change; `null` for trusted calls. */
@@ -76,37 +76,37 @@ function actorOf(access: CrmAccess): string | null {
 }
 
 function lifecycleOf(access: CrmAccess): ResolvedLifecycleModel | undefined {
-  return access.options.lifecycle.models.account;
+  return access.options.lifecycle.models.company;
 }
 
 async function emitStageChanged(
   access: CrmAccess,
-  account: StoredAccount,
+  company: StoredCompany,
   from: string | null,
 ): Promise<void> {
-  if (account.lifecycleStage === undefined) return;
+  if (company.lifecycleStage === undefined) return;
   await emitCrmEvent(access.options.events, "lifecycle.stageChanged", {
-    model: "account",
-    entity: "account",
-    recordId: account.id,
+    model: "company",
+    entity: "company",
+    recordId: company.id,
     from,
-    to: account.lifecycleStage,
+    to: company.lifecycleStage,
   });
 }
 
 /**
- * Creates an account in the access's scope. An optional `ownerUserId` must be
- * an existing user and needs `account:assign` (with `targetUserId`).
+ * Creates a company in the access's scope. An optional `ownerUserId` must be
+ * an existing user and needs `company:assign` (with `targetUserId`).
  */
-export async function createAccount(
+export async function createCompany(
   access: CrmAccess,
-  data: CreateAccountData,
-): Promise<StoredAccount> {
+  data: CreateCompanyData,
+): Promise<StoredCompany> {
   // Authorization before any read.
-  await authorizeCrmAction(access, { action: "account:create" });
+  await authorizeCrmAction(access, { action: "company:create" });
   if (data.ownerUserId !== undefined) {
     await authorizeCrmAction(access, {
-      action: "account:assign",
+      action: "company:assign",
       targetUserId: data.ownerUserId,
     });
     await assertBetterAuthUser(access, data.ownerUserId);
@@ -116,9 +116,9 @@ export async function createAccount(
   const stage = lifecycle ? (data.lifecycleStage ?? lifecycle.defaultStage) : undefined;
   const { lifecycleStage: _ignored, ...fields } = data;
 
-  const account = await access.adapter.transaction(async (trx) => {
-    const created = await trx.create<Record<string, unknown>, StoredAccount>({
-      model: CRM_MODELS.account,
+  const company = await access.adapter.transaction(async (trx) => {
+    const created = await trx.create<Record<string, unknown>, StoredCompany>({
+      model: CRM_MODELS.company,
       data: {
         ...fields,
         scopeId: access.scopeId,
@@ -127,35 +127,35 @@ export async function createAccount(
     });
     await recordActivity(trx, access.options, {
       scopeId: access.scopeId,
-      accountId: created.id,
-      type: CRM_ACTIVITY_TYPES.accountCreated,
+      companyId: created.id,
+      type: CRM_ACTIVITY_TYPES.companyCreated,
       properties: { stage: stage ?? null },
       actorUserId: actorOf(access),
     });
     return created;
   });
 
-  await emitCrmEvent(access.options.events, "account.created", {
-    account: asEventAccount(account),
+  await emitCrmEvent(access.options.events, "company.created", {
+    company: asEventCompany(company),
   });
-  await emitStageChanged(access, account, null);
-  return account;
+  await emitStageChanged(access, company, null);
+  return company;
 }
 
-/** By CRM id within the scope. Missing, out-of-scope and denied → `ACCOUNT_NOT_FOUND`. */
-export async function getAccount(
+/** By CRM id within the scope. Missing, out-of-scope and denied → `COMPANY_NOT_FOUND`. */
+export async function getCompany(
   access: CrmAccess,
-  data: { accountId: string },
-): Promise<StoredAccount> {
-  return findCrmRecord(access, { type: "account", id: data.accountId, action: "account:read" });
+  data: { companyId: string },
+): Promise<StoredCompany> {
+  return findCrmRecord(access, { type: "company", id: data.companyId, action: "company:read" });
 }
 
-/** Lists the accounts of the scope, authorized once with `account:list`. */
-export async function listAccounts(
+/** Lists the companies of the scope, authorized once with `company:list`. */
+export async function listCompanies(
   access: CrmAccess,
-  data: ListAccountsData,
-): Promise<CrmPage<StoredAccount>> {
-  await authorizeCrmAction(access, { action: "account:list" });
+  data: ListCompaniesData,
+): Promise<CrmPage<StoredCompany>> {
+  await authorizeCrmAction(access, { action: "company:list" });
   const ranges: Where[] = [];
   if (data.createdAfter) {
     ranges.push({ field: "createdAt", operator: "gte", value: data.createdAfter });
@@ -163,8 +163,8 @@ export async function listAccounts(
   if (data.createdBefore) {
     ranges.push({ field: "createdAt", operator: "lt", value: data.createdBefore });
   }
-  return findCrmScopedPage<StoredAccount>(access, {
-    model: CRM_MODELS.account,
+  return findCrmScopedPage<StoredCompany>(access, {
+    model: CRM_MODELS.company,
     filters: {
       ownerUserId: data.ownerUserId,
       domain: data.domain,
@@ -178,14 +178,14 @@ export async function listAccounts(
   });
 }
 
-export async function updateAccount(
+export async function updateCompany(
   access: CrmAccess,
-  data: UpdateAccountData,
-): Promise<StoredAccount> {
-  const current: StoredAccount = await findCrmRecord(access, {
-    type: "account",
-    id: data.accountId,
-    action: "account:update",
+  data: UpdateCompanyData,
+): Promise<StoredCompany> {
+  const current: StoredCompany = await findCrmRecord(access, {
+    type: "company",
+    id: data.companyId,
+    action: "company:update",
   });
 
   const update: Record<string, unknown> = {};
@@ -197,8 +197,8 @@ export async function updateAccount(
   const ownerChanged = data.ownerUserId !== undefined && data.ownerUserId !== ownerFrom;
   if (ownerChanged) {
     await authorizeCrmAction(access, {
-      action: "account:assign",
-      entity: crmEntityRef("account", current),
+      action: "company:assign",
+      entity: crmEntityRef("company", current),
       targetUserId: data.ownerUserId ?? null,
     });
     if (data.ownerUserId) await assertBetterAuthUser(access, data.ownerUserId);
@@ -209,7 +209,7 @@ export async function updateAccount(
   const from = current.lifecycleStage ?? null;
   let stageChanged = false;
   if (lifecycle && data.lifecycleStage !== undefined && from === null) {
-    // Row predates the account lifecycle: initial placement, not a transition.
+    // Row predates the company lifecycle: initial placement, not a transition.
     update.lifecycleStage = data.lifecycleStage;
     stageChanged = true;
   } else if (lifecycle && data.lifecycleStage !== undefined && from !== null) {
@@ -229,47 +229,47 @@ export async function updateAccount(
 
   const actorUserId = actorOf(access);
   const updated = await access.adapter.transaction(async (trx) => {
-    const account = await trx.update<StoredAccount>({
-      model: CRM_MODELS.account,
+    const company = await trx.update<StoredCompany>({
+      model: CRM_MODELS.company,
       where: [{ field: "id", value: current.id }, ...crmScopeWhere(access)],
       update,
     });
-    if (!account) throw APIError.from("NOT_FOUND", CRM_ERROR_CODES.ACCOUNT_NOT_FOUND);
-    const base = { scopeId: access.scopeId, accountId: account.id, actorUserId };
+    if (!company) throw APIError.from("NOT_FOUND", CRM_ERROR_CODES.COMPANY_NOT_FOUND);
+    const base = { scopeId: access.scopeId, companyId: company.id, actorUserId };
     const fields = changes.filter((field) => field !== "lifecycleStage");
     if (fields.length > 0) {
       await recordActivity(trx, access.options, {
         ...base,
-        type: CRM_ACTIVITY_TYPES.accountUpdated,
+        type: CRM_ACTIVITY_TYPES.companyUpdated,
         properties: { fields },
       });
     }
     if (ownerChanged) {
       await recordActivity(trx, access.options, {
         ...base,
-        type: CRM_ACTIVITY_TYPES.accountOwnerChanged,
-        properties: { from: ownerFrom, to: account.ownerUserId ?? null },
+        type: CRM_ACTIVITY_TYPES.companyOwnerChanged,
+        properties: { from: ownerFrom, to: company.ownerUserId ?? null },
       });
     }
     if (stageChanged && access.options.lifecycle.recordTransitions) {
       await recordActivity(trx, access.options, {
         ...base,
         type: CRM_ACTIVITY_TYPES.lifecycleStageChanged,
-        properties: { model: "account", from, to: data.lifecycleStage as string },
+        properties: { model: "company", from, to: data.lifecycleStage as string },
       });
     }
-    return account;
+    return company;
   });
 
-  await emitCrmEvent(access.options.events, "account.updated", {
-    account: asEventAccount(updated),
+  await emitCrmEvent(access.options.events, "company.updated", {
+    company: asEventCompany(updated),
     changes,
   });
   if (stageChanged) await emitStageChanged(access, updated, from);
   return updated;
 }
 
-/** Records that point at an account and are **detached** (not deleted) with it. */
+/** Records that point at a company and are **detached** (not deleted) with it. */
 function detachedModels(access: CrmAccess): string[] {
   const { modules } = access.options;
   return [
@@ -278,53 +278,53 @@ function detachedModels(access: CrmAccess): string[] {
   ];
 }
 
-/** Rows that belong to the account and are deleted with it. */
+/** Rows that belong to the company and are deleted with it. */
 function dependentModels(access: CrmAccess): string[] {
   const { modules } = access.options;
   return [
     ...(modules.activities ? [CRM_MODELS.activity] : []),
     ...(modules.notes ? [CRM_MODELS.note] : []),
-    ...(modules.tags ? [CRM_MODELS.accountTag] : []),
+    ...(modules.tags ? [CRM_MODELS.companyTag] : []),
   ];
 }
 
 /**
  * Hard delete, in one transaction:
- * - contacts and deals of the account are **kept** and detached
- *   (`accountId = null`), restricted to the same scope;
- * - the account's own activities, notes and tag assignments are deleted;
- * - then the account itself.
+ * - contacts and deals of the company are **kept** and detached
+ *   (`companyId = null`), restricted to the same scope;
+ * - the company's own activities, notes and tag assignments are deleted;
+ * - then the company itself.
  * Done explicitly rather than via `ON DELETE` rules, which the memory and
  * MongoDB adapters do not enforce. Better Auth users are untouched.
  */
-export async function deleteAccount(
+export async function deleteCompany(
   access: CrmAccess,
-  data: { accountId: string },
+  data: { companyId: string },
 ): Promise<{ success: true }> {
-  const account = await findCrmRecord(access, {
-    type: "account",
-    id: data.accountId,
-    action: "account:delete",
+  const company = await findCrmRecord(access, {
+    type: "company",
+    id: data.companyId,
+    action: "company:delete",
   });
   await access.adapter.transaction(async (trx: DBTransactionAdapter) => {
     for (const model of detachedModels(access)) {
       await trx.updateMany({
         model,
-        where: [{ field: "accountId", value: account.id }, ...crmScopeWhere(access)],
-        update: { accountId: null },
+        where: [{ field: "companyId", value: company.id }, ...crmScopeWhere(access)],
+        update: { companyId: null },
       });
     }
     for (const model of dependentModels(access)) {
-      await trx.deleteMany({ model, where: [{ field: "accountId", value: account.id }] });
+      await trx.deleteMany({ model, where: [{ field: "companyId", value: company.id }] });
     }
     await trx.delete({
-      model: CRM_MODELS.account,
-      where: [{ field: "id", value: account.id }, ...crmScopeWhere(access)],
+      model: CRM_MODELS.company,
+      where: [{ field: "id", value: company.id }, ...crmScopeWhere(access)],
     });
   });
-  await emitCrmEvent(access.options.events, "account.deleted", {
-    accountId: account.id,
-    scopeId: account.scopeId,
+  await emitCrmEvent(access.options.events, "company.deleted", {
+    companyId: company.id,
+    scopeId: company.scopeId,
   });
   return { success: true };
 }

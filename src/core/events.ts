@@ -1,11 +1,11 @@
-import type { CrmAccount } from "../modules/accounts/types";
 import type { CrmActivity } from "../modules/activities/types";
+import type { CrmCompany } from "../modules/companies/types";
 import type { CrmContact } from "../modules/contacts/types";
 import type { CrmDeal } from "../modules/deals/types";
 import type { CrmNote } from "../modules/notes/types";
 import type { CrmTag } from "../modules/tags/types";
 import type {
-  AccountStageOf,
+  CompanyStageOf,
   ContactStageOf,
   LifecycleEntity,
   LifecycleModelsInput,
@@ -34,9 +34,9 @@ export type LifecycleStageChangedEvent<M> = {
  * Typed map of CRM domain events, generic over the configured lifecycle models.
  *
  * Emitted today: `contact.created`, `contact.updated`, `contact.deleted`,
- * `contact.linked`, `contact.unlinked`, `account.created`, `account.updated`,
- * `account.deleted`, `deal.created`, `deal.won`, `deal.lost` and
- * `lifecycle.stageChanged` (contacts, accounts and deals). The remaining
+ * `contact.linked`, `contact.unlinked`, `company.created`, `company.updated`,
+ * `company.deleted`, `deal.created`, `deal.won`, `deal.lost` and
+ * `lifecycle.stageChanged` (contacts, companies and deals). The remaining
  * events are reserved for their modules' endpoints. Payloads stay serializable so they can later be written to an outbox.
  */
 export interface CrmEventMap<M = LifecycleModelsInput> {
@@ -50,18 +50,18 @@ export interface CrmEventMap<M = LifecycleModelsInput> {
   "contact.linked": { contact: CrmContact<ContactStageOf<M>>; userId: string };
   /** The link to `userId` was removed. Not emitted when a user deletion clears the link. */
   "contact.unlinked": { contact: CrmContact<ContactStageOf<M>>; userId: string };
-  "account.created": { account: CrmAccount<AccountStageOf<M>> };
+  "company.created": { company: CrmCompany<CompanyStageOf<M>> };
   /** `changes` lists the names of the fields that changed, never their values. */
-  "account.updated": { account: CrmAccount<AccountStageOf<M>>; changes: string[] };
-  /** Only ids: the account and its dependent rows no longer exist; contacts and deals were detached. */
-  "account.deleted": { accountId: string; scopeId: string };
+  "company.updated": { company: CrmCompany<CompanyStageOf<M>>; changes: string[] };
+  /** Only ids: the company and its dependent rows no longer exist; contacts and deals were detached. */
+  "company.deleted": { companyId: string; scopeId: string };
   "deal.created": { deal: CrmDeal<PipelineStagePair<M>> };
   "deal.won": { deal: CrmDeal<PipelineStagePair<M>> };
   "deal.lost": { deal: CrmDeal<PipelineStagePair<M>> };
   "activity.tracked": { activity: CrmActivity };
   "note.created": { note: CrmNote };
-  "tag.assigned": { tag: CrmTag; contactId?: string; accountId?: string; dealId?: string };
-  "tag.unassigned": { tag: CrmTag; contactId?: string; accountId?: string; dealId?: string };
+  "tag.assigned": { tag: CrmTag; contactId?: string; companyId?: string; dealId?: string };
+  "tag.unassigned": { tag: CrmTag; contactId?: string; companyId?: string; dealId?: string };
 }
 
 export type CrmEventName = keyof CrmEventMap;

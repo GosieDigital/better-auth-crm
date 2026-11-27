@@ -52,7 +52,14 @@ describe.each(getTestAdapters())("CRM access foundation on %s", (adapter) => {
   /** `null` = no policy configured. */
   async function setup(authorizePolicy: CrmAuthorize | null = policy, scope = headerScope) {
     const authorize = authorizePolicy ?? undefined;
-    const crmOptions = { contacts: true, accounts: true, deals: true, lifecycle, authorize, scope };
+    const crmOptions = {
+      contacts: true,
+      companies: true,
+      deals: true,
+      lifecycle,
+      authorize,
+      scope,
+    };
     const instance = await createCrmTestInstance(adapter, {
       plugins: [organization(), crm(crmOptions), crmAccessProbe(crmOptions)],
     });
@@ -83,7 +90,7 @@ describe.each(getTestAdapters())("CRM access foundation on %s", (adapter) => {
       return { scopeId, as };
     }
 
-    // Contacts and accounts are written through the adapter / trusted API.
+    // Contacts and companies are written through the adapter / trusted API.
     async function contact(scopeId: string, data: Record<string, unknown> = {}) {
       return db.create<Record<string, unknown>, { id: string }>({
         model: CRM_MODELS.contact,
@@ -91,28 +98,28 @@ describe.each(getTestAdapters())("CRM access foundation on %s", (adapter) => {
       });
     }
 
-    async function account(scopeId: string, name: string) {
+    async function company(scopeId: string, name: string) {
       return db.create<Record<string, unknown>, { id: string }>({
-        model: CRM_MODELS.account,
+        model: CRM_MODELS.company,
         data: { scopeId, name },
       });
     }
 
-    async function deal(scopeId: string, name: string, accountId?: string, stage?: "proposal") {
+    async function deal(scopeId: string, name: string, companyId?: string, stage?: "proposal") {
       const created = await auth.api.crmCreateDeal({
         body: { name, scopeId, ...(stage ? { stage } : {}) },
       });
-      if (accountId) {
+      if (companyId) {
         await db.update({
           model: CRM_MODELS.deal,
           where: [{ field: "id", value: created.id }],
-          update: { accountId },
+          update: { companyId },
         });
       }
       return created;
     }
 
-    return { ...instance, user, workspace, contact, account, deal };
+    return { ...instance, user, workspace, contact, company, deal };
   }
 
   describe("authorization defaults", () => {
@@ -325,13 +332,13 @@ describe.each(getTestAdapters())("CRM access foundation on %s", (adapter) => {
 
   describe("lists", () => {
     it("are confined to the scope; filters narrow it, pagination walks it once", async () => {
-      const { auth, user, workspace, deal, account } = await setup();
+      const { auth, user, workspace, deal, company } = await setup();
       const alice = await user("alice@example.com");
       const bob = await user("bob@example.com");
       const acme = await workspace(alice, "acme");
       const globex = await workspace(bob, "globex");
-      const acmeCorp = await account(acme.scopeId, "Acme Corp");
-      const globexCorp = await account(globex.scopeId, "Globex Corp");
+      const acmeCorp = await company(acme.scopeId, "Acme Corp");
+      const globexCorp = await company(globex.scopeId, "Globex Corp");
       for (const name of ["a1", "a2", "a3"]) await deal(acme.scopeId, name);
       await deal(acme.scopeId, "a4", acmeCorp.id, "proposal");
       await deal(globex.scopeId, "g1", globexCorp.id);
@@ -348,7 +355,7 @@ describe.each(getTestAdapters())("CRM access foundation on %s", (adapter) => {
       expect(names(filtered)).toEqual(["a4"]);
       // Filtering by another scope's record yields nothing; it cannot widen the scope.
       const foreign = await auth.api.probeListDeals({
-        query: { accountId: globexCorp.id },
+        query: { companyId: globexCorp.id },
         headers: acme.as(alice),
       });
       expect(foreign.items).toEqual([]);

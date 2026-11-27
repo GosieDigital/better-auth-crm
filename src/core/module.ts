@@ -9,7 +9,7 @@ import type { ResolvedCrmOptions } from "./options";
  */
 export const CRM_MODULE_IDS = [
   "contacts",
-  "accounts",
+  "companies",
   "deals",
   "activities",
   "notes",

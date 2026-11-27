@@ -1,3 +1,4 @@
+import { getAuthTables } from "better-auth/db";
 import { describe, expect, it, vi } from "vitest";
 import {
   CRM_ACTIVITY_TYPES,
@@ -14,7 +15,7 @@ const TENANT_HEADER = "x-tenant-id";
 
 const lifecycle = {
   models: {
-    account: {
+    company: {
       stages: ["prospect", "customer", { id: "churned", final: true }],
       transitions: { prospect: ["customer"], customer: ["churned"] },
     },
@@ -38,18 +39,18 @@ function appTenancy() {
   };
   const roleOf = (userId: string, tenant: string) => members.get(userId)?.get(tenant);
   /**
-   * admin: everything; rep: create accounts and work on the accounts they own;
-   * viewer: read/list accounts. Assignment only to members of the tenant.
+   * admin: everything; rep: create companies and work on the companies they own;
+   * viewer: read/list companies. Assignment only to members of the tenant.
    */
   const authorize: CrmAuthorize = ({ action, session, scope: tenant, entity, targetUserId }) => {
     const role = roleOf(session.user.id, tenant);
     if (!role) return false;
     if (targetUserId != null && !roleOf(targetUserId, tenant)) return false;
     if (role === "admin") return true;
-    if (action === "account:read" || action === "account:list") return true;
+    if (action === "company:read" || action === "company:list") return true;
     if (role !== "rep") return false;
-    if (action === "account:create" || action === "contact:create") return true;
-    if (action === "account:update") return entity?.ownerUserId === session.user.id;
+    if (action === "company:create" || action === "contact:create") return true;
+    if (action === "company:update") return entity?.ownerUserId === session.user.id;
     return false;
   };
   return { members, scope, authorize, roleOf };
@@ -69,19 +70,19 @@ async function rejection(promise: Promise<unknown>) {
   return { status: error.status, code: error.body.code, message: error.body.message };
 }
 
-describe.each(getTestAdapters())("accounts API on %s", (adapter) => {
+describe.each(getTestAdapters())("companies API on %s", (adapter) => {
   async function setup(authorizeOverride?: CrmAuthorize | null) {
     const tenancy = appTenancy();
     const authorize =
       authorizeOverride === null ? undefined : vi.fn(authorizeOverride ?? tenancy.authorize);
     const events = {
-      "account.created": vi.fn(),
-      "account.updated": vi.fn(),
-      "account.deleted": vi.fn(),
+      "company.created": vi.fn(),
+      "company.updated": vi.fn(),
+      "company.deleted": vi.fn(),
       "lifecycle.stageChanged": vi.fn(),
     };
     const options = {
-      accounts: true,
+      companies: true,
       deals: true,
       activities: true,
       notes: true,
@@ -109,10 +110,10 @@ describe.each(getTestAdapters())("accounts API on %s", (adapter) => {
   }
 
   describe("CRUD", () => {
-    it("creates, reads, lists, updates and deletes an account", async () => {
+    it("creates, reads, lists, updates and deletes a company", async () => {
       const { auth, db, admin, events } = await setup();
       const headers = admin.as("tenant-a");
-      const created = await auth.api.crmCreateAccount({
+      const created = await auth.api.crmCreateCompany({
         body: {
           name: "  Acme Corp ",
           description: "Rockets",
@@ -133,57 +134,57 @@ describe.each(getTestAdapters())("accounts API on %s", (adapter) => {
         lifecycleStage: "prospect",
       });
       expect(created.ownerUserId ?? null).toBeNull();
-      expect(events["account.created"]).toHaveBeenCalledWith({
-        account: expect.objectContaining({ id: created.id }),
+      expect(events["company.created"]).toHaveBeenCalledWith({
+        company: expect.objectContaining({ id: created.id }),
       });
       expect(events["lifecycle.stageChanged"]).toHaveBeenCalledWith(
-        expect.objectContaining({ model: "account", recordId: created.id, from: null }),
+        expect.objectContaining({ model: "company", recordId: created.id, from: null }),
       );
 
       await expect(
-        auth.api.crmGetAccount({ query: { accountId: created.id }, headers }),
+        auth.api.crmGetCompany({ query: { companyId: created.id }, headers }),
       ).resolves.toMatchObject({ id: created.id, name: "Acme Corp" });
-      const page = await auth.api.crmListAccounts({ query: {}, headers });
+      const page = await auth.api.crmListCompanies({ query: {}, headers });
       expect(page.items.map((a) => a.id)).toEqual([created.id]);
 
-      const updated = await auth.api.crmUpdateAccount({
-        body: { accountId: created.id, industry: "Space", phone: null, lifecycleStage: "customer" },
+      const updated = await auth.api.crmUpdateCompany({
+        body: { companyId: created.id, industry: "Space", phone: null, lifecycleStage: "customer" },
         headers,
       });
       expect(updated).toMatchObject({ industry: "Space", phone: null, lifecycleStage: "customer" });
-      expect(events["account.updated"]).toHaveBeenLastCalledWith({
-        account: expect.objectContaining({ id: created.id }),
+      expect(events["company.updated"]).toHaveBeenLastCalledWith({
+        company: expect.objectContaining({ id: created.id }),
         changes: ["industry", "phone", "lifecycleStage"],
       });
 
       await expect(
-        auth.api.crmDeleteAccount({ body: { accountId: created.id }, headers }),
+        auth.api.crmDeleteCompany({ body: { companyId: created.id }, headers }),
       ).resolves.toEqual({ success: true });
-      expect(events["account.deleted"]).toHaveBeenCalledWith({
-        accountId: created.id,
+      expect(events["company.deleted"]).toHaveBeenCalledWith({
+        companyId: created.id,
         scopeId: "tenant-a",
       });
       await expect(
-        db.count({ model: CRM_MODELS.account, where: [{ field: "id", value: created.id }] }),
+        db.count({ model: CRM_MODELS.company, where: [{ field: "id", value: created.id }] }),
       ).resolves.toBe(0);
     });
 
     it("records activities with field names only", async () => {
       const { auth, db, admin } = await setup();
       const headers = admin.as("tenant-a");
-      const account = await auth.api.crmCreateAccount({ body: { name: "Acme" }, headers });
-      await auth.api.crmUpdateAccount({
-        body: { accountId: account.id, phone: "+49 30 1234567", description: "secret plans" },
+      const company = await auth.api.crmCreateCompany({ body: { name: "Acme" }, headers });
+      await auth.api.crmUpdateCompany({
+        body: { companyId: company.id, phone: "+49 30 1234567", description: "secret plans" },
         headers,
       });
       const activities = await db.findMany<{ type: string; scopeId: string; actorUserId: string }>({
         model: CRM_MODELS.activity,
-        where: [{ field: "accountId", value: account.id }],
+        where: [{ field: "companyId", value: company.id }],
         sortBy: { field: "occurredAt", direction: "asc" },
       });
       expect(activities.map((a) => a.type)).toEqual([
-        CRM_ACTIVITY_TYPES.accountCreated,
-        CRM_ACTIVITY_TYPES.accountUpdated,
+        CRM_ACTIVITY_TYPES.companyCreated,
+        CRM_ACTIVITY_TYPES.companyUpdated,
       ]);
       expect(activities.every((a) => a.scopeId === "tenant-a" && a.actorUserId === admin.id)).toBe(
         true,
@@ -196,21 +197,21 @@ describe.each(getTestAdapters())("accounts API on %s", (adapter) => {
     it("is a no-op when nothing changes", async () => {
       const { auth, admin, events } = await setup();
       const headers = admin.as("tenant-a");
-      const account = await auth.api.crmCreateAccount({ body: { name: "Acme" }, headers });
-      const same = await auth.api.crmUpdateAccount({
-        body: { accountId: account.id, name: "Acme", lifecycleStage: "prospect" },
+      const company = await auth.api.crmCreateCompany({ body: { name: "Acme" }, headers });
+      const same = await auth.api.crmUpdateCompany({
+        body: { companyId: company.id, name: "Acme", lifecycleStage: "prospect" },
         headers,
       });
-      expect(same.updatedAt).toEqual(account.updatedAt);
-      expect(events["account.updated"]).not.toHaveBeenCalled();
+      expect(same.updatedAt).toEqual(company.updatedAt);
+      expect(events["company.updated"]).not.toHaveBeenCalled();
     });
 
     it("enforces configured lifecycle transitions", async () => {
       const { auth, admin } = await setup();
       const headers = admin.as("tenant-a");
-      const account = await auth.api.crmCreateAccount({ body: { name: "Acme" }, headers });
+      const company = await auth.api.crmCreateCompany({ body: { name: "Acme" }, headers });
       const move = (lifecycleStage: "prospect" | "customer" | "churned") =>
-        auth.api.crmUpdateAccount({ body: { accountId: account.id, lifecycleStage }, headers });
+        auth.api.crmUpdateCompany({ body: { companyId: company.id, lifecycleStage }, headers });
       await expect(move("churned")).rejects.toMatchObject({
         body: { code: CRM_ERROR_CODES.INVALID_TRANSITION.code },
       });
@@ -234,22 +235,22 @@ describe.each(getTestAdapters())("accounts API on %s", (adapter) => {
     ])("rejects invalid create input: %s", async (_label, body) => {
       const { auth, admin } = await setup();
       await expect(
-        auth.api.crmCreateAccount({ body: body as never, headers: admin.as("tenant-a") }),
+        auth.api.crmCreateCompany({ body: body as never, headers: admin.as("tenant-a") }),
       ).rejects.toMatchObject({ statusCode: 400 });
     });
 
     it("rejects invalid updates and cannot clear the name", async () => {
       const { auth, admin } = await setup();
       const headers = admin.as("tenant-a");
-      const account = await auth.api.crmCreateAccount({ body: { name: "Acme" }, headers });
+      const company = await auth.api.crmCreateCompany({ body: { name: "Acme" }, headers });
       for (const body of [
-        { accountId: account.id, name: null },
-        { accountId: account.id, name: "" },
-        { accountId: account.id, website: "not a url" },
-        { accountId: "" },
+        { companyId: company.id, name: null },
+        { companyId: company.id, name: "" },
+        { companyId: company.id, website: "not a url" },
+        { companyId: "" },
       ]) {
         await expect(
-          auth.api.crmUpdateAccount({ body: body as never, headers }),
+          auth.api.crmUpdateCompany({ body: body as never, headers }),
         ).rejects.toMatchObject({ statusCode: 400 });
       }
     });
@@ -257,7 +258,7 @@ describe.each(getTestAdapters())("accounts API on %s", (adapter) => {
     it("strips protected fields on create and update (mass assignment)", async () => {
       const { auth, admin } = await setup();
       const headers = admin.as("tenant-a");
-      const account = await auth.api.crmCreateAccount({
+      const company = await auth.api.crmCreateCompany({
         body: {
           name: "Acme",
           id: "chosen",
@@ -266,11 +267,11 @@ describe.each(getTestAdapters())("accounts API on %s", (adapter) => {
         } as never,
         headers,
       });
-      expect(account.id).not.toBe("chosen");
-      expect(account.scopeId).toBe("tenant-a");
-      expect(new Date(account.createdAt).getTime()).toBeGreaterThan(0);
-      const updated = await auth.api.crmUpdateAccount({
-        body: { accountId: account.id, scopeId: "tenant-b", name: "Acme 2" } as never,
+      expect(company.id).not.toBe("chosen");
+      expect(company.scopeId).toBe("tenant-a");
+      expect(new Date(company.createdAt).getTime()).toBeGreaterThan(0);
+      const updated = await auth.api.crmUpdateCompany({
+        body: { companyId: company.id, scopeId: "tenant-b", name: "Acme 2" } as never,
         headers,
       });
       expect(updated).toMatchObject({ scopeId: "tenant-a", name: "Acme 2" });
@@ -288,31 +289,31 @@ describe.each(getTestAdapters())("accounts API on %s", (adapter) => {
         ["a2", "a2.example", "Retail", undefined],
         ["a3", "a3.example", "Energy", rep.id],
       ] as const) {
-        const account = await auth.api.crmCreateAccount({
+        const company = await auth.api.crmCreateCompany({
           body: { name, domain, industry, ...(owner ? { ownerUserId: owner } : {}) },
           headers,
         });
-        ids[name] = account.id;
+        ids[name] = company.id;
       }
-      await auth.api.crmCreateAccount({
+      await auth.api.crmCreateCompany({
         body: { name: "b1", domain: "a1.example", industry: "Retail" },
         headers: admin.as("tenant-b"),
       });
 
       const idsOf = (page: { items: { id: string }[] }) => page.items.map((a) => a.id).sort();
-      const all = await auth.api.crmListAccounts({ query: {}, headers });
+      const all = await auth.api.crmListCompanies({ query: {}, headers });
       expect(idsOf(all)).toEqual(Object.values(ids).sort());
       expect(all.items.every((a) => a.scopeId === "tenant-a")).toBe(true);
-      const retail = await auth.api.crmListAccounts({ query: { industry: "Retail" }, headers });
+      const retail = await auth.api.crmListCompanies({ query: { industry: "Retail" }, headers });
       expect(idsOf(retail)).toEqual([ids.a1, ids.a2].sort());
-      const owned = await auth.api.crmListAccounts({ query: { ownerUserId: rep.id }, headers });
+      const owned = await auth.api.crmListCompanies({ query: { ownerUserId: rep.id }, headers });
       expect(idsOf(owned)).toEqual([ids.a1, ids.a3].sort());
-      const byDomain = await auth.api.crmListAccounts({
+      const byDomain = await auth.api.crmListCompanies({
         query: { domain: "A1.EXAMPLE" },
         headers,
       });
       expect(idsOf(byDomain)).toEqual([ids.a1]);
-      const tampered = await auth.api.crmListAccounts({
+      const tampered = await auth.api.crmListCompanies({
         query: { scopeId: "tenant-b" } as never,
         headers,
       });
@@ -322,7 +323,7 @@ describe.each(getTestAdapters())("accounts API on %s", (adapter) => {
       let cursor: string | undefined;
       let pages = 0;
       do {
-        const page = await auth.api.crmListAccounts({
+        const page = await auth.api.crmListCompanies({
           query: { limit: 2, ...(cursor ? { cursor } : {}) },
           headers,
         });
@@ -337,10 +338,10 @@ describe.each(getTestAdapters())("accounts API on %s", (adapter) => {
     it("works over HTTP and rejects invalid filters and cursors", async () => {
       const { auth, admin } = await setup();
       const headers = admin.as("tenant-a");
-      await auth.api.crmCreateAccount({ body: { name: "a" }, headers });
-      await auth.api.crmCreateAccount({ body: { name: "b" }, headers });
+      await auth.api.crmCreateCompany({ body: { name: "a" }, headers });
+      await auth.api.crmCreateCompany({ body: { name: "b" }, headers });
       const response = await auth.handler(
-        new Request("http://localhost:3000/api/auth/crm/account/list?limit=1", { headers }),
+        new Request("http://localhost:3000/api/auth/crm/company/list?limit=1", { headers }),
       );
       expect(response.status).toBe(200);
       const page = (await response.json()) as { items: unknown[]; nextCursor: string | null };
@@ -348,49 +349,49 @@ describe.each(getTestAdapters())("accounts API on %s", (adapter) => {
       expect(page.nextCursor).toEqual(expect.any(String));
       for (const query of [{ limit: 101 }, { domain: "not a domain" }, { createdAfter: "x" }]) {
         await expect(
-          auth.api.crmListAccounts({ query: query as never, headers }),
+          auth.api.crmListCompanies({ query: query as never, headers }),
         ).rejects.toMatchObject({ statusCode: 400 });
       }
       const error = await auth.api
-        .crmListAccounts({ query: { cursor: "bm9wZQ" }, headers })
+        .crmListCompanies({ query: { cursor: "bm9wZQ" }, headers })
         .catch((e: unknown) => e);
       expect(codeOf(error)).toBe(CRM_ERROR_CODES.INVALID_CURSOR.code);
     });
   });
 
   describe("authorization", () => {
-    it("denies every account action without a policy", async () => {
+    it("denies every company action without a policy", async () => {
       const { auth, db, admin } = await setup(null);
       const headers = admin.as("tenant-a");
-      const account = await db.create<Record<string, unknown>, { id: string }>({
-        model: CRM_MODELS.account,
+      const company = await db.create<Record<string, unknown>, { id: string }>({
+        model: CRM_MODELS.company,
         data: { scopeId: "tenant-a", name: "Acme" },
       });
       await expect(
-        auth.api.crmCreateAccount({ body: { name: "x" }, headers }),
+        auth.api.crmCreateCompany({ body: { name: "x" }, headers }),
       ).rejects.toMatchObject({ status: "FORBIDDEN" });
-      await expect(auth.api.crmListAccounts({ query: {}, headers })).rejects.toMatchObject({
+      await expect(auth.api.crmListCompanies({ query: {}, headers })).rejects.toMatchObject({
         status: "FORBIDDEN",
       });
       for (const call of [
-        () => auth.api.crmGetAccount({ query: { accountId: account.id }, headers }),
-        () => auth.api.crmUpdateAccount({ body: { accountId: account.id, name: "x" }, headers }),
-        () => auth.api.crmDeleteAccount({ body: { accountId: account.id }, headers }),
+        () => auth.api.crmGetCompany({ query: { companyId: company.id }, headers }),
+        () => auth.api.crmUpdateCompany({ body: { companyId: company.id, name: "x" }, headers }),
+        () => auth.api.crmDeleteCompany({ body: { companyId: company.id }, headers }),
       ]) {
         await expect(call()).rejects.toMatchObject({
           status: "NOT_FOUND",
-          body: { code: CRM_ERROR_CODES.ACCOUNT_NOT_FOUND.code },
+          body: { code: CRM_ERROR_CODES.COMPANY_NOT_FOUND.code },
         });
       }
     });
 
     it("requires a session", async () => {
       const { auth } = await setup();
-      await expect(auth.api.crmCreateAccount({ body: { name: "x" } })).rejects.toMatchObject({
+      await expect(auth.api.crmCreateCompany({ body: { name: "x" } })).rejects.toMatchObject({
         status: "UNAUTHORIZED",
       });
       const response = await auth.handler(
-        new Request("http://localhost:3000/api/auth/crm/account/list"),
+        new Request("http://localhost:3000/api/auth/crm/company/list"),
       );
       expect(response.status).toBe(401);
     });
@@ -399,50 +400,50 @@ describe.each(getTestAdapters())("accounts API on %s", (adapter) => {
       const { auth, admin, member } = await setup();
       const rep = await member("rep@a.example", { "tenant-a": "rep" });
       const viewer = await member("viewer@a.example", { "tenant-a": "viewer" });
-      const others = await auth.api.crmCreateAccount({
+      const others = await auth.api.crmCreateCompany({
         body: { name: "Admin's" },
         headers: admin.as("tenant-a"),
       });
-      const mine = await auth.api.crmCreateAccount({
+      const mine = await auth.api.crmCreateCompany({
         body: { name: "Rep's" },
         headers: rep.as("tenant-a"),
       });
-      // The rep creates without an owner (assigning needs account:assign) …
+      // The rep creates without an owner (assigning needs company:assign) …
       expect(mine.ownerUserId ?? null).toBeNull();
-      await auth.api.crmUpdateAccount({
-        body: { accountId: mine.id, ownerUserId: rep.id },
+      await auth.api.crmUpdateCompany({
+        body: { companyId: mine.id, ownerUserId: rep.id },
         headers: admin.as("tenant-a"),
       });
-      // … then may update the accounts they own, but not others, and never delete.
+      // … then may update the companies they own, but not others, and never delete.
       await expect(
-        auth.api.crmUpdateAccount({
-          body: { accountId: mine.id, industry: "Retail" },
+        auth.api.crmUpdateCompany({
+          body: { companyId: mine.id, industry: "Retail" },
           headers: rep.as("tenant-a"),
         }),
       ).resolves.toMatchObject({ industry: "Retail" });
       await expect(
-        auth.api.crmUpdateAccount({
-          body: { accountId: others.id, industry: "Retail" },
+        auth.api.crmUpdateCompany({
+          body: { companyId: others.id, industry: "Retail" },
           headers: rep.as("tenant-a"),
         }),
-      ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.ACCOUNT_NOT_FOUND.code } });
+      ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.COMPANY_NOT_FOUND.code } });
       await expect(
-        auth.api.crmDeleteAccount({ body: { accountId: mine.id }, headers: rep.as("tenant-a") }),
+        auth.api.crmDeleteCompany({ body: { companyId: mine.id }, headers: rep.as("tenant-a") }),
       ).rejects.toMatchObject({ status: "NOT_FOUND" });
 
       // The viewer reads and lists, nothing else.
       await expect(
-        auth.api.crmGetAccount({ query: { accountId: others.id }, headers: viewer.as("tenant-a") }),
+        auth.api.crmGetCompany({ query: { companyId: others.id }, headers: viewer.as("tenant-a") }),
       ).resolves.toMatchObject({ id: others.id });
       await expect(
-        auth.api.crmListAccounts({ query: {}, headers: viewer.as("tenant-a") }),
+        auth.api.crmListCompanies({ query: {}, headers: viewer.as("tenant-a") }),
       ).resolves.toMatchObject({ items: expect.any(Array) });
       await expect(
-        auth.api.crmCreateAccount({ body: { name: "x" }, headers: viewer.as("tenant-a") }),
+        auth.api.crmCreateCompany({ body: { name: "x" }, headers: viewer.as("tenant-a") }),
       ).rejects.toMatchObject({ status: "FORBIDDEN" });
       await expect(
-        auth.api.crmUpdateAccount({
-          body: { accountId: others.id, name: "x" },
+        auth.api.crmUpdateCompany({
+          body: { companyId: others.id, name: "x" },
           headers: viewer.as("tenant-a"),
         }),
       ).rejects.toMatchObject({ status: "NOT_FOUND" });
@@ -454,20 +455,20 @@ describe.each(getTestAdapters())("accounts API on %s", (adapter) => {
       const outsider = await member("out@b.example", { "tenant-b": "admin" });
       const headers = admin.as("tenant-a");
 
-      // A rep cannot assign, neither on create nor on update of an owned account.
+      // A rep cannot assign, neither on create nor on update of an owned company.
       await expect(
-        auth.api.crmCreateAccount({
+        auth.api.crmCreateCompany({
           body: { name: "x", ownerUserId: rep.id },
           headers: rep.as("tenant-a"),
         }),
       ).rejects.toMatchObject({ status: "FORBIDDEN" });
-      const account = await auth.api.crmCreateAccount({
+      const company = await auth.api.crmCreateCompany({
         body: { name: "Acme", ownerUserId: rep.id },
         headers,
       });
       await expect(
-        auth.api.crmUpdateAccount({
-          body: { accountId: account.id, ownerUserId: null },
+        auth.api.crmUpdateCompany({
+          body: { companyId: company.id, ownerUserId: null },
           headers: rep.as("tenant-a"),
         }),
       ).rejects.toMatchObject({ status: "FORBIDDEN" });
@@ -475,33 +476,33 @@ describe.each(getTestAdapters())("accounts API on %s", (adapter) => {
       // Assignment to a user outside the tenant is refused by the policy;
       // to a missing user, by validation.
       await expect(
-        auth.api.crmUpdateAccount({
-          body: { accountId: account.id, ownerUserId: outsider.id },
+        auth.api.crmUpdateCompany({
+          body: { companyId: company.id, ownerUserId: outsider.id },
           headers,
         }),
       ).rejects.toMatchObject({ status: "FORBIDDEN" });
       await expect(
-        auth.api.crmCreateAccount({ body: { name: "x", ownerUserId: "missing" }, headers }),
+        auth.api.crmCreateCompany({ body: { name: "x", ownerUserId: "missing" }, headers }),
       ).rejects.toMatchObject({ status: "FORBIDDEN" });
 
-      const unassigned = await auth.api.crmUpdateAccount({
-        body: { accountId: account.id, ownerUserId: null },
+      const unassigned = await auth.api.crmUpdateCompany({
+        body: { companyId: company.id, ownerUserId: null },
         headers,
       });
       expect(unassigned.ownerUserId).toBeNull();
       expect(authorize).toHaveBeenCalledWith(
         expect.objectContaining({
-          action: "account:assign",
+          action: "company:assign",
           scope: "tenant-a",
           targetUserId: null,
-          entity: expect.objectContaining({ type: "account", id: account.id, scopeId: "tenant-a" }),
+          entity: expect.objectContaining({ type: "company", id: company.id, scopeId: "tenant-a" }),
         }),
       );
       const changes = await db.findMany<{ properties: unknown }>({
         model: CRM_MODELS.activity,
         where: [
-          { field: "accountId", value: account.id },
-          { field: "type", value: CRM_ACTIVITY_TYPES.accountOwnerChanged },
+          { field: "companyId", value: company.id },
+          { field: "type", value: CRM_ACTIVITY_TYPES.companyOwnerChanged },
         ],
       });
       expect(changes.map((a) => a.properties)).toEqual([{ from: rep.id, to: null }]);
@@ -510,7 +511,7 @@ describe.each(getTestAdapters())("accounts API on %s", (adapter) => {
     it("rejects owners that are not existing users", async () => {
       const { auth, admin } = await setup(() => true);
       await expect(
-        auth.api.crmCreateAccount({
+        auth.api.crmCreateCompany({
           body: { name: "x", ownerUserId: "missing" },
           headers: admin.as("tenant-a"),
         }),
@@ -519,37 +520,37 @@ describe.each(getTestAdapters())("accounts API on %s", (adapter) => {
   });
 
   describe("scope isolation", () => {
-    it("conceals and protects accounts of other scopes", async () => {
+    it("conceals and protects companies of other scopes", async () => {
       const { auth, admin, member } = await setup();
       const alice = await member("alice@a.example", { "tenant-a": "admin" });
-      const theirs = await auth.api.crmCreateAccount({
+      const theirs = await auth.api.crmCreateCompany({
         body: { name: "B-corp" },
         headers: admin.as("tenant-b"),
       });
       const headers = alice.as("tenant-a");
       const missing = await rejection(
-        auth.api.crmGetAccount({ query: { accountId: "missing" }, headers }),
+        auth.api.crmGetCompany({ query: { companyId: "missing" }, headers }),
       );
-      expect(missing).toMatchObject({ status: "NOT_FOUND", code: "ACCOUNT_NOT_FOUND" });
+      expect(missing).toMatchObject({ status: "NOT_FOUND", code: "COMPANY_NOT_FOUND" });
       for (const call of [
-        () => auth.api.crmGetAccount({ query: { accountId: theirs.id }, headers }),
+        () => auth.api.crmGetCompany({ query: { companyId: theirs.id }, headers }),
         () =>
-          auth.api.crmUpdateAccount({ body: { accountId: theirs.id, name: "hacked" }, headers }),
-        () => auth.api.crmDeleteAccount({ body: { accountId: theirs.id }, headers }),
+          auth.api.crmUpdateCompany({ body: { companyId: theirs.id, name: "hacked" }, headers }),
+        () => auth.api.crmDeleteCompany({ body: { companyId: theirs.id }, headers }),
       ]) {
         await expect(rejection(call())).resolves.toEqual(missing);
       }
       // Even a member of both tenants only sees the tenant of the request.
       await expect(
         rejection(
-          auth.api.crmGetAccount({
-            query: { accountId: theirs.id },
+          auth.api.crmGetCompany({
+            query: { companyId: theirs.id },
             headers: admin.as("tenant-a"),
           }),
         ),
       ).resolves.toEqual(missing);
       await expect(
-        auth.api.crmGetAccount({ query: { accountId: theirs.id }, headers: admin.as("tenant-b") }),
+        auth.api.crmGetCompany({ query: { companyId: theirs.id }, headers: admin.as("tenant-b") }),
       ).resolves.toMatchObject({ name: "B-corp" });
     });
 
@@ -558,19 +559,19 @@ describe.each(getTestAdapters())("accounts API on %s", (adapter) => {
       const alice = await member("alice@a.example", { "tenant-a": "admin" });
       // A tenant the caller is not a member of: not resolved.
       await expect(
-        auth.api.crmListAccounts({ query: {}, headers: alice.as("tenant-b") }),
+        auth.api.crmListCompanies({ query: {}, headers: alice.as("tenant-b") }),
       ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.SCOPE_NOT_RESOLVED.code } });
       // No tenant selected: not resolved.
       await expect(
-        auth.api.crmCreateAccount({ body: { name: "x" }, headers: alice.headers }),
+        auth.api.crmCreateCompany({ body: { name: "x" }, headers: alice.headers }),
       ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.SCOPE_NOT_RESOLVED.code } });
       // Body/query scope is ignored.
-      const created = await auth.api.crmCreateAccount({
+      const created = await auth.api.crmCreateCompany({
         body: { name: "x", scopeId: "tenant-b" } as never,
         headers: alice.as("tenant-a"),
       });
       expect(created.scopeId).toBe("tenant-a");
-      const theirs = await auth.api.crmListAccounts({
+      const theirs = await auth.api.crmListCompanies({
         query: { scopeId: "tenant-b" } as never,
         headers: admin.as("tenant-b"),
       });
@@ -579,65 +580,65 @@ describe.each(getTestAdapters())("accounts API on %s", (adapter) => {
 
     it("works in single-tenant mode without any scope configuration", async () => {
       const { auth, signInWithTestUser } = await createCrmTestInstance(adapter, {
-        plugins: [crm({ accounts: true, authorize: () => true })],
+        plugins: [crm({ companies: true, authorize: () => true })],
       });
       const { headers } = await signInWithTestUser();
-      const account = await auth.api.crmCreateAccount({
+      const company = await auth.api.crmCreateCompany({
         body: { name: "Acme", scopeId: "other" } as never,
         headers,
       });
-      expect(account.scopeId).toBe(CRM_DEFAULT_SCOPE_ID);
-      expect(account).not.toHaveProperty("lifecycleStage");
-      const page = await auth.api.crmListAccounts({ query: {}, headers });
-      expect(page.items.map((a) => a.id)).toEqual([account.id]);
+      expect(company.scopeId).toBe(CRM_DEFAULT_SCOPE_ID);
+      expect(company).not.toHaveProperty("lifecycleStage");
+      const page = await auth.api.crmListCompanies({ query: {}, headers });
+      expect(page.items.map((a) => a.id)).toEqual([company.id]);
     });
   });
 
   describe("contact relationship", () => {
-    async function withAccounts() {
+    async function withCompanies() {
       const ctx = await setup();
       const headers = ctx.admin.as("tenant-a");
-      const acme = await ctx.auth.api.crmCreateAccount({ body: { name: "Acme" }, headers });
-      const globex = await ctx.auth.api.crmCreateAccount({ body: { name: "Globex" }, headers });
-      const foreign = await ctx.auth.api.crmCreateAccount({
+      const acme = await ctx.auth.api.crmCreateCompany({ body: { name: "Acme" }, headers });
+      const globex = await ctx.auth.api.crmCreateCompany({ body: { name: "Globex" }, headers });
+      const foreign = await ctx.auth.api.crmCreateCompany({
         body: { name: "Foreign" },
         headers: ctx.admin.as("tenant-b"),
       });
       return { ...ctx, headers, acme, globex, foreign };
     }
 
-    it("creates, moves, detaches and lists contacts of an account", async () => {
-      const { auth, db, headers, acme, globex } = await withAccounts();
+    it("creates, moves, detaches and lists contacts of a company", async () => {
+      const { auth, db, headers, acme, globex } = await withCompanies();
       const contact = await auth.api.crmCreateContact({
-        body: { firstName: "Ada", accountId: acme.id },
+        body: { firstName: "Ada", companyId: acme.id },
         headers,
       });
-      expect(contact.accountId).toBe(acme.id);
+      expect(contact.companyId).toBe(acme.id);
       const loner = await auth.api.crmCreateContact({ body: { firstName: "Solo" }, headers });
-      expect(loner.accountId ?? null).toBeNull();
+      expect(loner.companyId ?? null).toBeNull();
 
       await expect(
         auth.api.crmGetContact({ query: { contactId: contact.id }, headers }),
-      ).resolves.toMatchObject({ accountId: acme.id });
-      const ofAcme = await auth.api.crmListContacts({ query: { accountId: acme.id }, headers });
+      ).resolves.toMatchObject({ companyId: acme.id });
+      const ofAcme = await auth.api.crmListContacts({ query: { companyId: acme.id }, headers });
       expect(ofAcme.items.map((c) => c.id)).toEqual([contact.id]);
 
       const moved = await auth.api.crmUpdateContact({
-        body: { contactId: contact.id, accountId: globex.id },
+        body: { contactId: contact.id, companyId: globex.id },
         headers,
       });
-      expect(moved.accountId).toBe(globex.id);
+      expect(moved.companyId).toBe(globex.id);
       const detached = await auth.api.crmUpdateContact({
-        body: { contactId: contact.id, accountId: null },
+        body: { contactId: contact.id, companyId: null },
         headers,
       });
-      expect(detached.accountId).toBeNull();
+      expect(detached.companyId).toBeNull();
 
       const changes = await db.findMany<{ properties: unknown }>({
         model: CRM_MODELS.activity,
         where: [
           { field: "contactId", value: contact.id },
-          { field: "type", value: CRM_ACTIVITY_TYPES.contactAccountChanged },
+          { field: "type", value: CRM_ACTIVITY_TYPES.contactCompanyChanged },
         ],
         sortBy: { field: "occurredAt", direction: "asc" },
       });
@@ -647,109 +648,109 @@ describe.each(getTestAdapters())("accounts API on %s", (adapter) => {
       ]);
     });
 
-    it("rejects missing and cross-scope accounts", async () => {
-      const { auth, headers, acme, foreign } = await withAccounts();
+    it("rejects missing and cross-scope companies", async () => {
+      const { auth, headers, acme, foreign } = await withCompanies();
       const contact = await auth.api.crmCreateContact({
-        body: { firstName: "Ada", accountId: acme.id },
+        body: { firstName: "Ada", companyId: acme.id },
         headers,
       });
-      for (const accountId of [foreign.id, "missing"]) {
+      for (const companyId of [foreign.id, "missing"]) {
         await expect(
-          auth.api.crmCreateContact({ body: { firstName: "B", accountId }, headers }),
+          auth.api.crmCreateContact({ body: { firstName: "B", companyId }, headers }),
         ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.INVALID_REFERENCE.code } });
         await expect(
-          auth.api.crmUpdateContact({ body: { contactId: contact.id, accountId }, headers }),
+          auth.api.crmUpdateContact({ body: { contactId: contact.id, companyId }, headers }),
         ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.INVALID_REFERENCE.code } });
       }
       await expect(
         auth.api.crmGetContact({ query: { contactId: contact.id }, headers }),
-      ).resolves.toMatchObject({ accountId: acme.id });
-      // Filtering by another scope's account cannot reach its contacts.
+      ).resolves.toMatchObject({ companyId: acme.id });
+      // Filtering by another scope's company cannot reach its contacts.
       const foreignContacts = await auth.api.crmListContacts({
-        query: { accountId: foreign.id },
+        query: { companyId: foreign.id },
         headers,
       });
       expect(foreignContacts.items).toEqual([]);
     });
 
-    it("requires read access to the account (both sides of the relationship)", async () => {
-      // May do everything with contacts, but may not read accounts.
+    it("requires read access to the company (both sides of the relationship)", async () => {
+      // May do everything with contacts, but may not read companies.
       const { auth, db, admin } = await setup(({ action }) => action.startsWith("contact:"));
       const headers = admin.as("tenant-a");
       const hidden = await db.create<Record<string, unknown>, { id: string }>({
-        model: CRM_MODELS.account,
+        model: CRM_MODELS.company,
         data: { scopeId: "tenant-a", name: "Hidden" },
       });
       await expect(
-        auth.api.crmCreateContact({ body: { firstName: "x", accountId: hidden.id }, headers }),
+        auth.api.crmCreateContact({ body: { firstName: "x", companyId: hidden.id }, headers }),
       ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.INVALID_REFERENCE.code } });
       const contact = await auth.api.crmCreateContact({ body: { firstName: "x" }, headers });
       await expect(
         auth.api.crmUpdateContact({
-          body: { contactId: contact.id, accountId: hidden.id },
+          body: { contactId: contact.id, companyId: hidden.id },
           headers,
         }),
       ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.INVALID_REFERENCE.code } });
     });
 
-    it("keeps contacts and deals when their account is deleted", async () => {
-      const { auth, db, headers, acme, globex, admin } = await withAccounts();
+    it("keeps contacts and deals when their company is deleted", async () => {
+      const { auth, db, headers, acme, globex, admin } = await withCompanies();
       const attached = await auth.api.crmCreateContact({
-        body: { firstName: "Ada", accountId: acme.id },
+        body: { firstName: "Ada", companyId: acme.id },
         headers,
       });
       const other = await auth.api.crmCreateContact({
-        body: { firstName: "Grace", accountId: globex.id },
+        body: { firstName: "Grace", companyId: globex.id },
         headers,
       });
       const deal = await auth.api.crmCreateDeal({ body: { name: "Big", scopeId: "tenant-a" } });
       await db.update({
         model: CRM_MODELS.deal,
         where: [{ field: "id", value: deal.id }],
-        update: { accountId: acme.id },
+        update: { companyId: acme.id },
       });
       const tag = await db.create<Record<string, unknown>, { id: string }>({
         model: CRM_MODELS.tag,
         data: { scopeId: "tenant-a", name: "VIP", slug: "vip" },
       });
-      for (const account of [acme, globex]) {
+      for (const company of [acme, globex]) {
         await db.create({
           model: CRM_MODELS.note,
-          data: { scopeId: "tenant-a", accountId: account.id, content: "note" },
+          data: { scopeId: "tenant-a", companyId: company.id, content: "note" },
         });
         await db.create({
-          model: CRM_MODELS.accountTag,
-          data: { accountId: account.id, tagId: tag.id },
+          model: CRM_MODELS.companyTag,
+          data: { companyId: company.id, tagId: tag.id },
         });
       }
 
       await expect(
-        auth.api.crmDeleteAccount({ body: { accountId: acme.id }, headers }),
+        auth.api.crmDeleteCompany({ body: { companyId: acme.id }, headers }),
       ).resolves.toEqual({ success: true });
 
       // Contacts and deals survive, detached.
       await expect(
         auth.api.crmGetContact({ query: { contactId: attached.id }, headers }),
-      ).resolves.toMatchObject({ id: attached.id, accountId: null });
-      const storedDeal = await db.findOne<{ accountId?: string | null }>({
+      ).resolves.toMatchObject({ id: attached.id, companyId: null });
+      const storedDeal = await db.findOne<{ companyId?: string | null }>({
         model: CRM_MODELS.deal,
         where: [{ field: "id", value: deal.id }],
       });
-      expect(storedDeal?.accountId ?? null).toBeNull();
-      // The account's own rows are gone; other accounts' rows are untouched.
-      for (const model of [CRM_MODELS.activity, CRM_MODELS.note, CRM_MODELS.accountTag]) {
+      expect(storedDeal?.companyId ?? null).toBeNull();
+      // The company's own rows are gone; other companies' rows are untouched.
+      for (const model of [CRM_MODELS.activity, CRM_MODELS.note, CRM_MODELS.companyTag]) {
         await expect(
-          db.count({ model, where: [{ field: "accountId", value: acme.id }] }),
+          db.count({ model, where: [{ field: "companyId", value: acme.id }] }),
           model,
         ).resolves.toBe(0);
         await expect(
-          db.count({ model, where: [{ field: "accountId", value: globex.id }] }),
+          db.count({ model, where: [{ field: "companyId", value: globex.id }] }),
           model,
         ).resolves.toBeGreaterThan(0);
       }
       await expect(
         auth.api.crmGetContact({ query: { contactId: other.id }, headers }),
-      ).resolves.toMatchObject({ accountId: globex.id });
+      ).resolves.toMatchObject({ companyId: globex.id });
       for (const [model, id] of [
         [CRM_MODELS.tag, tag.id],
         ["user", admin.id],
@@ -761,64 +762,150 @@ describe.each(getTestAdapters())("accounts API on %s", (adapter) => {
       }
     });
 
-    it("does not touch other scopes when an account is deleted", async () => {
-      const { auth, admin, acme, foreign } = await withAccounts();
+    it("does not touch other scopes when a company is deleted", async () => {
+      const { auth, admin, acme, foreign } = await withCompanies();
       const theirs = await auth.api.crmCreateContact({
-        body: { firstName: "Theirs", accountId: foreign.id },
+        body: { firstName: "Theirs", companyId: foreign.id },
         headers: admin.as("tenant-b"),
       });
-      await auth.api.crmDeleteAccount({
-        body: { accountId: acme.id },
+      await auth.api.crmDeleteCompany({
+        body: { companyId: acme.id },
         headers: admin.as("tenant-a"),
       });
       await expect(
         auth.api.crmGetContact({ query: { contactId: theirs.id }, headers: admin.as("tenant-b") }),
-      ).resolves.toMatchObject({ accountId: foreign.id });
+      ).resolves.toMatchObject({ companyId: foreign.id });
       await expect(
-        auth.api.crmGetAccount({ query: { accountId: foreign.id }, headers: admin.as("tenant-b") }),
+        auth.api.crmGetCompany({ query: { companyId: foreign.id }, headers: admin.as("tenant-b") }),
       ).resolves.toMatchObject({ id: foreign.id });
     });
   });
 });
 
-describe("accounts configuration", () => {
-  it("registers no account endpoints unless accounts are enabled", async () => {
+describe("companies configuration", () => {
+  it("registers no company endpoints unless companies are enabled", async () => {
     const { auth } = await createCrmTestInstance("sqlite", { plugins: [crm()] });
-    expect("crmCreateAccount" in auth.api).toBe(false);
+    expect("crmCreateCompany" in auth.api).toBe(false);
     const response = await auth.handler(
-      new Request("http://localhost:3000/api/auth/crm/account/list"),
+      new Request("http://localhost:3000/api/auth/crm/company/list"),
     );
     expect(response.status).toBe(404);
   });
 
-  it("rejects account references on contacts when accounts are disabled", async () => {
+  it("rejects company references on contacts when companies are disabled", async () => {
     const { auth, signInWithTestUser } = await createCrmTestInstance("sqlite", {
       plugins: [crm({ authorize: () => true })],
     });
     const { headers } = await signInWithTestUser();
     await expect(
-      auth.api.crmCreateContact({ body: { firstName: "A", accountId: "acc_1" }, headers }),
+      auth.api.crmCreateContact({ body: { firstName: "A", companyId: "acc_1" }, headers }),
     ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.INVALID_REFERENCE.code } });
     const contact = await auth.api.crmCreateContact({ body: { firstName: "A" }, headers });
-    expect(contact).not.toHaveProperty("accountId");
+    expect(contact).not.toHaveProperty("companyId");
     // Clearing a non-existent relation is a no-op; filtering matches nothing.
     await expect(
-      auth.api.crmUpdateContact({ body: { contactId: contact.id, accountId: null }, headers }),
+      auth.api.crmUpdateContact({ body: { contactId: contact.id, companyId: null }, headers }),
     ).resolves.toMatchObject({ id: contact.id });
     await expect(
-      auth.api.crmListContacts({ query: { accountId: "acc_1" }, headers }),
+      auth.api.crmListContacts({ query: { companyId: "acc_1" }, headers }),
     ).resolves.toEqual({ items: [], nextCursor: null });
   });
 
   it("works with contacts disabled", async () => {
     const { auth, signInWithTestUser } = await createCrmTestInstance("sqlite", {
-      plugins: [crm({ contacts: false, accounts: true, authorize: () => true })],
+      plugins: [crm({ contacts: false, companies: true, authorize: () => true })],
     });
     const { headers } = await signInWithTestUser();
     expect("crmCreateContact" in auth.api).toBe(false);
-    const account = await auth.api.crmCreateAccount({ body: { name: "Acme" }, headers });
+    const company = await auth.api.crmCreateCompany({ body: { name: "Acme" }, headers });
     await expect(
-      auth.api.crmDeleteAccount({ body: { accountId: account.id }, headers }),
+      auth.api.crmDeleteCompany({ body: { companyId: company.id }, headers }),
     ).resolves.toEqual({ success: true });
+  });
+});
+
+/**
+ * The CRM business entity is "company" precisely so it never shadows,
+ * collides with or alters Better Auth's own `account` model (a user's
+ * sign-in methods). See ADR 0020.
+ */
+describe("Better Auth account model compatibility", () => {
+  const fullConfig = {
+    companies: true,
+    deals: true,
+    activities: true,
+    notes: true,
+    tags: true,
+    lifecycle: {
+      models: { company: { stages: ["prospect", "customer"] }, deal: { stages: ["a"] } },
+    },
+    authorize: () => true,
+  } as const;
+  const BETTER_AUTH_MODELS = ["user", "session", "account", "verification"];
+
+  it("adds only crm-prefixed models and never references Better Auth's account model", () => {
+    const { schema } = crm(fullConfig);
+    expect(Object.keys(schema)).toContain("crmCompany");
+    expect(Object.keys(schema)).toContain("crmCompanyTag");
+    for (const [model, table] of Object.entries(schema)) {
+      expect(model.startsWith("crm"), model).toBe(true);
+      expect(BETTER_AUTH_MODELS).not.toContain(model);
+      for (const [field, attribute] of Object.entries(table.fields)) {
+        expect(attribute.references?.model, `${model}.${field}`).not.toBe("account");
+      }
+    }
+  });
+
+  it("leaves Better Auth's resolved account table definition unchanged", () => {
+    const shape = (options: Parameters<typeof getAuthTables>[0]) =>
+      JSON.stringify(getAuthTables(options).account);
+    expect(shape({ plugins: [crm(fullConfig)] })).toBe(shape({}));
+  });
+
+  it("adds only crm-prefixed endpoints and keeps Better Auth's account endpoints", async () => {
+    const plain = await createCrmTestInstance("sqlite", {});
+    const withCrm = await createCrmTestInstance("sqlite", { plugins: [crm(fullConfig)] });
+    const plainApi = plain.auth.api as Record<string, { path?: string }>;
+    const crmApi = withCrm.auth.api as Record<string, { path?: string }>;
+    for (const [key, endpoint] of Object.entries(plainApi)) {
+      expect(crmApi[key]?.path, key).toBe(endpoint.path);
+    }
+    const added = Object.keys(crmApi).filter((key) => !(key in plainApi));
+    expect(added.length).toBeGreaterThan(0);
+    for (const key of added) {
+      expect(key.startsWith("crm"), key).toBe(true);
+      const path = crmApi[key]?.path;
+      if (path !== undefined) expect(path.startsWith("/crm/"), path).toBe(true);
+    }
+  });
+
+  it("does not read or write Better Auth accounts during company operations", async () => {
+    const { auth, db, signInWithTestUser } = await createCrmTestInstance("sqlite", {
+      plugins: [crm(fullConfig)],
+    });
+    const { headers, user } = await signInWithTestUser();
+    const before = await db.findMany({
+      model: "account",
+      where: [{ field: "userId", value: user.id }],
+    });
+    expect(before.length).toBeGreaterThan(0); // the credential sign-in method
+
+    const company = await auth.api.crmCreateCompany({
+      body: { name: "Acme", ownerUserId: user.id },
+      headers,
+    });
+    await auth.api.crmUpdateCompany({ body: { companyId: company.id, name: "Acme 2" }, headers });
+    await auth.api.crmCreateContact({ body: { firstName: "Ada", companyId: company.id }, headers });
+    await auth.api.crmDeleteCompany({ body: { companyId: company.id }, headers });
+
+    await expect(
+      db.findMany({ model: "account", where: [{ field: "userId", value: user.id }] }),
+    ).resolves.toEqual(before);
+    const accounts = await auth.api.listUserAccounts({ headers });
+    expect(accounts.map((a: { providerId: string }) => a.providerId)).toContain("credential");
+    const response = await auth.handler(
+      new Request("http://localhost:3000/api/auth/list-accounts", { headers }),
+    );
+    expect(response.status).toBe(200);
   });
 });

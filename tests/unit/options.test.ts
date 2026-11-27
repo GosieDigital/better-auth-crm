@@ -7,7 +7,7 @@ describe("resolveCrmOptions", () => {
     const resolved = resolveCrmOptions();
     expect(resolved.modules).toEqual({
       contacts: true,
-      accounts: false,
+      companies: false,
       deals: false,
       activities: false,
       notes: false,
@@ -19,28 +19,28 @@ describe("resolveCrmOptions", () => {
     expect(resolved.lifecycle.recordTransitions).toBe(true);
   });
 
-  it("binds reserved model keys to contacts/accounts and other keys to deal pipelines", () => {
+  it("binds reserved model keys to contacts/companies and other keys to deal pipelines", () => {
     const { lifecycle } = resolveCrmOptions({
-      accounts: true,
+      companies: true,
       deals: true,
       lifecycle: {
         models: {
           contact: { stages: ["lead", "customer"] },
-          account: { stages: ["prospect", "active"] },
+          company: { stages: ["prospect", "active"] },
           sales: { stages: ["open", "won"] },
           renewals: { stages: ["due", "renewed"], entity: "deal" },
         },
       },
     });
     expect(lifecycle.models.contact?.entity).toBe("contact");
-    expect(lifecycle.models.account?.entity).toBe("account");
+    expect(lifecycle.models.company?.entity).toBe("company");
     expect(lifecycle.pipelines).toEqual(["sales", "renewals"]);
   });
 
   it("rejects lifecycle models whose entity module is disabled", () => {
     expect(() =>
-      resolveCrmOptions({ lifecycle: { models: { account: { stages: ["a"] } } } }),
-    ).toThrow(/"accounts" module is disabled/);
+      resolveCrmOptions({ lifecycle: { models: { company: { stages: ["a"] } } } }),
+    ).toThrow(/"companies" module is disabled/);
     expect(() => resolveCrmOptions({ lifecycle: { models: { deal: { stages: ["a"] } } } })).toThrow(
       /"deals" module is disabled/,
     );
