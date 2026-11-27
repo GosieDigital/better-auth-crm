@@ -104,13 +104,13 @@ or upgrade to 1.7.
 
 ## What each run verifies
 
-| Check                                                                                                | Where                                                                                                                   |
-| ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Plugin registration, `hasPlugin`, `$ERROR_CODES` merge, init-time dependency errors                  | `tests/integration/plugin.test.ts`                                                                                      |
-| Schema registration and migrations, adapter round-trips, uniqueness                                  | `tests/integration/schema.test.ts`                                                                                      |
-| Endpoint behavior through `auth.api` (create, transitions, activities, events, server-only exposure) | `tests/integration/deals.test.ts`                                                                                       |
-| Type inference against that version's `.d.ts` (server plugin, `auth.api`, `$Infer`, client plugin)   | `tests/type-tests/*.test-d.ts` + `tsc` over `src`, `tests`, `examples`                                                  |
-| Database adapters                                                                                    | SQLite in the matrix. Postgres/MySQL/MongoDB are opt-in (`CRM_TEST_ADAPTERS`) and were **not** run in this environment. |
+| Check                                                                                               | Where                                                                                                                   |
+| --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Plugin registration, `hasPlugin`, `$ERROR_CODES` merge, init-time dependency errors                 | `tests/integration/plugin.test.ts`                                                                                      |
+| Schema registration and migrations, adapter round-trips, uniqueness                                 | `tests/integration/schema.test.ts`                                                                                      |
+| Endpoint behavior through `auth.api` and `auth.handler` (contacts, companies, deals, relationships) | `tests/integration/*.test.ts`                                                                                           |
+| Type inference against that version's `.d.ts` (server plugin, `auth.api`, `$Infer`, client plugin)  | `tests/type-tests/*.test-d.ts` + `tsc` over `src`, `tests`, `examples`                                                  |
+| Database adapters                                                                                   | SQLite in the matrix. Postgres/MySQL/MongoDB are opt-in (`CRM_TEST_ADAPTERS`) and were **not** run in this environment. |
 
 ## Running the matrix
 

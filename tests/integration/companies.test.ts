@@ -177,7 +177,12 @@ describe.each(getTestAdapters())("companies API on %s", (adapter) => {
         body: { companyId: company.id, phone: "+49 30 1234567", description: "secret plans" },
         headers,
       });
-      const activities = await db.findMany<{ type: string; scopeId: string; actorUserId: string }>({
+      const activities = await db.findMany<{
+        type: string;
+        scopeId: string;
+        actorUserId: string;
+        properties: unknown;
+      }>({
         model: CRM_MODELS.activity,
         where: [{ field: "companyId", value: company.id }],
         sortBy: { field: "occurredAt", direction: "asc" },
@@ -189,7 +194,8 @@ describe.each(getTestAdapters())("companies API on %s", (adapter) => {
       expect(activities.every((a) => a.scopeId === "tenant-a" && a.actorUserId === admin.id)).toBe(
         true,
       );
-      const serialized = JSON.stringify(activities);
+      // Properties only: ids and timestamps can contain any digits.
+      const serialized = JSON.stringify(activities.map((a) => a.properties));
       expect(serialized).not.toContain("1234567");
       expect(serialized).not.toContain("secret plans");
     });
@@ -736,11 +742,9 @@ describe.each(getTestAdapters())("companies API on %s", (adapter) => {
         body: { firstName: "Grace", companyId: globex.id },
         headers,
       });
-      const deal = await auth.api.crmCreateDeal({ body: { name: "Big", scopeId: "tenant-a" } });
-      await db.update({
-        model: CRM_MODELS.deal,
-        where: [{ field: "id", value: deal.id }],
-        update: { companyId: acme.id },
+      const deal = await auth.api.crmCreateDeal({
+        body: { name: "Big", companyId: acme.id },
+        headers,
       });
       const tag = await db.create<Record<string, unknown>, { id: string }>({
         model: CRM_MODELS.tag,

@@ -18,13 +18,13 @@ import { createAccessControl } from "better-auth/plugins/access";
  * `contact:create` / `contact:update`. `contact:link` governs linking a
  * contact to a Better Auth user (`linkedUserId`) and unlinking it; it is
  * separate because self-service policies usually key off that link.
- * `company:assign` governs setting or clearing a company's `ownerUserId`,
- * in addition to `company:create` / `company:update`.
+ * `company:assign` / `deal:assign` govern setting or clearing a company's /
+ * deal's `ownerUserId`, in addition to the create / update action.
  */
 export const crmStatements = {
   contact: ["read", "list", "create", "update", "delete", "assign", "link"],
   company: ["read", "list", "create", "update", "delete", "assign"],
-  deal: ["read", "list", "create", "update", "delete"],
+  deal: ["read", "list", "create", "update", "delete", "assign"],
   activity: ["read", "create"],
   note: ["read", "create", "update", "delete"],
   tag: ["read", "create", "update", "delete", "assign"],

@@ -139,13 +139,10 @@ describe.each(getTestAdapters())("single-tenant CRM on %s", (adapter) => {
       headers,
     });
     expect(page.items.map((c) => c.id)).toEqual([created.id]);
-    // Trusted code cannot target another scope in single-tenant mode either.
+    // Deals ignore a client-supplied scope the same way.
     await expect(
-      auth.api.crmCreateDeal({ body: { name: "x", scopeId: "other" } }),
-    ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.INVALID_SCOPE.code } });
-    await expect(auth.api.crmCreateDeal({ body: { name: "x" } })).resolves.toMatchObject({
-      scopeId: CRM_DEFAULT_SCOPE_ID,
-    });
+      auth.api.crmCreateDeal({ body: { name: "x", scopeId: "other" } as never, headers }),
+    ).resolves.toMatchObject({ scopeId: CRM_DEFAULT_SCOPE_ID });
   });
 });
 
@@ -332,12 +329,14 @@ describe.each(getTestAdapters())(
         body: { firstName: "B" },
         headers: bob.headers,
       });
-      // Trusted code must name the tenant.
-      await expect(auth.api.crmCreateDeal({ body: { name: "x" } })).rejects.toMatchObject({
-        body: { code: CRM_ERROR_CODES.INVALID_SCOPE.code },
-      });
-      const aDeal = await auth.api.crmCreateDeal({ body: { name: "A", scopeId: "tenant-a" } });
-      const bDeal = await auth.api.crmCreateDeal({ body: { name: "B", scopeId: "tenant-b" } });
+      // A tenant-less user cannot create deals; each member creates in their own tenant.
+      const nobody = await member("nobody@example.com", null);
+      await expect(
+        auth.api.crmCreateDeal({ body: { name: "x" }, headers: nobody.headers }),
+      ).rejects.toMatchObject({ status: "FORBIDDEN" });
+      const aDeal = await auth.api.crmCreateDeal({ body: { name: "A" }, headers: alice.headers });
+      const bDeal = await auth.api.crmCreateDeal({ body: { name: "B" }, headers: bob.headers });
+      expect([aDeal.scopeId, bDeal.scopeId]).toEqual(["tenant-a", "tenant-b"]);
 
       const link = (dealId: string, contactId: string) =>
         auth.api.probeLinkDealContact({ body: { dealId, contactId }, headers: alice.headers });

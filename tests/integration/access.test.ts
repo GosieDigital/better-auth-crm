@@ -106,17 +106,19 @@ describe.each(getTestAdapters())("CRM access foundation on %s", (adapter) => {
     }
 
     async function deal(scopeId: string, name: string, companyId?: string, stage?: "proposal") {
-      const created = await auth.api.crmCreateDeal({
-        body: { name, scopeId, ...(stage ? { stage } : {}) },
+      // Fixture rows are written directly: these tests probe the access
+      // helpers, not the deals API (tests/integration/deals.test.ts).
+      return db.create<Record<string, unknown>, { id: string; scopeId: string }>({
+        model: CRM_MODELS.deal,
+        data: {
+          scopeId,
+          name,
+          pipeline: "deal",
+          stage: stage ?? "discovery",
+          status: "open",
+          ...(companyId ? { companyId } : {}),
+        },
       });
-      if (companyId) {
-        await db.update({
-          model: CRM_MODELS.deal,
-          where: [{ field: "id", value: created.id }],
-          update: { companyId },
-        });
-      }
-      return created;
     }
 
     return { ...instance, user, workspace, contact, company, deal };

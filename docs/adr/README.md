@@ -28,6 +28,7 @@ the old one.
 | [0019](0019-independent-crm-domain-and-scope.md)               | Independent CRM domain: contacts are not users, scope is not identity        | Accepted                                     |
 | [0020](0020-companies-api-and-contact-company-relationship.md) | Companies API and the contact ↔ company relationship                         | Accepted                                     |
 | [0021](0021-relationship-architecture.md)                      | Relationship architecture: declared references, portable referential actions | Accepted                                     |
+| [0022](0022-deals-http-api.md)                                 | Deals HTTP API and deal relationships                                        | Accepted                                     |
 
 **Terminology:** ADRs before 0020 call the CRM business entity "account"; it
 is named **company** since [ADR 0020](0020-companies-api-and-contact-company-relationship.md).

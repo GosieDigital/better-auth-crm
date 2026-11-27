@@ -13,11 +13,11 @@ relationship from the schema and enforces it the same way on every adapter.
 | Relationship                   | Cardinality | Stored as                                                    | On delete of the target            | API today                                                                               |
 | ------------------------------ | ----------- | ------------------------------------------------------------ | ---------------------------------- | --------------------------------------------------------------------------------------- |
 | Contact → Company              | 0..1        | `crmContact.companyId`                                       | `set null` (contact kept)          | `crmCreateContact` / `crmUpdateContact` (`companyId`), `crmListContacts({ companyId })` |
-| Deal → Company                 | 0..1        | `crmDeal.companyId`                                          | `set null` (deal kept)             | — (Deals API)                                                                           |
-| Deal ↔ Contact                 | n..m        | join table `crmDealContact` (unique pair, `role?`)           | `cascade` (link removed)           | — (Deals API)                                                                           |
+| Deal → Company                 | 0..1        | `crmDeal.companyId`                                          | `set null` (deal kept)             | `crmCreateDeal` / `crmUpdateDeal` (`companyId`), `crmListDeals({ companyId })`          |
+| Deal ↔ Contact                 | n..m        | join table `crmDealContact` (unique pair, `role?`)           | `cascade` (link removed)           | `crmLinkDealContact` / `crmUnlinkDealContact`, `crmListDealContacts`                    |
 | Tag ↔ Contact / Company / Deal | n..m        | `crmContactTag` / `crmCompanyTag` / `crmDealTag`             | `cascade` (assignment removed)     | — (Tags API)                                                                            |
 | Activity / Note → subject      | 0..1 each   | `contactId` / `companyId` / `dealId` on the row              | `cascade` (timeline entry removed) | — (Activities / Notes API)                                                              |
-| Record → Better Auth user      | 0..1        | `ownerUserId`, `linkedUserId`, `actorUserId`, `authorUserId` | `set null` (record kept)           | owner/link fields of contacts and companies                                             |
+| Record → Better Auth user      | 0..1        | `ownerUserId`, `linkedUserId`, `actorUserId`, `authorUserId` | `set null` (record kept)           | owner/link fields of contacts, companies and deals                                      |
 
 Fields and join tables exist only when both modules are enabled (for example
 `crmContact.companyId` needs `companies: true`).
@@ -41,7 +41,7 @@ Fields and join tables exist only when both modules are enabled (for example
   `cascade`, `updateMany` (field → `null`) for `set null`. On tables with a
   `scopeId` the writes are confined to the deleted record's scope.
 
-Used by `crmDeleteContact`, `crmDeleteCompany` and the `user.delete.after`
+Used by `crmDeleteContact`, `crmDeleteCompany`, `crmDeleteDeal` and the `user.delete.after`
 hook. Because the actions are explicit, deleting behaves the same on SQL
 databases with enforced foreign keys and on the memory and MongoDB adapters,
 which have none. On SQL databases the foreign keys additionally act on rows of
@@ -99,4 +99,6 @@ Every relationship write follows the same rules (see
 `tests/integration/relationships.test.ts` (generic integrity checks driven by
 the declared references, on SQLite and the memory adapter; user deletion;
 concurrent deletion), `tests/unit/relationships.test.ts` (derivation and
-validation rules), plus the relationship tests in `companies.test.ts`.
+validation rules), plus the relationship tests in `companies.test.ts` and
+`deals.test.ts` (company association, contact links, duplicates, concurrent
+deletion of the referenced record).

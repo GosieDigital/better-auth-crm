@@ -3,8 +3,8 @@ import { dealSchema } from "./schema";
 
 /**
  * Deals — first-class CRM entity governed by one or more lifecycle pipelines.
- * Status: schema, create, and stage moves (server-only). Read/list/update,
- * HTTP endpoints and relationship management are planned.
+ * HTTP API: create, get, list (filters), update, stage moves, delete, and
+ * contact links (`crmDealContact`); optional company via `companyId`.
  */
 export const dealsModule = defineCrmModule({
   id: "deals",
@@ -18,5 +18,10 @@ export type {
   CrmDealBase,
   CrmDealContact,
   DealStatus,
+  LinkDealContactInput,
+  ListDealContactsInput,
+  ListDealsInput,
   MoveDealStageInput,
+  UnlinkDealContactInput,
+  UpdateDealInput,
 } from "./types";

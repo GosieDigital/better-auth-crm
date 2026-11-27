@@ -1,9 +1,9 @@
 # API design (proposed)
 
 > **Status:** Proposal. Implemented so far: plugin registration,
-> configuration, the client plugin, the Contacts API
-> ([contacts.md](../architecture/contacts.md)) and the two server-only deal
-> endpoints (`crmCreateDeal`, `crmMoveDealStage`; see
+> configuration, the client plugin, and the Contacts, Companies and Deals
+> HTTP APIs ([contacts.md](../architecture/contacts.md),
+> [companies.md](../architecture/companies.md),
 > [deals.md](../architecture/deals.md#api)). Examples marked ⏳ are design
 > targets.
 
@@ -45,28 +45,34 @@ The resulting conventions are:
 
 ## Implemented endpoints ✅
 
-| Key                    | Surface     | Input (typed from configuration)                                                                                                                                             |
-| ---------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Key                    | Surface     | Input (typed from configuration)                                                                                                                                             |
-| ---------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------                     |
-| `crmCreateDeal`        | server-only | `{ scopeId?, name, pipeline?, stage?, amount?, currency?, expectedCloseDate?, description?, ownerUserId? }`. `stage` is typed per `pipeline`.                                |
-| `crmMoveDealStage`     | server-only | `{ scopeId?, dealId, stage, pipeline? }`. `stage` is narrowed when `pipeline` is given.                                                                                      |
-| `crmCreateContact`     | http        | `{ firstName?, lastName?, email?, phone?, jobTitle?, description?, lifecycleStage?, ownerUserId?, linkedUserId?, companyId? }` — a name or email required (`contact:create`) |
-| `crmGetContact`        | http        | query `{ contactId }` or `{ linkedUserId }` (`contact:read`)                                                                                                                 |
-| `crmListContacts`      | http        | query `{ limit?, cursor?, lifecycleStage?, ownerUserId?, linkedUserId?, email?, createdAfter?, createdBefore? }` (`contact:list`)                                            |
-| `crmUpdateContact`     | http        | `{ contactId, …fields }`; `null` clears (`contact:update`, `contact:assign` for owner changes)                                                                               |
-| `crmLinkContactUser`   | http        | `{ contactId, userId }` (`contact:update` + `contact:link`)                                                                                                                  |
-| `crmUnlinkContactUser` | http        | `{ contactId }` (`contact:update` + `contact:link`)                                                                                                                          |
-| `crmDeleteContact`     | http        | `{ contactId }` (`contact:delete`)                                                                                                                                           |
-| `crmCreateCompany`     | http        | `{ name, description?, domain?, industry?, website?, phone?, ownerUserId?, lifecycleStage? }` (`company:create`, `company:assign` with an owner)                             |
-| `crmGetCompany`        | http        | query `{ companyId }` (`company:read`)                                                                                                                                       |
-| `crmListCompanies`     | http        | query `{ limit?, cursor?, ownerUserId?, domain?, industry?, lifecycleStage?, createdAfter?, createdBefore? }` (`company:list`)                                               |
-| `crmUpdateCompany`     | http        | `{ companyId, …fields }`; `null` clears (`company:update`, `company:assign` for owner changes)                                                                               |
-| `crmDeleteCompany`     | http        | `{ companyId }` (`company:delete`); detaches contacts and deals                                                                                                              |
+| Key                    | Surface     | Input (typed from configuration)                                                                                                                                                         |
+| ---------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ---------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------                                 |
+| `crmCreateContact`     | http        | `{ firstName?, lastName?, email?, phone?, jobTitle?, description?, lifecycleStage?, ownerUserId?, linkedUserId?, companyId? }` — a name or email required (`contact:create`)             |
+| `crmGetContact`        | http        | query `{ contactId }` or `{ linkedUserId }` (`contact:read`)                                                                                                                             |
+| `crmListContacts`      | http        | query `{ limit?, cursor?, lifecycleStage?, ownerUserId?, linkedUserId?, email?, createdAfter?, createdBefore? }` (`contact:list`)                                                        |
+| `crmUpdateContact`     | http        | `{ contactId, …fields }`; `null` clears (`contact:update`, `contact:assign` for owner changes)                                                                                           |
+| `crmLinkContactUser`   | http        | `{ contactId, userId }` (`contact:update` + `contact:link`)                                                                                                                              |
+| `crmUnlinkContactUser` | http        | `{ contactId }` (`contact:update` + `contact:link`)                                                                                                                                      |
+| `crmDeleteContact`     | http        | `{ contactId }` (`contact:delete`)                                                                                                                                                       |
+| `crmCreateCompany`     | http        | `{ name, description?, domain?, industry?, website?, phone?, ownerUserId?, lifecycleStage? }` (`company:create`, `company:assign` with an owner)                                         |
+| `crmGetCompany`        | http        | query `{ companyId }` (`company:read`)                                                                                                                                                   |
+| `crmListCompanies`     | http        | query `{ limit?, cursor?, ownerUserId?, domain?, industry?, lifecycleStage?, createdAfter?, createdBefore? }` (`company:list`)                                                           |
+| `crmUpdateCompany`     | http        | `{ companyId, …fields }`; `null` clears (`company:update`, `company:assign` for owner changes)                                                                                           |
+| `crmDeleteCompany`     | http        | `{ companyId }` (`company:delete`); detaches contacts and deals                                                                                                                          |
+| `crmCreateDeal`        | http        | `{ name, pipeline?, stage?, amount?, currency?, expectedCloseDate?, description?, ownerUserId?, companyId? }`; `stage` typed per `pipeline` (`deal:create`, `deal:assign` with an owner) |
+| `crmGetDeal`           | http        | query `{ dealId }` (`deal:read`)                                                                                                                                                         |
+| `crmListDeals`         | http        | query `{ limit?, cursor?, pipeline?, stage?, status?, ownerUserId?, companyId?, createdAfter?, createdBefore? }` (`deal:list`)                                                           |
+| `crmUpdateDeal`        | http        | `{ dealId, …fields }` except pipeline/stage; `null` clears (`deal:update`, `deal:assign` for owner changes)                                                                              |
+| `crmMoveDealStage`     | http        | `{ dealId, stage, pipeline? }`; `stage` narrowed when `pipeline` is given (`deal:update`)                                                                                                |
+| `crmDeleteDeal`        | http        | `{ dealId }` (`deal:delete`); removes its links, tags, activities and notes                                                                                                              |
+| `crmLinkDealContact`   | http        | `{ dealId, contactId, role? }` (`deal:update` + `contact:read`)                                                                                                                          |
+| `crmUnlinkDealContact` | http        | `{ dealId, contactId }` (`deal:update`)                                                                                                                                                  |
+| `crmListDealContacts`  | http        | query `{ dealId, limit?, cursor? }` (`deal:read`)                                                                                                                                        |
 
 HTTP endpoints never accept a scope: it is resolved server-side
-([multi-tenancy.md](../architecture/multi-tenancy.md)). Server-only endpoints
-take `scopeId` from trusted code.
+([multi-tenancy.md](../architecture/multi-tenancy.md)). Future server-only
+endpoints (tracking, imports) take `scopeId` from trusted code.
 
 ## Proposed endpoints ⏳
 
@@ -92,14 +98,13 @@ await auth.api.crmAddNote({
 await authClient.crm.note.create({ contactId: "contact_123", content: "…" });
 ```
 
-| Key                                                                | Path                   | Method   | Surface       | Action            |
-| ------------------------------------------------------------------ | ---------------------- | -------- | ------------- | ----------------- |
-| `crmGetDeal` / `crmListDeals` / `crmUpdateDeal` / `crmDeleteDeal`  | `/crm/deal/*`          | GET/POST | http + server | `deal:*`          |
-| `crmTrackActivity`                                                 | (none)                 | n/a      | server-only   | n/a               |
-| `crmCreateActivity`                                                | `/crm/activity/create` | POST     | http          | `activity:create` |
-| `crmListActivities`                                                | `/crm/activity/list`   | GET      | http          | `activity:read`   |
-| `crmAddNote` / `crmUpdateNote` / `crmDeleteNote` / `crmListNotes`  | `/crm/note/*`          |          | http          | `note:*`          |
-| `crmCreateTag` / `crmAssignTag` / `crmUnassignTag` / `crmListTags` | `/crm/tag/*`           |          | http          | `tag:*`           |
+| Key                                                                | Path                   | Method | Surface     | Action            |
+| ------------------------------------------------------------------ | ---------------------- | ------ | ----------- | ----------------- |
+| `crmTrackActivity`                                                 | (none)                 | n/a    | server-only | n/a               |
+| `crmCreateActivity`                                                | `/crm/activity/create` | POST   | http        | `activity:create` |
+| `crmListActivities`                                                | `/crm/activity/list`   | GET    | http        | `activity:read`   |
+| `crmAddNote` / `crmUpdateNote` / `crmDeleteNote` / `crmListNotes`  | `/crm/note/*`          |        | http        | `note:*`          |
+| `crmCreateTag` / `crmAssignTag` / `crmUnassignTag` / `crmListTags` | `/crm/tag/*`           |        | http        | `tag:*`           |
 
 ## Conventions
 

@@ -1,6 +1,10 @@
 import { betterAuth } from "better-auth";
+import { createAuthClient } from "better-auth/client";
 import { describe, expectTypeOf, it } from "vitest";
-import { crm } from "../../src";
+import { type CrmDealContact, type CrmPage, crm } from "../../src";
+import { crmClient } from "../../src/client";
+
+const headers = new Headers();
 
 const single = betterAuth({
   plugins: [
@@ -82,5 +86,53 @@ describe("deal endpoint types", () => {
     expectTypeOf<
       "crmCreateDeal" extends keyof typeof plain.api ? true : false
     >().toEqualTypeOf<false>();
+  });
+
+  it("types read, list, update and contact-link endpoints", async () => {
+    const deal = await multi.api.crmGetDeal({ query: { dealId: "d" }, headers });
+    expectTypeOf(deal.companyId).toEqualTypeOf<string | null | undefined>();
+    const page = await multi.api.crmListDeals({
+      query: { pipeline: "renewals", stage: "renewed", status: "won" },
+      headers,
+    });
+    expectTypeOf(page.items[0]?.status).toEqualTypeOf<"open" | "won" | "lost" | undefined>();
+    // @ts-expect-error unknown status
+    multi.api.crmListDeals({ query: { status: "closed" }, headers });
+    // @ts-expect-error unknown stage
+    multi.api.crmListDeals({ query: { stage: "archived" }, headers });
+
+    multi.api.crmUpdateDeal({
+      body: { dealId: "d", amount: null, ownerUserId: null, companyId: "c" },
+      headers,
+    });
+    // @ts-expect-error stage changes only through crmMoveDealStage
+    multi.api.crmUpdateDeal({ body: { dealId: "d", stage: "won" }, headers });
+
+    const link = await multi.api.crmLinkDealContact({
+      body: { dealId: "d", contactId: "c", role: "champion" },
+      headers,
+    });
+    expectTypeOf(link).toEqualTypeOf<CrmDealContact>();
+    const links = await multi.api.crmListDealContacts({ query: { dealId: "d" }, headers });
+    expectTypeOf(links).toEqualTypeOf<CrmPage<CrmDealContact>>();
+    await multi.api.crmUnlinkDealContact({ body: { dealId: "d", contactId: "c" }, headers });
+    await multi.api.crmDeleteDeal({ body: { dealId: "d" }, headers });
+  });
+
+  it("exposes deal endpoints on the client when the server has pipelines", () => {
+    const models = {
+      deal: { stages: ["discovery", "won"] },
+    } as const;
+    const client = createAuthClient({ plugins: [crmClient<typeof models>()] });
+    expectTypeOf(client.crm.deal.create).toBeFunction();
+    expectTypeOf(client.crm.deal.list).toBeFunction();
+    expectTypeOf(client.crm.deal.moveStage).toBeFunction();
+    expectTypeOf(client.crm.deal.linkContact).toBeFunction();
+    expectTypeOf(client.crm.deal.contacts).toBeFunction();
+    client.crm.deal.create({ name: "A", stage: "won" });
+    // @ts-expect-error unknown stage
+    client.crm.deal.create({ name: "A", stage: "closed" });
+    const defaults = createAuthClient({ plugins: [crmClient()] });
+    expectTypeOf<"deal" extends keyof typeof defaults.crm ? true : false>().toEqualTypeOf<false>();
   });
 });

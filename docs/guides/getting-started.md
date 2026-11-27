@@ -51,16 +51,37 @@ npx @better-auth/cli generate   # Prisma / Drizzle schema output
 npx @better-auth/cli migrate    # Kysely-based adapters
 ```
 
-## 3. Create and move deals (server-side)
+## 3. Work with deals
+
+Every CRM endpoint is an HTTP endpoint with a session, a server-resolved CRM
+scope and your `authorize` policy. Without a policy every action is denied,
+so add one to `crm({ … })` first, for example
+`authorize: ({ session }) => isEmployee(session.user)` (see
+[crm-api-foundation.md](../architecture/crm-api-foundation.md)).
 
 ```ts
+// Server code: pass the acting user's headers.
 const deal = await auth.api.crmCreateDeal({
-  body: { name: "ACME", amount: 50_000, currency: "USD" },
+  body: { name: "ACME", amount: 50_000, currency: "USD", companyId: acme.id },
+  headers,
 });
-await auth.api.crmMoveDealStage({ body: { dealId: deal.id, stage: "proposal" } });
+await auth.api.crmLinkDealContact({
+  body: { dealId: deal.id, contactId: ada.id },
+  headers,
+});
+await auth.api.crmMoveDealStage({
+  body: { dealId: deal.id, stage: "proposal" },
+  headers,
+});
+
+// Client
+const authClient = createAuthClient({
+  plugins: [crmClient<typeof models, { companies: true }>()],
+});
+await authClient.crm.deal.list({ query: { status: "open" } });
 ```
 
-These endpoints are server-only. They are not reachable over HTTP.
+See [deals.md](../architecture/deals.md#api) for every endpoint.
 
 ## 4. React to lifecycle events
 
@@ -87,7 +108,12 @@ type Deal = typeof auth.$Infer.CrmDeal;
 
 ```ts
 crm({
-  schema: { crmContact: { modelName: "contacts", fields: { linkedUserId: "linked_user_id" } } },
+  schema: {
+    crmContact: {
+      modelName: "contacts",
+      fields: { linkedUserId: "linked_user_id" },
+    },
+  },
 });
 ```
 

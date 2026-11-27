@@ -97,12 +97,18 @@ export async function demo(headers: Headers, salesRepUserId: string) {
     headers,
   });
 
-  // Deal writes are server-only: trusted code names the tenant.
+  // A deal at the company, with the contact as a participant.
   const deal = await auth.api.crmCreateDeal({
-    body: { scopeId: acme.scopeId, name: "ACME rollout", amount: 120_000, currency: "EUR" },
+    body: { name: "ACME rollout", amount: 120_000, currency: "EUR", companyId: acme.id },
+    headers,
+  });
+  await auth.api.crmLinkDealContact({
+    body: { dealId: deal.id, contactId: ada.id, role: "champion" },
+    headers,
   });
   await auth.api.crmMoveDealStage({
-    body: { scopeId: acme.scopeId, dealId: deal.id, pipeline: "deal", stage: "proposal" },
+    body: { dealId: deal.id, pipeline: "deal", stage: "proposal" },
+    headers,
   });
   return { manufacturers, ada, acmeContacts };
 }

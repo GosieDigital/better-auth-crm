@@ -68,7 +68,12 @@ export type {
   CrmDealBase,
   CrmDealContact,
   DealStatus,
+  LinkDealContactInput,
+  ListDealContactsInput,
+  ListDealsInput,
   MoveDealStageInput,
+  UnlinkDealContactInput,
+  UpdateDealInput,
 } from "../modules/deals/types";
 export type { CrmNote } from "../modules/notes/types";
 export type {
