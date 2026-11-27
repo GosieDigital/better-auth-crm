@@ -27,10 +27,15 @@ Fields and join tables exist only when both modules are enabled (for example
 - `crmReferences(options)` reads every `references` declaration of the enabled
   modules. It is validated when `crm()` is called (`CrmConfigurationError`):
   - only `cascade` and `set null`;
-  - `set null` fields must be optional;
+  - `set null` fields must be explicitly optional (`required: false`; Better
+    Auth treats an omitted `required` as required and creates a NOT NULL
+    column);
+  - every reference targets `id` (actions match on the deleted record's id);
   - a model removed by `cascade` must not itself be referenced (one level of
     cascade, so applying one record's actions is complete);
-  - references to Better Auth models (`user`) must be `set null`.
+  - outside the CRM only Better Auth's `user` may be referenced, and only
+    with `set null` (user deletion is the only external delete that runs the
+    actions, through the `user.delete.after` hook).
 - `applyCrmDeleteActions(trx, options, { model, id, scopeId })` applies a
   deleted record's actions in the delete's transaction: `deleteMany` for
   `cascade`, `updateMany` (field → `null`) for `set null`. On tables with a
@@ -56,9 +61,11 @@ Every relationship write follows the same rules (see
 3. For join tables, reject duplicates (`assertCrmRelationshipAbsent`,
    `409 DUPLICATE_RELATIONSHIP`); the compound unique index is the final
    guard on Better Auth ≥ 1.7.
-4. Inside the write transaction, re-check the target
-   (`assertCrmRecordInScope`) so a concurrent delete cannot leave a dangling
-   reference. The policy is not re-run inside the transaction.
+4. Inside the write transaction, re-check every newly referenced target —
+   CRM records with `assertCrmRecordInScope`, Better Auth users (owners,
+   linked users) with `assertBetterAuthUser(access, id, trx)` — so a
+   concurrent delete cannot leave a dangling reference. The policy is not
+   re-run inside the transaction.
 5. Record the change on the timeline with ids only (e.g.
    `crm.contact.company_changed { from, to }`).
 

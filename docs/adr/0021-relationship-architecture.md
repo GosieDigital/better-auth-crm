@@ -40,10 +40,13 @@ relationship operations. They need one predictable foundation.
 2. **The schema's `references` are the single source of truth.**
    `core/relationships.ts` derives every reference from the built plugin
    schema (`crmReferences`) and validates it when `crm()` is called:
-   only `cascade` and `set null`; `set null` fields must be optional; a model
-   removed by `cascade` must not itself be referenced (cascades are one level
-   deep); references to Better Auth models (`user`) must be `set null` —
-   deleting an authentication identity never deletes CRM data.
+   only `cascade` and `set null`; `set null` fields must be explicitly
+   optional (`required: false` — Better Auth treats an omitted `required` as
+   NOT NULL); every reference targets `id`; a model removed by `cascade` must
+   not itself be referenced (cascades are one level deep); outside the CRM
+   only Better Auth's `user` may be referenced — the only external model whose
+   deletion runs the actions — and only with `set null`: deleting an
+   authentication identity never deletes CRM data.
 3. **Referential actions are applied explicitly and portably.**
    `applyCrmDeleteActions` runs a deleted record's declared actions in the
    delete's transaction (`deleteMany` for `cascade`, `updateMany` for
@@ -51,9 +54,11 @@ relationship operations. They need one predictable foundation.
    deletion, company deletion and user deletion all use it, so behavior is the
    same with or without database foreign keys, and new references are covered
    automatically.
-4. **Relationship writes re-check the target inside the write transaction**
-   (`assertCrmRecordInScope`) after the authorized reference check
-   (`assertCrmReference`). The policy is not re-run inside the transaction.
+4. **Relationship writes re-check every newly referenced target inside the
+   write transaction** after the authorized check outside it: CRM records with
+   `assertCrmRecordInScope` (after `assertCrmReference`), Better Auth users
+   (owners, linked users) with `assertBetterAuthUser` on the transaction. The
+   policy is not re-run inside the transaction.
 5. **No new public endpoints.** The only relationship with an API today,
    contact → company, is managed through `crmCreateContact` /
    `crmUpdateContact` (`companyId`) and listed with

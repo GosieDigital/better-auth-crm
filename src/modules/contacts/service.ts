@@ -194,6 +194,10 @@ export async function createContact(
   const { lifecycleStage: _ignored, ...fields } = data;
 
   const contact = await access.adapter.transaction(async (trx) => {
+    // Re-check every referenced record inside the write (concurrent deletes).
+    for (const userId of [data.ownerUserId, data.linkedUserId]) {
+      if (userId !== undefined) await assertBetterAuthUser(access, userId, trx);
+    }
     if (data.companyId !== undefined) {
       await assertCrmRecordInScope(trx, access, { type: "company", id: data.companyId });
     }
@@ -365,6 +369,10 @@ export async function updateContact(
 
   const actorUserId = actorOf(access);
   const updated = await access.adapter.transaction(async (trx) => {
+    // Re-check every newly referenced record inside the write (concurrent deletes).
+    if (ownerChanged && data.ownerUserId) {
+      await assertBetterAuthUser(access, data.ownerUserId, trx);
+    }
     if (companyChanged && data.companyId) {
       await assertCrmRecordInScope(trx, access, { type: "company", id: data.companyId });
     }
@@ -439,6 +447,7 @@ export async function linkContactUser(
   await assertUserNotLinked(access, data.userId);
 
   const linked = await access.adapter.transaction(async (trx) => {
+    await assertBetterAuthUser(access, data.userId, trx); // concurrent user deletion
     const contact = await updateInScope(trx, access, current.id, { linkedUserId: data.userId });
     await recordActivity(trx, access.options, {
       scopeId: access.scopeId,

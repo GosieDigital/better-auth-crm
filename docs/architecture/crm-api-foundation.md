@@ -68,16 +68,16 @@ records by a Better Auth user or organization id from the input.
 
 Access helpers (`src/core/access.ts`):
 
-| Helper                                                           | Use for                                                                                                    | Not found / denied                                            |
-| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `authorizeCrmAction(access, { action, entity?, targetUserId? })` | Create and collection actions (before any read), and extra checks on a loaded record (`assign`, `link`).   | `403 FORBIDDEN`                                               |
-| `findCrmRecord(access, { type, id, action })`                    | Any id-addressed contact/company/deal. Loads **within the scope**, authorizes against the stored record.   | `404 <ENTITY>_NOT_FOUND` for missing, out-of-scope and denied |
-| `findCrmRecordWhere(access, { type, action, where })`            | Same, by another field unique within the scope (a contact's `linkedUserId`).                               | as above                                                      |
-| `assertCrmReference(access, { type, id, action })`               | The _other_ side of a relationship in a write; must be in the same scope.                                  | `400 INVALID_REFERENCE` for every case                        |
-| `assertBetterAuthUser(access, userId)`                           | An owner / linked-user reference. Reads only existence.                                                    | `400 INVALID_REFERENCE`                                       |
-| `crmScopeWhere(access)`                                          | The scope clause for list queries and scoped writes.                                                       | n/a                                                           |
-| `assertCrmRelationshipAbsent(adapter, { model, where })`         | Before inserting a relationship row.                                                                       | `409 DUPLICATE_RELATIONSHIP`                                  |
-| `assertCrmRecordInScope(trx, access, { type, id })`              | Inside a write transaction: re-check a reference validated with `assertCrmReference` (concurrent deletes). | `400 INVALID_REFERENCE`                                       |
+| Helper                                                           | Use for                                                                                                          | Not found / denied                                            |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `authorizeCrmAction(access, { action, entity?, targetUserId? })` | Create and collection actions (before any read), and extra checks on a loaded record (`assign`, `link`).         | `403 FORBIDDEN`                                               |
+| `findCrmRecord(access, { type, id, action })`                    | Any id-addressed contact/company/deal. Loads **within the scope**, authorizes against the stored record.         | `404 <ENTITY>_NOT_FOUND` for missing, out-of-scope and denied |
+| `findCrmRecordWhere(access, { type, action, where })`            | Same, by another field unique within the scope (a contact's `linkedUserId`).                                     | as above                                                      |
+| `assertCrmReference(access, { type, id, action })`               | The _other_ side of a relationship in a write; must be in the same scope.                                        | `400 INVALID_REFERENCE` for every case                        |
+| `assertBetterAuthUser(access, userId, adapter?)`                 | An owner / linked-user reference. Reads only existence. Pass the transaction adapter to re-check inside a write. | `400 INVALID_REFERENCE`                                       |
+| `crmScopeWhere(access)`                                          | The scope clause for list queries and scoped writes.                                                             | n/a                                                           |
+| `assertCrmRelationshipAbsent(adapter, { model, where })`         | Before inserting a relationship row.                                                                             | `409 DUPLICATE_RELATIONSHIP`                                  |
+| `assertCrmRecordInScope(trx, access, { type, id })`              | Inside a write transaction: re-check a reference validated with `assertCrmReference` (concurrent deletes).       | `400 INVALID_REFERENCE`                                       |
 
 Rules:
 

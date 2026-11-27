@@ -98,6 +98,35 @@ describe("deriveCrmReferences validation", () => {
       { a: table({ userId: ref("user", "cascade") }) },
       /never "cascade"/,
     ],
+    [
+      // Better Auth treats an omitted `required` as required (NOT NULL column).
+      "set null without an explicit required: false",
+      {
+        a: table({}),
+        b: table({
+          aId: { type: "string", references: { model: "a", field: "id", onDelete: "set null" } },
+        }),
+      },
+      /optional/,
+    ],
+    [
+      "a reference to a field other than id",
+      {
+        b: table({
+          email: {
+            type: "string",
+            required: false,
+            references: { model: "user", field: "email", onDelete: "set null" },
+          },
+        }),
+      },
+      /must target "id"/,
+    ],
+    [
+      "a reference to an external model other than user",
+      { a: table({ orgId: ref("organization", "set null") }) },
+      /not supported/,
+    ],
   ])("rejects %s", (_label, schema, message) => {
     expect(() => deriveCrmReferences(schema as CrmSchema)).toThrow(CrmConfigurationError);
     expect(() => deriveCrmReferences(schema as CrmSchema)).toThrow(message);

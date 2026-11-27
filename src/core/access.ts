@@ -345,10 +345,15 @@ export async function assertCrmRecordInScope(
 /**
  * Validates a reference to a Better Auth user (an owner or a linked user):
  * the user must exist. Otherwise `BAD_REQUEST` / `INVALID_REFERENCE`. Reads
- * only the id; no authentication data is copied.
+ * only the id; no authentication data is copied. Pass the write's
+ * transaction adapter to re-check inside it (concurrent user deletion).
  */
-export async function assertBetterAuthUser(access: CrmAccess, userId: string): Promise<void> {
-  const user = await access.adapter.findOne<{ id: string }>({
+export async function assertBetterAuthUser(
+  access: CrmAccess,
+  userId: string,
+  adapter: Pick<DBAdapter, "findOne"> = access.adapter,
+): Promise<void> {
+  const user = await adapter.findOne<{ id: string }>({
     model: "user",
     where: [{ field: "id", value: userId }],
   });

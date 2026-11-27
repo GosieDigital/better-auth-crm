@@ -118,6 +118,8 @@ export async function createCompany(
   const { lifecycleStage: _ignored, ...fields } = data;
 
   const company = await access.adapter.transaction(async (trx) => {
+    // Re-check the owner inside the write (concurrent user deletion).
+    if (data.ownerUserId !== undefined) await assertBetterAuthUser(access, data.ownerUserId, trx);
     const created = await trx.create<Record<string, unknown>, StoredCompany>({
       model: CRM_MODELS.company,
       data: {
@@ -230,6 +232,10 @@ export async function updateCompany(
 
   const actorUserId = actorOf(access);
   const updated = await access.adapter.transaction(async (trx) => {
+    // Re-check a new owner inside the write (concurrent user deletion).
+    if (ownerChanged && data.ownerUserId) {
+      await assertBetterAuthUser(access, data.ownerUserId, trx);
+    }
     const company = await trx.update<StoredCompany>({
       model: CRM_MODELS.company,
       where: [{ field: "id", value: current.id }, ...crmScopeWhere(access)],

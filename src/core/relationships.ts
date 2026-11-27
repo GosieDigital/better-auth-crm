@@ -44,7 +44,13 @@ const cache = new WeakMap<ResolvedCrmOptions, readonly CrmReference[]>();
 /**
  * Every reference declared by the enabled modules, validated:
  * - only `cascade` and `set null` are allowed;
- * - a `set null` field must be optional;
+ * - a `set null` field must be optional — explicitly `required: false`,
+ *   because Better Auth treats an omitted `required` as required (NOT NULL);
+ * - references must target `id` (the actions match on the deleted record's id);
+ * - outside the CRM, only Better Auth's `user` may be referenced: it is the
+ *   only external model whose deletion runs the actions (the
+ *   `user.delete.after` hook), so any other external reference could never be
+ *   cleaned up;
  * - a model removed by `cascade` must not itself be referenced (cascades are
  *   one level deep, so applying the actions of one record is complete);
  * - references to models outside the CRM (Better Auth's `user`) must be
@@ -72,9 +78,14 @@ export function deriveCrmReferences(schema: CrmSchema): CrmReference[] {
           `${model}.${field}: unsupported onDelete "${String(onDelete)}" (use "cascade" or "set null").`,
         );
       }
-      if (onDelete === "set null" && attribute.required) {
+      if (onDelete === "set null" && attribute.required !== false) {
         throw new CrmConfigurationError(
-          `${model}.${field}: "set null" requires an optional field.`,
+          `${model}.${field}: "set null" requires an optional field (declare required: false).`,
+        );
+      }
+      if (ref.field !== "id") {
+        throw new CrmConfigurationError(
+          `${model}.${field}: references must target "id" (got "${ref.field}").`,
         );
       }
       references.push({
@@ -88,6 +99,11 @@ export function deriveCrmReferences(schema: CrmSchema): CrmReference[] {
   }
   const referenced = new Set(references.map((reference) => reference.target));
   for (const reference of references) {
+    if (!(reference.target in schema) && reference.target !== "user") {
+      throw new CrmConfigurationError(
+        `${reference.model}.${reference.field}: references to ${reference.target} are not supported; only CRM models and Better Auth's "user" can be referenced.`,
+      );
+    }
     if (reference.onDelete === "cascade" && !(reference.target in schema)) {
       throw new CrmConfigurationError(
         `${reference.model}.${reference.field}: references to ${reference.target} must be "set null", never "cascade".`,

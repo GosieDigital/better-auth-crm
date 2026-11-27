@@ -268,6 +268,55 @@ describe("relationship writes under concurrent deletion", () => {
   });
 });
 
+describe("user references under concurrent user deletion", () => {
+  it("rejects assigning an owner who was deleted after the reference check", async () => {
+    const race: { deleteUser?: (id: string) => Promise<void>; victim?: string } = {};
+    // The owner is deleted after the (outside-transaction) user check, during
+    // the later company:read authorization, and before the contact is written.
+    const authorize: CrmAuthorize = async ({ action }) => {
+      if (action === "company:read" && race.victim && race.deleteUser) {
+        const victim = race.victim;
+        race.victim = undefined;
+        await race.deleteUser(victim);
+      }
+      return true;
+    };
+    const instance = await createCrmTestInstance("sqlite", {
+      plugins: [crm({ ...config, authorize })],
+    });
+    const { auth } = instance;
+    const ctx = await auth.$context;
+    race.deleteUser = (id) => ctx.internalAdapter.deleteUser(id);
+    const { headers } = await instance.signInWithTestUser();
+    await auth.api.signUpEmail({
+      body: { email: "rep@example.com", password: "password1234", name: "Rep" },
+    });
+    const rep = await instance.db.findOne<{ id: string }>({
+      model: "user",
+      where: [{ field: "email", value: "rep@example.com" }],
+    });
+    if (!rep) throw new Error("rep not created");
+    const company = await auth.api.crmCreateCompany({ body: { name: "Acme" }, headers });
+
+    race.victim = rep.id;
+    await expect(
+      auth.api.crmCreateContact({
+        body: { firstName: "Ada", ownerUserId: rep.id, companyId: company.id },
+        headers,
+      }),
+    ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.INVALID_REFERENCE.code } });
+    await expect(
+      instance.db.count({
+        model: CRM_MODELS.contact,
+        where: [{ field: "firstName", value: "Ada" }],
+      }),
+    ).resolves.toBe(0);
+    await expect(
+      instance.db.count({ model: "user", where: [{ field: "id", value: rep.id }] }),
+    ).resolves.toBe(0);
+  });
+});
+
 describe("relationship validation at configuration time", () => {
   it("validates the declared references when crm() is called", () => {
     expect(() => crm(config)).not.toThrow();
