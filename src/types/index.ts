@@ -90,7 +90,21 @@ export type {
   CrmSegmentFilter,
   CrmSegmentOperator,
 } from "../modules/segments/types";
-export type { CrmCompanyTag, CrmContactTag, CrmDealTag, CrmTag } from "../modules/tags/types";
+export type {
+  CreateTagInput,
+  CrmActivityRecordTag,
+  CrmCompanyTag,
+  CrmContactTag,
+  CrmDealTag,
+  CrmTag,
+  CrmTagAssignment,
+  CrmTaggableType,
+  ListRecordTagsInput,
+  ListTaggedRecordsInput,
+  ListTagsInput,
+  TagAssignmentInput,
+  UpdateTagInput,
+} from "../modules/tags/types";
 export type {
   CrmAuthorize,
   CrmAuthorizeContext,

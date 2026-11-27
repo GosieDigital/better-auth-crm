@@ -4,6 +4,7 @@ import type { CrmActivityRecord } from "../modules/activities/types";
 import type { CrmCompanyBase } from "../modules/companies/types";
 import type { CrmContactBase } from "../modules/contacts/types";
 import type { CrmDealBase } from "../modules/deals/types";
+import type { CrmTag } from "../modules/tags/types";
 import {
   type CrmAuthorizeContext,
   type CrmEntityType,
@@ -146,6 +147,7 @@ export interface CrmEntityRecords {
   company: CrmCompanyBase;
   deal: CrmDealBase & { pipeline: string; stage: string };
   activity: CrmActivityRecord;
+  tag: CrmTag;
 }
 
 const ENTITY: {
@@ -167,6 +169,7 @@ const ENTITY: {
     module: "activities",
     notFound: CRM_ERROR_CODES.ACTIVITY_NOT_FOUND,
   },
+  tag: { model: CRM_MODELS.tag, module: "tags", notFound: CRM_ERROR_CODES.TAG_NOT_FOUND },
 };
 
 type ActionTarget = Pick<CrmAuthorizeContext, "action" | "entity" | "targetUserId">;

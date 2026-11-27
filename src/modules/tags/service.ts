@@ -1,0 +1,447 @@
+import { APIError } from "better-auth/api";
+import type { DBTransactionAdapter, Where } from "better-auth/types";
+import {
+  assertCrmRecordInScope,
+  assertCrmReference,
+  authorizeCrmAction,
+  type CrmAccess,
+  crmScopeWhere,
+  findCrmRecord,
+  findCrmScopedPage,
+} from "../../core/access";
+import { CRM_ERROR_CODES } from "../../core/errors";
+import { emitCrmEvent } from "../../core/events";
+import { type CrmPage, findCrmPage } from "../../core/listing";
+import type { CrmModuleId } from "../../core/module";
+import { applyCrmDeleteActions } from "../../core/relationships";
+import { CRM_MODELS } from "../../core/schema";
+import type { CrmAction } from "../../permissions/statements";
+import type { CrmTag, CrmTagAssignment, CrmTaggableType } from "./types";
+import { crmTagSlug } from "./validation";
+
+/**
+ * Tag business logic (ADR 0024, docs/architecture/tags.md). Every function
+ * takes a `CrmAccess` (session + server-resolved scope), so authorization and
+ * scope isolation go through `core/access.ts`.
+ *
+ * - Tags are shared by the scope, never owned by a user. A tag's identity in
+ *   its scope is `slug`, the normalized name; a duplicate is
+ *   `409 DUPLICATE_TAG`.
+ * - Assignments live in one join table per record type. Adding a tag needs
+ *   `tag:assign` on the tag and `<entity>:update` on a record of the same
+ *   scope; both are re-checked inside the write transaction. Assigning twice
+ *   is a no-op that returns the existing assignment.
+ * - Deleting a tag or a tagged record removes its assignments through the
+ *   relationship engine (`cascade`), never the other side.
+ * - Uniqueness of slugs and assignments is checked in the write transaction
+ *   and, on Better Auth ≥ 1.7, also enforced by compound unique indexes. A
+ *   write that loses to a concurrent duplicate re-reads the winner instead of
+ *   failing with a database error.
+ */
+
+/** How each taggable record type is stored and authorized. */
+const TARGETS: Record<
+  CrmTaggableType,
+  {
+    model: string;
+    field: string;
+    module: CrmModuleId;
+    read: CrmAction;
+    list: CrmAction;
+    update: CrmAction;
+  }
+> = {
+  contact: {
+    model: CRM_MODELS.contactTag,
+    field: "contactId",
+    module: "contacts",
+    read: "contact:read",
+    list: "contact:list",
+    update: "contact:update",
+  },
+  company: {
+    model: CRM_MODELS.companyTag,
+    field: "companyId",
+    module: "companies",
+    read: "company:read",
+    list: "company:list",
+    update: "company:update",
+  },
+  deal: {
+    model: CRM_MODELS.dealTag,
+    field: "dealId",
+    module: "deals",
+    read: "deal:read",
+    list: "deal:list",
+    update: "deal:update",
+  },
+  activity: {
+    model: CRM_MODELS.activityRecordTag,
+    field: "activityId",
+    module: "activities",
+    read: "activity:read",
+    list: "activity:list",
+    update: "activity:update",
+  },
+};
+
+type JoinRow = { id: string; tagId: string; createdAt: Date } & Record<string, unknown>;
+
+function toAssignment(entityType: CrmTaggableType, row: JoinRow): CrmTagAssignment {
+  return {
+    id: row.id,
+    tagId: row.tagId,
+    entityType,
+    entityId: row[TARGETS[entityType].field] as string,
+    createdAt: row.createdAt,
+  };
+}
+
+function assignmentWhere(entityType: CrmTaggableType, tagId: string, entityId: string): Where[] {
+  return [
+    { field: TARGETS[entityType].field, value: entityId },
+    { field: "tagId", value: tagId },
+  ];
+}
+
+/** `409 DUPLICATE_TAG` if another tag of the scope already has `slug`. */
+async function assertSlugFree(
+  adapter: Pick<DBTransactionAdapter, "findOne">,
+  access: CrmAccess,
+  slug: string,
+  exceptId?: string,
+): Promise<void> {
+  const existing = await adapter.findOne<{ id: string }>({
+    model: CRM_MODELS.tag,
+    where: [{ field: "slug", value: slug }, ...crmScopeWhere(access)],
+  });
+  if (existing && existing.id !== exceptId) {
+    throw APIError.from("CONFLICT", CRM_ERROR_CODES.DUPLICATE_TAG);
+  }
+}
+
+/**
+ * Runs a write that may lose a race against a concurrent duplicate. Errors
+ * raised by the CRM (`APIError`) pass through. Any other error (e.g. a unique
+ * index violation on Better Auth ≥ 1.7) is replaced by `onDuplicate()`'s
+ * result when it finds the duplicate, and rethrown otherwise. The lookup runs
+ * outside the failed transaction.
+ */
+async function guardDuplicate<T>(
+  write: () => Promise<T>,
+  onDuplicate: () => Promise<T | undefined>,
+): Promise<T> {
+  try {
+    return await write();
+  } catch (error) {
+    if (error instanceof APIError) throw error;
+    const resolved = await onDuplicate();
+    if (resolved === undefined) throw error;
+    return resolved;
+  }
+}
+
+async function slugTaken(access: CrmAccess, slug: string, exceptId?: string): Promise<boolean> {
+  const existing = await access.adapter.findOne<{ id: string }>({
+    model: CRM_MODELS.tag,
+    where: [{ field: "slug", value: slug }, ...crmScopeWhere(access)],
+  });
+  return !!existing && existing.id !== exceptId;
+}
+
+const duplicateTag = () => APIError.from("CONFLICT", CRM_ERROR_CODES.DUPLICATE_TAG);
+
+/** Creates a tag in the access's scope. Needs `tag:create`. */
+export async function createTag(
+  access: CrmAccess,
+  data: { name: string; color?: string | undefined; description?: string | undefined },
+): Promise<CrmTag> {
+  await authorizeCrmAction(access, { action: "tag:create" });
+  const slug = crmTagSlug(data.name);
+  const tag = await guardDuplicate(
+    () =>
+      access.adapter.transaction(async (trx) => {
+        await assertSlugFree(trx, access, slug);
+        return trx.create<Record<string, unknown>, CrmTag>({
+          model: CRM_MODELS.tag,
+          data: {
+            scopeId: access.scopeId,
+            name: data.name,
+            slug,
+            color: data.color ?? null,
+            description: data.description ?? null,
+          },
+        });
+      }),
+    async () => {
+      if (await slugTaken(access, slug)) throw duplicateTag();
+      return undefined;
+    },
+  );
+  await emitCrmEvent(access.options.events, "tag.created", { tag });
+  return tag;
+}
+
+/** By id within the scope. Missing, out-of-scope and denied → `TAG_NOT_FOUND`. */
+export async function getTag(access: CrmAccess, data: { tagId: string }): Promise<CrmTag> {
+  return findCrmRecord(access, { type: "tag", id: data.tagId, action: "tag:read" });
+}
+
+/**
+ * Lists the scope's tags by slug (alphabetical, case-insensitive). `name`
+ * matches the normalized name exactly (a lookup by name). Needs `tag:list`.
+ */
+export async function listTags(
+  access: CrmAccess,
+  data: { name?: string | undefined; limit?: number | undefined; cursor?: string | undefined },
+): Promise<CrmPage<CrmTag>> {
+  await authorizeCrmAction(access, { action: "tag:list" });
+  return findCrmScopedPage<CrmTag>(access, {
+    model: CRM_MODELS.tag,
+    filters: { slug: data.name === undefined ? undefined : crmTagSlug(data.name) },
+    sortBy: { field: "slug", direction: "asc" },
+    limit: data.limit,
+    cursor: data.cursor,
+  });
+}
+
+/**
+ * Renames or edits a tag. Needs `tag:update`. A rename recomputes the slug;
+ * a name taken by another tag of the scope is `409 DUPLICATE_TAG`. Changing
+ * only the case or spacing of a name keeps the slug.
+ */
+export async function updateTag(
+  access: CrmAccess,
+  data: {
+    tagId: string;
+    name?: string | undefined;
+    color?: string | null | undefined;
+    description?: string | null | undefined;
+  },
+): Promise<CrmTag> {
+  const current = await findCrmRecord(access, {
+    type: "tag",
+    id: data.tagId,
+    action: "tag:update",
+  });
+  const update: Record<string, unknown> = {};
+  for (const field of ["name", "color", "description"] as const) {
+    const value = data[field];
+    if (value !== undefined && value !== (current[field] ?? null)) update[field] = value;
+  }
+  const slug = data.name === undefined ? current.slug : crmTagSlug(data.name);
+  if (slug !== current.slug) update.slug = slug;
+  const changes = Object.keys(update).filter((field) => field !== "slug");
+  if (changes.length === 0) return current; // idempotent no-op
+
+  const byId: Where[] = [{ field: "id", value: current.id }, ...crmScopeWhere(access)];
+  const updated = await guardDuplicate(
+    () =>
+      access.adapter.transaction(async (trx) => {
+        if (update.slug !== undefined) await assertSlugFree(trx, access, slug, current.id);
+        const tag = await trx.update<CrmTag>({ model: CRM_MODELS.tag, where: byId, update });
+        if (!tag) throw APIError.from("NOT_FOUND", CRM_ERROR_CODES.TAG_NOT_FOUND);
+        return tag;
+      }),
+    async () => {
+      if (update.slug !== undefined && (await slugTaken(access, slug, current.id))) {
+        throw duplicateTag();
+      }
+      return undefined;
+    },
+  );
+  await emitCrmEvent(access.options.events, "tag.updated", { tag: updated, changes });
+  return updated;
+}
+
+/**
+ * Deletes a tag and, in the same transaction, all of its assignments (the
+ * join tables' declared `cascade`, applied by the relationship engine).
+ * Tagged records are untouched. Needs `tag:delete`.
+ */
+export async function deleteTag(
+  access: CrmAccess,
+  data: { tagId: string },
+): Promise<{ success: true }> {
+  const tag = await findCrmRecord(access, { type: "tag", id: data.tagId, action: "tag:delete" });
+  await access.adapter.transaction(async (trx: DBTransactionAdapter) => {
+    await applyCrmDeleteActions(trx, access.options, {
+      model: CRM_MODELS.tag,
+      id: tag.id,
+      scopeId: tag.scopeId,
+    });
+    await trx.delete({
+      model: CRM_MODELS.tag,
+      where: [{ field: "id", value: tag.id }, ...crmScopeWhere(access)],
+    });
+  });
+  await emitCrmEvent(access.options.events, "tag.deleted", {
+    tagId: tag.id,
+    scopeId: tag.scopeId,
+  });
+  return { success: true };
+}
+
+/**
+ * Loads the tag (`tag:assign`, else `404 TAG_NOT_FOUND`) and validates the
+ * record: same scope, its module enabled and `<entity>:update` allowed, else
+ * `400 INVALID_REFERENCE`.
+ */
+async function loadAssignment(
+  access: CrmAccess,
+  data: { tagId: string; entityType: CrmTaggableType; entityId: string },
+): Promise<CrmTag> {
+  const tag = await findCrmRecord(access, { type: "tag", id: data.tagId, action: "tag:assign" });
+  await assertCrmReference(access, {
+    type: data.entityType,
+    id: data.entityId,
+    action: TARGETS[data.entityType].update,
+  });
+  return tag;
+}
+
+/**
+ * Adds a tag to a record. Needs `tag:assign` on the tag and `<entity>:update`
+ * on the record. Both are re-checked inside the write (concurrent deletes).
+ * Idempotent: if the record already has the tag, the existing assignment is
+ * returned and no event is emitted.
+ */
+export async function assignTag(
+  access: CrmAccess,
+  data: { tagId: string; entityType: CrmTaggableType; entityId: string },
+): Promise<CrmTagAssignment> {
+  const tag = await loadAssignment(access, data);
+  const target = TARGETS[data.entityType];
+  const where = assignmentWhere(data.entityType, tag.id, data.entityId);
+  const result = await guardDuplicate(
+    () =>
+      access.adapter.transaction(async (trx) => {
+        await assertCrmRecordInScope(trx, access, { type: "tag", id: tag.id });
+        await assertCrmRecordInScope(trx, access, { type: data.entityType, id: data.entityId });
+        const existing = await trx.findOne<JoinRow>({ model: target.model, where });
+        if (existing) return { row: existing, created: false };
+        const row = await trx.create<Record<string, unknown>, JoinRow>({
+          model: target.model,
+          data: { [target.field]: data.entityId, tagId: tag.id },
+        });
+        return { row, created: true };
+      }),
+    async () => {
+      const row = await access.adapter.findOne<JoinRow>({ model: target.model, where });
+      return row ? { row, created: false } : undefined;
+    },
+  );
+  if (result.created) {
+    await emitCrmEvent(access.options.events, "tag.assigned", {
+      tag,
+      entityType: data.entityType,
+      entityId: data.entityId,
+    });
+  }
+  return toAssignment(data.entityType, result.row);
+}
+
+/**
+ * Removes a tag from a record. Same permissions as `assignTag`. The tag and
+ * the record are kept. Removing a tag the record does not have is a no-op.
+ */
+export async function unassignTag(
+  access: CrmAccess,
+  data: { tagId: string; entityType: CrmTaggableType; entityId: string },
+): Promise<{ success: true }> {
+  const tag = await loadAssignment(access, data);
+  const target = TARGETS[data.entityType];
+  const where = assignmentWhere(data.entityType, tag.id, data.entityId);
+  const removed = await access.adapter.transaction(async (trx) => {
+    const existing = await trx.findOne<{ id: string }>({ model: target.model, where });
+    if (!existing) return false;
+    await trx.deleteMany({ model: target.model, where });
+    return true;
+  });
+  if (removed) {
+    await emitCrmEvent(access.options.events, "tag.unassigned", {
+      tag,
+      entityType: data.entityType,
+      entityId: data.entityId,
+    });
+  }
+  return { success: true };
+}
+
+/**
+ * The tags of one record, in the order they were added. Needs `tag:list` and
+ * `<entity>:read` on the record (else `404 <ENTITY>_NOT_FOUND`).
+ */
+export async function listRecordTags(
+  access: CrmAccess,
+  data: {
+    entityType: CrmTaggableType;
+    entityId: string;
+    limit?: number | undefined;
+    cursor?: string | undefined;
+  },
+): Promise<CrmPage<CrmTag>> {
+  await authorizeCrmAction(access, { action: "tag:list" });
+  const target = TARGETS[data.entityType];
+  const record = await findCrmRecord(access, {
+    type: data.entityType,
+    id: data.entityId,
+    action: target.read,
+  });
+  const page = await findCrmPage<JoinRow>(access.adapter, {
+    model: target.model,
+    where: [{ field: target.field, value: record.id }],
+    sortBy: { field: "createdAt", direction: "asc" },
+    limit: data.limit,
+    cursor: data.cursor,
+  });
+  const ids = [...new Set(page.items.map((row) => row.tagId))];
+  const tags =
+    ids.length === 0
+      ? []
+      : await access.adapter.findMany<CrmTag>({
+          model: CRM_MODELS.tag,
+          where: [{ field: "id", operator: "in", value: ids }, ...crmScopeWhere(access)],
+          limit: ids.length,
+        });
+  // Defense in depth: only tags of the access's scope, in assignment order.
+  const byId = new Map(
+    tags.filter((tag) => tag.scopeId === access.scopeId).map((tag) => [tag.id, tag]),
+  );
+  return {
+    items: ids.flatMap((id) => byId.get(id) ?? []),
+    nextCursor: page.nextCursor,
+  };
+}
+
+/**
+ * The records of one type that carry a tag, oldest assignment first, as
+ * assignments (record ids). Needs `<entity>:list` (like the record type's
+ * own list endpoint) and `tag:read` on the tag (else `404 TAG_NOT_FOUND`).
+ * A record type whose module is disabled has no assignments.
+ */
+export async function listTaggedRecords(
+  access: CrmAccess,
+  data: {
+    tagId: string;
+    entityType: CrmTaggableType;
+    limit?: number | undefined;
+    cursor?: string | undefined;
+  },
+): Promise<CrmPage<CrmTagAssignment>> {
+  const target = TARGETS[data.entityType];
+  await authorizeCrmAction(access, { action: target.list });
+  const tag = await findCrmRecord(access, { type: "tag", id: data.tagId, action: "tag:read" });
+  if (!access.options.modules[target.module]) return { items: [], nextCursor: null };
+  const page = await findCrmPage<JoinRow>(access.adapter, {
+    model: target.model,
+    where: [{ field: "tagId", value: tag.id }],
+    sortBy: { field: "createdAt", direction: "asc" },
+    limit: data.limit,
+    cursor: data.cursor,
+  });
+  return {
+    items: page.items.map((row) => toAssignment(data.entityType, row)),
+    nextCursor: page.nextCursor,
+  };
+}

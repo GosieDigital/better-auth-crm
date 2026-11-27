@@ -40,13 +40,16 @@
 
 - **Conditional endpoint types: resolved.** Deal endpoints appear in
   `auth.api` only when a pipeline is configured (derived from the lifecycle
-  models). Contact and company endpoints follow literal module toggles:
-  `contacts: false` removes the contact endpoints and `companies: true` adds
-  the company endpoints (`crm()` overloads, `CrmPlugin<M, C, Co>`); a
-  non-literal boolean falls back to the defaults. The client takes the same
-  toggles: `crmClient<M, { companies: true }>()`. See
-  [ADR 0017](../adr/0017-type-inference-strategy.md) for the overload and
-  structural-interface technique this requires.
+  models). Contact, company, activity and tag endpoints follow literal
+  module toggles: `contacts: false` removes the contact endpoints;
+  `companies: true`, `activities: true` and `tags: true` add theirs. `crm()`
+  infers only the four toggle values as `const` type parameters and maps them
+  with `CrmToggle` (`CrmPlugin<M, C, Co, A, T>`); a non-literal boolean falls
+  back to the defaults. The rest of the options stays non-generic, so
+  callbacks keep their contextual types. The client takes the same toggles:
+  `crmClient<M, { companies: true, tags: true }>()`. See
+  [ADR 0017](../adr/0017-type-inference-strategy.md) and
+  [ADR 0024](../adr/0024-tags-api.md) (decision 10) for the technique.
 - **Custom attribute typing.** Can attribute definitions given in options be
   inferred into a typed `attributes` object on `CrmContact`? That depends on
   ADR 0008.

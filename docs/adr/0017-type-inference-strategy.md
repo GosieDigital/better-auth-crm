@@ -28,7 +28,9 @@ building this, four TypeScript and Better Auth interactions surfaced
 
 - `crm` has **two overloads**: a non-generic one for options without
   models, and `crm<const M extends LifecycleModelsInput>(options:
-  CrmOptions<M>)`.
+  CrmOptions<M>)`. (Since ADR 0024 both also take the literal module
+  toggles as `const` type parameters; the options object itself stays
+  non-generic.)
 - `CrmPlugin<M>` is a **structurally declared interface**, not a
   `ReturnType`. Every use of `M` goes through `KnownModels<M>`, which maps a
   widened index-signature type to "no models".
