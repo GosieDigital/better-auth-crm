@@ -77,7 +77,7 @@ await authClient.crm.note.create({ userId: "user_123", content: "…" });
 | Key                                                                | Path                   | Method   | Surface       | Action            |
 | ------------------------------------------------------------------ | ---------------------- | -------- | ------------- | ----------------- |
 | `crmGetContact`                                                    | `/crm/contact/get`     | GET      | http          | `contact:read`    |
-| `crmListContacts`                                                  | `/crm/contact/list`    | GET      | http          | ❓ `contact:list` |
+| `crmListContacts`                                                  | `/crm/contact/list`    | GET      | http          | `contact:list`    |
 | `crmUpdateContact`                                                 | `/crm/contact/update`  | POST     | http          | `contact:update`  |
 | `crmGetDeal` / `crmListDeals` / `crmUpdateDeal` / `crmDeleteDeal`  | `/crm/deal/*`          | GET/POST | http + server | `deal:*`          |
 | `crmGetAccount` / `crmUpdateAccount`                               | `/crm/account/*`       | GET/POST | http          | `account:*`       |
@@ -94,10 +94,11 @@ await authClient.crm.note.create({ userId: "user_123", content: "…" });
    only for CRM-owned entities, such as notes and tags.
 2. **Reads use `GET` + `query`, writes use `POST` + `body`.** This matches
    first-party plugins.
-3. **Lists** take `{ limit ≤ 100, cursor }` and return `{ items, nextCursor }`.
-   Cursors are opaque.
+3. **Lists** take `{ limit ≤ 100 (default 25), cursor }` plus explicit,
+   per-endpoint filters, and return `{ items, nextCursor }`. Cursors are
+   opaque ([crm-api-foundation.md](../architecture/crm-api-foundation.md#5-pagination)).
 4. **Errors** use `APIError` with codes from `CRM_ERROR_CODES`, so clients
-   can match on `error.code`.
+   can match on `error.code` ([error table](../architecture/crm-api-foundation.md#4-errors)).
 5. **Lazy contacts** ❓: writes to a user without a `crmContact` create one
    (upsert semantics), so callers never need a separate "create contact" step.
 6. **Timestamps** are `Date` objects on the server and ISO strings over HTTP,
@@ -108,8 +109,7 @@ await authClient.crm.note.create({ userId: "user_123", content: "…" });
 1. ~~**Conditional endpoint typing.**~~ Resolved: endpoints follow the configuration (deals appear only with a pipeline, [ADR 0017](../adr/0017-type-inference-strategy.md)).
 2. **`track` throughput.** Is a synchronous adapter write per event acceptable?
    Should there be a batch variant (`crmTrackActivities`)?
-3. **Listing authorization.** Listing needs its own action and filtered
-   results (see [multi-tenancy.md](../architecture/multi-tenancy.md)).
+3. ~~**Listing authorization.**~~ Resolved: `<entity>:list` actions, authorized once per scope ([ADR 0018](../adr/0018-tenant-scoped-access-and-list-contract.md)).
 4. **Contact provisioning.** Should contacts be created lazily, through a
    database hook on `user.create`, or both? This decides whether segments
    see every user.

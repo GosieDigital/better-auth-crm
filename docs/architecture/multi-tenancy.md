@@ -31,15 +31,26 @@ scope columns.
    membership checked via the organization plugin. These checks are done in
    the policy, not by trusting client-supplied ids.
 3. **Lookups go through the Better Auth identity.** Inputs use `userId` or
-   `organizationId`, and services resolve the CRM row. A caller can never
-   reach a contact row by guessing its id without the subject check.
-4. **List endpoints must be policy-filtered.** A policy that allows
-   `contact:read` for a subject must not imply listing all contacts. Listing
-   is its own action ❓, to be decided with the first list endpoint.
+   `organizationId`, and services resolve the CRM row
+   (`findCrmSubjectRecord`). CRM-owned records addressed by id are loaded
+   through `findCrmRecord`, which authorizes against the tenant **stored on
+   the record**. Ids cannot be probed: missing and denied look the same.
+4. **List endpoints are scoped and authorized once.** Listing is its own
+   action (`contact:list`, `account:list`, `deal:list`). Allowing
+   `contact:read` for a subject never implies listing contacts. A list is
+   authorized for its scope (a subject, or operator-wide), and the query is
+   constrained to that scope.
+5. **Relationships check both sides.** Both records must be in the caller's
+   permitted context (`assertCrmReference`).
+
+The tenant of each record and the helpers are described in
+[crm-api-foundation.md](crm-api-foundation.md#2-tenant-isolation).
 
 ## Tests
 
-`tests/integration` will include **cross-tenant tests** for every endpoint:
+`tests/integration/access.test.ts` covers the foundation (cross-user and
+cross-organization isolation, concealment, relation checks, scoped lists).
+`tests/integration` will also include **cross-tenant tests** for every endpoint:
 user A must not read or modify user B's or organization B's CRM data under a
 self-service policy. These tests are required in the PR that adds the
 endpoint.

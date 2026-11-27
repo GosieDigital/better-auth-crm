@@ -38,11 +38,17 @@ export function defineCrmErrorCodes<const T extends Record<Uppercase<string>, st
  * contract never advertises behavior that does not exist.
  */
 export const CRM_ERROR_CODES = defineCrmErrorCodes({
+  UNAUTHORIZED: "You must be signed in to use the CRM",
   FORBIDDEN: "You are not allowed to perform this CRM action",
+  INVALID_CURSOR: "The pagination cursor is invalid",
   INVALID_SUBJECT: "Exactly one of userId or organizationId must be provided",
   INVALID_STAGE: "The stage does not exist in this lifecycle model",
   INVALID_TRANSITION: "This lifecycle transition is not allowed",
+  CONTACT_NOT_FOUND: "Contact not found",
+  ACCOUNT_NOT_FOUND: "Account not found",
   DEAL_NOT_FOUND: "Deal not found",
+  INVALID_REFERENCE: "A referenced CRM record does not exist or is not accessible",
+  DUPLICATE_RELATIONSHIP: "This relationship already exists",
   PIPELINE_MISMATCH: "The deal is not in the given pipeline",
   PIPELINE_NOT_CONFIGURED: "The deal's pipeline is no longer configured",
 });
