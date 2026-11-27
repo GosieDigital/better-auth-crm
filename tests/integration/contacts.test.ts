@@ -855,8 +855,9 @@ describe.each(getTestAdapters())("contacts API on %s", (adapter) => {
         ],
       });
       expect(activities).toHaveLength(2);
-      // Field names only: values are not copied into the timeline.
-      const serialized = JSON.stringify(activities);
+      // Field names only: values are not copied into the timeline. Only the
+      // properties are inspected: ids and timestamps can contain any digits.
+      const serialized = JSON.stringify(activities.map((a) => a.properties));
       expect(serialized).not.toContain("555");
       expect(serialized).not.toContain("secret.person");
     });

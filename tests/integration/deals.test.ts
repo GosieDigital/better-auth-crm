@@ -210,8 +210,10 @@ describe.each(getTestAdapters())("deals API on %s", (adapter) => {
           ? JSON.parse(updated.properties)
           : updated?.properties;
       expect(props).toEqual({ fields: ["name", "description"] });
-      expect(JSON.stringify(activities)).not.toContain("secret");
-      expect(JSON.stringify(activities)).not.toContain("Confidential");
+      // Properties only: ids and timestamps are random.
+      const serialized = JSON.stringify(activities.map((a) => a.properties));
+      expect(serialized).not.toContain("secret");
+      expect(serialized).not.toContain("Confidential");
     });
 
     it("treats an update without changes as a no-op", async () => {
