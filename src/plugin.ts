@@ -25,15 +25,15 @@ import type { CrmDeal } from "./modules/deals/types";
 /**
  * Endpoints present for a given configuration. Contact endpoints exist unless
  * contacts are disabled (`C = false`, the `contacts: false` overloads).
- * Company endpoints exist when companies are enabled (`A = true`, the
+ * Company endpoints exist when companies are enabled (`Co = true`, the
  * `companies: true` overloads). Deal endpoints exist (at runtime and in the
  * type) only when at least one deal pipeline is configured — which
  * `resolveCrmOptions` requires whenever deals are enabled.
  */
-export type CrmEndpoints<M, C extends boolean = true, A extends boolean = false> = (C extends false
+export type CrmEndpoints<M, C extends boolean = true, Co extends boolean = false> = (C extends false
   ? EmptyObject
   : CrmContactEndpoints<M>) &
-  (A extends true ? CrmCompanyEndpoints<M> : EmptyObject) &
+  (Co extends true ? CrmCompanyEndpoints<M> : EmptyObject) &
   ([PipelineOf<M>] extends [never] ? EmptyObject : CrmDealEndpoints<M>);
 
 /** Options without lifecycle models: selects the non-generic `crm()` overload. */
@@ -51,12 +51,12 @@ export type CrmOptionsWithoutModels = Omit<CrmOptions<EmptyObject>, "lifecycle">
  * `auth.api` for configs without pipelines. A plain generic interface is
  * instantiated eagerly with a concrete `M` and avoids that.
  */
-export interface CrmPlugin<M = EmptyObject, C extends boolean = true, A extends boolean = false> {
+export interface CrmPlugin<M = EmptyObject, C extends boolean = true, Co extends boolean = false> {
   id: typeof CRM_PLUGIN_ID;
   version: string;
   init: NonNullable<BetterAuthPlugin["init"]>;
   schema: CrmSchema;
-  endpoints: CrmEndpoints<KnownModels<M>, C, A>;
+  endpoints: CrmEndpoints<KnownModels<M>, C, Co>;
   $ERROR_CODES: typeof CRM_ERROR_CODES;
   options: CrmOptions<KnownModels<M>> | undefined;
   $Infer: {

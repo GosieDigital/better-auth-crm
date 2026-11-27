@@ -42,7 +42,7 @@
   `auth.api` only when a pipeline is configured (derived from the lifecycle
   models). Contact and company endpoints follow literal module toggles:
   `contacts: false` removes the contact endpoints and `companies: true` adds
-  the company endpoints (`crm()` overloads, `CrmPlugin<M, C, A>`); a
+  the company endpoints (`crm()` overloads, `CrmPlugin<M, C, Co>`); a
   non-literal boolean falls back to the defaults. The client takes the same
   toggles: `crmClient<M, { companies: true }>()`. See
   [ADR 0017](../adr/0017-type-inference-strategy.md) for the overload and

@@ -47,7 +47,7 @@ events, docs and developer conversations.
    change of `ownerUserId`, mirroring `contact:assign`. No new authorization
    mechanism.
 4. **Types.** Company endpoints appear in `auth.api` only with a literal
-   `companies: true` (new `crm()` overloads; `CrmPlugin<M, C, A>`), mirroring
+   `companies: true` (new `crm()` overloads; `CrmPlugin<M, C, Co>`), mirroring
    `contacts: false`. The client takes the same toggle:
    `crmClient<M, { companies: true }>()`.
 5. **Contact ↔ company is 0..1 via `crmContact.companyId`** (nullable,
