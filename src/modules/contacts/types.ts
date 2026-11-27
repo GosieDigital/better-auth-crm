@@ -27,6 +27,8 @@ export interface CrmContactBase {
   ownerUserId?: string | null;
   /** Better Auth user this contact is linked to, if any. */
   linkedUserId?: string | null;
+  /** CRM account the contact belongs to (0..1). Present when accounts are enabled. */
+  accountId?: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -41,7 +43,8 @@ type StageField<Stage extends string, Nullable = never> = [Stage] extends [never
 /**
  * Input of `crmCreateContact`. At least one of `firstName`, `lastName` or
  * `email` is required (checked at runtime). `ownerUserId` additionally
- * requires `contact:assign`, `linkedUserId` requires `contact:link`.
+ * requires `contact:assign`, `linkedUserId` requires `contact:link`, and
+ * `accountId` must be an account of the same scope the caller may read.
  */
 export type CreateContactInput<Stage extends string = never> = {
   firstName?: string;
@@ -52,6 +55,7 @@ export type CreateContactInput<Stage extends string = never> = {
   description?: string;
   ownerUserId?: string;
   linkedUserId?: string;
+  accountId?: string;
 } & StageField<Stage>;
 
 /**
@@ -67,6 +71,8 @@ export type UpdateContactInput<Stage extends string = never> = {
   jobTitle?: string | null;
   description?: string | null;
   ownerUserId?: string | null;
+  /** Move to another account of the same scope, or `null` to detach. */
+  accountId?: string | null;
 } & StageField<Stage>;
 
 /** Query of `crmGetContact`: by CRM id or by the linked Better Auth user. */
@@ -90,6 +96,8 @@ export type ListContactsInput<Stage extends string = never> = {
   ownerUserId?: string;
   linkedUserId?: string;
   email?: string;
+  /** Contacts of one account. */
+  accountId?: string;
   createdAfter?: Date | string;
   createdBefore?: Date | string;
 } & StageField<Stage>;

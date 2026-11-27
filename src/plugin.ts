@@ -14,23 +14,26 @@ import type {
   StagesByModel,
 } from "./core/lifecycle/types";
 import { type CrmOptions, resolveCrmOptions } from "./core/options";
+import { clearDeletedUserReferences } from "./core/user-cleanup";
+import { type CrmAccountEndpoints, createAccountEndpoints } from "./modules/accounts/endpoints";
 import type { CrmAccount } from "./modules/accounts/types";
 import { type CrmContactEndpoints, createContactEndpoints } from "./modules/contacts/endpoints";
 import type { CrmContact } from "./modules/contacts/types";
-import { clearDeletedUserFromContacts } from "./modules/contacts/user-cleanup";
 import { type CrmDealEndpoints, createDealEndpoints } from "./modules/deals/endpoints";
 import type { CrmDeal } from "./modules/deals/types";
 
 /**
  * Endpoints present for a given configuration. Contact endpoints exist unless
- * contacts are disabled (`C = false`, the `contacts: false` overloads). Deal
- * endpoints exist (at runtime and in the type) only when at least one deal
- * pipeline is configured — which `resolveCrmOptions` requires whenever deals
- * are enabled.
+ * contacts are disabled (`C = false`, the `contacts: false` overloads).
+ * Account endpoints exist when accounts are enabled (`A = true`, the
+ * `accounts: true` overloads). Deal endpoints exist (at runtime and in the
+ * type) only when at least one deal pipeline is configured — which
+ * `resolveCrmOptions` requires whenever deals are enabled.
  */
-export type CrmEndpoints<M, C extends boolean = true> = (C extends false
+export type CrmEndpoints<M, C extends boolean = true, A extends boolean = false> = (C extends false
   ? EmptyObject
   : CrmContactEndpoints<M>) &
+  (A extends true ? CrmAccountEndpoints<M> : EmptyObject) &
   ([PipelineOf<M>] extends [never] ? EmptyObject : CrmDealEndpoints<M>);
 
 /** Options without lifecycle models: selects the non-generic `crm()` overload. */
@@ -48,12 +51,12 @@ export type CrmOptionsWithoutModels = Omit<CrmOptions<EmptyObject>, "lifecycle">
  * `auth.api` for configs without pipelines. A plain generic interface is
  * instantiated eagerly with a concrete `M` and avoids that.
  */
-export interface CrmPlugin<M = EmptyObject, C extends boolean = true> {
+export interface CrmPlugin<M = EmptyObject, C extends boolean = true, A extends boolean = false> {
   id: typeof CRM_PLUGIN_ID;
   version: string;
   init: NonNullable<BetterAuthPlugin["init"]>;
   schema: CrmSchema;
-  endpoints: CrmEndpoints<KnownModels<M>, C>;
+  endpoints: CrmEndpoints<KnownModels<M>, C, A>;
   $ERROR_CODES: typeof CRM_ERROR_CODES;
   options: CrmOptions<KnownModels<M>> | undefined;
   $Infer: {
@@ -74,6 +77,7 @@ function createCrmPlugin(options: CrmOptions | undefined): CrmPlugin<LifecycleMo
   // resolveCrmOptions); `CrmEndpoints<M>` encodes the same rule in types.
   const endpoints = {
     ...(resolved.modules.contacts ? createContactEndpoints(resolved) : {}),
+    ...(resolved.modules.accounts ? createAccountEndpoints(resolved) : {}),
     ...(resolved.modules.deals ? createDealEndpoints(resolved) : {}),
   } as CrmEndpoints<KnownModels<LifecycleModelsInput>>;
 
@@ -89,7 +93,7 @@ function createCrmPlugin(options: CrmOptions | undefined): CrmPlugin<LifecycleMo
           );
         }
       }
-      if (!resolved.modules.contacts) return;
+      if (!resolved.modules.contacts && !resolved.modules.accounts) return;
       const { adapter } = ctx;
       return {
         options: {
@@ -97,9 +101,9 @@ function createCrmPlugin(options: CrmOptions | undefined): CrmPlugin<LifecycleMo
             user: {
               delete: {
                 // After the user row is gone (and its transaction committed):
-                // contacts stay, their references to the user are cleared.
+                // contacts and accounts stay, their references to the user are cleared.
                 after: async (user: { id: string }) => {
-                  await clearDeletedUserFromContacts(adapter, resolved, user.id);
+                  await clearDeletedUserReferences(adapter, resolved, user.id);
                 },
               },
             },
@@ -135,18 +139,31 @@ function createCrmPlugin(options: CrmOptions | undefined): CrmPlugin<LifecycleMo
  * endpoints would leak into `auth.api`). With models present, `M` is inferred
  * from `lifecycle.models` and drives every stage type.
  *
- * Each form has a `contacts: false` variant first, so disabling contacts
- * removes the contact endpoints from the type as well (a non-literal boolean
- * falls back to the default overloads, which include them).
+ * Each form has variants for literal module toggles that change the
+ * endpoints: `contacts: false` removes the contact endpoints and
+ * `accounts: true` adds the account endpoints. A non-literal boolean falls
+ * back to the default (contacts present, accounts absent from the type).
  */
+export function crm(
+  options: CrmOptionsWithoutModels & { contacts: false; accounts: true },
+): CrmPlugin<EmptyObject, false, true>;
 export function crm(
   options: CrmOptionsWithoutModels & { contacts: false },
 ): CrmPlugin<EmptyObject, false>;
+export function crm(
+  options: CrmOptionsWithoutModels & { accounts: true },
+): CrmPlugin<EmptyObject, true, true>;
 export function crm(options?: CrmOptionsWithoutModels): CrmPlugin<EmptyObject>;
+export function crm<const M extends LifecycleModelsInput>(
+  options: CrmOptions<M> & { contacts: false; accounts: true },
+): CrmPlugin<M, false, true>;
 export function crm<const M extends LifecycleModelsInput>(
   options: CrmOptions<M> & { contacts: false },
 ): CrmPlugin<M, false>;
+export function crm<const M extends LifecycleModelsInput>(
+  options: CrmOptions<M> & { accounts: true },
+): CrmPlugin<M, true, true>;
 export function crm<const M extends LifecycleModelsInput>(options: CrmOptions<M>): CrmPlugin<M>;
-export function crm(options?: CrmOptions): CrmPlugin<LifecycleModelsInput, boolean> {
+export function crm(options?: CrmOptions): CrmPlugin<LifecycleModelsInput, boolean, boolean> {
   return createCrmPlugin(options);
 }

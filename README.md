@@ -49,23 +49,23 @@ compilation alone does not count. The peer range is
 
 ## Project status
 
-| Capability                                                                                                                                       | Status                                                                                  |
-| ------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
-| Plugin registration (`crm()`, `crmClient()`)                                                                                                     | ✅ Implemented                                                                          |
-| Configuration validation and module dependencies                                                                                                 | ✅ Implemented                                                                          |
-| **Configurable lifecycle models** (stages, labels, metadata, defaults, order, outcomes)                                                          | ✅ Implemented                                                                          |
-| **Transition rules** (optional allow-lists, final stages), centralized checks                                                                    | ✅ Implemented                                                                          |
-| Type inference of configured stages (`$Infer`, endpoint inputs/results, events)                                                                  | ✅ Implemented                                                                          |
-| Schema / migrations: contacts, accounts, **deals**, activities, notes, tags                                                                      | ✅ Implemented (draft schema, may change before 0.1)                                    |
-| **Deals**: `auth.api.crmCreateDeal`, `auth.api.crmMoveDealStage` (server-only)                                                                   | ✅ Implemented                                                                          |
-| **Contacts API**: create, get, list (filters, pagination), update (lifecycle transitions), delete — HTTP + `auth.api`                            | ✅ Implemented ([contacts.md](docs/architecture/contacts.md))                           |
-| Lifecycle activities (`crm.lifecycle.stage_changed`, `crm.deal.*`, `crm.contact.*`) and events (`contact.*`, `deal.*`, `lifecycle.stageChanged`) | ✅ Emitted by the contact and deal endpoints                                            |
-| Deal read/list/update/delete, HTTP deal endpoints, deal ↔ contact/account linking endpoints                                                      | ⏳ Planned                                                                              |
-| Account endpoints (including lifecycle changes)                                                                                                  | ⏳ Planned (next step)                                                                  |
-| Activity tracking (`track`), notes and tag endpoints                                                                                             | ⏳ Planned                                                                              |
-| Custom attributes                                                                                                                                | ⏳ Planned, storage design open ([ADR 0008](docs/adr/0008-custom-attribute-storage.md)) |
-| Segmentation                                                                                                                                     | ⏳ Planned (filter types drafted)                                                       |
-| Webhooks, automations, integrations                                                                                                              | 💭 Future, outside the MVP                                                              |
+| Capability                                                                                                                                                                     | Status                                                                                  |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| Plugin registration (`crm()`, `crmClient()`)                                                                                                                                   | ✅ Implemented                                                                          |
+| Configuration validation and module dependencies                                                                                                                               | ✅ Implemented                                                                          |
+| **Configurable lifecycle models** (stages, labels, metadata, defaults, order, outcomes)                                                                                        | ✅ Implemented                                                                          |
+| **Transition rules** (optional allow-lists, final stages), centralized checks                                                                                                  | ✅ Implemented                                                                          |
+| Type inference of configured stages (`$Infer`, endpoint inputs/results, events)                                                                                                | ✅ Implemented                                                                          |
+| Schema / migrations: contacts, accounts, **deals**, activities, notes, tags                                                                                                    | ✅ Implemented (draft schema, may change before 0.1)                                    |
+| **Deals**: `auth.api.crmCreateDeal`, `auth.api.crmMoveDealStage` (server-only)                                                                                                 | ✅ Implemented                                                                          |
+| **Contacts API**: create, get, list (filters, pagination), update (lifecycle transitions), delete — HTTP + `auth.api`                                                          | ✅ Implemented ([contacts.md](docs/architecture/contacts.md))                           |
+| **Accounts API**: create, get, list (filters, pagination), update (owner assignment, lifecycle transitions), delete; contacts ↔ accounts (0..1)                                | ✅ Implemented ([accounts.md](docs/architecture/accounts.md))                           |
+| Lifecycle activities (`crm.lifecycle.stage_changed`, `crm.deal.*`, `crm.contact.*`, `crm.account.*`) and events (`contact.*`, `account.*`, `deal.*`, `lifecycle.stageChanged`) | ✅ Emitted by the contact, account and deal endpoints                                   |
+| Deal read/list/update/delete, HTTP deal endpoints, deal ↔ contact/account linking endpoints                                                                                    | ⏳ Planned (next step)                                                                  |
+| Activity tracking (`track`), notes and tag endpoints                                                                                                                           | ⏳ Planned                                                                              |
+| Custom attributes                                                                                                                                                              | ⏳ Planned, storage design open ([ADR 0008](docs/adr/0008-custom-attribute-storage.md)) |
+| Segmentation                                                                                                                                                                   | ⏳ Planned (filter types drafted)                                                       |
+| Webhooks, automations, integrations                                                                                                                                            | 💭 Future, outside the MVP                                                              |
 
 ## Lifecycles: you define them
 
@@ -209,6 +209,40 @@ export const authClient = createAuthClient({ plugins: [crmClient()] });
 const { data: page } = await authClient.crm.contact.list({ query: { limit: 25 } });
 ```
 
+### Accounts
+
+Accounts (companies) are CRM records with their own identity — not Better
+Auth organizations. Enable them with `accounts: true`; no organization plugin
+is needed.
+
+```ts
+// auth.ts — a multi-tenant app with its own tenant table (no organization plugin)
+crm({
+  accounts: true,
+  scope: { resolve: async ({ session }) => (await tenantOf(session.user.id)) ?? null },
+  authorize, // e.g. tenant admins: everything; sales reps: accounts they own
+});
+
+const acme = await auth.api.crmCreateAccount({
+  body: { name: "Acme Corp", domain: "acme.com", industry: "Manufacturing" },
+  headers,
+});
+await auth.api.crmUpdateAccount({ body: { accountId: acme.id, ownerUserId: repId }, headers }); // account:assign
+const { items } = await auth.api.crmListAccounts({ query: { industry: "Manufacturing" }, headers });
+
+// Contacts belong to at most one account of the same scope.
+const ada = await auth.api.crmCreateContact({
+  body: { firstName: "Ada", email: "ada@acme.com", accountId: acme.id },
+  headers,
+});
+await auth.api.crmListContacts({ query: { accountId: acme.id }, headers });
+
+// auth-client.ts — tell the client the server enabled accounts:
+createAuthClient({ plugins: [crmClient<typeof lifecycleModels, { accounts: true }>()] });
+```
+
+Details: [docs/architecture/accounts.md](docs/architecture/accounts.md).
+
 Generate or run migrations with the Better Auth CLI as usual (`npx @better-auth/cli generate` / `migrate`).
 The planned API is described in [docs/api/api-design.md](docs/api/api-design.md).
 
@@ -274,7 +308,7 @@ See [docs/architecture/testing.md](docs/architecture/testing.md).
 
 1. **Foundation**: architecture, schema, tooling, docs. ✅
 2. **Lifecycle & compatibility**: configurable lifecycles, transitions, deal scaffolding, Better Auth 1.6–1.8 matrix. ✅ (current)
-3. **CRM API foundation** (authorization, CRM scope, lists) ✅, **Contacts API** ✅ (independent of Better Auth users, [ADR 0019](docs/adr/0019-independent-crm-domain-and-scope.md)), then **Accounts**.
+3. **CRM API foundation** (authorization, CRM scope, lists) ✅, **Contacts API** ✅ (independent of Better Auth users, [ADR 0019](docs/adr/0019-independent-crm-domain-and-scope.md)), **Accounts API** ✅ (with contacts ↔ accounts, [ADR 0020](docs/adr/0020-accounts-api-and-contact-account-relationship.md)).
 4. **Deals, part 2**: get/list/update/delete, HTTP endpoints, contact/account linking.
 5. **Activities**: `track` and timeline listing. Then **notes & tags** endpoints.
 6. **Custom attributes** (after ADR 0008), then **segments**.

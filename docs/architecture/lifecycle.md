@@ -136,8 +136,8 @@ Type-level mirror: `AllowedTransitionOf<Models, "deal", "discovery">` gives
 `"proposal" | "lost"`. Runtime helper: `getAllowedTransitions(model, from)`,
 for example to render the buttons in an app UI.
 
-**Status:** enforced by `crmMoveDealStage` today. Contact and account
-lifecycle endpoints will use the same function.
+**Status:** enforced by `crmMoveDealStage`, `crmUpdateContact` and
+`crmUpdateAccount`, all through the same function.
 
 ## Lifecycle events and activities
 

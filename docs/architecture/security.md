@@ -43,5 +43,13 @@
     `contact:update`, linking is not possible through update, and one user
     links to at most one contact per scope. Never grant `contact:link` on
     existing contacts to ordinary users ([contacts.md](contacts.md#authorization)).
+11. **Ownership is assignment, separately authorized.** `ownerUserId` on
+    contacts and accounts names a CRM operator, never an identity. Every
+    change needs `contact:assign` / `account:assign`, and the policy sees the
+    assignee as `targetUserId` (check that it belongs to the scope).
+12. **Relationships stay inside one scope.** A contact's `accountId` must
+    reference a readable account of the same scope; deleting an account
+    detaches its contacts and deals instead of deleting them
+    ([accounts.md](accounts.md)).
 
 Please report vulnerabilities as described in [SECURITY.md](../../SECURITY.md).

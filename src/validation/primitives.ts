@@ -11,6 +11,20 @@ import * as z from "zod";
 /** Better Auth ids are opaque strings; their format depends on `advanced.database.generateId`. */
 export const idSchema = z.string().min(1).max(255);
 
+/** Phone number of a CRM record (contact, account): digits, spaces and `+ ( ) . -`. */
+export const phoneSchema = z
+  .string()
+  .trim()
+  .min(3)
+  .max(40)
+  .regex(/^\+?[0-9 ().-]+$/, "Invalid phone number");
+
+/** `Date` (server calls) or an ISO 8601 date-time string (HTTP query values). */
+export const dateInputSchema = z.union([
+  z.date(),
+  z.iso.datetime({ offset: true }).transform((value) => new Date(value)),
+]);
+
 /** Arbitrary JSON object, e.g. activity properties. */
 export const jsonObjectSchema = z.record(z.string(), z.unknown());
 

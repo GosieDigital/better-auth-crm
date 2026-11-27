@@ -1,51 +1,67 @@
 /**
- * Server setup with custom lifecycle models. Framework-agnostic: mount
- * `auth.handler` in any Fetch-API runtime (see Better Auth's integration guides).
+ * Server setup: a multi-tenant CRM with the application's own tenancy — no
+ * Better Auth organization plugin. Framework-agnostic: mount `auth.handler`
+ * in any Fetch-API runtime (see Better Auth's integration guides).
  *
- * Status: tables are created by Better Auth's migrations; deal creation and
- * stage moves work through `auth.api` (server-only). Other CRM endpoints are
- * not implemented yet.
+ * For a single-tenant CRM, remove the `scope` option: every record then
+ * lives in one shared scope and `authorize` alone decides access.
  */
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
-import { organization } from "better-auth/plugins/organization";
-import { crm } from "../../src";
+import { type CrmAuthorize, crm } from "../../src";
+
+/** Stand-in for your own tenant membership table (user → tenant → role). */
+const tenantMembers = new Map<string, { tenantId: string; role: "admin" | "sales" }>();
+
+/** Admins: everything in their tenant. Sales: accounts and contacts, assigned to tenant members. */
+const authorize: CrmAuthorize = ({ action, session, scope, entity, targetUserId }) => {
+  const member = tenantMembers.get(session.user.id);
+  if (member?.tenantId !== scope) return false;
+  if (targetUserId != null && tenantMembers.get(targetUserId)?.tenantId !== scope) return false;
+  if (member.role === "admin") return true;
+  if (action.endsWith(":read") || action.endsWith(":list") || action.endsWith(":create")) {
+    return true;
+  }
+  return action.endsWith(":update") && entity?.ownerUserId === session.user.id;
+};
+
+export const lifecycleModels = {
+  // Lifecycle stages are yours to define — these are only examples.
+  contact: { stages: ["lead", "trial", "customer", "churned"] },
+  account: { stages: ["prospect", "customer", { id: "churned", final: true }] },
+  deal: {
+    label: "Sales pipeline",
+    stages: [
+      "discovery",
+      { id: "proposal", label: "Proposal sent" },
+      "negotiation",
+      { id: "won", outcome: "won", final: true },
+      { id: "lost", outcome: "lost", final: true },
+    ],
+    transitions: {
+      discovery: ["proposal", "lost"],
+      proposal: ["negotiation", "won", "lost"],
+      negotiation: ["won", "lost"],
+    },
+  },
+} as const;
 
 export const auth = betterAuth({
   // Any Better Auth database adapter works; memory keeps the example self-contained.
   database: memoryAdapter({}),
   emailAndPassword: { enabled: true },
   plugins: [
-    organization(),
     crm({
       accounts: true,
       deals: true,
       activities: true,
       notes: true,
       tags: true,
-      lifecycle: {
-        models: {
-          // Lifecycle stages are yours to define — these are only examples.
-          contact: { stages: ["lead", "trial", "customer", "churned"] },
-          deal: {
-            label: "Sales pipeline",
-            stages: [
-              "discovery",
-              { id: "proposal", label: "Proposal sent" },
-              "negotiation",
-              { id: "won", outcome: "won", final: true },
-              { id: "lost", outcome: "lost", final: true },
-            ],
-            transitions: {
-              discovery: ["proposal", "lost"],
-              proposal: ["negotiation", "won", "lost"],
-              negotiation: ["won", "lost"],
-            },
-          },
-        },
-      },
+      lifecycle: { models: lifecycleModels },
+      // The tenant comes from trusted server-side data, never from the client.
+      scope: { resolve: ({ session }) => tenantMembers.get(session.user.id)?.tenantId ?? null },
       // Secure by default: without this, every HTTP CRM action is denied.
-      authorize: ({ session }) => session.user.email.endsWith("@example.com"),
+      authorize,
       events: {
         "deal.won": ({ deal }) => {
           console.info(`Deal ${deal.name} won in ${deal.pipeline}`);
@@ -55,13 +71,40 @@ export const auth = betterAuth({
   ],
 });
 
-export async function demo() {
+/** Server-side calls on behalf of a signed-in user (pass their request headers). */
+export async function demo(headers: Headers, salesRepUserId: string) {
+  const acme = await auth.api.crmCreateAccount({
+    body: { name: "Acme Corp", domain: "acme.com", industry: "Manufacturing" },
+    headers,
+  });
+  // Assigning an owner needs `account:assign`.
+  await auth.api.crmUpdateAccount({
+    body: { accountId: acme.id, ownerUserId: salesRepUserId, lifecycleStage: "customer" },
+    headers,
+  });
+  const { items: manufacturers } = await auth.api.crmListAccounts({
+    query: { industry: "Manufacturing", limit: 25 },
+    headers,
+  });
+
+  // A contact needs no Better Auth user; it can belong to one account.
+  const ada = await auth.api.crmCreateContact({
+    body: { firstName: "Ada", lastName: "Lovelace", email: "ada@acme.com", accountId: acme.id },
+    headers,
+  });
+  const { items: acmeContacts } = await auth.api.crmListContacts({
+    query: { accountId: acme.id },
+    headers,
+  });
+
+  // Deal writes are server-only: trusted code names the tenant.
   const deal = await auth.api.crmCreateDeal({
-    body: { name: "ACME rollout", amount: 120_000, currency: "EUR" },
+    body: { scopeId: acme.scopeId, name: "ACME rollout", amount: 120_000, currency: "EUR" },
   });
   await auth.api.crmMoveDealStage({
-    body: { dealId: deal.id, pipeline: "deal", stage: "proposal" },
+    body: { scopeId: acme.scopeId, dealId: deal.id, pipeline: "deal", stage: "proposal" },
   });
+  return { manufacturers, ada, acmeContacts };
 }
 
 export type ContactStage = (typeof auth.$Infer)["CrmLifecycleStages"]["contact"];

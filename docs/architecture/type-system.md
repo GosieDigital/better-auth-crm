@@ -38,10 +38,13 @@
 
 ## Open questions ❓
 
-- **Conditional endpoint types: resolved** for deals. Deal endpoints appear
-  in `auth.api` only when a pipeline is configured, derived from the
-  lifecycle models rather than from extra generic toggles. Contact and
-  account endpoints will follow the same rule. See
+- **Conditional endpoint types: resolved.** Deal endpoints appear in
+  `auth.api` only when a pipeline is configured (derived from the lifecycle
+  models). Contact and account endpoints follow literal module toggles:
+  `contacts: false` removes the contact endpoints and `accounts: true` adds
+  the account endpoints (`crm()` overloads, `CrmPlugin<M, C, A>`); a
+  non-literal boolean falls back to the defaults. The client takes the same
+  toggles: `crmClient<M, { accounts: true }>()`. See
   [ADR 0017](../adr/0017-type-inference-strategy.md) for the overload and
   structural-interface technique this requires.
 - **Custom attribute typing.** Can attribute definitions given in options be

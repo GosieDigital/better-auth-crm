@@ -29,8 +29,15 @@ describe("crm plugin registration", () => {
 
 describe("Better Auth user deletion", () => {
   it("keeps contacts and clears their user references on adapters without foreign keys", async () => {
-    const db = { user: [], session: [], account: [], verification: [], crmContact: [] };
-    const auth = betterAuth({ database: memoryAdapter(db), plugins: [crm()] });
+    const db = {
+      user: [],
+      session: [],
+      account: [],
+      verification: [],
+      crmContact: [],
+      crmAccount: [],
+    };
+    const auth = betterAuth({ database: memoryAdapter(db), plugins: [crm({ accounts: true })] });
     const ctx = await auth.$context;
     const createUser = (email: string) =>
       ctx.adapter.create<Record<string, unknown>, { id: string }>({
@@ -61,5 +68,18 @@ describe("Better Auth user deletion", () => {
       linkedUserId: other.id,
       ownerUserId: other.id,
     });
+
+    // Accounts keep existing too; only the owner assignment is cleared.
+    const ownedAccount = await ctx.adapter.create<Record<string, unknown>, { id: string }>({
+      model: CRM_MODELS.account,
+      data: { scopeId: "default", name: "Acme", ownerUserId: other.id },
+    });
+    await ctx.internalAdapter.deleteUser(other.id);
+    expect(
+      await ctx.adapter.findOne({
+        model: CRM_MODELS.account,
+        where: [{ field: "id", value: ownedAccount.id }],
+      }),
+    ).toMatchObject({ id: ownedAccount.id, ownerUserId: null });
   });
 });

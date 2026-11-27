@@ -34,9 +34,10 @@ export type LifecycleStageChangedEvent<M> = {
  * Typed map of CRM domain events, generic over the configured lifecycle models.
  *
  * Emitted today: `contact.created`, `contact.updated`, `contact.deleted`,
- * `contact.linked`, `contact.unlinked`, `deal.created`, `deal.won`,
- * `deal.lost` and `lifecycle.stageChanged` (contacts and deals). The remaining events are reserved for their modules'
- * endpoints. Payloads stay serializable so they can later be written to an outbox.
+ * `contact.linked`, `contact.unlinked`, `account.created`, `account.updated`,
+ * `account.deleted`, `deal.created`, `deal.won`, `deal.lost` and
+ * `lifecycle.stageChanged` (contacts, accounts and deals). The remaining
+ * events are reserved for their modules' endpoints. Payloads stay serializable so they can later be written to an outbox.
  */
 export interface CrmEventMap<M = LifecycleModelsInput> {
   "lifecycle.stageChanged": LifecycleStageChangedEvent<M>;
@@ -50,6 +51,10 @@ export interface CrmEventMap<M = LifecycleModelsInput> {
   /** The link to `userId` was removed. Not emitted when a user deletion clears the link. */
   "contact.unlinked": { contact: CrmContact<ContactStageOf<M>>; userId: string };
   "account.created": { account: CrmAccount<AccountStageOf<M>> };
+  /** `changes` lists the names of the fields that changed, never their values. */
+  "account.updated": { account: CrmAccount<AccountStageOf<M>>; changes: string[] };
+  /** Only ids: the account and its dependent rows no longer exist; contacts and deals were detached. */
+  "account.deleted": { accountId: string; scopeId: string };
   "deal.created": { deal: CrmDeal<PipelineStagePair<M>> };
   "deal.won": { deal: CrmDeal<PipelineStagePair<M>> };
   "deal.lost": { deal: CrmDeal<PipelineStagePair<M>> };

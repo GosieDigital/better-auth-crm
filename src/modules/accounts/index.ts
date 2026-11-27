@@ -2,9 +2,10 @@ import { defineCrmModule } from "../../core/module";
 import { accountSchema } from "./schema";
 
 /**
- * Accounts module — schema foundation only (no endpoints yet). Accounts are
- * independent CRM entities, so the module has no Better Auth plugin
- * dependency.
+ * Accounts module — companies and other business entities, with HTTP CRUD
+ * endpoints (`crmCreateAccount` …). Accounts are independent CRM entities,
+ * so the module has no Better Auth plugin dependency. See
+ * docs/architecture/accounts.md.
  */
 export const accountsModule = defineCrmModule({
   id: "accounts",
@@ -12,4 +13,10 @@ export const accountsModule = defineCrmModule({
   schema: accountSchema,
 });
 
-export type { CrmAccount } from "./types";
+export type {
+  CreateAccountInput,
+  CrmAccount,
+  CrmAccountBase,
+  ListAccountsInput,
+  UpdateAccountInput,
+} from "./types";

@@ -58,7 +58,9 @@ export interface CrmOptions<M = LifecycleModelsInput> {
    */
   contacts?: boolean;
   /**
-   * Accounts (companies / customer organizations) — schema only, no API yet.
+   * Accounts (companies / customer organizations) with HTTP CRUD endpoints;
+   * contacts can then belong to an account. Pass a literal `true` so the
+   * account endpoints appear in `auth.api`'s type.
    * Independent of Better Auth organizations. @default false
    */
   accounts?: boolean;

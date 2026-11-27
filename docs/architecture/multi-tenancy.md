@@ -205,6 +205,9 @@ betterAuth({
 
 ## Tests
 
+Accounts follow the same rules (`tests/integration/accounts.test.ts` runs
+them with an application-defined tenancy and in single-tenant mode).
+
 `tests/integration/tenancy.test.ts` covers the three models end to end
 (single-tenant without the organization plugin; a custom multi-tenant
 resolver without the organization plugin, including client-claimed tenants,

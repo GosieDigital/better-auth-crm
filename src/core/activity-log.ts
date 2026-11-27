@@ -13,6 +13,10 @@ export const CRM_ACTIVITY_TYPES = {
   contactOwnerChanged: "crm.contact.owner_changed",
   contactLinked: "crm.contact.linked",
   contactUnlinked: "crm.contact.unlinked",
+  contactAccountChanged: "crm.contact.account_changed",
+  accountCreated: "crm.account.created",
+  accountUpdated: "crm.account.updated",
+  accountOwnerChanged: "crm.account.owner_changed",
   dealCreated: "crm.deal.created",
   dealWon: "crm.deal.won",
   dealLost: "crm.deal.lost",
@@ -31,6 +35,13 @@ export interface CrmBuiltInActivityProperties {
   /** Identity link to a Better Auth user id. No authentication data is copied. */
   "crm.contact.linked": { userId: string };
   "crm.contact.unlinked": { userId: string };
+  /** Contact moved between accounts (CRM account ids); `null` = no account. */
+  "crm.contact.account_changed": { from: string | null; to: string | null };
+  "crm.account.created": { stage: string | null };
+  /** Names of the changed fields; values are not copied into the timeline. */
+  "crm.account.updated": { fields: string[] };
+  /** CRM operator assignment (Better Auth user ids); `null` = unassigned. */
+  "crm.account.owner_changed": { from: string | null; to: string | null };
   "crm.deal.created": { pipeline: string; stage: string };
   "crm.deal.won": { pipeline: string; stage: string };
   "crm.deal.lost": { pipeline: string; stage: string };

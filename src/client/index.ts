@@ -5,6 +5,15 @@ import type { EmptyObject, LifecycleModelsInput } from "../core/lifecycle/types"
 import type { CrmPlugin } from "../plugin";
 
 /**
+ * Literal module toggles of the server's `crm()` call that change which
+ * endpoints exist, e.g. `{ accounts: true }`. Mirrors the server overloads.
+ */
+export interface CrmClientModules {
+  contacts?: boolean;
+  accounts?: boolean;
+}
+
+/**
  * Client-side counterpart of `crm()`.
  *
  * ```ts
@@ -14,13 +23,22 @@ import type { CrmPlugin } from "../plugin";
  * The server plugin is referenced **type-only**, so no server code is bundled
  * into clients. HTTP endpoints (contacts) appear as `client.crm.contact.*`;
  * server-only endpoints (deal writes) do not appear on the client, by design.
- * Pass the server's lifecycle models type to keep client inputs typed:
- * `crmClient<typeof lifecycleModels>()`.
+ * Pass the server's lifecycle models type to keep client inputs typed, and
+ * the module toggles that add or remove endpoints:
+ * `crmClient<typeof lifecycleModels, { accounts: true }>()` exposes
+ * `authClient.crm.account.*`.
  */
-export const crmClient = <M extends LifecycleModelsInput = EmptyObject>() => {
+export const crmClient = <
+  M extends LifecycleModelsInput = EmptyObject,
+  T extends CrmClientModules = EmptyObject,
+>() => {
   return {
     id: CRM_PLUGIN_ID,
-    $InferServerPlugin: {} as CrmPlugin<M>,
+    $InferServerPlugin: {} as CrmPlugin<
+      M,
+      T["contacts"] extends false ? false : true,
+      T["accounts"] extends true ? true : false
+    >,
     $ERROR_CODES: CRM_ERROR_CODES,
   } satisfies BetterAuthClientPlugin;
 };
