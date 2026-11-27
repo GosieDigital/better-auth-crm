@@ -278,7 +278,13 @@ describe.each(KINDS)("tags API on %s", (kind) => {
       const { api, headers, admin } = await setup();
       const tag = await api.crmCreateTag({ body: { name: "  VIP \t Customer  " }, headers });
       expect(tag).toMatchObject({ name: "VIP Customer", slug: "vip-customer" });
-      for (const name of ["vip customer", "VIP-CUSTOMER", "Vip   Customer", "ＶＩＰ customer"]) {
+      for (const name of [
+        "vip customer",
+        "VIP-CUSTOMER",
+        "Vip   Customer",
+        "ＶＩＰ customer",
+        "VIP\u200B Customer", // a zero-width space must not make a look-alike
+      ]) {
         await expect(
           rejection(api.crmCreateTag({ body: { name }, headers })),
           name,

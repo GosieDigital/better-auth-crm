@@ -31,8 +31,11 @@ Constraints that shaped the design:
 1. **Tags belong to a scope, not to a user.** There is no `ownerUserId`.
    Every user of the scope who may `tag:read` sees the same tags.
 2. **Identity is the normalized name, stored as `slug`.**
-   - `name` is stored in NFC, trimmed, with every whitespace run collapsed to
-     one space. Case is kept.
+   - `name` is stored in NFC, with invisible format characters removed
+     (zero-width space, soft hyphen, BOM, bidi controls; the joiners used by
+     scripts and emoji are kept), trimmed, with every whitespace run
+     collapsed to one space. Case is kept. Without the removal, `VIP` and
+     `VIP` + zero-width space would be two look-alike tags.
    - `slug` is that name in NFKC, lowercased (locale-independent), with
      spaces replaced by `-`.
    - `slug` is computed in application code, so names that differ only in
@@ -133,12 +136,24 @@ Constraints that shaped the design:
 - `CrmEntityType` and `CrmEntityRef["type"]` gain `"tag"`. Policies that
   switch exhaustively over entity types must handle it.
 - Renaming a tag changes its `slug`. Integrations should store tag ids.
-- On Better Auth 1.6, compound unique indexes are not created, so two truly
-  simultaneous inserts on a database without transaction isolation for
-  check-then-insert (outside SQLite) can create a duplicate tag or
+- Uniqueness is enforced by the database only where the compound unique
+  indexes exist (SQL databases migrated by Better Auth ≥ 1.7). Elsewhere it is
+  an in-transaction check. That check is safe on SQLite, which serializes
+  writes. It is best effort on Postgres/MySQL with Better Auth 1.6, on
+  MongoDB (no migrations, so no indexes, on any version) and on the memory
+  adapter: two truly simultaneous inserts there can create a duplicate tag or
   assignment. Unassigning removes all duplicate rows, and
   `crmListRecordTags` lists a tag once per page. This is the same limitation
   as deal ↔ contact links.
 - `crmListTaggedRecords` returns record ids, not records. Fetch the records
-  with their get endpoints. There are no filters that combine several tags,
-  or tags with other fields.
+  with their get endpoints. The entity list endpoints (`crmListContacts`, …)
+  get no `tagId` filter in this change, so there are no match-any or
+  match-all filters over several tags, and no combination of a tag with other
+  list filters. That needs its own design (join support or bounded id sets)
+  and is a follow-up.
+- Explicit type arguments switch off toggle inference:
+  `crm<typeof models>({ companies: true, … })` no longer type-checks, because
+  the toggles keep their defaults. It did with the earlier per-combination
+  overloads. The documented form, without type arguments, is unaffected.
+  Restoring the old behaviour would mean bringing back one overload per
+  toggle combination.

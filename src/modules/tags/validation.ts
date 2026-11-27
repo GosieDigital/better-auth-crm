@@ -6,11 +6,22 @@ import { CRM_TAGGABLE_TYPES } from "./types";
 export const CRM_TAG_NAME_MAX_LENGTH = 64;
 
 /**
- * Display form of a tag name: Unicode NFC, trimmed, every whitespace run
- * (spaces, tabs, line breaks) collapsed to one space. Case is preserved.
+ * Invisible format characters (Unicode `Cf`: zero-width space, soft hyphen,
+ * byte order mark, bidirectional overrides, …). They would let two names
+ * that render identically ("VIP" and "VIP\u200B") be different tags, or a
+ * name be entirely invisible. Kept: the zero-width non-joiner and joiner
+ * (U+200C/D, needed by several scripts and emoji sequences) and emoji tag
+ * characters (U+E0020–E007F, subdivision flags).
+ */
+const INVISIBLE_FORMAT = /(?!\u200C|\u200D|[\u{E0020}-\u{E007F}])\p{Cf}/gu;
+
+/**
+ * Display form of a tag name: Unicode NFC, invisible format characters
+ * removed, trimmed, every whitespace run (spaces, tabs, line breaks)
+ * collapsed to one space. Case is preserved.
  */
 export function normalizeCrmTagName(name: string): string {
-  return name.normalize("NFC").trim().replace(/\s+/g, " ");
+  return name.normalize("NFC").replace(INVISIBLE_FORMAT, "").trim().replace(/\s+/g, " ");
 }
 
 /**

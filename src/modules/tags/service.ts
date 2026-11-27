@@ -121,11 +121,12 @@ async function assertSlugFree(
 }
 
 /**
- * Runs a write that may lose a race against a concurrent duplicate. Errors
+ * Runs a write that may lose a race against a concurrent write. Errors
  * raised by the CRM (`APIError`) pass through. Any other error (e.g. a unique
- * index violation on Better Auth ≥ 1.7) is replaced by `onDuplicate()`'s
- * result when it finds the duplicate, and rethrown otherwise. The lookup runs
- * outside the failed transaction.
+ * index violation on Better Auth ≥ 1.7, or a foreign-key violation after a
+ * concurrent delete) is handed to `onDuplicate()`, which runs outside the
+ * failed transaction: it returns the winner's result, throws the CRM error
+ * that explains the failure, or returns `undefined` to rethrow the original.
  */
 async function guardDuplicate<T>(
   write: () => Promise<T>,
@@ -328,7 +329,15 @@ export async function assignTag(
       }),
     async () => {
       const row = await access.adapter.findOne<JoinRow>({ model: target.model, where });
-      return row ? { row, created: false } : undefined;
+      if (row) return { row, created: false };
+      // No duplicate: the insert may have hit a foreign key because the tag
+      // or the record was deleted concurrently → `400 INVALID_REFERENCE`.
+      await assertCrmRecordInScope(access.adapter, access, { type: "tag", id: tag.id });
+      await assertCrmRecordInScope(access.adapter, access, {
+        type: data.entityType,
+        id: data.entityId,
+      });
+      return undefined;
     },
   );
   if (result.created) {

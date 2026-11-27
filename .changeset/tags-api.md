@@ -15,8 +15,9 @@ deals and activity records.
   the client use `crmClient<M, { tags: true }>()`.
 - Schema (run your Better Auth migration): `crmTag` gains `description`; new
   join table `crmActivityRecordTag` when activities are enabled.
-- Names are trimmed with whitespace collapsed (case kept) and unique per scope
-  ignoring case and spacing: `slug` is the normalized name (`crmTagSlug`),
+- Names are trimmed with whitespace collapsed and invisible format characters
+  (zero-width space, soft hyphen, BOM, bidi controls) removed, case kept, and
+  unique per scope ignoring case and spacing: `slug` is the normalized name (`crmTagSlug`),
   computed by the plugin, and follows renames. A duplicate is
   `409 DUPLICATE_TAG`. Use the tag `id` as the stable identifier.
 - Assigning needs `tag:assign` on the tag and `<entity>:update` on the record
@@ -38,4 +39,9 @@ deals and activity records.
   of one overload per combination; `CrmPlugin` / `CrmEndpoints` gain a fifth
   type parameter for tags. Configuration errors in `lifecycle.models` are
   reported on the `crm(...)` call ("No overload matches") with the offending
-  property in the explanation.
+  property in the explanation. **Type-level breaking change:** explicit type
+  arguments (`crm<typeof models>({ companies: true, … })`) switch off toggle
+  inference and no longer type-check with a non-default toggle. Pass the
+  options without type arguments, as documented.
+- The entity list endpoints get no tag filter in this release. Use
+  `crmListTaggedRecords` (one tag, one record type, record ids).

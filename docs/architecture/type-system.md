@@ -50,6 +50,9 @@
   `crmClient<M, { companies: true, tags: true }>()`. See
   [ADR 0017](../adr/0017-type-inference-strategy.md) and
   [ADR 0024](../adr/0024-tags-api.md) (decision 10) for the technique.
+  Explicit type arguments (`crm<typeof models>(…)`) turn that inference off,
+  so the toggles fall back to their defaults. Pass the options without type
+  arguments.
 - **Custom attribute typing.** Can attribute definitions given in options be
   inferred into a typed `attributes` object on `CrmContact`? That depends on
   ADR 0008.

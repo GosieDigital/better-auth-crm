@@ -24,6 +24,18 @@ describe("tag names and slugs", () => {
     expect(new Set(slugs)).toEqual(new Set(["vip-customer"]));
     expect(crmTagSlug("Ünïcode Tag")).toBe("ünïcode-tag");
     expect(crmTagSlug("C++")).not.toBe(crmTagSlug("C#"));
+    expect(crmTagSlug("東京")).toBe("東京");
+  });
+
+  it("removes invisible format characters, keeping joiners used by scripts and emoji", () => {
+    // Zero-width space, soft hyphen, BOM and bidi overrides cannot create look-alike duplicates.
+    for (const name of ["VIP\u200B", "V\u00ADIP", "\uFEFFVIP", "\u202EVIP\u202C"]) {
+      expect(normalizeCrmTagName(name), JSON.stringify(name)).toBe("VIP");
+      expect(crmTagSlug(name)).toBe("vip");
+    }
+    expect(createTagInputSchema.safeParse({ name: "\u200B\u2060" }).success).toBe(false);
+    expect(normalizeCrmTagName("👨\u200D💻 Dev")).toBe("👨\u200D💻 Dev");
+    expect(normalizeCrmTagName("a\u200Cb")).toBe("a\u200Cb");
   });
 
   it("validates input and strips server fields", () => {
@@ -58,7 +70,10 @@ describe("duplicate writes rejected by the database", () => {
   const uniqueViolation = new Error("UNIQUE constraint failed");
 
   /** In-memory stand-in: `findOne` sees `rows` only after the failed insert. */
-  function racingAccess(rows: Record<string, Record<string, unknown>[]>) {
+  function racingAccess(
+    rows: Record<string, Record<string, unknown>[]>,
+    failure: { error: Error; onInsert?: () => void } = { error: uniqueViolation },
+  ) {
     let inserted = false;
     const find = (model: string, where: { field: string; value: unknown }[]) =>
       (rows[model] ?? []).find((row) => where.every((w) => row[w.field] === w.value)) ?? null;
@@ -71,7 +86,8 @@ describe("duplicate writes rejected by the database", () => {
       },
       create: async () => {
         inserted = true;
-        throw uniqueViolation;
+        failure.onInsert?.();
+        throw failure.error;
       },
       transaction: async <T>(run: (trx: unknown) => Promise<T>) => run(adapter),
     };
@@ -106,6 +122,37 @@ describe("duplicate writes rejected by the database", () => {
     await expect(
       assignTag(access, { tagId: "t", entityType: "contact", entityId: "c" }),
     ).resolves.toMatchObject({ id: "winner", entityType: "contact", entityId: "c" });
+  });
+
+  it("turns an insert that hit a concurrently deleted record into 400 INVALID_REFERENCE", async () => {
+    const rows: Record<string, Record<string, unknown>[]> = {
+      [CRM_MODELS.tag]: [{ id: "t", scopeId: "s", slug: "vip", name: "VIP" }],
+      [CRM_MODELS.contact]: [{ id: "c", scopeId: "s" }],
+    };
+    const access = racingAccess(rows, {
+      error: new Error("FOREIGN KEY constraint failed"),
+      // The contact is deleted between the in-transaction check and the insert.
+      onInsert: () => {
+        rows[CRM_MODELS.contact] = [];
+      },
+    });
+    await expect(
+      assignTag(access, { tagId: "t", entityType: "contact", entityId: "c" }),
+    ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.INVALID_REFERENCE.code } });
+  });
+
+  it("rethrows an assignment failure that no duplicate or delete explains", async () => {
+    const failure = new Error("connection reset");
+    const access = racingAccess(
+      {
+        [CRM_MODELS.tag]: [{ id: "t", scopeId: "s", slug: "vip", name: "VIP" }],
+        [CRM_MODELS.contact]: [{ id: "c", scopeId: "s" }],
+      },
+      { error: failure },
+    );
+    await expect(
+      assignTag(access, { tagId: "t", entityType: "contact", entityId: "c" }),
+    ).rejects.toBe(failure);
   });
 
   it("rethrows database errors that are not duplicates", async () => {

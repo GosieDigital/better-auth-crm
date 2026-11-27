@@ -62,6 +62,32 @@ describe("tag endpoint types", () => {
     >().toEqualTypeOf<false>();
   });
 
+  it("infers toggles only from the options, not from explicit type arguments", () => {
+    const models = { deal: { stages: ["open", "won"] } } as const;
+    // Recommended: let `crm()` infer everything.
+    const inferred = betterAuth({
+      plugins: [crm({ companies: true, deals: true, lifecycle: { models } })],
+    });
+    expectTypeOf<
+      "crmListCompanies" extends keyof typeof inferred.api ? true : false
+    >().toEqualTypeOf<true>();
+    // Explicit type arguments switch inference off: the toggles keep their
+    // defaults, so a literal `companies: true` no longer type-checks.
+    // @ts-expect-error pass the options without explicit type arguments
+    crm<typeof models>({ companies: true, deals: true, lifecycle: { models } });
+    // Without toggles that differ from the defaults, explicit `M` still works.
+    const explicit = betterAuth({
+      plugins: [crm<typeof models>({ deals: true, lifecycle: { models } })],
+    });
+    expectTypeOf<
+      "crmMoveDealStage" extends keyof typeof explicit.api ? true : false
+    >().toEqualTypeOf<true>();
+    const off = betterAuth({ plugins: [crm({ tags: false, companies: true })] });
+    expectTypeOf<
+      "crmCreateTag" extends keyof typeof off.api ? true : false
+    >().toEqualTypeOf<false>();
+  });
+
   it("types inputs and protects server fields", () => {
     auth.api.crmCreateTag({ body: { name: "VIP", color: "#f00", description: "x" }, headers });
     // @ts-expect-error the scope is resolved server-side

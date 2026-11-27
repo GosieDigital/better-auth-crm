@@ -51,7 +51,7 @@ the same scope. The API returns assignments as
 
 `slug` is the tag's identity in its scope (`crmTagSlug(name)`):
 
-1. Normalize the name: Unicode NFC, trim, collapse whitespace runs to one space.
+1. Normalize the name: Unicode NFC, remove invisible format characters, trim, and collapse whitespace runs to one space. The invisible characters removed are zero-width space, soft hyphen, BOM, bidi controls and other `Cf` characters. The zero-width (non-)joiner and emoji tag characters are kept.
 2. Apply Unicode NFKC, lowercase it (locale-independent), and replace spaces with `-`.
 
 | Name                | Stored `name`       | `slug`         |
@@ -67,6 +67,11 @@ Changing only the case or spacing of a tag's own name keeps its slug. The
 slug is computed in application code, so the rule does not depend on
 database collations. Names reject control characters; emoji and other
 symbols are allowed.
+
+Punctuation and scripts are preserved, so `C++` and `C#`, or `東京` and
+`京都`, are distinct tags. A name made only of invisible characters is
+rejected. Lowercasing is not full Unicode case folding: `Straße` and
+`STRASSE` are different tags.
 
 ## API
 
@@ -158,7 +163,9 @@ in the same transaction as the delete, on every adapter:
 - **Assign vs. delete.** The tag and the record are checked again inside the
   write transaction, so a tag or record deleted after the permission checks
   gets `400 INVALID_REFERENCE` and leaves no assignment behind. On SQL
-  databases the foreign keys are a second guard.
+  databases the foreign keys are a second guard. An insert that a foreign
+  key rejects because of a delete in between is also reported as
+  `400 INVALID_REFERENCE`, not a 500.
 - **Duplicate assignments and names.** Each write looks up an existing
   assignment or slug inside its transaction before inserting. On Better Auth
   ≥ 1.7 the compound unique indexes are the final guard. An insert they
@@ -168,7 +175,22 @@ in the same transaction as the delete, on every adapter:
   rename still respects uniqueness.
 
 These guarantees are tested with ordered races (SQLite and the memory
-adapter) and with a stub adapter that simulates a unique-index violation.
+adapter). A stub adapter simulates unique-index and foreign-key violations.
+
+**Strongest guarantee per database.** Uniqueness of names and assignments
+is enforced **by the database** only where the compound unique indexes
+exist: SQL databases migrated by Better Auth ≥ 1.7. Elsewhere it is the
+in-transaction check:
+
+| Database                | Duplicate names / assignments                                            |
+| ----------------------- | ------------------------------------------------------------------------ |
+| SQL, Better Auth ≥ 1.7  | prevented by the database (unique indexes); losers get 409 or the winner |
+| SQLite, Better Auth 1.6 | prevented: SQLite serializes write transactions                          |
+| Postgres / MySQL, 1.6   | best effort: two truly simultaneous requests can both insert             |
+| MongoDB (no migrations) | best effort, on every Better Auth version                                |
+| Memory adapter          | best effort (one process, no transaction isolation; for tests)           |
+
+Only SQLite and the memory adapter are tested.
 
 ## Errors
 
@@ -197,14 +219,19 @@ Tag writes add no timeline entries.
 
 ## Limits
 
-- On Better Auth 1.6 compound unique indexes are not created. On a database
-  where check-then-insert is not isolated, two truly simultaneous requests
-  can create a duplicate tag or assignment. Unassigning removes every
-  duplicate row, and `crmListRecordTags` shows a tag once per page. This is
-  the same limit as deal ↔ contact links.
-- `crmListTaggedRecords` returns record ids, one record type at a time.
-  There are no filters that combine several tags, or a tag with other
-  fields. Fetch the records with their get endpoints.
+- Where the unique indexes are missing (see the table above), two truly
+  simultaneous requests can create a duplicate tag or assignment. Unassigning
+  removes every duplicate row, and `crmListRecordTags` shows a tag once per
+  page. This is the same limit as deal ↔ contact links.
+- **No tag filter on the entity list endpoints.** `crmListContacts`,
+  `crmListCompanies`, `crmListDeals` and `crmListActivities` are unchanged
+  and do not accept a `tagId`. "Records with tag X" is
+  `crmListTaggedRecords`: one tag and one record type at a time, returning
+  record ids in assignment order. Fetch the records with their get
+  endpoints. There are no match-any or match-all filters over several tags,
+  and no combination with other list filters. A filter inside the list
+  endpoints needs either a join, which Better Auth's adapter interface does
+  not offer portably, or an unbounded `id in (…)` (ADR 0024).
 - Offset cursors: rows can shift between pages under concurrent writes.
 - Tested on SQLite (foreign keys enforced) and the memory adapter. Postgres,
   MySQL and MongoDB were not tested.
