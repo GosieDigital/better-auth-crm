@@ -1,20 +1,112 @@
 name: Release
 
+# Releases are deliberate: this workflow never runs on push. A maintainer
+# starts it from the Actions tab (or `gh workflow run release.yml -f task=…`):
+#
+#   task=version  Opens or updates the "Version Packages" pull request from the
+#                 pending changesets (Changesets' standard flow). Nothing is
+#                 published. Merge that PR like any other after review.
+#   task=publish  Publishes the version on `main` to npm. Refuses while
+#                 changesets are still pending (the version PR is not merged
+#                 yet), requires typing the package name, and runs in the
+#                 `npm-publish` environment — add required reviewers there.
+#
+# See docs/guides/releasing.md for the one-time repository setup.
+
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "version: open/update the Version Packages PR. publish: publish main to npm."
+        type: choice
+        options: [version, publish]
+        default: version
+      confirm:
+        description: "For task=publish only: type the package name (better-auth-crm) to confirm."
+        type: string
+        required: false
 
-concurrency: release-${{ github.ref }}
+# No token permissions unless a job asks for them.
+permissions: {}
 
-permissions:
-  contents: write
-  pull-requests: write
-  id-token: write # npm provenance
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
-  release:
+  check:
+    name: Lint, typecheck, test, build
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+
+  version:
+    name: Open or update the Version Packages PR
+    if: inputs.task == 'version'
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the changeset-release/main branch
+      pull-requests: write # open or update the PR
+    steps:
+      # Credentials are persisted on purpose: changesets/action pushes the
+      # release branch with them. Using the same token as for the PR makes the
+      # push trigger CI too when RELEASE_PR_TOKEN is configured. This job runs
+      # no test code, only `changeset version`.
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.RELEASE_PR_TOKEN || github.token }}
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # No `publish` input: this job can only version, never publish.
+      - uses: changesets/action@v1
+        with:
+          version: pnpm version-packages
+          title: "chore: version packages"
+          commit: "chore: version packages"
+        env:
+          # A GitHub App / fine-grained token lets the PR be created even when
+          # "Allow GitHub Actions to create and approve pull requests" is off,
+          # and makes CI run on the PR (PRs opened with GITHUB_TOKEN do not
+          # trigger workflows). Falls back to the workflow token.
+          GITHUB_TOKEN: ${{ secrets.RELEASE_PR_TOKEN || github.token }}
+
+  publish:
+    name: Publish to npm
+    if: inputs.task == 'publish'
+    needs: check
+    runs-on: ubuntu-latest
+    environment: npm-publish
+    permissions:
+      contents: write # git tags and GitHub releases
+      id-token: write # npm provenance
+    steps:
+      - name: Guard — main only, explicit confirmation
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Publishing is only allowed from main (got $GITHUB_REF)."; exit 1
+          fi
+          if [ "$CONFIRM" != "better-auth-crm" ]; then
+            echo "::error::Type the package name in 'confirm' to publish."; exit 1
+          fi
+      # Credentials persisted: changesets/action pushes the release git tags.
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
@@ -23,14 +115,18 @@ jobs:
           cache: pnpm
           registry-url: https://registry.npmjs.org
       - run: pnpm install --frozen-lockfile
-      - run: pnpm check
-      # Opens/updates a "Version Packages" PR while changesets are pending;
-      # publishes to npm when that PR is merged.
+      - name: Guard — no pending changesets
+        run: |
+          pending=$(find .changeset -maxdepth 1 -name '*.md' ! -name 'README.md' | wc -l)
+          if [ "$pending" -ne 0 ]; then
+            echo "::error::$pending changeset(s) are pending. Run task=version and merge the Version Packages PR first."
+            exit 1
+          fi
       - uses: changesets/action@v1
         with:
-          version: pnpm version-packages
           publish: pnpm release
+          createGithubReleases: true
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

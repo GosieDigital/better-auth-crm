@@ -20,6 +20,7 @@
 |              | [testing.md](architecture/testing.md)                                     | Test layers, adapter matrix, conventions                                         |
 | API          | [api-design.md](api/api-design.md)                                        | Proposed API conventions and open questions                                      |
 | Guides       | [getting-started.md](guides/getting-started.md)                           | What can be used today                                                           |
+|              | [releasing.md](guides/releasing.md)                                       | Manual release process and one-time repository setup                             |
 | Decisions    | [adr/](adr/README.md)                                                     | Architecture Decision Records                                                    |
 
 Status markers used throughout: ✅ implemented · 🧱 types/scaffold only · ⏳ planned · ❓ open question.
