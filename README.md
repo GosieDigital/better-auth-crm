@@ -4,9 +4,9 @@
 
 > [!WARNING]
 > **Early development (`0.0.0`). Not usable in production yet.**
-> The architecture, schema, lifecycle system and tooling are in place. The only
-> working endpoints are two **server-only** deal endpoints (create a deal,
-> move a deal's stage). See [Project status](#project-status).
+> The architecture, schema, lifecycle system and tooling are in place, with
+> working HTTP APIs for contacts, companies and deals. Activities, notes and
+> tags have no API yet. See [Project status](#project-status).
 
 ## Vision
 
@@ -57,11 +57,10 @@ compilation alone does not count. The peer range is
 | **Transition rules** (optional allow-lists, final stages), centralized checks                                                                                                  | ✅ Implemented                                                                          |
 | Type inference of configured stages (`$Infer`, endpoint inputs/results, events)                                                                                                | ✅ Implemented                                                                          |
 | Schema / migrations: contacts, companies, **deals**, activities, notes, tags                                                                                                   | ✅ Implemented (draft schema, may change before 0.1)                                    |
-| **Deals**: `auth.api.crmCreateDeal`, `auth.api.crmMoveDealStage` (server-only)                                                                                                 | ✅ Implemented                                                                          |
 | **Contacts API**: create, get, list (filters, pagination), update (lifecycle transitions), delete — HTTP + `auth.api`                                                          | ✅ Implemented ([contacts.md](docs/architecture/contacts.md))                           |
 | **Companies API**: create, get, list (filters, pagination), update (owner assignment, lifecycle transitions), delete; contacts ↔ companies (0..1)                              | ✅ Implemented ([companies.md](docs/architecture/companies.md))                         |
+| **Deals API**: create, get, list (filters, pagination), update (owner assignment), stage moves, delete; deal → company (0..1), deal ↔ contacts (n..m)                          | ✅ Implemented ([deals.md](docs/architecture/deals.md#api))                             |
 | Lifecycle activities (`crm.lifecycle.stage_changed`, `crm.deal.*`, `crm.contact.*`, `crm.company.*`) and events (`contact.*`, `company.*`, `deal.*`, `lifecycle.stageChanged`) | ✅ Emitted by the contact, company and deal endpoints                                   |
-| Deal read/list/update/delete, HTTP deal endpoints, deal ↔ contact/company linking endpoints                                                                                    | ⏳ Planned (next step)                                                                  |
 | Activity tracking (`track`), notes and tag endpoints                                                                                                                           | ⏳ Planned                                                                              |
 | Custom attributes                                                                                                                                                              | ⏳ Planned, storage design open ([ADR 0008](docs/adr/0008-custom-attribute-storage.md)) |
 | Segmentation                                                                                                                                                                   | ⏳ Planned (filter types drafted)                                                       |
@@ -111,9 +110,18 @@ crm({
 Each configured stage name becomes a type:
 
 ```ts
-await auth.api.crmCreateDeal({ body: { name: "ACME", pipeline: "deal", stage: "proposal" } }); // ✅
-await auth.api.crmCreateDeal({ body: { name: "ACME", pipeline: "deal", stage: "closed" } }); // ❌ type error
-await auth.api.crmCreateDeal({ body: { name: "ACME", pipeline: "renewals", stage: "won" } }); // ❌ wrong pipeline
+await auth.api.crmCreateDeal({
+  body: { name: "ACME", pipeline: "deal", stage: "proposal" },
+  headers,
+}); // ✅
+await auth.api.crmCreateDeal({
+  body: { name: "ACME", pipeline: "deal", stage: "closed" },
+  headers,
+}); // ❌ type error
+await auth.api.crmCreateDeal({
+  body: { name: "ACME", pipeline: "renewals", stage: "won" },
+  headers,
+}); // ❌ wrong pipeline
 ```
 
 Invalid configurations are compile errors, such as a `defaultStage` or a
@@ -131,7 +139,9 @@ derived from the stage outcome (`open`/`won`/`lost`), an amount in integer
 minor units with a currency, an expected close date, an owner and a
 description. A deal can optionally belong to one company and relate to any
 number of contacts. Notes, tags and activities attach to deals, as they do to
-contacts and companies. See [docs/architecture/deals.md](docs/architecture/deals.md).
+contacts and companies. Every deal endpoint is an HTTP endpoint
+(`authClient.crm.deal.*`) with session, scope and policy; stages change only
+through `crmMoveDealStage`. See [docs/architecture/deals.md](docs/architecture/deals.md).
 
 ## Installation
 
@@ -170,10 +180,13 @@ const contact = await auth.api.crmCreateContact({
 });
 await auth.api.crmLinkContactUser({ body: { contactId: contact.id, userId: user.id }, headers });
 
-// Trusted server code only: these endpoints have no HTTP route. In a
-// multi-tenant setup they also take `scopeId`.
-const deal = await auth.api.crmCreateDeal({ body: { name: "ACME", amount: 120_000, currency: "EUR" } });
-await auth.api.crmMoveDealStage({ body: { dealId: deal.id, stage: "won" } });
+// Deals: optional company, any number of contacts, stage moves through the pipeline.
+const deal = await auth.api.crmCreateDeal({
+  body: { name: "ACME", amount: 120_000, currency: "EUR" },
+  headers,
+});
+await auth.api.crmLinkDealContact({ body: { dealId: deal.id, contactId: contact.id }, headers });
+await auth.api.crmMoveDealStage({ body: { dealId: deal.id, stage: "won" }, headers });
 ```
 
 ### Operating models

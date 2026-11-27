@@ -1,18 +1,46 @@
-import { createAuthEndpoint } from "better-auth/api";
+import { createAuthEndpoint, sessionMiddleware } from "better-auth/api";
 import type * as z from "zod";
-import { crmTrustedAccess } from "../../core/access";
-import { SERVER_ONLY_METADATA } from "../../core/compat";
+import { crmSessionAccess } from "../../core/access";
+import { crmPath } from "../../core/endpoints";
 import type { PipelineStagePair } from "../../core/lifecycle/types";
+import type { CrmPage } from "../../core/listing";
 import type { ResolvedCrmOptions } from "../../core/options";
-import { createDeal, moveDealStage } from "./service";
-import type { CreateDealInput, CrmDeal, MoveDealStageInput } from "./types";
-import { createDealInputSchema, moveDealStageInputSchema } from "./validation";
+import {
+  createDeal,
+  deleteDeal,
+  getDeal,
+  linkDealContact,
+  listDealContacts,
+  listDeals,
+  moveDealStage,
+  unlinkDealContact,
+  updateDeal,
+} from "./service";
+import type {
+  CreateDealInput,
+  CrmDeal,
+  CrmDealContact,
+  ListDealsInput,
+  MoveDealStageInput,
+} from "./types";
+import {
+  createDealInputSchema,
+  deleteDealInputSchema,
+  getDealInputSchema,
+  linkDealContactInputSchema,
+  listDealContactsInputSchema,
+  listDealsInputSchema,
+  moveDealStageInputSchema,
+  unlinkDealContactInputSchema,
+  updateDealInputSchema,
+} from "./validation";
 
 /**
- * Deal endpoints — **server-only** in this phase (callable through `auth.api`
- * from trusted code; no HTTP route, no client action). HTTP variants with
- * session + `authorize` come with the deal read/list endpoints. Trusted
- * callers name the CRM scope with `scopeId` (see `crmTrustedAccess`).
+ * Deal endpoints — **HTTP** (session + server-resolved CRM scope +
+ * `authorize` policy), also callable from server code through `auth.api.*`
+ * with the caller's `headers`. Registered when deals are enabled (which
+ * requires at least one pipeline). Handlers are thin: validated input →
+ * `crmSessionAccess` → service.
  *
  * The Zod schemas are built at runtime from configuration, so TypeScript
  * cannot derive the literal stage unions from them. The static input types
@@ -25,30 +53,86 @@ export function createDealEndpoints<M>(options: ResolvedCrmOptions) {
   // Zod v4: ZodType<Output, Input>. Input must be set too — Better Auth
   // derives the `body` parameter type from the schema's *input* type.
   const createBody = createDealInputSchema(options.lifecycle) as unknown as z.ZodType<
-    CreateDealInput<M>,
+    Omit<CreateDealInput<M>, "expectedCloseDate"> & { expectedCloseDate?: Date },
     CreateDealInput<M>
   >;
   const moveBody = moveDealStageInputSchema(options.lifecycle) as unknown as z.ZodType<
     MoveDealStageInput<M>,
     MoveDealStageInput<M>
   >;
+  const listQuery = listDealsInputSchema(options.lifecycle) as unknown as z.ZodType<
+    Omit<ListDealsInput<M>, "limit" | "createdAfter" | "createdBefore"> & {
+      limit?: number;
+      createdAfter?: Date;
+      createdBefore?: Date;
+    },
+    ListDealsInput<M>
+  >;
 
   return {
     crmCreateDeal: createAuthEndpoint(
-      { method: "POST", body: createBody, metadata: SERVER_ONLY_METADATA },
+      crmPath("/deal/create"),
+      { method: "POST", body: createBody, use: [sessionMiddleware] },
       async (ctx): Promise<Deal> => {
-        const { scopeId, ...data } = ctx.body;
-        const deal = await createDeal(crmTrustedAccess(ctx, options, scopeId), data);
+        const deal = await createDeal(await crmSessionAccess(ctx, options), ctx.body);
+        return deal as Deal;
+      },
+    ),
+    crmGetDeal: createAuthEndpoint(
+      crmPath("/deal/get"),
+      { method: "GET", query: getDealInputSchema, use: [sessionMiddleware] },
+      async (ctx): Promise<Deal> => {
+        const deal = await getDeal(await crmSessionAccess(ctx, options), ctx.query);
+        return deal as Deal;
+      },
+    ),
+    crmListDeals: createAuthEndpoint(
+      crmPath("/deal/list"),
+      { method: "GET", query: listQuery, use: [sessionMiddleware] },
+      async (ctx): Promise<CrmPage<Deal>> => {
+        const page = await listDeals(await crmSessionAccess(ctx, options), ctx.query);
+        return page as CrmPage<Deal>;
+      },
+    ),
+    crmUpdateDeal: createAuthEndpoint(
+      crmPath("/deal/update"),
+      { method: "POST", body: updateDealInputSchema, use: [sessionMiddleware] },
+      async (ctx): Promise<Deal> => {
+        const deal = await updateDeal(await crmSessionAccess(ctx, options), ctx.body);
         return deal as Deal;
       },
     ),
     crmMoveDealStage: createAuthEndpoint(
-      { method: "POST", body: moveBody, metadata: SERVER_ONLY_METADATA },
+      crmPath("/deal/move-stage"),
+      { method: "POST", body: moveBody, use: [sessionMiddleware] },
       async (ctx): Promise<Deal> => {
-        const { scopeId, ...data } = ctx.body;
-        const deal = await moveDealStage(crmTrustedAccess(ctx, options, scopeId), data);
+        const deal = await moveDealStage(await crmSessionAccess(ctx, options), ctx.body);
         return deal as Deal;
       },
+    ),
+    crmDeleteDeal: createAuthEndpoint(
+      crmPath("/deal/delete"),
+      { method: "POST", body: deleteDealInputSchema, use: [sessionMiddleware] },
+      async (ctx): Promise<{ success: true }> =>
+        deleteDeal(await crmSessionAccess(ctx, options), ctx.body),
+    ),
+    crmLinkDealContact: createAuthEndpoint(
+      crmPath("/deal/link-contact"),
+      { method: "POST", body: linkDealContactInputSchema, use: [sessionMiddleware] },
+      async (ctx): Promise<CrmDealContact> =>
+        linkDealContact(await crmSessionAccess(ctx, options), ctx.body),
+    ),
+    crmUnlinkDealContact: createAuthEndpoint(
+      crmPath("/deal/unlink-contact"),
+      { method: "POST", body: unlinkDealContactInputSchema, use: [sessionMiddleware] },
+      async (ctx): Promise<{ success: true }> =>
+        unlinkDealContact(await crmSessionAccess(ctx, options), ctx.body),
+    ),
+    crmListDealContacts: createAuthEndpoint(
+      crmPath("/deal/contacts"),
+      { method: "GET", query: listDealContactsInputSchema, use: [sessionMiddleware] },
+      async (ctx): Promise<CrmPage<CrmDealContact>> =>
+        listDealContacts(await crmSessionAccess(ctx, options), ctx.query),
     ),
   };
 }

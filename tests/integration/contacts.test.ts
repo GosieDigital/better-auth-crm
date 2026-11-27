@@ -967,7 +967,7 @@ describe.each(getTestAdapters())("contacts API on %s", (adapter) => {
         body: { firstName: "Foreign" },
         headers: other.as(staff),
       });
-      const deal = await auth.api.crmCreateDeal({ body: { name: "ACME", scopeId: ws.scopeId } });
+      const deal = await auth.api.crmCreateDeal({ body: { name: "ACME" }, headers: ws.as(staff) });
       const tag = await db.create<Record<string, unknown>, { id: string }>({
         model: CRM_MODELS.tag,
         data: { scopeId: ws.scopeId, name: "VIP", slug: "vip" },

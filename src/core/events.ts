@@ -35,7 +35,8 @@ export type LifecycleStageChangedEvent<M> = {
  *
  * Emitted today: `contact.created`, `contact.updated`, `contact.deleted`,
  * `contact.linked`, `contact.unlinked`, `company.created`, `company.updated`,
- * `company.deleted`, `deal.created`, `deal.won`, `deal.lost` and
+ * `company.deleted`, `deal.created`, `deal.updated`, `deal.deleted`,
+ * `deal.contactLinked`, `deal.contactUnlinked`, `deal.won`, `deal.lost` and
  * `lifecycle.stageChanged` (contacts, companies and deals). The remaining
  * events are reserved for their modules' endpoints. Payloads stay serializable so they can later be written to an outbox.
  */
@@ -56,6 +57,12 @@ export interface CrmEventMap<M = LifecycleModelsInput> {
   /** Only ids: the company and its dependent rows no longer exist; contacts and deals were detached. */
   "company.deleted": { companyId: string; scopeId: string };
   "deal.created": { deal: CrmDeal<PipelineStagePair<M>> };
+  /** `changes` lists the names of the fields that changed, never their values. */
+  "deal.updated": { deal: CrmDeal<PipelineStagePair<M>>; changes: string[] };
+  /** Only ids: the deal and its links, tag assignments, activities and notes no longer exist. */
+  "deal.deleted": { dealId: string; scopeId: string };
+  "deal.contactLinked": { dealId: string; contactId: string };
+  "deal.contactUnlinked": { dealId: string; contactId: string };
   "deal.won": { deal: CrmDeal<PipelineStagePair<M>> };
   "deal.lost": { deal: CrmDeal<PipelineStagePair<M>> };
   "activity.tracked": { activity: CrmActivity };

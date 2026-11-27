@@ -28,7 +28,10 @@ crm({
   lifecycle: {
     recordTransitions: true, // default; needs the activities module
     models: {
-      contact: { stages: ["lead", "qualified", "customer", "churned"], defaultStage: "lead" },
+      contact: {
+        stages: ["lead", "qualified", "customer", "churned"],
+        defaultStage: "lead",
+      },
       company: { stages: ["prospect", "active", "at_risk", "churned"] },
       deal: {
         label: "New business",
@@ -156,9 +159,12 @@ Conventions:
 
   ```ts
   declare module "better-auth-crm" {
-    interface CrmActivityTypeRegistry { feature_used: { feature: string } }
+    interface CrmActivityTypeRegistry {
+      feature_used: { feature: string };
+    }
   }
   ```
+
 - **`lifecycle.stageChanged` is one generic event**, not one event per entity.
   It is a union discriminated by `model`, so `from` and `to` narrow to that
   model's stages.
@@ -194,14 +200,14 @@ See [ADR 0017](../adr/0017-type-inference-strategy.md) for the full reasoning.
 
 ### Limits (stated honestly)
 
-| Limit                                                                                                                                      | Why                                                                                                                                       |
-| ------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Dynamic configuration (stages loaded from a database or environment at runtime) degrades to `string`.                                      | Types need static literals. Runtime validation still applies.                                                                             |
-| Moving a deal by id cannot be statically checked against its pipeline.                                                                     | The pipeline is runtime data. Runtime validation returns `INVALID_STAGE` or `PIPELINE_MISMATCH`.                                          |
-| Transition legality is not checked at compile time for `crmMoveDealStage`.                                                                 | The current stage is runtime data. Use `AllowedTransitionOf` in app code where the stage is known.                                        |
-| Some config errors appear on the `crm(...)` call ("No overload matches") instead of the offending line.                                    | Overload resolution reports at the call site. `defaultStage` errors do point at the model.                                                |
-| The Zod schemas for deal input are built at runtime. One documented `as unknown as z.ZodType<In, In>` per schema attaches the static type. | TypeScript cannot follow a runtime loop over configuration. Type tests and integration tests guard that the two agree.                    |
-| `crmClient()` does not infer models from the server automatically.                                                                         | Pass them explicitly with `crmClient<typeof models>()`. Today's deal endpoints are server-only, so nothing client-side depends on it yet. |
+| Limit                                                                                                                                      | Why                                                                                                                                 |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Dynamic configuration (stages loaded from a database or environment at runtime) degrades to `string`.                                      | Types need static literals. Runtime validation still applies.                                                                       |
+| Moving a deal by id cannot be statically checked against its pipeline.                                                                     | The pipeline is runtime data. Runtime validation returns `INVALID_STAGE` or `PIPELINE_MISMATCH`.                                    |
+| Transition legality is not checked at compile time for `crmMoveDealStage`.                                                                 | The current stage is runtime data. Use `AllowedTransitionOf` in app code where the stage is known.                                  |
+| Some config errors appear on the `crm(...)` call ("No overload matches") instead of the offending line.                                    | Overload resolution reports at the call site. `defaultStage` errors do point at the model.                                          |
+| The Zod schemas for deal input are built at runtime. One documented `as unknown as z.ZodType<In, In>` per schema attaches the static type. | TypeScript cannot follow a runtime loop over configuration. Type tests and integration tests guard that the two agree.              |
+| `crmClient()` does not infer models from the server automatically.                                                                         | Pass them explicitly with `crmClient<typeof models>()`; without them `authClient.crm.deal.*` does not exist and stages are untyped. |
 
 ## Database persistence
 

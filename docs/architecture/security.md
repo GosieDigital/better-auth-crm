@@ -6,9 +6,11 @@
 2. **Two surfaces with different trust:**
    - **HTTP endpoints** (`/crm/*`) are untrusted. They require a session and
      the policy.
-   - **Server-only endpoints** (`createAuthEndpoint.serverOnly`) are trusted.
-     They are reachable only through `auth.api.*` in server code. Operations
-     such as `track` from a backend job or bulk imports belong here.
+   - **Server-only endpoints** (path-less, `SERVER_ONLY_METADATA`) are
+     trusted. They are reachable only through `auth.api.*` in server code.
+     Operations such as `track` from a backend job or bulk imports belong
+     here. None exists today: every contact, company and deal operation is an
+     HTTP endpoint ([ADR 0022](../adr/0022-deals-http-api.md)).
 3. **Native vocabulary.** Actions are Better Auth access-control statements
    (`crmStatements`), so applications can reuse `createAccessControl` roles.
    A role-based policy can delegate to a Better Auth role (sketch):
@@ -44,11 +46,13 @@
     links to at most one contact per scope. Never grant `contact:link` on
     existing contacts to ordinary users ([contacts.md](contacts.md#authorization)).
 11. **Ownership is assignment, separately authorized.** `ownerUserId` on
-    contacts and companies names a CRM operator, never an identity. Every
-    change needs `contact:assign` / `company:assign`, and the policy sees the
+    contacts, companies and deals names a CRM operator, never an identity.
+    Every change needs `contact:assign` / `company:assign` / `deal:assign`,
+    and the policy sees the
     assignee as `targetUserId` (check that it belongs to the scope).
-12. **Relationships stay inside one scope, and deletes never orphan them.** A contact's `companyId` must
-    reference a readable company of the same scope; deleting a company
+12. **Relationships stay inside one scope, and deletes never orphan them.** A
+    contact's or deal's `companyId`, and a deal's linked contacts, must
+    reference readable records of the same scope; deleting a company
     detaches its contacts and deals instead of deleting them
     ([companies.md](companies.md)). Every declared reference's `onDelete`
     action is applied explicitly on every adapter, and references to Better

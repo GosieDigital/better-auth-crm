@@ -1,18 +1,43 @@
 import { APIError } from "better-auth/api";
-import { type CrmAccess, crmScopeWhere, findCrmRecord } from "../../core/access";
+import type { DBTransactionAdapter, Where } from "better-auth/types";
+import {
+  assertBetterAuthUser,
+  assertCrmRecordInScope,
+  assertCrmReference,
+  assertCrmRelationshipAbsent,
+  authorizeCrmAction,
+  type CrmAccess,
+  crmEntityRef,
+  crmScopeWhere,
+  findCrmRecord,
+  findCrmScopedPage,
+} from "../../core/access";
 import { CRM_ACTIVITY_TYPES, recordActivity } from "../../core/activity-log";
 import { CRM_ERROR_CODES } from "../../core/errors";
 import { emitCrmEvent } from "../../core/events";
 import { getStage, type ResolvedLifecycleModel } from "../../core/lifecycle/configuration";
 import { checkTransition } from "../../core/lifecycle/transitions";
+import { type CrmPage, findCrmPage } from "../../core/listing";
 import type { ResolvedCrmOptions } from "../../core/options";
+import { applyCrmDeleteActions } from "../../core/relationships";
 import { CRM_MODELS } from "../../core/schema";
-import type { CrmDeal, DealStatus } from "./types";
+import type { CrmDeal, CrmDealContact, DealStatus } from "./types";
 
 /**
  * Deal business logic. No HTTP concepts beyond `APIError` (Better Auth's
  * error type, which endpoints rethrow unchanged). Every function takes a
- * `CrmAccess`, so reads and writes are confined to its CRM scope.
+ * `CrmAccess` (session + server-resolved scope), so authorization and scope
+ * isolation go through `core/access.ts`.
+ *
+ * Relationships (docs/architecture/relationships.md):
+ * - `companyId` (0..1) must reference a company of the same scope the caller
+ *   may read (`company:read`); re-checked inside the write transaction.
+ * - contacts relate through the `crmDealContact` join table (n..m); linking
+ *   needs `deal:update` on the deal and `contact:read` on the contact.
+ * - `ownerUserId` is an operator assignment guarded by `deal:assign`.
+ * - Deleting a deal applies the schema's declared actions
+ *   (`applyCrmDeleteActions`): links, tag assignments, activities and notes
+ *   of the deal are removed; contacts and companies are untouched.
  */
 
 export interface CreateDealData {
@@ -24,6 +49,7 @@ export interface CreateDealData {
   expectedCloseDate?: Date;
   description?: string;
   ownerUserId?: string;
+  companyId?: string;
 }
 
 export interface MoveDealStageData {
@@ -31,6 +57,32 @@ export interface MoveDealStageData {
   stage: string;
   pipeline?: string;
 }
+
+export interface UpdateDealData {
+  dealId: string;
+  name?: string | undefined;
+  amount?: number | null | undefined;
+  currency?: string | null | undefined;
+  expectedCloseDate?: Date | null | undefined;
+  description?: string | null | undefined;
+  ownerUserId?: string | null | undefined;
+  companyId?: string | null | undefined;
+}
+
+export interface ListDealsData {
+  limit?: number | undefined;
+  cursor?: string | undefined;
+  pipeline?: string | undefined;
+  stage?: string | undefined;
+  status?: DealStatus | undefined;
+  ownerUserId?: string | undefined;
+  companyId?: string | undefined;
+  createdAfter?: Date | undefined;
+  createdBefore?: Date | undefined;
+}
+
+/** Fields `crmUpdateDeal` may change besides the guarded owner and company. */
+const PROFILE_FIELDS = ["name", "amount", "currency", "expectedCloseDate", "description"] as const;
 
 function actorOf(access: CrmAccess): string | null {
   return access.caller.kind === "session" ? access.caller.session.user.id : null;
@@ -46,6 +98,16 @@ function pipelineModel(options: ResolvedCrmOptions, pipeline: string): ResolvedL
     throw APIError.from("BAD_REQUEST", CRM_ERROR_CODES.PIPELINE_NOT_CONFIGURED);
   }
   return model;
+}
+
+/** Compares stored and input values; dates by time, everything else strictly. */
+function sameValue(stored: unknown, input: unknown): boolean {
+  if (stored instanceof Date || input instanceof Date) {
+    const a = stored == null ? null : new Date(stored as Date).getTime();
+    const b = input == null ? null : new Date(input as Date).getTime();
+    return a === b;
+  }
+  return (stored ?? null) === (input ?? null);
 }
 
 async function emitDealEvents(
@@ -67,42 +129,192 @@ async function emitDealEvents(
   if (deal.status === "lost") await emitCrmEvent(events, "deal.lost", { deal });
 }
 
-export async function createDeal(ctx: CrmAccess, data: CreateDealData): Promise<CrmDeal> {
-  const pipeline = data.pipeline ?? ctx.options.lifecycle.pipelines[0];
+/**
+ * Creates a deal in the access's scope, in the given (or the first) pipeline
+ * and stage. `ownerUserId` needs `deal:assign` and an existing user;
+ * `companyId` needs a readable company of the same scope.
+ */
+export async function createDeal(access: CrmAccess, data: CreateDealData): Promise<CrmDeal> {
+  // Authorization before any read.
+  await authorizeCrmAction(access, { action: "deal:create" });
+  if (data.ownerUserId !== undefined) {
+    await authorizeCrmAction(access, { action: "deal:assign", targetUserId: data.ownerUserId });
+  }
+  const pipeline = data.pipeline ?? access.options.lifecycle.pipelines[0];
   if (!pipeline) throw APIError.from("BAD_REQUEST", CRM_ERROR_CODES.PIPELINE_NOT_CONFIGURED);
-  const model = pipelineModel(ctx.options, pipeline);
+  const model = pipelineModel(access.options, pipeline);
   const stage = data.stage ?? model.defaultStage;
   if (!getStage(model, stage)) throw APIError.from("BAD_REQUEST", CRM_ERROR_CODES.INVALID_STAGE);
   const status = statusOf(model, stage);
 
-  const deal = await ctx.adapter.transaction(async (trx) => {
+  if (data.ownerUserId !== undefined) await assertBetterAuthUser(access, data.ownerUserId);
+  if (data.companyId !== undefined) {
+    await assertCrmReference(access, {
+      type: "company",
+      id: data.companyId,
+      action: "company:read",
+    });
+  }
+
+  const deal = await access.adapter.transaction(async (trx) => {
+    // Re-check references inside the write (concurrent deletes).
+    if (data.ownerUserId !== undefined) await assertBetterAuthUser(access, data.ownerUserId, trx);
+    if (data.companyId !== undefined) {
+      await assertCrmRecordInScope(trx, access, { type: "company", id: data.companyId });
+    }
     const created = await trx.create<Record<string, unknown>, CrmDeal>({
       model: CRM_MODELS.deal,
       data: {
         ...data,
-        scopeId: ctx.scopeId,
+        scopeId: access.scopeId,
         pipeline,
         stage,
         status,
         closedAt: status === "open" ? null : new Date(),
       },
     });
-    await recordActivity(trx, ctx.options, {
-      scopeId: ctx.scopeId,
+    await recordActivity(trx, access.options, {
+      scopeId: access.scopeId,
       dealId: created.id,
       type: CRM_ACTIVITY_TYPES.dealCreated,
       properties: { pipeline, stage },
-      actorUserId: actorOf(ctx),
+      actorUserId: actorOf(access),
     });
     return created;
   });
 
-  await emitDealEvents(ctx.options, deal, null, true);
+  await emitDealEvents(access.options, deal, null, true);
   return deal;
 }
 
-export async function moveDealStage(ctx: CrmAccess, data: MoveDealStageData): Promise<CrmDeal> {
-  const current = (await findCrmRecord(ctx, {
+/** By id within the scope. Missing, out-of-scope and denied → `DEAL_NOT_FOUND`. */
+export async function getDeal(access: CrmAccess, data: { dealId: string }): Promise<CrmDeal> {
+  return (await findCrmRecord(access, {
+    type: "deal",
+    id: data.dealId,
+    action: "deal:read",
+  })) as CrmDeal;
+}
+
+/** Lists the deals of the scope, authorized once with `deal:list`. */
+export async function listDeals(access: CrmAccess, data: ListDealsData): Promise<CrmPage<CrmDeal>> {
+  await authorizeCrmAction(access, { action: "deal:list" });
+  // Without the companies module no deal has a company: the filter must match
+  // nothing (dropping it would widen the result).
+  if (data.companyId !== undefined && !access.options.modules.companies) {
+    return { items: [], nextCursor: null };
+  }
+  const ranges: Where[] = [];
+  if (data.createdAfter) {
+    ranges.push({ field: "createdAt", operator: "gte", value: data.createdAfter });
+  }
+  if (data.createdBefore) {
+    ranges.push({ field: "createdAt", operator: "lt", value: data.createdBefore });
+  }
+  return findCrmScopedPage<CrmDeal>(access, {
+    model: CRM_MODELS.deal,
+    filters: {
+      pipeline: data.pipeline,
+      stage: data.stage,
+      status: data.status,
+      ownerUserId: data.ownerUserId,
+      companyId: data.companyId,
+    },
+    where: ranges,
+    sortBy: { field: "createdAt", direction: "desc" },
+    limit: data.limit,
+    cursor: data.cursor,
+  });
+}
+
+/**
+ * Updates every field except pipeline and stage (see `moveDealStage`).
+ * Owner changes need `deal:assign`; company changes need a readable company
+ * of the same scope (clearing needs only `deal:update`).
+ */
+export async function updateDeal(access: CrmAccess, data: UpdateDealData): Promise<CrmDeal> {
+  const current = (await findCrmRecord(access, {
+    type: "deal",
+    id: data.dealId,
+    action: "deal:update",
+  })) as CrmDeal;
+
+  const update: Record<string, unknown> = {};
+  for (const field of PROFILE_FIELDS) {
+    const value = data[field];
+    if (value !== undefined && !sameValue(current[field], value)) update[field] = value;
+  }
+  const ownerFrom = current.ownerUserId ?? null;
+  const ownerChanged = data.ownerUserId !== undefined && data.ownerUserId !== ownerFrom;
+  if (ownerChanged) {
+    await authorizeCrmAction(access, {
+      action: "deal:assign",
+      entity: crmEntityRef("deal", current),
+      targetUserId: data.ownerUserId ?? null,
+    });
+    if (data.ownerUserId) await assertBetterAuthUser(access, data.ownerUserId);
+    update.ownerUserId = data.ownerUserId;
+  }
+  const companyFrom = current.companyId ?? null;
+  const companyChanged = data.companyId !== undefined && data.companyId !== companyFrom;
+  if (companyChanged) {
+    if (data.companyId) {
+      await assertCrmReference(access, {
+        type: "company",
+        id: data.companyId,
+        action: "company:read",
+      });
+    }
+    update.companyId = data.companyId;
+  }
+
+  const changes = Object.keys(update);
+  if (changes.length === 0) return current; // idempotent no-op
+
+  const actorUserId = actorOf(access);
+  const updated = await access.adapter.transaction(async (trx) => {
+    // Re-check newly referenced records inside the write (concurrent deletes).
+    if (ownerChanged && data.ownerUserId) {
+      await assertBetterAuthUser(access, data.ownerUserId, trx);
+    }
+    if (companyChanged && data.companyId) {
+      await assertCrmRecordInScope(trx, access, { type: "company", id: data.companyId });
+    }
+    const deal = await trx.update<CrmDeal>({
+      model: CRM_MODELS.deal,
+      where: [{ field: "id", value: current.id }, ...crmScopeWhere(access)],
+      update,
+    });
+    if (!deal) throw APIError.from("NOT_FOUND", CRM_ERROR_CODES.DEAL_NOT_FOUND);
+    const base = { scopeId: access.scopeId, dealId: deal.id, actorUserId };
+    await recordActivity(trx, access.options, {
+      ...base,
+      type: CRM_ACTIVITY_TYPES.dealUpdated,
+      properties: { fields: changes },
+    });
+    if (ownerChanged) {
+      await recordActivity(trx, access.options, {
+        ...base,
+        type: CRM_ACTIVITY_TYPES.dealOwnerChanged,
+        properties: { from: ownerFrom, to: deal.ownerUserId ?? null },
+      });
+    }
+    if (companyChanged) {
+      await recordActivity(trx, access.options, {
+        ...base,
+        type: CRM_ACTIVITY_TYPES.dealCompanyChanged,
+        properties: { from: companyFrom, to: deal.companyId ?? null },
+      });
+    }
+    return deal;
+  });
+
+  await emitCrmEvent(access.options.events, "deal.updated", { deal: updated, changes });
+  return updated;
+}
+
+export async function moveDealStage(access: CrmAccess, data: MoveDealStageData): Promise<CrmDeal> {
+  const current = (await findCrmRecord(access, {
     type: "deal",
     id: data.dealId,
     action: "deal:update",
@@ -110,7 +322,7 @@ export async function moveDealStage(ctx: CrmAccess, data: MoveDealStageData): Pr
   if (data.pipeline !== undefined && data.pipeline !== current.pipeline) {
     throw APIError.from("BAD_REQUEST", CRM_ERROR_CODES.PIPELINE_MISMATCH);
   }
-  const model = pipelineModel(ctx.options, current.pipeline);
+  const model = pipelineModel(access.options, current.pipeline);
 
   const check = checkTransition(model, current.stage, data.stage);
   if (!check.allowed) {
@@ -123,10 +335,10 @@ export async function moveDealStage(ctx: CrmAccess, data: MoveDealStageData): Pr
 
   const status = statusOf(model, data.stage);
   const from = current.stage;
-  const updated = await ctx.adapter.transaction(async (trx) => {
+  const updated = await access.adapter.transaction(async (trx) => {
     const deal = await trx.update<CrmDeal>({
       model: CRM_MODELS.deal,
-      where: [{ field: "id", value: current.id }, ...crmScopeWhere(ctx)],
+      where: [{ field: "id", value: current.id }, ...crmScopeWhere(access)],
       update: {
         stage: data.stage,
         status,
@@ -134,27 +346,180 @@ export async function moveDealStage(ctx: CrmAccess, data: MoveDealStageData): Pr
       },
     });
     if (!deal) throw APIError.from("NOT_FOUND", CRM_ERROR_CODES.DEAL_NOT_FOUND);
-    if (ctx.options.lifecycle.recordTransitions) {
-      await recordActivity(trx, ctx.options, {
-        scopeId: ctx.scopeId,
+    if (access.options.lifecycle.recordTransitions) {
+      await recordActivity(trx, access.options, {
+        scopeId: access.scopeId,
         dealId: deal.id,
         type: CRM_ACTIVITY_TYPES.lifecycleStageChanged,
         properties: { model: deal.pipeline, from, to: deal.stage },
-        actorUserId: actorOf(ctx),
+        actorUserId: actorOf(access),
       });
     }
     if (status !== "open") {
-      await recordActivity(trx, ctx.options, {
-        scopeId: ctx.scopeId,
+      await recordActivity(trx, access.options, {
+        scopeId: access.scopeId,
         dealId: deal.id,
         type: status === "won" ? CRM_ACTIVITY_TYPES.dealWon : CRM_ACTIVITY_TYPES.dealLost,
         properties: { pipeline: deal.pipeline, stage: deal.stage },
-        actorUserId: actorOf(ctx),
+        actorUserId: actorOf(access),
       });
     }
     return deal;
   });
 
-  await emitDealEvents(ctx.options, updated, from, false);
+  await emitDealEvents(access.options, updated, from, false);
   return updated;
+}
+
+/**
+ * Hard delete in one transaction: the schema's declared actions for deals
+ * (`applyCrmDeleteActions`) remove the deal's contact links, tag
+ * assignments, activities and notes; then the deal. Contacts, companies and
+ * Better Auth users are untouched.
+ */
+export async function deleteDeal(
+  access: CrmAccess,
+  data: { dealId: string },
+): Promise<{ success: true }> {
+  const deal = await findCrmRecord(access, {
+    type: "deal",
+    id: data.dealId,
+    action: "deal:delete",
+  });
+  await access.adapter.transaction(async (trx: DBTransactionAdapter) => {
+    await applyCrmDeleteActions(trx, access.options, {
+      model: CRM_MODELS.deal,
+      id: deal.id,
+      scopeId: deal.scopeId,
+    });
+    await trx.delete({
+      model: CRM_MODELS.deal,
+      where: [{ field: "id", value: deal.id }, ...crmScopeWhere(access)],
+    });
+  });
+  await emitCrmEvent(access.options.events, "deal.deleted", {
+    dealId: deal.id,
+    scopeId: deal.scopeId,
+  });
+  return { success: true };
+}
+
+function requireContactsModule(access: CrmAccess): void {
+  // The join table exists only with contacts; a contact id cannot be valid.
+  if (!access.options.modules.contacts) {
+    throw APIError.from("BAD_REQUEST", CRM_ERROR_CODES.INVALID_REFERENCE);
+  }
+}
+
+/**
+ * Links a contact to a deal (`crmDealContact`). Needs `deal:update` on the
+ * deal (else `DEAL_NOT_FOUND`) and `contact:read` on a contact of the same
+ * scope (else `INVALID_REFERENCE`). A second link of the same pair is
+ * `409 DUPLICATE_RELATIONSHIP`.
+ */
+export async function linkDealContact(
+  access: CrmAccess,
+  data: { dealId: string; contactId: string; role?: string | undefined },
+): Promise<CrmDealContact> {
+  const deal = await findCrmRecord(access, {
+    type: "deal",
+    id: data.dealId,
+    action: "deal:update",
+  });
+  requireContactsModule(access);
+  await assertCrmReference(access, { type: "contact", id: data.contactId, action: "contact:read" });
+
+  const link = await access.adapter.transaction(async (trx) => {
+    await assertCrmRecordInScope(trx, access, { type: "contact", id: data.contactId });
+    await assertCrmRelationshipAbsent(trx, {
+      model: CRM_MODELS.dealContact,
+      where: [
+        { field: "dealId", value: deal.id },
+        { field: "contactId", value: data.contactId },
+      ],
+    });
+    const created = await trx.create<Record<string, unknown>, CrmDealContact>({
+      model: CRM_MODELS.dealContact,
+      data: {
+        dealId: deal.id,
+        contactId: data.contactId,
+        ...(data.role !== undefined ? { role: data.role } : {}),
+      },
+    });
+    await recordActivity(trx, access.options, {
+      scopeId: access.scopeId,
+      dealId: deal.id,
+      type: CRM_ACTIVITY_TYPES.dealContactLinked,
+      properties: { contactId: data.contactId },
+      actorUserId: actorOf(access),
+    });
+    return created;
+  });
+  await emitCrmEvent(access.options.events, "deal.contactLinked", {
+    dealId: deal.id,
+    contactId: data.contactId,
+  });
+  return link;
+}
+
+/**
+ * Removes a contact link. Needs `deal:update` on the deal; the contact itself
+ * is not read (like clearing a 0..1 reference). Unlinking a pair that is not
+ * linked is a no-op.
+ */
+export async function unlinkDealContact(
+  access: CrmAccess,
+  data: { dealId: string; contactId: string },
+): Promise<{ success: true }> {
+  const deal = await findCrmRecord(access, {
+    type: "deal",
+    id: data.dealId,
+    action: "deal:update",
+  });
+  requireContactsModule(access);
+  const where: Where[] = [
+    { field: "dealId", value: deal.id },
+    { field: "contactId", value: data.contactId },
+  ];
+  const removed = await access.adapter.transaction(async (trx) => {
+    const existing = await trx.findOne<{ id: string }>({ model: CRM_MODELS.dealContact, where });
+    if (!existing) return false;
+    await trx.deleteMany({ model: CRM_MODELS.dealContact, where });
+    await recordActivity(trx, access.options, {
+      scopeId: access.scopeId,
+      dealId: deal.id,
+      type: CRM_ACTIVITY_TYPES.dealContactUnlinked,
+      properties: { contactId: data.contactId },
+      actorUserId: actorOf(access),
+    });
+    return true;
+  });
+  if (removed) {
+    await emitCrmEvent(access.options.events, "deal.contactUnlinked", {
+      dealId: deal.id,
+      contactId: data.contactId,
+    });
+  }
+  return { success: true };
+}
+
+/**
+ * The contact links of one deal (`crmDealContact` rows: contact ids and
+ * roles), oldest first. Needs `deal:read` on the deal. The join table has no
+ * `scopeId`; scope safety comes from loading the deal in the access's scope
+ * first and from links only ever being created between records of one scope.
+ */
+export async function listDealContacts(
+  access: CrmAccess,
+  data: { dealId: string; limit?: number | undefined; cursor?: string | undefined },
+): Promise<CrmPage<CrmDealContact>> {
+  const deal = await findCrmRecord(access, { type: "deal", id: data.dealId, action: "deal:read" });
+  if (!access.options.modules.contacts) return { items: [], nextCursor: null };
+  return findCrmPage<CrmDealContact>(access.adapter, {
+    model: CRM_MODELS.dealContact,
+    where: [{ field: "dealId", value: deal.id }],
+    sortBy: { field: "createdAt", direction: "asc" },
+    limit: data.limit,
+    cursor: data.cursor,
+  });
 }

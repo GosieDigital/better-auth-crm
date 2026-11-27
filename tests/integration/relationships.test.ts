@@ -97,22 +97,22 @@ async function seed({ api, adapter, headers, userId }: World) {
       body: { firstName: name, companyId: company.id, ownerUserId: userId, linkedUserId: userId },
       headers,
     });
-    const deal = await api.crmCreateDeal({ body: { name, ownerUserId: userId } });
-    await adapter.update({
-      model: CRM_MODELS.deal,
-      where: [{ field: "id", value: deal.id }],
-      update: { companyId: company.id },
+    const deal = await api.crmCreateDeal({
+      body: { name, ownerUserId: userId, companyId: company.id },
+      headers,
     });
-    await adapter.create({
-      model: CRM_MODELS.dealContact,
-      data: { dealId: deal.id, contactId: contact.id },
-    });
-    for (const subject of [{ contactId: contact.id }, { companyId: company.id }]) {
+    await api.crmLinkDealContact({ body: { dealId: deal.id, contactId: contact.id }, headers });
+    for (const subject of [
+      { contactId: contact.id },
+      { companyId: company.id },
+      { dealId: deal.id },
+    ]) {
       await adapter.create({
         model: CRM_MODELS.note,
         data: { scopeId: "default", ...subject, content: "note", authorUserId: userId },
       });
     }
+    await adapter.create({ model: CRM_MODELS.dealTag, data: { dealId: deal.id, tagId: tag.id } });
     await adapter.create({
       model: CRM_MODELS.contactTag,
       data: { contactId: contact.id, tagId: tag.id },
@@ -190,6 +190,36 @@ describe.each([
       countWhere(world.adapter, CRM_MODELS.contact, "id", target.contact.id),
     ).resolves.toBe(1);
     await expect(countWhere(world.adapter, CRM_MODELS.deal, "id", target.deal.id)).resolves.toBe(1);
+  });
+
+  it("deleting a deal applies exactly the declared actions", async () => {
+    const world = await makeWorld();
+    const { target, control } = await seed(world);
+    await world.api.crmDeleteDeal({ body: { dealId: target.deal.id }, headers: world.headers });
+    const references = crmReferencesTo(resolved, CRM_MODELS.deal);
+    expect(references.map((r) => r.model).sort()).toEqual(
+      [CRM_MODELS.activity, CRM_MODELS.dealContact, CRM_MODELS.dealTag, CRM_MODELS.note].sort(),
+    );
+    for (const { model, field } of references) {
+      await expect(
+        countWhere(world.adapter, model, field, target.deal.id),
+        `${model}.${field}`,
+      ).resolves.toBe(0);
+      await expect(
+        countWhere(world.adapter, model, field, control.deal.id),
+        `${model}.${field} (control)`,
+      ).resolves.toBeGreaterThan(0);
+    }
+    for (const [model, id] of [
+      [CRM_MODELS.deal, target.deal.id],
+      [CRM_MODELS.contact, target.contact.id],
+      [CRM_MODELS.company, target.company.id],
+      ["user", world.userId],
+    ] as const) {
+      await expect(countWhere(world.adapter, model, "id", id), model).resolves.toBe(
+        model === CRM_MODELS.deal ? 0 : 1,
+      );
+    }
   });
 
   it("deleting a Better Auth user clears every CRM reference to it and deletes no CRM data", async () => {

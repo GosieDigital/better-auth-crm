@@ -18,6 +18,11 @@ export const CRM_ACTIVITY_TYPES = {
   companyUpdated: "crm.company.updated",
   companyOwnerChanged: "crm.company.owner_changed",
   dealCreated: "crm.deal.created",
+  dealUpdated: "crm.deal.updated",
+  dealOwnerChanged: "crm.deal.owner_changed",
+  dealCompanyChanged: "crm.deal.company_changed",
+  dealContactLinked: "crm.deal.contact_linked",
+  dealContactUnlinked: "crm.deal.contact_unlinked",
   dealWon: "crm.deal.won",
   dealLost: "crm.deal.lost",
 } as const;
@@ -43,6 +48,14 @@ export interface CrmBuiltInActivityProperties {
   /** CRM operator assignment (Better Auth user ids); `null` = unassigned. */
   "crm.company.owner_changed": { from: string | null; to: string | null };
   "crm.deal.created": { pipeline: string; stage: string };
+  /** Names of the changed fields; values are not copied into the timeline. */
+  "crm.deal.updated": { fields: string[] };
+  /** CRM operator assignment (Better Auth user ids); `null` = unassigned. */
+  "crm.deal.owner_changed": { from: string | null; to: string | null };
+  /** Company changes (CRM company ids); `null` = no company. */
+  "crm.deal.company_changed": { from: string | null; to: string | null };
+  "crm.deal.contact_linked": { contactId: string };
+  "crm.deal.contact_unlinked": { contactId: string };
   "crm.deal.won": { pipeline: string; stage: string };
   "crm.deal.lost": { pipeline: string; stage: string };
 }

@@ -24,7 +24,10 @@ fixed pipeline.
 - `status` is denormalized from the stage's `outcome` for portable
   filtering.
 - The first endpoints are **server-only** (create, move stage), to validate
-  the architecture end to end. HTTP and CRUD endpoints follow.
+  the architecture end to end. HTTP and CRUD endpoints follow. _(Superseded
+  by [ADR 0022](0022-deals-http-api.md): the deal endpoints are HTTP
+  endpoints with session, scope and policy; the server-only variants were
+  replaced.)_
 
 ## Alternatives considered
 

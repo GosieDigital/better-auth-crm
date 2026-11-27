@@ -58,7 +58,7 @@ src/
 │   ├── index.ts           Static module registry (CRM_MODULES)
 │   ├── contacts/          Reference module: types, schema, validation, service, endpoints
 │   ├── companies/
-│   ├── deals/             types, schema, validation, service, endpoints (server-only so far)
+│   ├── deals/             types, schema, validation, service, HTTP endpoints
 │   ├── activities/
 │   ├── notes/
 │   ├── tags/
@@ -102,7 +102,7 @@ lives in each module's `service.ts`, which calls `checkTransition` and
 - `core/` must not contain domain logic. It composes modules. The exception is `core/compose.ts`, which imports the module registry; that is the single place the dependency points from core to modules.
 - `core/errors.ts` and `core/constants.ts` must stay client-safe: no Zod, no `better-auth/*` runtime imports.
 
-## Request flow (planned for HTTP endpoints)
+## Request flow (HTTP endpoints)
 
 ```
 HTTP request
@@ -117,7 +117,7 @@ HTTP request
 
 Server-only endpoints (path-less `createAuthEndpoint` + `SERVER_ONLY_METADATA`,
 see `core/compat.ts`) skip the session and `authorize` steps. They can only be invoked from trusted server code through
-`auth.api.*`.
+`auth.api.*`. None exists yet; tracking and imports are the planned users.
 
 ## Related documents
 

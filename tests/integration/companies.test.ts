@@ -736,11 +736,9 @@ describe.each(getTestAdapters())("companies API on %s", (adapter) => {
         body: { firstName: "Grace", companyId: globex.id },
         headers,
       });
-      const deal = await auth.api.crmCreateDeal({ body: { name: "Big", scopeId: "tenant-a" } });
-      await db.update({
-        model: CRM_MODELS.deal,
-        where: [{ field: "id", value: deal.id }],
-        update: { companyId: acme.id },
+      const deal = await auth.api.crmCreateDeal({
+        body: { name: "Big", companyId: acme.id },
+        headers,
       });
       const tag = await db.create<Record<string, unknown>, { id: string }>({
         model: CRM_MODELS.tag,

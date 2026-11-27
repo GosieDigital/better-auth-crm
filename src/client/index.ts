@@ -21,10 +21,10 @@ export interface CrmClientModules {
  * ```
  *
  * The server plugin is referenced **type-only**, so no server code is bundled
- * into clients. HTTP endpoints (contacts) appear as `client.crm.contact.*`;
- * server-only endpoints (deal writes) do not appear on the client, by design.
- * Pass the server's lifecycle models type to keep client inputs typed, and
- * the module toggles that add or remove endpoints:
+ * into clients. HTTP endpoints appear as `client.crm.contact.*`,
+ * `client.crm.company.*` and `client.crm.deal.*` (deals when the lifecycle
+ * models declare a pipeline). Pass the server's lifecycle models type to keep
+ * client inputs typed, and the module toggles that add or remove endpoints:
  * `crmClient<typeof lifecycleModels, { companies: true }>()` exposes
  * `authClient.crm.company.*`.
  */
