@@ -91,6 +91,8 @@ indexes:
 - `crmContactTag (contactId, tagId)`
 - `crmCompanyTag (companyId, tagId)`
 - `crmDealTag (dealId, tagId)`
+- `crmActivityRecordTag (activityId, tagId)`
+- `crmTag (scopeId, slug)`
 - `crmDealContact (dealId, contactId)`
 
 Also, `crmActivity` timeline indexes and `crmDeal (pipeline, stage)` are not

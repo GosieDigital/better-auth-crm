@@ -103,11 +103,11 @@ await auth.api.crmAddNote({
 await authClient.crm.note.create({ contactId: "contact_123", content: "…" });
 ```
 
-| Key                                                                | Path          | Method | Surface     | Action   |
-| ------------------------------------------------------------------ | ------------- | ------ | ----------- | -------- |
-| `crmTrackActivity`                                                 | (none)        | n/a    | server-only | n/a      |
-| `crmAddNote` / `crmUpdateNote` / `crmDeleteNote` / `crmListNotes`  | `/crm/note/*` |        | http        | `note:*` |
-| `crmCreateTag` / `crmAssignTag` / `crmUnassignTag` / `crmListTags` | `/crm/tag/*`  |        | http        | `tag:*`  |
+| Key                                                                                                                                                                | Path          | Method     | Surface     | Action                                                                                 |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------- | ---------- | ----------- | -------------------------------------------------------------------------------------- |
+| `crmTrackActivity`                                                                                                                                                 | (none)        | n/a        | server-only | n/a                                                                                    |
+| `crmAddNote` / `crmUpdateNote` / `crmDeleteNote` / `crmListNotes`                                                                                                  | `/crm/note/*` |            | http        | `note:*`                                                                               |
+| `crmCreateTag` / `crmGetTag` / `crmListTags` / `crmUpdateTag` / `crmDeleteTag`, `crmAssignTag` / `crmUnassignTag`, `crmListRecordTags` / `crmListTaggedRecords` ✅ | `/crm/tag/*`  | GET / POST | http        | `tag:*` + the record's `update` / `read` / `list` ([tags.md](../architecture/tags.md)) |
 
 ## Conventions
 

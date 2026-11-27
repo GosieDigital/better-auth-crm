@@ -28,7 +28,9 @@
    meetings, emails, tasks) are user-written content and are **kept** when a
    linked contact is deleted (only the link is cleared, ADR 0023): to erase a
    person's data, list their activities (`crmListActivities({ contactId })`)
-   and delete or edit them **before** deleting the contact.
+   and delete or edit them **before** deleting the contact. Tags are shared
+   by everyone in the scope with `tag:read`; their names are labels, not a
+   place for personal data. Deleting a record removes its tag assignments.
 6. **Rate limiting.** CRM endpoints will declare `rateLimit` rules through the
    plugin's `rateLimit` field ⏳.
 7. **Error hygiene.** Errors use `APIError.from(status, CRM_ERROR_CODES.X)`

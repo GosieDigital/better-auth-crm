@@ -36,7 +36,7 @@ instance:
 ```
 src/
 ├── index.ts               Public server entry (crm, lifecycle helpers, constants, errors, types)
-├── plugin.ts              crm() overloads + structural CrmPlugin<M> type
+├── plugin.ts              crm() overloads (literal module toggles) + structural CrmPlugin type
 ├── client/index.ts        crmClient(): imports the server plugin type-only
 ├── core/                  Cross-module concerns. No entity persistence here.
 │   ├── lifecycle/         Pure lifecycle engine (no database access)
@@ -61,7 +61,7 @@ src/
 │   ├── deals/             types, schema, validation, service, HTTP endpoints
 │   ├── activities/        timeline (crmActivity) + activity records API (crmActivityRecord)
 │   ├── notes/
-│   ├── tags/
+│   ├── tags/              tags (crmTag) + assignments to contacts, companies, deals, activities
 │   ├── custom-attributes/ Planned: draft types only
 │   └── segments/          Planned: draft types only
 ├── permissions/           Access-control statements and authorize policy

@@ -12,6 +12,7 @@ export interface CrmClientModules {
   contacts?: boolean;
   companies?: boolean;
   activities?: boolean;
+  tags?: boolean;
 }
 
 /**
@@ -28,7 +29,7 @@ export interface CrmClientModules {
  * client inputs typed, and the module toggles that add or remove endpoints:
  * `crmClient<typeof lifecycleModels, { companies: true }>()` exposes
  * `authClient.crm.company.*`, `{ activities: true }` exposes
- * `authClient.crm.activity.*`.
+ * `authClient.crm.activity.*` and `{ tags: true }` exposes `authClient.crm.tag.*`.
  */
 export const crmClient = <
   M extends LifecycleModelsInput = EmptyObject,
@@ -40,7 +41,8 @@ export const crmClient = <
       M,
       T["contacts"] extends false ? false : true,
       T["companies"] extends true ? true : false,
-      T["activities"] extends true ? true : false
+      T["activities"] extends true ? true : false,
+      T["tags"] extends true ? true : false
     >,
     $ERROR_CODES: CRM_ERROR_CODES,
   } satisfies BetterAuthClientPlugin;

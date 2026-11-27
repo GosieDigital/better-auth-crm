@@ -33,6 +33,16 @@ describe("crmReferences", () => {
       "crmDeal.companyId set null",
       "crmNote.companyId cascade",
     ]);
+    // Tag assignments go with either side; the other side is untouched.
+    expect(crmReferencesTo(full, CRM_MODELS.tag).map(key).sort()).toEqual([
+      "crmActivityRecordTag.tagId cascade",
+      "crmCompanyTag.tagId cascade",
+      "crmContactTag.tagId cascade",
+      "crmDealTag.tagId cascade",
+    ]);
+    expect(crmReferencesTo(full, CRM_MODELS.activityRecord).map(key)).toEqual([
+      "crmActivityRecordTag.activityId cascade",
+    ]);
     // Every reference to a Better Auth user is "set null": CRM data survives user deletion.
     const toUser = crmReferencesTo(full, "user");
     expect(toUser.map(key).sort()).toEqual([
@@ -55,6 +65,7 @@ describe("crmReferences", () => {
       crmActivityRecord: true,
       crmNote: true,
       crmContactTag: false,
+      crmActivityRecordTag: false,
       crmDealContact: false,
     });
   });

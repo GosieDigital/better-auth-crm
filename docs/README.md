@@ -10,6 +10,7 @@
 |              | [relationships.md](architecture/relationships.md)                         | Relationship model, referential actions, rules for relationship writes           |
 |              | [deals.md](architecture/deals.md)                                         | Deal model, relationships, API, roadmap                                          |
 |              | [activities.md](architecture/activities.md)                               | Activities API: calls, meetings, emails, tasks; task status; history on delete   |
+|              | [tags.md](architecture/tags.md)                                           | Tags API: scope-shared tags, name uniqueness, assignments, permissions           |
 |              | [better-auth-compatibility.md](architecture/better-auth-compatibility.md) | Supported and tested Better Auth versions, API differences, peer range           |
 |              | [data-model.md](architecture/data-model.md)                               | Conceptual and current physical model                                            |
 |              | [module-conventions.md](architecture/module-conventions.md)               | How a module is laid out, where each concern lives                               |

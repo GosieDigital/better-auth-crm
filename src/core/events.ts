@@ -3,7 +3,7 @@ import type { CrmCompany } from "../modules/companies/types";
 import type { CrmContact } from "../modules/contacts/types";
 import type { CrmDeal } from "../modules/deals/types";
 import type { CrmNote } from "../modules/notes/types";
-import type { CrmTag } from "../modules/tags/types";
+import type { CrmTag, CrmTaggableType } from "../modules/tags/types";
 import type {
   CompanyStageOf,
   ContactStageOf,
@@ -37,7 +37,8 @@ export type LifecycleStageChangedEvent<M> = {
  * `contact.linked`, `contact.unlinked`, `company.created`, `company.updated`,
  * `company.deleted`, `deal.created`, `deal.updated`, `deal.deleted`,
  * `deal.contactLinked`, `deal.contactUnlinked`, `deal.won`, `deal.lost`,
- * `activity.created`, `activity.updated`, `activity.deleted` and
+ * `activity.created`, `activity.updated`, `activity.deleted`, `tag.created`,
+ * `tag.updated`, `tag.deleted`, `tag.assigned`, `tag.unassigned` and
  * `lifecycle.stageChanged` (contacts, companies and deals). The remaining
  * events are reserved for their modules' endpoints. Payloads stay serializable so they can later be written to an outbox.
  */
@@ -80,8 +81,15 @@ export interface CrmEventMap<M = LifecycleModelsInput> {
   /** Only ids: the activity record no longer exists. */
   "activity.deleted": { activityId: string; scopeId: string };
   "note.created": { note: CrmNote };
-  "tag.assigned": { tag: CrmTag; contactId?: string; companyId?: string; dealId?: string };
-  "tag.unassigned": { tag: CrmTag; contactId?: string; companyId?: string; dealId?: string };
+  "tag.created": { tag: CrmTag };
+  /** `changes` lists the names of the fields that changed, never their values. */
+  "tag.updated": { tag: CrmTag; changes: string[] };
+  /** Only ids: the tag and all its assignments no longer exist; tagged records are untouched. */
+  "tag.deleted": { tagId: string; scopeId: string };
+  /** A tag was added to a record (not emitted when it was already there). */
+  "tag.assigned": { tag: CrmTag; entityType: CrmTaggableType; entityId: string };
+  /** A tag was removed from a record. Not emitted when a delete removes assignments. */
+  "tag.unassigned": { tag: CrmTag; entityType: CrmTaggableType; entityId: string };
 }
 
 export type CrmEventName = keyof CrmEventMap;

@@ -24,6 +24,7 @@ import { type CrmContactEndpoints, createContactEndpoints } from "./modules/cont
 import type { CrmContact } from "./modules/contacts/types";
 import { type CrmDealEndpoints, createDealEndpoints } from "./modules/deals/endpoints";
 import type { CrmDeal } from "./modules/deals/types";
+import { type CrmTagEndpoints, createTagEndpoints } from "./modules/tags/endpoints";
 
 /**
  * Endpoints present for a given configuration. Contact endpoints exist unless
@@ -31,19 +32,32 @@ import type { CrmDeal } from "./modules/deals/types";
  * Company endpoints exist when companies are enabled (`Co = true`, the
  * `companies: true` overloads). Deal endpoints exist (at runtime and in the
  * type) only when at least one deal pipeline is configured — which
- * `resolveCrmOptions` requires whenever deals are enabled. Activity endpoints
- * exist when activities are enabled (`A = true`, the `activities: true`
- * overloads).
+ * `resolveCrmOptions` requires whenever deals are enabled. Activity and tag
+ * endpoints exist when their module is enabled with a literal `true`
+ * (`A = true`, `T = true`).
  */
 export type CrmEndpoints<
   M,
   C extends boolean = true,
   Co extends boolean = false,
   A extends boolean = false,
+  T extends boolean = false,
 > = (C extends false ? EmptyObject : CrmContactEndpoints<M>) &
   (Co extends true ? CrmCompanyEndpoints<M> : EmptyObject) &
   ([PipelineOf<M>] extends [never] ? EmptyObject : CrmDealEndpoints<M>) &
-  (A extends true ? CrmActivityEndpoints : EmptyObject);
+  (A extends true ? CrmActivityEndpoints : EmptyObject) &
+  (T extends true ? CrmTagEndpoints : EmptyObject);
+
+/**
+ * The endpoint presence encoded by a toggle's inferred type `V`: `true` or
+ * `false` for that literal, `Default` when the option is absent or a
+ * non-literal `boolean` (the type cannot know which endpoints exist).
+ */
+export type CrmToggle<V, Default extends boolean> = [V] extends [true]
+  ? true
+  : [V] extends [false]
+    ? false
+    : Default;
 
 /** Options without lifecycle models: selects the non-generic `crm()` overload. */
 export type CrmOptionsWithoutModels = Omit<CrmOptions<EmptyObject>, "lifecycle"> & {
@@ -65,12 +79,13 @@ export interface CrmPlugin<
   C extends boolean = true,
   Co extends boolean = false,
   A extends boolean = false,
+  T extends boolean = false,
 > {
   id: typeof CRM_PLUGIN_ID;
   version: string;
   init: NonNullable<BetterAuthPlugin["init"]>;
   schema: CrmSchema;
-  endpoints: CrmEndpoints<KnownModels<M>, C, Co, A>;
+  endpoints: CrmEndpoints<KnownModels<M>, C, Co, A, T>;
   $ERROR_CODES: typeof CRM_ERROR_CODES;
   options: CrmOptions<KnownModels<M>> | undefined;
   $Infer: {
@@ -97,6 +112,7 @@ function createCrmPlugin(options: CrmOptions | undefined): CrmPlugin<LifecycleMo
     ...(resolved.modules.companies ? createCompanyEndpoints(resolved) : {}),
     ...(resolved.modules.deals ? createDealEndpoints(resolved) : {}),
     ...(resolved.modules.activities ? createActivityEndpoints(resolved) : {}),
+    ...(resolved.modules.tags ? createTagEndpoints(resolved) : {}),
   } as CrmEndpoints<KnownModels<LifecycleModelsInput>>;
   // Any declared reference to a Better Auth user (owners, linked users,
   // actors, authors) must be cleared when that user is deleted.
@@ -160,58 +176,42 @@ function createCrmPlugin(options: CrmOptions | undefined): CrmPlugin<LifecycleMo
  * endpoints would leak into `auth.api`). With models present, `M` is inferred
  * from `lifecycle.models` and drives every stage type.
  *
- * Each form has variants for literal module toggles that change the
- * endpoints: `contacts: false` removes the contact endpoints,
- * `companies: true` adds the company endpoints and `activities: true` the
- * activity endpoints. A non-literal boolean falls back to the default
- * (contacts present, companies and activities absent from the type).
+ * Module toggles that add or remove endpoints are read from the options'
+ * literal types (`CrmToggle`): `contacts: false` removes the contact
+ * endpoints; `companies: true`, `activities: true` and `tags: true` add
+ * theirs. A non-literal boolean falls back to the default (contacts present,
+ * the others absent from the type).
  */
-export function crm(
-  options: CrmOptionsWithoutModels & { contacts: false; companies: true; activities: true },
-): CrmPlugin<EmptyObject, false, true, true>;
-export function crm(
-  options: CrmOptionsWithoutModels & { contacts: false; activities: true },
-): CrmPlugin<EmptyObject, false, false, true>;
-export function crm(
-  options: CrmOptionsWithoutModels & { companies: true; activities: true },
-): CrmPlugin<EmptyObject, true, true, true>;
-export function crm(
-  options: CrmOptionsWithoutModels & { activities: true },
-): CrmPlugin<EmptyObject, true, false, true>;
-export function crm(
-  options: CrmOptionsWithoutModels & { contacts: false; companies: true },
-): CrmPlugin<EmptyObject, false, true>;
-export function crm(
-  options: CrmOptionsWithoutModels & { contacts: false },
-): CrmPlugin<EmptyObject, false>;
-export function crm(
-  options: CrmOptionsWithoutModels & { companies: true },
-): CrmPlugin<EmptyObject, true, true>;
-export function crm(options?: CrmOptionsWithoutModels): CrmPlugin<EmptyObject>;
-export function crm<const M extends LifecycleModelsInput>(
-  options: CrmOptions<M> & { contacts: false; companies: true; activities: true },
-): CrmPlugin<M, false, true, true>;
-export function crm<const M extends LifecycleModelsInput>(
-  options: CrmOptions<M> & { contacts: false; activities: true },
-): CrmPlugin<M, false, false, true>;
-export function crm<const M extends LifecycleModelsInput>(
-  options: CrmOptions<M> & { companies: true; activities: true },
-): CrmPlugin<M, true, true, true>;
-export function crm<const M extends LifecycleModelsInput>(
-  options: CrmOptions<M> & { activities: true },
-): CrmPlugin<M, true, false, true>;
-export function crm<const M extends LifecycleModelsInput>(
-  options: CrmOptions<M> & { contacts: false; companies: true },
-): CrmPlugin<M, false, true>;
-export function crm<const M extends LifecycleModelsInput>(
-  options: CrmOptions<M> & { contacts: false },
-): CrmPlugin<M, false>;
-export function crm<const M extends LifecycleModelsInput>(
-  options: CrmOptions<M> & { companies: true },
-): CrmPlugin<M, true, true>;
-export function crm<const M extends LifecycleModelsInput>(options: CrmOptions<M>): CrmPlugin<M>;
+export function crm<
+  const C extends boolean = true,
+  const Co extends boolean = false,
+  const A extends boolean = false,
+  const T extends boolean = false,
+>(
+  options?: CrmOptionsWithoutModels & {
+    contacts?: C;
+    companies?: Co;
+    activities?: A;
+    tags?: T;
+  },
+): CrmPlugin<
+  EmptyObject,
+  CrmToggle<C, true>,
+  CrmToggle<Co, false>,
+  CrmToggle<A, false>,
+  CrmToggle<T, false>
+>;
+export function crm<
+  const M extends LifecycleModelsInput,
+  const C extends boolean = true,
+  const Co extends boolean = false,
+  const A extends boolean = false,
+  const T extends boolean = false,
+>(
+  options: CrmOptions<M> & { contacts?: C; companies?: Co; activities?: A; tags?: T },
+): CrmPlugin<M, CrmToggle<C, true>, CrmToggle<Co, false>, CrmToggle<A, false>, CrmToggle<T, false>>;
 export function crm(
   options?: CrmOptions,
-): CrmPlugin<LifecycleModelsInput, boolean, boolean, boolean> {
+): CrmPlugin<LifecycleModelsInput, boolean, boolean, boolean, boolean> {
   return createCrmPlugin(options);
 }

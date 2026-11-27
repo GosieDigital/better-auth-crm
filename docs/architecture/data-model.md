@@ -6,7 +6,7 @@
 | --------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------- |
 | **Better Auth-owned**             | `user`, `session`, `account` (auth accounts), `verification`; `organization`, `member`, … (organization plugin) | Better Auth                                | Never duplicated or altered by the CRM. Optionally referenced by id (nullable, set null). |
 | **CRM-owned**                     | `crmContact`, `crmCompany`, `crmDeal`, `crmActivity`, `crmActivityRecord`, `crmNote`, `crmTag`                  | this plugin                                | Prefixed with `crm` ([ADR 0010](../adr/0010-crm-model-naming-and-subject-references.md)). |
-| **Relationship**                  | `crmContactTag`, `crmCompanyTag`, `crmDealTag`, `crmDealContact`                                                | this plugin                                | Join tables with a compound unique index (Better Auth ≥ 1.7).                             |
+| **Relationship**                  | `crmContactTag`, `crmCompanyTag`, `crmDealTag`, `crmActivityRecordTag`, `crmDealContact`                        | this plugin                                | Join tables with a compound unique index (Better Auth ≥ 1.7).                             |
 | **Configuration (not persisted)** | lifecycle models, stages, transitions                                                                           | your `crm()` options                       | Rows store stage ids only ([lifecycle.md](lifecycle.md)).                                 |
 | **Customizable fields**           | custom attributes                                                                                               | app-defined                                | ⏳ Storage undecided ([ADR 0008](../adr/0008-custom-attribute-storage.md)).               |
 | **Event data**                    | `crmActivity.properties`                                                                                        | app-defined, or built-in for `crm.*` types | Opaque JSON. Not queryable across adapters.                                               |
@@ -137,10 +137,13 @@ scopeId, contactId † / companyId † / dealId †, authorUserId?, content
 
 ### Tags
 
-`crmTag` (scopeId, name, slug, color?) with a compound unique index
-`(scopeId, slug)`: slugs are unique per scope, not globally (enforced by the
-database on Better Auth ≥ 1.7 only). `crmContactTag` †, `crmCompanyTag` † and
-`crmDealTag` † each have a compound unique index.
+`crmTag` (scopeId, name, slug, color?, description?, timestamps) with a
+compound unique index `(scopeId, slug)`: `slug` is the normalized name
+(case- and whitespace-insensitive), unique per scope, not globally (enforced
+by the database on Better Auth ≥ 1.7 only; the service checks it on every
+version). `crmContactTag` †, `crmCompanyTag` †, `crmDealTag` † and
+`crmActivityRecordTag` † each have a compound unique index and `cascade` on
+both sides. See [tags.md](tags.md).
 
 ## Planned, not in the schema
 

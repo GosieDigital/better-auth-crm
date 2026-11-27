@@ -21,6 +21,7 @@ export const CRM_MODELS = {
   deal: "crmDeal",
   dealContact: "crmDealContact",
   dealTag: "crmDealTag",
+  activityRecordTag: "crmActivityRecordTag",
 } as const;
 
 export type CrmModelName = (typeof CRM_MODELS)[keyof typeof CRM_MODELS];

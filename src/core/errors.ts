@@ -54,6 +54,8 @@ export const CRM_ERROR_CODES = defineCrmErrorCodes({
   COMPANY_NOT_FOUND: "Company not found",
   DEAL_NOT_FOUND: "Deal not found",
   ACTIVITY_NOT_FOUND: "Activity not found",
+  TAG_NOT_FOUND: "Tag not found",
+  DUPLICATE_TAG: "A tag with this name already exists in this scope",
   TASK_ONLY_FIELD: "Status and due date apply to task activities only",
   INVALID_REFERENCE: "A referenced CRM record does not exist or is not accessible",
   DUPLICATE_RELATIONSHIP: "This relationship already exists",

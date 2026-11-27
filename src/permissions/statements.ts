@@ -23,6 +23,10 @@ import { createAccessControl } from "better-auth/plugins/access";
  * `activity:*` governs activity records (calls, meetings, emails, tasks);
  * `activity:assign` sets or clears their `ownerUserId`. Linking an activity
  * to a contact, company or deal also needs `<entity>:read` on that record.
+ * `tag:*` governs the scope's shared tags; `tag:assign` (checked against the
+ * tag) adds or removes a tag on a record, together with `<entity>:update` on
+ * that record. Listing a record's tags needs `<entity>:read` and `tag:list`;
+ * listing a tag's records needs `tag:read` and `<entity>:list`.
  */
 export const crmStatements = {
   contact: ["read", "list", "create", "update", "delete", "assign", "link"],
@@ -30,7 +34,7 @@ export const crmStatements = {
   deal: ["read", "list", "create", "update", "delete", "assign"],
   activity: ["read", "list", "create", "update", "delete", "assign"],
   note: ["read", "create", "update", "delete"],
-  tag: ["read", "create", "update", "delete", "assign"],
+  tag: ["read", "list", "create", "update", "delete", "assign"],
 } as const;
 
 export type CrmStatements = typeof crmStatements;

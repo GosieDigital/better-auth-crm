@@ -84,10 +84,6 @@ async function memoryWorld(): Promise<World> {
 
 /** Seeds every declared relationship twice: a target set and an untouched control set. */
 async function seed({ api, adapter, headers, userId }: World) {
-  const tag = await adapter.create<Record<string, unknown>, { id: string }>({
-    model: CRM_MODELS.tag,
-    data: { scopeId: "default", name: "VIP", slug: "vip" },
-  });
   async function graph(name: string) {
     const company = await api.crmCreateCompany({
       body: { name, ownerUserId: userId },
@@ -112,15 +108,6 @@ async function seed({ api, adapter, headers, userId }: World) {
         data: { scopeId: "default", ...subject, content: "note", authorUserId: userId },
       });
     }
-    await adapter.create({ model: CRM_MODELS.dealTag, data: { dealId: deal.id, tagId: tag.id } });
-    await adapter.create({
-      model: CRM_MODELS.contactTag,
-      data: { contactId: contact.id, tagId: tag.id },
-    });
-    await adapter.create({
-      model: CRM_MODELS.companyTag,
-      data: { companyId: company.id, tagId: tag.id },
-    });
     // An activity record linked to all three: deleting any of them must keep it.
     const activity = await api.crmCreateActivity({
       body: {
@@ -133,14 +120,24 @@ async function seed({ api, adapter, headers, userId }: World) {
       },
       headers,
     });
-    return { company, contact, deal, activity };
+    // One tag per graph, on all four record types (through the Tags API).
+    const tag = await api.crmCreateTag({ body: { name: `${name} tag` }, headers });
+    for (const [entityType, entityId] of [
+      ["contact", contact.id],
+      ["company", company.id],
+      ["deal", deal.id],
+      ["activity", activity.id],
+    ] as const) {
+      await api.crmAssignTag({ body: { tagId: tag.id, entityType, entityId }, headers });
+    }
+    return { company, contact, deal, activity, tag };
   }
   // Linking the same user to two contacts in one scope is refused, so the
   // control graph is linked to nobody.
   const target = await graph("Target");
   await api.crmUnlinkContactUser({ body: { contactId: target.contact.id }, headers });
   const control = await graph("Control");
-  return { target, control, tag };
+  return { target, control };
 }
 
 /** The stored activity record, or `null`; used to prove it outlives linked records. */
@@ -262,6 +259,60 @@ describe.each([
       companyId: target.company.id,
       dealId: null,
     });
+  });
+
+  it("deleting a tag removes its assignments and nothing else", async () => {
+    const world = await makeWorld();
+    const { target, control } = await seed(world);
+    await world.api.crmDeleteTag({ body: { tagId: target.tag.id }, headers: world.headers });
+    const references = crmReferencesTo(resolved, CRM_MODELS.tag);
+    expect(references.map((r) => r.model).sort()).toEqual(
+      [
+        CRM_MODELS.activityRecordTag,
+        CRM_MODELS.companyTag,
+        CRM_MODELS.contactTag,
+        CRM_MODELS.dealTag,
+      ].sort(),
+    );
+    for (const { model, field } of references) {
+      await expect(
+        countWhere(world.adapter, model, field, target.tag.id),
+        `${model}.${field}`,
+      ).resolves.toBe(0);
+      await expect(
+        countWhere(world.adapter, model, field, control.tag.id),
+        `${model}.${field} (control)`,
+      ).resolves.toBe(1);
+    }
+    // The tagged records are untouched.
+    for (const [model, id] of [
+      [CRM_MODELS.contact, target.contact.id],
+      [CRM_MODELS.company, target.company.id],
+      [CRM_MODELS.deal, target.deal.id],
+      [CRM_MODELS.activityRecord, target.activity.id],
+    ] as const) {
+      await expect(countWhere(world.adapter, model, "id", id), model).resolves.toBe(1);
+    }
+  });
+
+  it("deleting an activity removes its tag assignments, keeping the tag", async () => {
+    const world = await makeWorld();
+    const { target, control } = await seed(world);
+    await world.api.crmDeleteActivity({
+      body: { activityId: target.activity.id },
+      headers: world.headers,
+    });
+    const references = crmReferencesTo(resolved, CRM_MODELS.activityRecord);
+    expect(references.map((r) => r.model)).toEqual([CRM_MODELS.activityRecordTag]);
+    for (const { model, field } of references) {
+      await expect(countWhere(world.adapter, model, field, target.activity.id)).resolves.toBe(0);
+      await expect(countWhere(world.adapter, model, field, control.activity.id)).resolves.toBe(1);
+    }
+    await expect(countWhere(world.adapter, CRM_MODELS.tag, "id", target.tag.id)).resolves.toBe(1);
+    // The tag's other assignments stay.
+    await expect(
+      countWhere(world.adapter, CRM_MODELS.contactTag, "tagId", target.tag.id),
+    ).resolves.toBe(1);
   });
 
   it("deleting a Better Auth user clears every CRM reference to it and deletes no CRM data", async () => {
