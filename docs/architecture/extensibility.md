@@ -1,0 +1,42 @@
+# Extensibility strategy
+
+The MVP must stay small. The architecture must still let the following grow
+without rewrites: webhooks, automations, segmentation, custom fields and
+external integrations.
+
+## Extension points
+
+| Extension point          | Status | Mechanism                                                                                                          |
+| ------------------------ | ------ | ------------------------------------------------------------------------------------------------------------------ |
+| **New modules**          | ✅     | `CrmModuleDefinition` + static registry ([module conventions](module-conventions.md))                              |
+| **Typed domain events**  | 🧱     | `CrmEventMap` + `events` option + `emitCrmEvent()`                                                                 |
+| **Schema customization** | ✅     | `schema` option (Better Auth `mergeSchema` convention)                                                             |
+| **Authorization policy** | 🧱     | `authorize` option + `crmStatements` / `crmAccessControl`                                                          |
+| **Better Auth hooks**    | ⏳     | `hooks.before/after` and `databaseHooks` returned from `init` (for example, contact provisioning on user creation) |
+| **Custom attributes**    | ⏳     | ADR 0008                                                                                                           |
+| **Segments**             | ⏳     | Filter AST compiled to adapter `where` clauses                                                                     |
+
+## Events as the integration backbone
+
+Webhooks, automations and integrations are all **consumers of domain
+events**. The plan is therefore:
+
+1. **Now:** a typed, in-process event map. Handlers are configured in options
+   and run after the write. Handler failures are isolated through `onError`
+   and never fail the write.
+2. **Later (webhooks):** an outbox table (`crmOutbox`) written in the same
+   adapter transaction as the change, plus a delivery worker. This gives
+   at-least-once delivery without a message broker. It needs adapter
+   transaction support, which varies by adapter ❓.
+3. **Later (automations):** declarative rules that subscribe to event names.
+   They are a separate module built on the same map.
+
+Event payloads must stay serializable, so they can be persisted to an outbox
+unchanged.
+
+## What is intentionally not extensible yet
+
+- No plugin-of-the-plugin system (third-party CRM modules). The module contract
+  is internal until it stabilizes.
+- No runtime registration. Modules are a static list, so the schema is
+  deterministic for migrations.

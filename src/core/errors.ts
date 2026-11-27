@@ -1,0 +1,54 @@
+/**
+ * Error codes and error classes of the CRM plugin.
+ *
+ * This file must stay free of server-only imports: it is shared by the
+ * server plugin and by `crmClient()`.
+ */
+
+/** Shape-compatible with Better Auth's `RawError` (`{ code, message }`). */
+export interface CrmRawError<K extends string = string> {
+  readonly code: K;
+  message: string;
+}
+
+/**
+ * Local equivalent of Better Auth's `defineErrorCodes`.
+ *
+ * Better Auth's helper lives in `@better-auth/core`, which is not a public
+ * dependency of this package. The output shape is identical, so the result is
+ * a valid `$ERROR_CODES` value for both server and client plugins.
+ *
+ * Keys are restricted to UPPER_SNAKE_CASE at the type level.
+ */
+export function defineCrmErrorCodes<const T extends Record<Uppercase<string>, string>>(
+  codes: T,
+): { [K in keyof T & string]: CrmRawError<K> } {
+  const result: Record<string, CrmRawError> = {};
+  for (const [code, message] of Object.entries(codes)) {
+    result[code] = { code, message };
+  }
+  return result as { [K in keyof T & string]: CrmRawError<K> };
+}
+
+/**
+ * Error codes returned by CRM endpoints.
+ *
+ * Only codes that are referenced by existing code are listed. New modules add
+ * their codes here when they are implemented, so the client-visible error
+ * contract never advertises behavior that does not exist.
+ */
+export const CRM_ERROR_CODES = defineCrmErrorCodes({
+  FORBIDDEN: "You are not allowed to perform this CRM action",
+  INVALID_SUBJECT: "Exactly one of userId or organizationId must be provided",
+  INVALID_LIFECYCLE_STAGE: "Unknown lifecycle stage",
+});
+
+export type CrmErrorCode = keyof typeof CRM_ERROR_CODES;
+
+/**
+ * Thrown synchronously (from `crm()`) or during Better Auth initialization
+ * when the plugin configuration is invalid. Never thrown at request time.
+ */
+export class CrmConfigurationError extends Error {
+  override readonly name = "CrmConfigurationError";
+}

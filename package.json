@@ -1,0 +1,84 @@
+{
+  "name": "better-auth-crm",
+  "version": "0.0.0",
+  "description": "Headless, framework-agnostic and database-agnostic CRM / customer relationship layer for Better Auth.",
+  "keywords": [
+    "better-auth",
+    "better-auth-plugin",
+    "crm",
+    "customer",
+    "headless",
+    "typescript"
+  ],
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gosiedigital/better-auth-crm.git"
+  },
+  "bugs": {
+    "url": "https://github.com/gosiedigital/better-auth-crm/issues"
+  },
+  "homepage": "https://github.com/gosiedigital/better-auth-crm#readme",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./client": {
+      "types": "./dist/client/index.d.ts",
+      "default": "./dist/client/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "dev": "tsdown --watch",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "format": "biome format --write .",
+    "format:check": "biome format .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:types": "vitest run --typecheck.only",
+    "test:coverage": "vitest run --coverage",
+    "check:package": "publint --strict && attw --pack . --profile esm-only",
+    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm check:package",
+    "changeset": "changeset",
+    "version-packages": "changeset version",
+    "release": "pnpm build && changeset publish",
+    "prepublishOnly": "pnpm build"
+  },
+  "peerDependencies": {
+    "better-auth": "^1.7.0"
+  },
+  "dependencies": {
+    "zod": "^4.5.4"
+  },
+  "devDependencies": {
+    "@arethetypeswrong/cli": "^0.18.5",
+    "@biomejs/biome": "^2.6.9",
+    "@changesets/cli": "^3.0.3",
+    "@types/node": "^22.20.7",
+    "better-auth": "^1.7.28",
+    "publint": "^0.3.25",
+    "tsdown": "^0.23.7",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
+  },
+  "packageManager": "pnpm@10.28.0",
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}

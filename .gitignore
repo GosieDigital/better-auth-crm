@@ -1,0 +1,16 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+*.tgz
+.DS_Store
+.env
+.env.*
+!.env.example
+*.log
+*.sqlite
+*.db
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/

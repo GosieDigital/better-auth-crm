@@ -1,0 +1,21 @@
+# Architecture Decision Records
+
+We record significant decisions as ADRs, using the format in
+[template.md](template.md): context, decision, consequences. ADRs are
+immutable once accepted. To change a decision, add a new ADR that supersedes
+the old one.
+
+| #                                                       | Title                                                | Status       |
+| ------------------------------------------------------- | ---------------------------------------------------- | ------------ |
+| [0001](0001-record-architecture-decisions.md)           | Record architecture decisions                        | Accepted     |
+| [0002](0002-headless.md)                                | The plugin is headless                               | Accepted     |
+| [0003](0003-framework-agnostic.md)                      | Framework agnosticism                                | Accepted     |
+| [0004](0004-database-agnostic.md)                       | Database agnosticism                                 | Accepted     |
+| [0005](0005-prefer-better-auth-abstractions.md)         | Prefer Better Auth's own abstractions                | Accepted     |
+| [0006](0006-standalone-package.md)                      | Start as a standalone npm package                    | Accepted     |
+| [0007](0007-modular-architecture.md)                    | Modular architecture with a static module registry   | Accepted     |
+| [0008](0008-custom-attribute-storage.md)                | Custom attribute storage                             | **Proposed** |
+| [0009](0009-mvp-scope.md)                               | MVP scope and explicit non-goals                     | Accepted     |
+| [0010](0010-crm-model-naming-and-subject-references.md) | CRM model naming and subject references              | Accepted     |
+| [0011](0011-secure-by-default-authorization.md)         | Secure-by-default authorization and two API surfaces | Accepted     |
+| [0012](0012-tooling.md)                                 | Tooling choices                                      | Accepted     |

@@ -1,0 +1,114 @@
+# API design (proposed)
+
+> **Status:** Proposal. Nothing on this page is implemented except plugin
+> registration, the configuration and the client plugin shell. Examples marked
+> ⏳ are design targets.
+
+## Setup (✅ works today)
+
+```ts
+import { betterAuth } from "better-auth";
+import { crm } from "better-auth-crm";
+
+export const auth = betterAuth({
+  plugins: [crm({ contacts: true, activities: true, notes: true, tags: true })],
+});
+```
+
+## A correction to the initial sketch
+
+The early sketch used a namespaced server API: `auth.api.crm.getContact(...)`.
+**Better Auth does not namespace server endpoints.** Every plugin's
+`endpoints` object is merged into one flat `auth.api` object, so keys must be
+globally unique. The **client**, however, _is_ namespaced, by path:
+`/crm/contact/get` becomes `authClient.crm.contact.get()`.
+
+The resulting conventions are:
+
+| Surface                   | Convention                 | Example                           |
+| ------------------------- | -------------------------- | --------------------------------- |
+| Endpoint key / `auth.api` | `crm` + Verb + Noun        | `auth.api.crmGetContact(...)`     |
+| HTTP path                 | `/crm/<resource>/<action>` | `POST /crm/note/create`           |
+| Client                    | Derived from the path      | `authClient.crm.note.create(...)` |
+
+## Two surfaces
+
+|               | HTTP endpoints                           | Server-only endpoints                     |
+| ------------- | ---------------------------------------- | ----------------------------------------- |
+| Created with  | `createAuthEndpoint(crmPath("/…"), …)`   | `createAuthEndpoint.serverOnly(…)`        |
+| Reachable via | `auth.handler`, `authClient`, `auth.api` | `auth.api` only                           |
+| Auth          | session + `authorize` policy             | trusted caller                            |
+| Typical use   | Admin UIs, self-service profile          | Tracking from backend code, imports, jobs |
+
+## Proposed endpoints ⏳
+
+```ts
+// Server-only: trusted backend code
+await auth.api.crmTrackActivity({
+  body: {
+    userId: "user_123", // or organizationId
+    type: "feature_used",
+    properties: { feature: "analytics" },
+    occurredAt: new Date(), // optional
+  },
+});
+
+// HTTP (session + authorize): also callable server-side with headers
+await auth.api.crmGetContact({ query: { userId: "user_123" }, headers });
+await auth.api.crmAddNote({
+  body: { userId: "user_123", content: "Interested in enterprise features" },
+  headers,
+});
+
+// Client
+await authClient.crm.contact.get({ query: { userId: "user_123" } });
+await authClient.crm.note.create({ userId: "user_123", content: "…" });
+```
+
+| Key                                                                | Path                   | Method   | Surface     | Action            |
+| ------------------------------------------------------------------ | ---------------------- | -------- | ----------- | ----------------- |
+| `crmGetContact`                                                    | `/crm/contact/get`     | GET      | http        | `contact:read`    |
+| `crmListContacts`                                                  | `/crm/contact/list`    | GET      | http        | ❓ `contact:list` |
+| `crmUpdateContact`                                                 | `/crm/contact/update`  | POST     | http        | `contact:update`  |
+| `crmGetAccount` / `crmUpdateAccount`                               | `/crm/account/*`       | GET/POST | http        | `account:*`       |
+| `crmTrackActivity`                                                 | (none)                 | n/a      | server-only | n/a               |
+| `crmCreateActivity`                                                | `/crm/activity/create` | POST     | http        | `activity:create` |
+| `crmListActivities`                                                | `/crm/activity/list`   | GET      | http        | `activity:read`   |
+| `crmAddNote` / `crmUpdateNote` / `crmDeleteNote` / `crmListNotes`  | `/crm/note/*`          |          | http        | `note:*`          |
+| `crmCreateTag` / `crmAssignTag` / `crmUnassignTag` / `crmListTags` | `/crm/tag/*`           |          | http        | `tag:*`           |
+
+## Conventions
+
+1. **Subjects are addressed by Better Auth identity.** Use `{ userId }` or
+   `{ organizationId }`, exactly one (`crmSubjectSchema`). CRM row ids appear
+   only for CRM-owned entities, such as notes and tags.
+2. **Reads use `GET` + `query`, writes use `POST` + `body`.** This matches
+   first-party plugins.
+3. **Lists** take `{ limit ≤ 100, cursor }` and return `{ items, nextCursor }`.
+   Cursors are opaque.
+4. **Errors** use `APIError` with codes from `CRM_ERROR_CODES`, so clients
+   can match on `error.code`.
+5. **Lazy contacts** ❓: writes to a user without a `crmContact` create one
+   (upsert semantics), so callers never need a separate "create contact" step.
+6. **Timestamps** are `Date` objects on the server and ISO strings over HTTP,
+   as in Better Auth itself.
+
+## Unresolved design questions ❓
+
+1. **Conditional endpoint typing.** Should disabled modules disappear from
+   `auth.api`'s type, or should they be present and return
+   `MODULE_DISABLED`? See [type-system.md](../architecture/type-system.md).
+2. **`track` throughput.** Is a synchronous adapter write per event acceptable?
+   Should there be a batch variant (`crmTrackActivities`)?
+3. **Listing authorization.** Listing needs its own action and filtered
+   results (see [multi-tenancy.md](../architecture/multi-tenancy.md)).
+4. **Contact provisioning.** Should contacts be created lazily, through a
+   database hook on `user.create`, or both? This decides whether segments
+   see every user.
+5. **Endpoint naming.** `crmGetContact` versus `getCrmContact`. The prefix
+   form was chosen for sorting and grep-ability, and is open to feedback
+   before 0.1.
+6. **Self-service endpoints.** Should there be an endpoint like "get my own
+   contact" without passing `userId`, so the policy can stay simpler?
+7. **OpenAPI.** Endpoints should carry `metadata.openapi`, so Better Auth's
+   `openAPI()` plugin documents them.
