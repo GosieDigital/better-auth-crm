@@ -15,6 +15,7 @@ import { type CrmEventMap, emitCrmEvent } from "../../core/events";
 import type { ResolvedLifecycleModel } from "../../core/lifecycle/configuration";
 import { checkTransition } from "../../core/lifecycle/transitions";
 import type { CrmPage } from "../../core/listing";
+import { applyCrmDeleteActions } from "../../core/relationships";
 import { CRM_MODELS } from "../../core/schema";
 import type { CrmCompanyBase } from "./types";
 
@@ -269,33 +270,17 @@ export async function updateCompany(
   return updated;
 }
 
-/** Records that point at a company and are **detached** (not deleted) with it. */
-function detachedModels(access: CrmAccess): string[] {
-  const { modules } = access.options;
-  return [
-    ...(modules.contacts ? [CRM_MODELS.contact] : []),
-    ...(modules.deals ? [CRM_MODELS.deal] : []),
-  ];
-}
-
-/** Rows that belong to the company and are deleted with it. */
-function dependentModels(access: CrmAccess): string[] {
-  const { modules } = access.options;
-  return [
-    ...(modules.activities ? [CRM_MODELS.activity] : []),
-    ...(modules.notes ? [CRM_MODELS.note] : []),
-    ...(modules.tags ? [CRM_MODELS.companyTag] : []),
-  ];
-}
-
 /**
- * Hard delete, in one transaction:
+ * Hard delete, in one transaction, applying the schema's declared `onDelete`
+ * actions for companies (`applyCrmDeleteActions`):
  * - contacts and deals of the company are **kept** and detached
- *   (`companyId = null`), restricted to the same scope;
- * - the company's own activities, notes and tag assignments are deleted;
+ *   (`companyId`: `set null`), restricted to the same scope;
+ * - the company's own activities, notes and tag assignments are deleted
+ *   (`cascade`);
  * - then the company itself.
- * Done explicitly rather than via `ON DELETE` rules, which the memory and
- * MongoDB adapters do not enforce. Better Auth users are untouched.
+ * Done explicitly rather than relying on the database's foreign keys, which
+ * the memory and MongoDB adapters do not enforce. Better Auth users are
+ * untouched.
  */
 export async function deleteCompany(
   access: CrmAccess,
@@ -307,16 +292,11 @@ export async function deleteCompany(
     action: "company:delete",
   });
   await access.adapter.transaction(async (trx: DBTransactionAdapter) => {
-    for (const model of detachedModels(access)) {
-      await trx.updateMany({
-        model,
-        where: [{ field: "companyId", value: company.id }, ...crmScopeWhere(access)],
-        update: { companyId: null },
-      });
-    }
-    for (const model of dependentModels(access)) {
-      await trx.deleteMany({ model, where: [{ field: "companyId", value: company.id }] });
-    }
+    await applyCrmDeleteActions(trx, access.options, {
+      model: CRM_MODELS.company,
+      id: company.id,
+      scopeId: company.scopeId,
+    });
     await trx.delete({
       model: CRM_MODELS.company,
       where: [{ field: "id", value: company.id }, ...crmScopeWhere(access)],

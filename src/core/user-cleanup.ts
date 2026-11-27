@@ -1,37 +1,24 @@
 import type { DBAdapter } from "better-auth/types";
 import type { ResolvedCrmOptions } from "./options";
-import { CRM_MODELS } from "./schema";
+import { applyCrmDeleteActions } from "./relationships";
 
 /**
- * Clears every CRM reference to a deleted Better Auth user across all
- * scopes: a contact's identity link (`linkedUserId`) and the operator
- * assignment (`ownerUserId`) of contacts and companies. The records
- * themselves are kept: deleting an authentication identity never deletes
- * CRM data.
+ * Clears every CRM reference to a deleted Better Auth user, across all
+ * scopes: every field the CRM schema declares as `references: user` with
+ * `set null` — a contact's identity link (`linkedUserId`), operator
+ * assignments (`ownerUserId` of contacts, companies and deals), activity
+ * actors and note authors. The records themselves are kept: deleting an
+ * authentication identity never deletes CRM data (references to `user`
+ * cannot `cascade`, see core/relationships.ts).
  *
- * SQL adapters that enforce the `set null` foreign keys have already done
- * this; the hook makes the behavior identical on adapters that do not
- * (memory, MongoDB, SQLite without foreign-key enforcement).
+ * SQL adapters that enforce the foreign keys have already done this; the hook
+ * makes the behavior identical on adapters that do not (memory, MongoDB,
+ * SQLite without foreign-key enforcement).
  */
 export async function clearDeletedUserReferences(
-  adapter: Pick<DBAdapter, "updateMany">,
+  adapter: Pick<DBAdapter, "deleteMany" | "updateMany">,
   options: ResolvedCrmOptions,
   userId: string,
 ): Promise<void> {
-  const references = [
-    ...(options.modules.contacts
-      ? [
-          { model: CRM_MODELS.contact, field: "linkedUserId" },
-          { model: CRM_MODELS.contact, field: "ownerUserId" },
-        ]
-      : []),
-    ...(options.modules.companies ? [{ model: CRM_MODELS.company, field: "ownerUserId" }] : []),
-  ];
-  for (const { model, field } of references) {
-    await adapter.updateMany({
-      model,
-      where: [{ field, value: userId }],
-      update: { [field]: null },
-    });
-  }
+  await applyCrmDeleteActions(adapter, options, { model: "user", id: userId, scopeId: null });
 }

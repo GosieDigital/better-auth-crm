@@ -47,9 +47,11 @@
     contacts and companies names a CRM operator, never an identity. Every
     change needs `contact:assign` / `company:assign`, and the policy sees the
     assignee as `targetUserId` (check that it belongs to the scope).
-12. **Relationships stay inside one scope.** A contact's `companyId` must
+12. **Relationships stay inside one scope, and deletes never orphan them.** A contact's `companyId` must
     reference a readable company of the same scope; deleting a company
     detaches its contacts and deals instead of deleting them
-    ([companies.md](companies.md)).
+    ([companies.md](companies.md)). Every declared reference's `onDelete`
+    action is applied explicitly on every adapter, and references to Better
+    Auth users can only be `set null` ([relationships.md](relationships.md)).
 
 Please report vulnerabilities as described in [SECURITY.md](../../SECURITY.md).

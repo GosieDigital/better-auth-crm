@@ -320,6 +320,29 @@ export async function assertCrmReference<T extends CrmEntityType>(
 }
 
 /**
+ * Re-checks, **inside a write's transaction**, that a referenced CRM record
+ * (already validated and authorized with `assertCrmReference`) still exists
+ * in the access's scope. Closes the window in which a concurrent delete could
+ * remove it between the check and the write, on adapters whose transactions
+ * isolate writes (SQLite; on Postgres/MySQL the foreign key is the final
+ * guard). Does not consult the policy: authorization already happened outside
+ * the transaction. Throws `BAD_REQUEST` / `INVALID_REFERENCE`.
+ */
+export async function assertCrmRecordInScope(
+  adapter: Pick<DBAdapter, "findOne">,
+  access: CrmAccess,
+  target: { type: CrmEntityType; id: string },
+): Promise<void> {
+  const record = await adapter.findOne<{ id: string; scopeId: string }>({
+    model: ENTITY[target.type].model,
+    where: [{ field: "id", value: target.id }, ...crmScopeWhere(access)],
+  });
+  if (!record || record.scopeId !== access.scopeId) {
+    throw APIError.from("BAD_REQUEST", CRM_ERROR_CODES.INVALID_REFERENCE);
+  }
+}
+
+/**
  * Validates a reference to a Better Auth user (an owner or a linked user):
  * the user must exist. Otherwise `BAD_REQUEST` / `INVALID_REFERENCE`. Reads
  * only the id; no authentication data is copied.

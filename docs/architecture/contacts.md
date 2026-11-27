@@ -191,7 +191,9 @@ scopes and any linked or owning **Better Auth user are kept**.
 
 Contacts are never deleted with a user. `linkedUserId` and `ownerUserId` are
 `set null` foreign keys, and the plugin's `user.delete.after` database hook
-clears them on adapters that do not enforce foreign keys. No `contact.unlinked`
+clears them — and every other CRM reference to the user (company and deal
+owners, note authors, activity actors) — on adapters that do not enforce
+foreign keys ([relationships.md](relationships.md)). No `contact.unlinked`
 event is emitted in that case.
 
 ## Authorization

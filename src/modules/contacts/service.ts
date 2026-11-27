@@ -2,6 +2,7 @@ import { APIError } from "better-auth/api";
 import type { DBTransactionAdapter, Where } from "better-auth/types";
 import {
   assertBetterAuthUser,
+  assertCrmRecordInScope,
   assertCrmReference,
   authorizeCrmAction,
   type CrmAccess,
@@ -17,6 +18,7 @@ import { type CrmEventMap, emitCrmEvent } from "../../core/events";
 import type { ResolvedLifecycleModel } from "../../core/lifecycle/configuration";
 import { checkTransition } from "../../core/lifecycle/transitions";
 import type { CrmPage } from "../../core/listing";
+import { applyCrmDeleteActions } from "../../core/relationships";
 import { CRM_MODELS } from "../../core/schema";
 import type { CrmContactBase } from "./types";
 import { hasContactIdentifier } from "./validation";
@@ -192,6 +194,9 @@ export async function createContact(
   const { lifecycleStage: _ignored, ...fields } = data;
 
   const contact = await access.adapter.transaction(async (trx) => {
+    if (data.companyId !== undefined) {
+      await assertCrmRecordInScope(trx, access, { type: "company", id: data.companyId });
+    }
     const created = await trx.create<Record<string, unknown>, StoredContact>({
       model: CRM_MODELS.contact,
       data: {
@@ -360,6 +365,9 @@ export async function updateContact(
 
   const actorUserId = actorOf(access);
   const updated = await access.adapter.transaction(async (trx) => {
+    if (companyChanged && data.companyId) {
+      await assertCrmRecordInScope(trx, access, { type: "company", id: data.companyId });
+    }
     const contact = await updateInScope(trx, access, current.id, update);
     const base = { scopeId: access.scopeId, contactId: contact.id, actorUserId };
     const fields = changes.filter((field) => field !== "lifecycleStage");
@@ -488,22 +496,12 @@ export async function unlinkContactUser(
   return unlinked;
 }
 
-/** Rows that reference a contact, per enabled module. */
-function dependentModels(access: CrmAccess): { model: string; field: string }[] {
-  const { modules } = access.options;
-  return [
-    ...(modules.activities ? [{ model: CRM_MODELS.activity, field: "contactId" }] : []),
-    ...(modules.notes ? [{ model: CRM_MODELS.note, field: "contactId" }] : []),
-    ...(modules.tags ? [{ model: CRM_MODELS.contactTag, field: "contactId" }] : []),
-    ...(modules.deals ? [{ model: CRM_MODELS.dealContact, field: "contactId" }] : []),
-  ];
-}
-
 /**
- * Hard delete. Dependent rows (activities, notes, tag assignments, deal
- * links) are deleted explicitly in the same transaction, so the result does
- * not depend on the database enforcing `ON DELETE CASCADE` (memory and
- * MongoDB adapters do not). Deals, tags, companies, the scope and any linked
+ * Hard delete. The schema's declared `onDelete` actions for contacts
+ * (activities, notes, tag assignments and deal links: `cascade`) are applied
+ * explicitly in the same transaction (`applyCrmDeleteActions`), so the result
+ * does not depend on the database enforcing foreign keys (memory and MongoDB
+ * adapters do not). Deals, tags, companies, the scope and any linked
  * or owning Better Auth user are untouched.
  */
 export async function deleteContact(
@@ -516,9 +514,11 @@ export async function deleteContact(
     action: "contact:delete",
   });
   await access.adapter.transaction(async (trx: DBTransactionAdapter) => {
-    for (const { model, field } of dependentModels(access)) {
-      await trx.deleteMany({ model, where: [{ field, value: contact.id }] });
-    }
+    await applyCrmDeleteActions(trx, access.options, {
+      model: CRM_MODELS.contact,
+      id: contact.id,
+      scopeId: contact.scopeId,
+    });
     await trx.delete({
       model: CRM_MODELS.contact,
       where: [{ field: "id", value: contact.id }, ...crmScopeWhere(access)],
