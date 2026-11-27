@@ -648,6 +648,39 @@ describe.each(getTestAdapters())("companies API on %s", (adapter) => {
       ]);
     });
 
+    it("keeps the company on unrelated updates and leaves it intact when the contact is deleted", async () => {
+      const { auth, headers, acme } = await withCompanies();
+      const contact = await auth.api.crmCreateContact({
+        body: { firstName: "Ada", companyId: acme.id },
+        headers,
+      });
+      const updated = await auth.api.crmUpdateContact({
+        body: { contactId: contact.id, jobTitle: "CTO", firstName: "Ada L." },
+        headers,
+      });
+      expect(updated).toMatchObject({ jobTitle: "CTO", companyId: acme.id });
+      await auth.api.crmDeleteContact({ body: { contactId: contact.id }, headers });
+      await expect(
+        auth.api.crmGetCompany({ query: { companyId: acme.id }, headers }),
+      ).resolves.toMatchObject({ id: acme.id, name: "Acme" });
+    });
+
+    it("lets a contact be detached without read access to its company", async () => {
+      const { auth, db, admin } = await setup(({ action }) => action.startsWith("contact:"));
+      const headers = admin.as("tenant-a");
+      const hidden = await db.create<Record<string, unknown>, { id: string }>({
+        model: CRM_MODELS.company,
+        data: { scopeId: "tenant-a", name: "Hidden" },
+      });
+      const contact = await db.create<Record<string, unknown>, { id: string }>({
+        model: CRM_MODELS.contact,
+        data: { scopeId: "tenant-a", firstName: "Ada", companyId: hidden.id },
+      });
+      await expect(
+        auth.api.crmUpdateContact({ body: { contactId: contact.id, companyId: null }, headers }),
+      ).resolves.toMatchObject({ companyId: null });
+    });
+
     it("rejects missing and cross-scope companies", async () => {
       const { auth, headers, acme, foreign } = await withCompanies();
       const contact = await auth.api.crmCreateContact({
