@@ -7,29 +7,34 @@ import {
   type CrmAuthorizeContext,
   type CrmEntityType,
   type CrmOrganizationMember,
-  type CrmSubjectRef,
   isCrmAuthorized,
 } from "../permissions/authorize";
 import type { CrmAction } from "../permissions/statements";
 import { CRM_ERROR_CODES, type CrmRawError } from "./errors";
+import { type CrmPage, crmListWhere, findCrmPage } from "./listing";
 import type { CrmModuleId } from "./module";
 import type { ResolvedCrmOptions } from "./options";
 import { CRM_MODELS } from "./schema";
+import { CRM_DEFAULT_SCOPE_ID, isValidScopeId } from "./scope";
 
 /**
- * Tenant-scoped access to CRM records — the single place where endpoints
- * combine "who is calling", "which tenant does the record belong to" and the
- * `authorize` policy. See docs/architecture/crm-api-foundation.md.
+ * Scoped access to CRM records — the single place where endpoints combine
+ * "who is calling", "which CRM scope is the request in" and the `authorize`
+ * policy. See docs/architecture/crm-api-foundation.md and ADR 0019.
  *
  * Rules encoded here:
  * - The caller is explicit: `trusted` (server-only endpoints, no policy) or
  *   `session` (HTTP endpoints, policy always consulted).
- * - A record's tenant (`subject`) is derived from the **stored** record, never
- *   from client input.
- * - Id-addressed records that are missing *or* denied produce the same
- *   `<ENTITY>_NOT_FOUND` error, so ids cannot be probed.
- * - Subject-addressed and collection actions are authorized **before** any
- *   database read (`FORBIDDEN`).
+ * - Every access carries one **scope**, resolved server-side (session) or
+ *   validated (trusted). Every record lookup adds `scopeId = scope` to its
+ *   `where`, so records of other scopes are never loaded.
+ * - Authentication identity is not CRM identity: no lookup derives a scope
+ *   or an authorization decision from a Better Auth user or organization id
+ *   in the input.
+ * - Id-addressed records that are missing, in another scope *or* denied
+ *   produce the same `<ENTITY>_NOT_FOUND` error, so ids cannot be probed.
+ * - Collection and create actions are authorized against the scope **before**
+ *   any database read (`FORBIDDEN`).
  */
 
 type SessionPair = { user: User; session: Session };
@@ -40,12 +45,15 @@ export interface CrmAccess {
   adapter: DBAdapter;
   options: ResolvedCrmOptions;
   caller: CrmCaller;
-  /** `ctx.context.hasPlugin("organization")`. */
-  hasOrganizationPlugin: boolean;
+  /** CRM scope every read and write of this access is constrained to. */
+  scopeId: string;
+  /** Cached `member` lookups of the caller (always `null` for trusted callers). */
+  getOrganizationMember: (organizationId: string) => Promise<CrmOrganizationMember | null>;
 }
 
 /** The parts of a Better Auth endpoint context the access layer reads. */
 export interface CrmEndpointContextLike {
+  headers?: Headers | undefined;
   context: {
     adapter: DBAdapter;
     session?: SessionPair | null;
@@ -53,38 +61,81 @@ export interface CrmEndpointContextLike {
   };
 }
 
+function memberLookup(ctx: CrmEndpointContextLike, userId: string | null) {
+  const cache = new Map<string, Promise<CrmOrganizationMember | null>>();
+  const hasOrganizationPlugin = ctx.context.hasPlugin("organization");
+  return (organizationId: string): Promise<CrmOrganizationMember | null> => {
+    if (!hasOrganizationPlugin || userId === null) return Promise.resolve(null);
+    let pending = cache.get(organizationId);
+    if (!pending) {
+      // Same lookup Better Auth's `requireOrgRole` middleware performs.
+      pending = ctx.context.adapter.findOne<CrmOrganizationMember>({
+        model: "member",
+        where: [
+          { field: "userId", value: userId },
+          { field: "organizationId", value: organizationId },
+        ],
+      });
+      cache.set(organizationId, pending);
+    }
+    return pending;
+  };
+}
+
 /**
  * Access for **HTTP** endpoints (`use: [sessionMiddleware]`). Throws
  * `UNAUTHORIZED` if no session is present — defense in depth should an
- * endpoint forget the middleware.
+ * endpoint forget the middleware — and `FORBIDDEN` / `SCOPE_NOT_RESOLVED`
+ * if the configured scope resolver returns no scope.
  */
-export function crmSessionAccess(
+export async function crmSessionAccess(
   ctx: CrmEndpointContextLike,
   options: ResolvedCrmOptions,
-): CrmAccess {
+): Promise<CrmAccess> {
   const session = ctx.context.session;
   if (!session?.user?.id) throw APIError.from("UNAUTHORIZED", CRM_ERROR_CODES.UNAUTHORIZED);
+  const getOrganizationMember = memberLookup(ctx, session.user.id);
+  const scopeId = await options.scope.resolve({
+    session,
+    headers: ctx.headers,
+    getOrganizationMember,
+  });
+  if (!isValidScopeId(scopeId)) {
+    throw APIError.from("FORBIDDEN", CRM_ERROR_CODES.SCOPE_NOT_RESOLVED);
+  }
   return {
     adapter: ctx.context.adapter,
     options,
     caller: { kind: "session", session },
-    hasOrganizationPlugin: ctx.context.hasPlugin("organization"),
+    scopeId,
+    getOrganizationMember,
   };
 }
 
 /**
  * Access for **server-only** endpoints (`SERVER_ONLY_METADATA`, no HTTP
  * route). The policy is not consulted; record lookups are still scoped.
+ *
+ * The scope is explicit input from trusted code: optional in single-scope
+ * mode (it must then be `CRM_DEFAULT_SCOPE_ID`), required when a scope
+ * resolver is configured. Otherwise `BAD_REQUEST` / `INVALID_SCOPE`.
  */
 export function crmTrustedAccess(
   ctx: CrmEndpointContextLike,
   options: ResolvedCrmOptions,
+  scopeId: string | undefined,
 ): CrmAccess {
+  const scope =
+    options.scope.mode === "single" ? (scopeId ?? CRM_DEFAULT_SCOPE_ID) : (scopeId ?? null);
+  const allowed =
+    isValidScopeId(scope) && (options.scope.mode === "resolved" || scope === CRM_DEFAULT_SCOPE_ID);
+  if (!allowed) throw APIError.from("BAD_REQUEST", CRM_ERROR_CODES.INVALID_SCOPE);
   return {
     adapter: ctx.context.adapter,
     options,
     caller: { kind: "trusted" },
-    hasOrganizationPlugin: ctx.context.hasPlugin("organization"),
+    scopeId: scope,
+    getOrganizationMember: memberLookup(ctx, null),
   };
 }
 
@@ -111,31 +162,7 @@ const ENTITY: {
   deal: { model: CRM_MODELS.deal, module: "deals", notFound: CRM_ERROR_CODES.DEAL_NOT_FOUND },
 };
 
-interface ActionTarget {
-  action: CrmAction;
-  subject?: CrmSubjectRef | undefined;
-  entity?: CrmAuthorizeContext["entity"];
-}
-
-function memberLookup(access: CrmAccess, userId: string) {
-  const cache = new Map<string, Promise<CrmOrganizationMember | null>>();
-  return (organizationId: string): Promise<CrmOrganizationMember | null> => {
-    if (!access.hasOrganizationPlugin) return Promise.resolve(null);
-    let pending = cache.get(organizationId);
-    if (!pending) {
-      // Same lookup Better Auth's `requireOrgRole` middleware performs.
-      pending = access.adapter.findOne<CrmOrganizationMember>({
-        model: "member",
-        where: [
-          { field: "userId", value: userId },
-          { field: "organizationId", value: organizationId },
-        ],
-      });
-      cache.set(organizationId, pending);
-    }
-    return pending;
-  };
-}
+type ActionTarget = Pick<CrmAuthorizeContext, "action" | "entity" | "targetUserId">;
 
 async function isAllowed(access: CrmAccess, target: ActionTarget): Promise<boolean> {
   const { caller } = access;
@@ -143,50 +170,85 @@ async function isAllowed(access: CrmAccess, target: ActionTarget): Promise<boole
   return isCrmAuthorized(access.options.authorize, {
     action: target.action,
     session: caller.session,
-    ...(target.subject ? { subject: target.subject } : {}),
+    scope: access.scopeId,
     ...(target.entity ? { entity: target.entity } : {}),
-    getOrganizationMember: memberLookup(access, caller.session.user.id),
+    ...(target.targetUserId !== undefined ? { targetUserId: target.targetUserId } : {}),
+    getOrganizationMember: access.getOrganizationMember,
   });
 }
 
+/** `where` clause that confines a query to the access's scope. */
+export function crmScopeWhere(access: CrmAccess): Where[] {
+  return [{ field: "scopeId", value: access.scopeId, operator: "eq", connector: "AND" }];
+}
+
 /**
- * Authorizes an action that needs no stored record to decide: a
- * subject-addressed operation (`{ userId }` / `{ organizationId }` from input)
- * or a collection action (`deal:list`). Throws `FORBIDDEN`. Call it before
- * reading the database.
+ * Reads one page of a CRM model **confined to the access's scope**: the scope
+ * clause is always prepended and the explicit equality `filters` are AND-ed
+ * after it, so no caller can forget or widen the scope. `where` holds extra
+ * AND-only clauses (e.g. date ranges). Every list endpoint must use this
+ * instead of calling `findCrmPage` directly.
  */
-export async function authorizeCrmAction(
+export async function findCrmScopedPage<T>(
   access: CrmAccess,
-  target: { action: CrmAction; subject?: CrmSubjectRef | undefined },
-): Promise<void> {
+  query: {
+    model: string;
+    filters?: Parameters<typeof crmListWhere>[1];
+    where?: Where[];
+    sortBy: { field: string; direction: "asc" | "desc" };
+    limit?: number | undefined;
+    cursor?: string | undefined;
+  },
+): Promise<CrmPage<T>> {
+  const extra = query.where ?? [];
+  if (extra.some((clause) => clause.connector === "OR")) {
+    throw new Error("findCrmScopedPage: extra clauses must not use the OR connector");
+  }
+  const page = await findCrmPage<T & { scopeId?: unknown }>(access.adapter, {
+    model: query.model,
+    where: [
+      ...crmListWhere(crmScopeWhere(access), query.filters),
+      ...extra.map((clause) => ({ ...clause, connector: "AND" as const })),
+    ],
+    sortBy: query.sortBy,
+    limit: query.limit,
+    cursor: query.cursor,
+  });
+  // Defense in depth: never return a row of another scope, even if an adapter ignored a clause.
+  if (page.items.some((item) => item.scopeId !== access.scopeId)) {
+    throw new Error("findCrmScopedPage: adapter returned a row outside the scope");
+  }
+  return page as CrmPage<T>;
+}
+
+/**
+ * Authorizes an action within the access's scope. Pass `entity` (a record
+ * already loaded through this module) for record-level checks and
+ * `targetUserId` for `contact:assign` / `contact:link`. Throws `FORBIDDEN`.
+ * For create and collection actions, call it before reading the database.
+ */
+export async function authorizeCrmAction(access: CrmAccess, target: ActionTarget): Promise<void> {
   if (!(await isAllowed(access, target))) {
     throw APIError.from("FORBIDDEN", CRM_ERROR_CODES.FORBIDDEN);
   }
 }
 
-/** Tenant of a stored record. Deals inherit it from their account, if any. */
-async function subjectOf<T extends CrmEntityType>(
-  access: CrmAccess,
+/** Policy-facing reference of a loaded record. */
+export function crmEntityRef<T extends CrmEntityType>(
   type: T,
   record: CrmEntityRecords[T],
-): Promise<CrmSubjectRef | undefined> {
-  switch (type) {
-    case "contact":
-      return { userId: (record as CrmContactBase).userId };
-    case "account":
-      return { organizationId: (record as CrmAccountBase).organizationId };
-    case "deal": {
-      const accountId = (record as CrmDealBase).accountId;
-      if (!accountId || !access.options.modules.accounts) return undefined;
-      const account = await access.adapter.findOne<CrmAccountBase>({
-        model: CRM_MODELS.account,
-        where: [{ field: "id", value: accountId }],
-      });
-      return account ? { organizationId: account.organizationId } : undefined;
-    }
-    default:
-      return undefined;
-  }
+): NonNullable<CrmAuthorizeContext["entity"]> {
+  const { ownerUserId, linkedUserId } = record as {
+    ownerUserId?: string | null;
+    linkedUserId?: string | null;
+  };
+  return {
+    type,
+    id: record.id,
+    scopeId: record.scopeId,
+    ...(ownerUserId !== undefined ? { ownerUserId } : {}),
+    ...(type === "contact" && linkedUserId !== undefined ? { linkedUserId } : {}),
+  };
 }
 
 async function loadAuthorized<T extends CrmEntityType>(
@@ -197,72 +259,52 @@ async function loadAuthorized<T extends CrmEntityType>(
   if (!access.options.modules[entity.module]) return null;
   const record = await access.adapter.findOne<CrmEntityRecords[T]>({
     model: entity.model,
-    where: target.where,
+    where: [...target.where, ...crmScopeWhere(access)],
   });
-  if (!record) return null;
+  // Defense in depth: never trust the adapter to have applied the scope clause.
+  if (!record || record.scopeId !== access.scopeId) return null;
   if (access.caller.kind === "trusted") return record;
-  const subject = await subjectOf(access, target.type, record);
-  const ownerUserId = (record as { ownerUserId?: string | null }).ownerUserId;
   const allowed = await isAllowed(access, {
     action: target.action,
-    subject,
-    entity: {
-      type: target.type,
-      id: record.id,
-      ...(ownerUserId !== undefined ? { ownerUserId } : {}),
-    },
+    entity: crmEntityRef(target.type, record),
   });
   return allowed ? record : null;
 }
 
 /**
- * Loads a CRM record by its id **and** authorizes `action` against the
- * record's own tenant. Missing and denied are indistinguishable:
- * both throw `NOT_FOUND` with the entity's `<ENTITY>_NOT_FOUND` code.
+ * Loads a CRM record by its id **within the access's scope** and authorizes
+ * `action` against the stored record. Missing, out-of-scope and denied are
+ * indistinguishable: all throw `NOT_FOUND` with `<ENTITY>_NOT_FOUND`.
  */
 export async function findCrmRecord<T extends CrmEntityType>(
   access: CrmAccess,
   target: { type: T; id: string; action: CrmAction },
 ): Promise<CrmEntityRecords[T]> {
-  const record = await loadAuthorized(access, {
+  return findCrmRecordWhere(access, {
     type: target.type,
     action: target.action,
     where: [{ field: "id", value: target.id }],
   });
+}
+
+/**
+ * Like `findCrmRecord`, addressed by another **unique-within-scope** field
+ * (e.g. a contact's `linkedUserId`). Same concealment rules.
+ */
+export async function findCrmRecordWhere<T extends CrmEntityType>(
+  access: CrmAccess,
+  target: { type: T; action: CrmAction; where: Where[] },
+): Promise<CrmEntityRecords[T]> {
+  const record = await loadAuthorized(access, target);
   if (!record) throw APIError.from("NOT_FOUND", ENTITY[target.type].notFound);
   return record;
 }
 
 /**
- * Loads the contact of a user / account of an organization — the preferred
- * way to address subjects. Authorizes against the input subject **before**
- * reading (`FORBIDDEN`), then throws `<ENTITY>_NOT_FOUND` if no record exists.
- */
-export async function findCrmSubjectRecord(
-  access: CrmAccess,
-  target: { subject: CrmSubjectRef; action: CrmAction },
-): Promise<CrmEntityRecords["contact"] | CrmEntityRecords["account"]> {
-  await authorizeCrmAction(access, target);
-  const type = "userId" in target.subject ? "contact" : "account";
-  const entity = ENTITY[type];
-  const record = access.options.modules[entity.module]
-    ? await access.adapter.findOne<CrmEntityRecords[typeof type]>({
-        model: entity.model,
-        where:
-          "userId" in target.subject
-            ? [{ field: "userId", value: target.subject.userId }]
-            : [{ field: "organizationId", value: target.subject.organizationId }],
-      })
-    : null;
-  if (!record) throw APIError.from("NOT_FOUND", entity.notFound);
-  return record;
-}
-
-/**
  * Validates a reference to another CRM record in a write (e.g. linking a
- * contact to a deal): the record must exist **and** the caller must be
- * allowed `action` on it. Otherwise `BAD_REQUEST` / `INVALID_REFERENCE` —
- * the same error for both cases.
+ * contact to a deal): the record must exist **in the same scope** and the
+ * caller must be allowed `action` on it. Otherwise `BAD_REQUEST` /
+ * `INVALID_REFERENCE` — the same error for every case.
  */
 export async function assertCrmReference<T extends CrmEntityType>(
   access: CrmAccess,
@@ -275,6 +317,19 @@ export async function assertCrmReference<T extends CrmEntityType>(
   });
   if (!record) throw APIError.from("BAD_REQUEST", CRM_ERROR_CODES.INVALID_REFERENCE);
   return record;
+}
+
+/**
+ * Validates a reference to a Better Auth user (an owner or a linked user):
+ * the user must exist. Otherwise `BAD_REQUEST` / `INVALID_REFERENCE`. Reads
+ * only the id; no authentication data is copied.
+ */
+export async function assertBetterAuthUser(access: CrmAccess, userId: string): Promise<void> {
+  const user = await access.adapter.findOne<{ id: string }>({
+    model: "user",
+    where: [{ field: "id", value: userId }],
+  });
+  if (!user) throw APIError.from("BAD_REQUEST", CRM_ERROR_CODES.INVALID_REFERENCE);
 }
 
 /**

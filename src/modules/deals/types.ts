@@ -11,6 +11,8 @@ export type DealStatus = "open" | "won" | "lost";
 
 export interface CrmDealBase {
   id: string;
+  /** CRM scope the deal belongs to. Never changes. */
+  scopeId: string;
   name: string;
   status: DealStatus;
   /** Integer amount in the currency's minor unit (e.g. cents). */
@@ -21,7 +23,7 @@ export interface CrmDealBase {
   /** Set when the deal enters a won/lost stage; cleared if it is reopened. */
   closedAt?: Date | null;
   description?: string | null;
-  /** Better Auth user responsible for the deal. */
+  /** Better Auth user (CRM operator) responsible for the deal. */
   ownerUserId?: string | null;
   /** Optional account; present only when the accounts module is enabled. */
   accountId?: string | null;
@@ -47,7 +49,16 @@ export interface CrmDealContact {
   createdAt: Date;
 }
 
-interface CreateDealFields {
+/**
+ * Server-only deal endpoints are called by trusted code, which names the
+ * scope explicitly. Optional in single-scope mode (defaults to `"default"`),
+ * required when a `scope` resolver is configured.
+ */
+interface TrustedScopeInput {
+  scopeId?: string;
+}
+
+interface CreateDealFields extends TrustedScopeInput {
   name: string;
   amount?: number;
   currency?: string;
@@ -75,7 +86,5 @@ export type CreateDealInput<M> = CreateDealFields & PipelineSelection<M>;
  * union of all pipelines' stages — the deal's pipeline is only known at
  * runtime, so the server validates the pairing.
  */
-export type MoveDealStageInput<M> = { dealId: string } & (
-  | PipelineStagePair<M>
-  | { pipeline?: undefined; stage: DealStageOf<M> }
-);
+export type MoveDealStageInput<M> = { dealId: string } & TrustedScopeInput &
+  (PipelineStagePair<M> | { pipeline?: undefined; stage: DealStageOf<M> });

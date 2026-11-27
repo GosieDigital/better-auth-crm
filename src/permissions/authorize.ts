@@ -5,21 +5,25 @@ import type { CrmAction } from "./statements";
 
 type Awaitable<T> = T | Promise<T>;
 
-/**
- * Reference to the Better Auth identity — the tenant — a CRM record belongs
- * to: a user (contacts) or an organization (accounts).
- */
-export type CrmSubjectRef = { userId: string } | { organizationId: string };
-
 /** CRM entities that can be addressed by their own row id. */
 export type CrmEntityType = "contact" | "account" | "deal";
 
-/** A specific CRM record targeted by an action, as loaded from the database. */
+/**
+ * A specific CRM record targeted by an action, as loaded from the database
+ * (never taken from client input).
+ */
 export interface CrmEntityRef {
   type: CrmEntityType;
   id: string;
-  /** Better Auth user responsible for the record (deals), when set. */
+  /** CRM scope the record belongs to. Always equal to the request's `scope`. */
+  scopeId: string;
+  /** Better Auth user (CRM operator) the record is assigned to, when set. */
   ownerUserId?: string | null;
+  /**
+   * Contacts only: Better Auth user this contact is linked to, when set. Use it
+   * for self-service policies ("a user may read the contact linked to them").
+   */
+  linkedUserId?: string | null;
 }
 
 /** Membership row of Better Auth's `organization` plugin. */
@@ -35,14 +39,18 @@ export interface CrmAuthorizeContext {
   /** Session of the caller. HTTP CRM endpoints always require one. */
   session: { user: User; session: Session };
   /**
-   * Tenant of the target. For subject-addressed input it is the input; for
-   * id-addressed records it is **derived from the stored record** (never from
-   * client input). Absent for collection-wide actions and for records not
-   * linked to a subject (e.g. a deal without an account).
+   * CRM scope of the request, resolved server-side (`scope` option). Records
+   * outside this scope are never loaded, so the policy never sees them.
    */
-  subject?: CrmSubjectRef;
+  scope: string;
   /** The record targeted, when the action concerns one existing record. */
   entity?: CrmEntityRef;
+  /**
+   * Better Auth user an action assigns or links: the new owner for
+   * `contact:assign` (`null` when unassigning), the user to link for
+   * `contact:link` (`null` when unlinking). Absent for other actions.
+   */
+  targetUserId?: string | null;
   /**
    * The caller's membership in `organizationId`, read from Better Auth's
    * `organization` plugin (`member` model). Resolves to `null` when the caller

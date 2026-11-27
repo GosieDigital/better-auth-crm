@@ -5,13 +5,14 @@
 | Architecture | [overview.md](architecture/overview.md)                                   | Layers, plugin structure, module boundaries, request flow                        |
 |              | [better-auth-integration.md](architecture/better-auth-integration.md)     | Which Better Auth APIs are used (verified), database abstraction strategy, risks |
 |              | [lifecycle.md](architecture/lifecycle.md)                                 | Configurable lifecycle models, stages, transitions, events, inference            |
+|              | [contacts.md](architecture/contacts.md)                                   | Contacts API: endpoints, filters, lifecycle, authorization, events, deletion     |
 |              | [deals.md](architecture/deals.md)                                         | Deal model, relationships, API, roadmap                                          |
 |              | [better-auth-compatibility.md](architecture/better-auth-compatibility.md) | Supported and tested Better Auth versions, API differences, peer range           |
 |              | [data-model.md](architecture/data-model.md)                               | Conceptual and current physical model                                            |
 |              | [module-conventions.md](architecture/module-conventions.md)               | How a module is laid out, where each concern lives                               |
 |              | [type-system.md](architecture/type-system.md)                             | Inference strategy and type-safety rules                                         |
 |              | [extensibility.md](architecture/extensibility.md)                         | Events, future webhooks/automations/integrations                                 |
-|              | [crm-api-foundation.md](architecture/crm-api-foundation.md)               | Endpoint contract: authorization, tenant scope, validation, errors, lists        |
+|              | [crm-api-foundation.md](architecture/crm-api-foundation.md)               | Endpoint contract: authorization, CRM scope, validation, errors, lists           |
 |              | [multi-tenancy.md](architecture/multi-tenancy.md)                         | Tenancy model and isolation rules                                                |
 |              | [security.md](architecture/security.md)                                   | Authorization and security principles                                            |
 |              | [testing.md](architecture/testing.md)                                     | Test layers, adapter matrix, conventions                                         |

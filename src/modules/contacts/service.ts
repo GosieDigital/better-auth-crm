@@ -1,0 +1,497 @@
+import { APIError } from "better-auth/api";
+import type { DBTransactionAdapter, Where } from "better-auth/types";
+import {
+  assertBetterAuthUser,
+  authorizeCrmAction,
+  type CrmAccess,
+  crmEntityRef,
+  crmScopeWhere,
+  findCrmRecord,
+  findCrmRecordWhere,
+  findCrmScopedPage,
+} from "../../core/access";
+import { CRM_ACTIVITY_TYPES, recordActivity } from "../../core/activity-log";
+import { CRM_ERROR_CODES } from "../../core/errors";
+import { type CrmEventMap, emitCrmEvent } from "../../core/events";
+import type { ResolvedLifecycleModel } from "../../core/lifecycle/configuration";
+import { checkTransition } from "../../core/lifecycle/transitions";
+import type { CrmPage } from "../../core/listing";
+import { CRM_MODELS } from "../../core/schema";
+import type { CrmContactBase } from "./types";
+import { hasContactIdentifier } from "./validation";
+
+/**
+ * Contact business logic. Every function takes a `CrmAccess` (built by the
+ * endpoint from the session and the server-resolved scope), so authorization
+ * and scope isolation are applied through `core/access.ts` — never by
+ * trusting ids from the input.
+ *
+ * A contact is independent of Better Auth identity:
+ * - `scopeId` comes from the access, is set once and is never updatable;
+ * - `ownerUserId` (assignment) and `linkedUserId` (identity link) are
+ *   separate, optional, and each guarded by its own action.
+ */
+
+/** Stored contact; `lifecycleStage` is present when a contact lifecycle is configured. */
+export type StoredContact = CrmContactBase & { lifecycleStage?: string };
+
+interface ContactFields {
+  firstName?: string | undefined;
+  lastName?: string | undefined;
+  email?: string | undefined;
+  phone?: string | undefined;
+  jobTitle?: string | undefined;
+  description?: string | undefined;
+}
+
+export interface CreateContactData extends ContactFields {
+  ownerUserId?: string | undefined;
+  linkedUserId?: string | undefined;
+  lifecycleStage?: string | undefined;
+}
+
+export type UpdateContactData = {
+  contactId: string;
+  ownerUserId?: string | null | undefined;
+  lifecycleStage?: string | undefined;
+} & { [K in keyof ContactFields]?: string | null | undefined };
+
+export interface ListContactsData {
+  limit?: number | undefined;
+  cursor?: string | undefined;
+  ownerUserId?: string | undefined;
+  linkedUserId?: string | undefined;
+  email?: string | undefined;
+  lifecycleStage?: string | undefined;
+  createdAfter?: Date | undefined;
+  createdBefore?: Date | undefined;
+}
+
+/** CRM fields an update may change (besides the guarded `ownerUserId`). */
+const PROFILE_FIELDS = [
+  "firstName",
+  "lastName",
+  "email",
+  "phone",
+  "jobTitle",
+  "description",
+] as const;
+
+/**
+ * Internally events are untyped over the models (see `ResolvedCrmOptions.events`);
+ * the stored row has `lifecycleStage` exactly when a contact lifecycle exists.
+ */
+function asEventContact(contact: StoredContact): CrmEventMap["contact.created"]["contact"] {
+  return contact as CrmEventMap["contact.created"]["contact"];
+}
+
+/** The authenticated CRM operator performing the change; `null` for trusted calls. */
+function actorOf(access: CrmAccess): string | null {
+  return access.caller.kind === "session" ? access.caller.session.user.id : null;
+}
+
+function lifecycleOf(access: CrmAccess): ResolvedLifecycleModel | undefined {
+  return access.options.lifecycle.models.contact;
+}
+
+/** `CONFLICT` / `USER_ALREADY_LINKED` if another contact in the scope is linked to `userId`. */
+async function assertUserNotLinked(access: CrmAccess, userId: string): Promise<void> {
+  const existing = await access.adapter.findOne<{ id: string }>({
+    model: CRM_MODELS.contact,
+    where: [{ field: "linkedUserId", value: userId }, ...crmScopeWhere(access)],
+  });
+  if (existing) throw APIError.from("CONFLICT", CRM_ERROR_CODES.USER_ALREADY_LINKED);
+}
+
+function assertIdentifiable(contact: Parameters<typeof hasContactIdentifier>[0]): void {
+  if (!hasContactIdentifier(contact)) {
+    throw APIError.from("BAD_REQUEST", CRM_ERROR_CODES.CONTACT_NAME_OR_EMAIL_REQUIRED);
+  }
+}
+
+async function emitStageChanged(
+  access: CrmAccess,
+  contact: StoredContact,
+  from: string | null,
+): Promise<void> {
+  if (contact.lifecycleStage === undefined) return;
+  await emitCrmEvent(access.options.events, "lifecycle.stageChanged", {
+    model: "contact",
+    entity: "contact",
+    recordId: contact.id,
+    from,
+    to: contact.lifecycleStage,
+  });
+}
+
+/** Loads a contact in the access's scope, re-checked inside a write. */
+async function updateInScope(
+  trx: Pick<DBTransactionAdapter, "update">,
+  access: CrmAccess,
+  contactId: string,
+  update: Record<string, unknown>,
+): Promise<StoredContact> {
+  const contact = await trx.update<StoredContact>({
+    model: CRM_MODELS.contact,
+    where: [{ field: "id", value: contactId }, ...crmScopeWhere(access)],
+    update,
+  });
+  if (!contact) throw APIError.from("NOT_FOUND", CRM_ERROR_CODES.CONTACT_NOT_FOUND);
+  return contact;
+}
+
+/**
+ * Creates a standalone contact in the access's scope. No Better Auth user is
+ * created, required or modified. Optional `ownerUserId` / `linkedUserId` must
+ * reference existing users and need `contact:assign` / `contact:link`.
+ */
+export async function createContact(
+  access: CrmAccess,
+  data: CreateContactData,
+): Promise<StoredContact> {
+  // Authorization before any read: nothing about users or contacts is
+  // revealed unless the caller may create contacts in this scope.
+  await authorizeCrmAction(access, { action: "contact:create" });
+  if (data.ownerUserId !== undefined) {
+    await authorizeCrmAction(access, {
+      action: "contact:assign",
+      targetUserId: data.ownerUserId,
+    });
+  }
+  if (data.linkedUserId !== undefined) {
+    await authorizeCrmAction(access, { action: "contact:link", targetUserId: data.linkedUserId });
+  }
+  assertIdentifiable(data);
+
+  if (data.ownerUserId !== undefined) await assertBetterAuthUser(access, data.ownerUserId);
+  if (data.linkedUserId !== undefined) {
+    if (data.linkedUserId !== data.ownerUserId) {
+      await assertBetterAuthUser(access, data.linkedUserId);
+    }
+    await assertUserNotLinked(access, data.linkedUserId);
+  }
+
+  const lifecycle = lifecycleOf(access);
+  const stage = lifecycle ? (data.lifecycleStage ?? lifecycle.defaultStage) : undefined;
+  const { lifecycleStage: _ignored, ...fields } = data;
+
+  const contact = await access.adapter.transaction(async (trx) => {
+    const created = await trx.create<Record<string, unknown>, StoredContact>({
+      model: CRM_MODELS.contact,
+      data: {
+        ...fields,
+        scopeId: access.scopeId,
+        ...(stage !== undefined ? { lifecycleStage: stage } : {}),
+      },
+    });
+    await recordActivity(trx, access.options, {
+      scopeId: access.scopeId,
+      contactId: created.id,
+      type: CRM_ACTIVITY_TYPES.contactCreated,
+      properties: { stage: stage ?? null },
+      actorUserId: actorOf(access),
+    });
+    if (created.linkedUserId) {
+      await recordActivity(trx, access.options, {
+        scopeId: access.scopeId,
+        contactId: created.id,
+        type: CRM_ACTIVITY_TYPES.contactLinked,
+        properties: { userId: created.linkedUserId },
+        actorUserId: actorOf(access),
+      });
+    }
+    return created;
+  });
+
+  await emitCrmEvent(access.options.events, "contact.created", {
+    contact: asEventContact(contact),
+  });
+  if (contact.linkedUserId) {
+    await emitCrmEvent(access.options.events, "contact.linked", {
+      contact: asEventContact(contact),
+      userId: contact.linkedUserId,
+    });
+  }
+  await emitStageChanged(access, contact, null);
+  return contact;
+}
+
+/**
+ * By CRM id, or by the Better Auth user the contact is linked to — both
+ * within the access's scope. Missing, out-of-scope and denied all produce
+ * `CONTACT_NOT_FOUND`.
+ */
+export async function getContact(
+  access: CrmAccess,
+  data: { contactId?: string | undefined; linkedUserId?: string | undefined },
+): Promise<StoredContact> {
+  if (data.contactId !== undefined) {
+    return findCrmRecord(access, { type: "contact", id: data.contactId, action: "contact:read" });
+  }
+  if (data.linkedUserId === undefined) {
+    throw APIError.from("NOT_FOUND", CRM_ERROR_CODES.CONTACT_NOT_FOUND);
+  }
+  return findCrmRecordWhere(access, {
+    type: "contact",
+    action: "contact:read",
+    where: [{ field: "linkedUserId", value: data.linkedUserId }],
+  });
+}
+
+/**
+ * Lists the contacts of the access's scope, authorized once with
+ * `contact:list`. Filters are AND-ed with the scope and can only narrow it.
+ */
+export async function listContacts(
+  access: CrmAccess,
+  data: ListContactsData,
+): Promise<CrmPage<StoredContact>> {
+  await authorizeCrmAction(access, { action: "contact:list" });
+  const filters = {
+    ownerUserId: data.ownerUserId,
+    linkedUserId: data.linkedUserId,
+    email: data.email,
+    lifecycleStage: lifecycleOf(access) ? data.lifecycleStage : undefined,
+  };
+  const ranges: Where[] = [];
+  if (data.createdAfter) {
+    ranges.push({
+      field: "createdAt",
+      operator: "gte",
+      value: data.createdAfter,
+      connector: "AND",
+    });
+  }
+  if (data.createdBefore) {
+    ranges.push({
+      field: "createdAt",
+      operator: "lt",
+      value: data.createdBefore,
+      connector: "AND",
+    });
+  }
+  return findCrmScopedPage<StoredContact>(access, {
+    model: CRM_MODELS.contact,
+    filters,
+    where: ranges,
+    sortBy: { field: "createdAt", direction: "desc" },
+    limit: data.limit,
+    cursor: data.cursor,
+  });
+}
+
+export async function updateContact(
+  access: CrmAccess,
+  data: UpdateContactData,
+): Promise<StoredContact> {
+  const current: StoredContact = await findCrmRecord(access, {
+    type: "contact",
+    id: data.contactId,
+    action: "contact:update",
+  });
+
+  const update: Record<string, unknown> = {};
+  for (const field of PROFILE_FIELDS) {
+    const value = data[field];
+    if (value !== undefined && value !== (current[field] ?? null)) update[field] = value;
+  }
+  const ownerFrom = current.ownerUserId ?? null;
+  const ownerChanged = data.ownerUserId !== undefined && data.ownerUserId !== ownerFrom;
+  if (ownerChanged) {
+    await authorizeCrmAction(access, {
+      action: "contact:assign",
+      entity: crmEntityRef("contact", current),
+      targetUserId: data.ownerUserId ?? null,
+    });
+    if (data.ownerUserId) await assertBetterAuthUser(access, data.ownerUserId);
+    update.ownerUserId = data.ownerUserId;
+  }
+  assertIdentifiable({ ...current, ...update });
+
+  const lifecycle = lifecycleOf(access);
+  const from = current.lifecycleStage ?? null;
+  let stageChanged = false;
+  if (lifecycle && data.lifecycleStage !== undefined && from === null) {
+    // Row predates the contact lifecycle: initial placement, not a transition.
+    update.lifecycleStage = data.lifecycleStage;
+    stageChanged = true;
+  } else if (lifecycle && data.lifecycleStage !== undefined && from !== null) {
+    const check = checkTransition(lifecycle, from, data.lifecycleStage);
+    if (check.allowed) {
+      update.lifecycleStage = data.lifecycleStage;
+      stageChanged = true;
+    } else if (check.reason === "unknown_stage") {
+      throw APIError.from("BAD_REQUEST", CRM_ERROR_CODES.INVALID_STAGE);
+    } else if (check.reason !== "same_stage") {
+      throw APIError.from("BAD_REQUEST", CRM_ERROR_CODES.INVALID_TRANSITION);
+    }
+  }
+
+  const changes = Object.keys(update);
+  if (changes.length === 0) return current; // idempotent no-op
+
+  const actorUserId = actorOf(access);
+  const updated = await access.adapter.transaction(async (trx) => {
+    const contact = await updateInScope(trx, access, current.id, update);
+    const base = { scopeId: access.scopeId, contactId: contact.id, actorUserId };
+    const fields = changes.filter((field) => field !== "lifecycleStage");
+    if (fields.length > 0) {
+      await recordActivity(trx, access.options, {
+        ...base,
+        type: CRM_ACTIVITY_TYPES.contactUpdated,
+        properties: { fields },
+      });
+    }
+    if (ownerChanged) {
+      await recordActivity(trx, access.options, {
+        ...base,
+        type: CRM_ACTIVITY_TYPES.contactOwnerChanged,
+        properties: { from: ownerFrom, to: contact.ownerUserId ?? null },
+      });
+    }
+    if (stageChanged && access.options.lifecycle.recordTransitions) {
+      await recordActivity(trx, access.options, {
+        ...base,
+        type: CRM_ACTIVITY_TYPES.lifecycleStageChanged,
+        properties: { model: "contact", from, to: data.lifecycleStage as string },
+      });
+    }
+    return contact;
+  });
+
+  await emitCrmEvent(access.options.events, "contact.updated", {
+    contact: asEventContact(updated),
+    changes,
+  });
+  if (stageChanged) await emitStageChanged(access, updated, from);
+  return updated;
+}
+
+/**
+ * Links a contact to an existing Better Auth user. Needs `contact:update` on
+ * the contact (else `CONTACT_NOT_FOUND`) and `contact:link` with the target
+ * user (else `FORBIDDEN`). Only the contact row changes: the user's data is
+ * read for existence only and never modified. Linking the same user again
+ * is a no-op; re-linking to a different user requires unlinking first.
+ */
+export async function linkContactUser(
+  access: CrmAccess,
+  data: { contactId: string; userId: string },
+): Promise<StoredContact> {
+  const current: StoredContact = await findCrmRecord(access, {
+    type: "contact",
+    id: data.contactId,
+    action: "contact:update",
+  });
+  await authorizeCrmAction(access, {
+    action: "contact:link",
+    entity: crmEntityRef("contact", current),
+    targetUserId: data.userId,
+  });
+  if (current.linkedUserId === data.userId) return current;
+  if (current.linkedUserId) {
+    throw APIError.from("CONFLICT", CRM_ERROR_CODES.CONTACT_ALREADY_LINKED);
+  }
+  await assertBetterAuthUser(access, data.userId);
+  await assertUserNotLinked(access, data.userId);
+
+  const linked = await access.adapter.transaction(async (trx) => {
+    const contact = await updateInScope(trx, access, current.id, { linkedUserId: data.userId });
+    await recordActivity(trx, access.options, {
+      scopeId: access.scopeId,
+      contactId: contact.id,
+      type: CRM_ACTIVITY_TYPES.contactLinked,
+      properties: { userId: data.userId },
+      actorUserId: actorOf(access),
+    });
+    return contact;
+  });
+  await emitCrmEvent(access.options.events, "contact.linked", {
+    contact: asEventContact(linked),
+    userId: data.userId,
+  });
+  return linked;
+}
+
+/**
+ * Removes a contact's link to its Better Auth user. Same authorization as
+ * linking (`targetUserId: null`). The user and the contact both remain.
+ * Unlinking an unlinked contact is a no-op.
+ */
+export async function unlinkContactUser(
+  access: CrmAccess,
+  data: { contactId: string },
+): Promise<StoredContact> {
+  const current: StoredContact = await findCrmRecord(access, {
+    type: "contact",
+    id: data.contactId,
+    action: "contact:update",
+  });
+  await authorizeCrmAction(access, {
+    action: "contact:link",
+    entity: crmEntityRef("contact", current),
+    targetUserId: null,
+  });
+  const previous = current.linkedUserId;
+  if (!previous) return current;
+
+  const unlinked = await access.adapter.transaction(async (trx) => {
+    const contact = await updateInScope(trx, access, current.id, { linkedUserId: null });
+    await recordActivity(trx, access.options, {
+      scopeId: access.scopeId,
+      contactId: contact.id,
+      type: CRM_ACTIVITY_TYPES.contactUnlinked,
+      properties: { userId: previous },
+      actorUserId: actorOf(access),
+    });
+    return contact;
+  });
+  await emitCrmEvent(access.options.events, "contact.unlinked", {
+    contact: asEventContact(unlinked),
+    userId: previous,
+  });
+  return unlinked;
+}
+
+/** Rows that reference a contact, per enabled module. */
+function dependentModels(access: CrmAccess): { model: string; field: string }[] {
+  const { modules } = access.options;
+  return [
+    ...(modules.activities ? [{ model: CRM_MODELS.activity, field: "contactId" }] : []),
+    ...(modules.notes ? [{ model: CRM_MODELS.note, field: "contactId" }] : []),
+    ...(modules.tags ? [{ model: CRM_MODELS.contactTag, field: "contactId" }] : []),
+    ...(modules.deals ? [{ model: CRM_MODELS.dealContact, field: "contactId" }] : []),
+  ];
+}
+
+/**
+ * Hard delete. Dependent rows (activities, notes, tag assignments, deal
+ * links) are deleted explicitly in the same transaction, so the result does
+ * not depend on the database enforcing `ON DELETE CASCADE` (memory and
+ * MongoDB adapters do not). Deals, tags, accounts, the scope and any linked
+ * or owning Better Auth user are untouched.
+ */
+export async function deleteContact(
+  access: CrmAccess,
+  data: { contactId: string },
+): Promise<{ success: true }> {
+  const contact = await findCrmRecord(access, {
+    type: "contact",
+    id: data.contactId,
+    action: "contact:delete",
+  });
+  await access.adapter.transaction(async (trx: DBTransactionAdapter) => {
+    for (const { model, field } of dependentModels(access)) {
+      await trx.deleteMany({ model, where: [{ field, value: contact.id }] });
+    }
+    await trx.delete({
+      model: CRM_MODELS.contact,
+      where: [{ field: "id", value: contact.id }, ...crmScopeWhere(access)],
+    });
+  });
+  await emitCrmEvent(access.options.events, "contact.deleted", {
+    contactId: contact.id,
+    scopeId: contact.scopeId,
+  });
+  return { success: true };
+}

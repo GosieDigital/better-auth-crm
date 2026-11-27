@@ -1,7 +1,8 @@
 # API design (proposed)
 
 > **Status:** Proposal. Implemented so far: plugin registration,
-> configuration, the client plugin shell, and the two server-only deal
+> configuration, the client plugin, the Contacts API
+> ([contacts.md](../architecture/contacts.md)) and the two server-only deal
 > endpoints (`crmCreateDeal`, `crmMoveDealStage`; see
 > [deals.md](../architecture/deals.md#api)). Examples marked ⏳ are design
 > targets.
@@ -44,10 +45,23 @@ The resulting conventions are:
 
 ## Implemented endpoints ✅
 
-| Key                | Surface     | Input (typed from configuration)                                                                                                    |
-| ------------------ | ----------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `crmCreateDeal`    | server-only | `{ name, pipeline?, stage?, amount?, currency?, expectedCloseDate?, description?, ownerUserId? }`. `stage` is typed per `pipeline`. |
-| `crmMoveDealStage` | server-only | `{ dealId, stage, pipeline? }`. `stage` is narrowed when `pipeline` is given.                                                       |
+| Key                    | Surface     | Input (typed from configuration)                                                                                                                                 |
+| ---------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Key                    | Surface     | Input (typed from configuration)                                                                                                                                 |
+| ---------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------         |
+| `crmCreateDeal`        | server-only | `{ scopeId?, name, pipeline?, stage?, amount?, currency?, expectedCloseDate?, description?, ownerUserId? }`. `stage` is typed per `pipeline`.                    |
+| `crmMoveDealStage`     | server-only | `{ scopeId?, dealId, stage, pipeline? }`. `stage` is narrowed when `pipeline` is given.                                                                          |
+| `crmCreateContact`     | http        | `{ firstName?, lastName?, email?, phone?, jobTitle?, description?, lifecycleStage?, ownerUserId?, linkedUserId? }` — a name or email required (`contact:create`) |
+| `crmGetContact`        | http        | query `{ contactId }` or `{ linkedUserId }` (`contact:read`)                                                                                                     |
+| `crmListContacts`      | http        | query `{ limit?, cursor?, lifecycleStage?, ownerUserId?, linkedUserId?, email?, createdAfter?, createdBefore? }` (`contact:list`)                                |
+| `crmUpdateContact`     | http        | `{ contactId, …fields }`; `null` clears (`contact:update`, `contact:assign` for owner changes)                                                                   |
+| `crmLinkContactUser`   | http        | `{ contactId, userId }` (`contact:update` + `contact:link`)                                                                                                      |
+| `crmUnlinkContactUser` | http        | `{ contactId }` (`contact:update` + `contact:link`)                                                                                                              |
+| `crmDeleteContact`     | http        | `{ contactId }` (`contact:delete`)                                                                                                                               |
+
+HTTP endpoints never accept a scope: it is resolved server-side
+([multi-tenancy.md](../architecture/multi-tenancy.md)). Server-only endpoints
+take `scopeId` from trusted code.
 
 ## Proposed endpoints ⏳
 
@@ -55,7 +69,8 @@ The resulting conventions are:
 // Server-only: trusted backend code
 await auth.api.crmTrackActivity({
   body: {
-    userId: "user_123", // or organizationId
+    scopeId: "workspace_1", // trusted code names the scope
+    contactId: "contact_123", // or accountId / dealId
     type: "feature_used",
     properties: { feature: "analytics" },
     occurredAt: new Date(), // optional
@@ -63,22 +78,17 @@ await auth.api.crmTrackActivity({
 });
 
 // HTTP (session + authorize): also callable server-side with headers
-await auth.api.crmGetContact({ query: { userId: "user_123" }, headers });
 await auth.api.crmAddNote({
-  body: { userId: "user_123", content: "Interested in enterprise features" },
+  body: { contactId: "contact_123", content: "Interested in enterprise features" },
   headers,
 });
 
 // Client
-await authClient.crm.contact.get({ query: { userId: "user_123" } });
-await authClient.crm.note.create({ userId: "user_123", content: "…" });
+await authClient.crm.note.create({ contactId: "contact_123", content: "…" });
 ```
 
 | Key                                                                | Path                   | Method   | Surface       | Action            |
 | ------------------------------------------------------------------ | ---------------------- | -------- | ------------- | ----------------- |
-| `crmGetContact`                                                    | `/crm/contact/get`     | GET      | http          | `contact:read`    |
-| `crmListContacts`                                                  | `/crm/contact/list`    | GET      | http          | `contact:list`    |
-| `crmUpdateContact`                                                 | `/crm/contact/update`  | POST     | http          | `contact:update`  |
 | `crmGetDeal` / `crmListDeals` / `crmUpdateDeal` / `crmDeleteDeal`  | `/crm/deal/*`          | GET/POST | http + server | `deal:*`          |
 | `crmGetAccount` / `crmUpdateAccount`                               | `/crm/account/*`       | GET/POST | http          | `account:*`       |
 | `crmTrackActivity`                                                 | (none)                 | n/a      | server-only   | n/a               |
@@ -89,9 +99,10 @@ await authClient.crm.note.create({ userId: "user_123", content: "…" });
 
 ## Conventions
 
-1. **Subjects are addressed by Better Auth identity.** Use `{ userId }` or
-   `{ organizationId }`, exactly one (`crmSubjectSchema`). CRM row ids appear
-   only for CRM-owned entities, such as notes and tags.
+1. **CRM records are addressed by CRM ids**, within the request's scope
+   ([ADR 0019](../adr/0019-independent-crm-domain-and-scope.md)). A Better
+   Auth user id is only an optional lookup key for a linked contact
+   (`{ linkedUserId }`), never the record's identity or scope.
 2. **Reads use `GET` + `query`, writes use `POST` + `body`.** This matches
    first-party plugins.
 3. **Lists** take `{ limit ≤ 100 (default 25), cursor }` plus explicit,
@@ -99,8 +110,8 @@ await authClient.crm.note.create({ userId: "user_123", content: "…" });
    opaque ([crm-api-foundation.md](../architecture/crm-api-foundation.md#5-pagination)).
 4. **Errors** use `APIError` with codes from `CRM_ERROR_CODES`, so clients
    can match on `error.code` ([error table](../architecture/crm-api-foundation.md#4-errors)).
-5. **Lazy contacts** ❓: writes to a user without a `crmContact` create one
-   (upsert semantics), so callers never need a separate "create contact" step.
+5. ~~**Lazy contacts.**~~ Dropped: contacts are independent records, not
+   per-user profiles, so there is no implicit "contact of a user" to upsert.
 6. **Timestamps** are `Date` objects on the server and ISO strings over HTTP,
    as in Better Auth itself.
 
@@ -110,13 +121,13 @@ await authClient.crm.note.create({ userId: "user_123", content: "…" });
 2. **`track` throughput.** Is a synchronous adapter write per event acceptable?
    Should there be a batch variant (`crmTrackActivities`)?
 3. ~~**Listing authorization.**~~ Resolved: `<entity>:list` actions, authorized once per scope ([ADR 0018](../adr/0018-tenant-scoped-access-and-list-contract.md)).
-4. **Contact provisioning.** Should contacts be created lazily, through a
-   database hook on `user.create`, or both? This decides whether segments
-   see every user.
+4. **Contact provisioning.** Applications that want a contact per signed-up
+   user can link one from a `user.create.after` hook today. Is a built-in
+   option worth it?
 5. **Endpoint naming.** `crmGetContact` versus `getCrmContact`. The prefix
    form was chosen for sorting and grep-ability, and is open to feedback
    before 0.1.
-6. **Self-service endpoints.** Should there be an endpoint like "get my own
-   contact" without passing `userId`, so the policy can stay simpler?
+6. ~~**Self-service endpoints.**~~ Partly resolved: `crmGetContact({ linkedUserId })`
+   plus a policy on `entity.linkedUserId`. A dedicated "me" endpoint is still open.
 7. **OpenAPI.** Endpoints should carry `metadata.openapi`, so Better Auth's
    `openAPI()` plugin documents them.

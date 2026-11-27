@@ -1,6 +1,6 @@
 # 0018. Tenant-scoped record access and the list contract
 
-- **Status:** Accepted
+- **Status:** Accepted; decisions 1–2 superseded by [0019](0019-independent-crm-domain-and-scope.md) (scope replaces the identity-derived tenant)
 - **Date:** 2026-11-27
 
 ## Context

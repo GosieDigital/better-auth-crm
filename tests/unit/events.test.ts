@@ -3,6 +3,7 @@ import { emitCrmEvent } from "../../src/core/events";
 
 const note = {
   id: "n1",
+  scopeId: "default",
   contactId: "c1",
   content: "Interested in enterprise",
   createdAt: new Date(),

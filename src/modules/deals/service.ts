@@ -1,5 +1,5 @@
 import { APIError } from "better-auth/api";
-import type { DBAdapter } from "better-auth/types";
+import { type CrmAccess, crmScopeWhere, findCrmRecord } from "../../core/access";
 import { CRM_ACTIVITY_TYPES, recordActivity } from "../../core/activity-log";
 import { CRM_ERROR_CODES } from "../../core/errors";
 import { emitCrmEvent } from "../../core/events";
@@ -11,8 +11,8 @@ import type { CrmDeal, DealStatus } from "./types";
 
 /**
  * Deal business logic. No HTTP concepts beyond `APIError` (Better Auth's
- * error type, which endpoints rethrow unchanged). Adapter is an explicit
- * parameter so the service can be unit/integration tested directly.
+ * error type, which endpoints rethrow unchanged). Every function takes a
+ * `CrmAccess`, so reads and writes are confined to its CRM scope.
  */
 
 export interface CreateDealData {
@@ -32,11 +32,8 @@ export interface MoveDealStageData {
   pipeline?: string;
 }
 
-export interface ServiceContext {
-  adapter: DBAdapter;
-  options: ResolvedCrmOptions;
-  /** User performing the change, when known (stored as activity actor). */
-  actorUserId?: string | null;
+function actorOf(access: CrmAccess): string | null {
+  return access.caller.kind === "session" ? access.caller.session.user.id : null;
 }
 
 function statusOf(model: ResolvedLifecycleModel, stage: string): DealStatus {
@@ -70,7 +67,7 @@ async function emitDealEvents(
   if (deal.status === "lost") await emitCrmEvent(events, "deal.lost", { deal });
 }
 
-export async function createDeal(ctx: ServiceContext, data: CreateDealData): Promise<CrmDeal> {
+export async function createDeal(ctx: CrmAccess, data: CreateDealData): Promise<CrmDeal> {
   const pipeline = data.pipeline ?? ctx.options.lifecycle.pipelines[0];
   if (!pipeline) throw APIError.from("BAD_REQUEST", CRM_ERROR_CODES.PIPELINE_NOT_CONFIGURED);
   const model = pipelineModel(ctx.options, pipeline);
@@ -83,6 +80,7 @@ export async function createDeal(ctx: ServiceContext, data: CreateDealData): Pro
       model: CRM_MODELS.deal,
       data: {
         ...data,
+        scopeId: ctx.scopeId,
         pipeline,
         stage,
         status,
@@ -90,10 +88,11 @@ export async function createDeal(ctx: ServiceContext, data: CreateDealData): Pro
       },
     });
     await recordActivity(trx, ctx.options, {
+      scopeId: ctx.scopeId,
       dealId: created.id,
       type: CRM_ACTIVITY_TYPES.dealCreated,
       properties: { pipeline, stage },
-      actorUserId: ctx.actorUserId,
+      actorUserId: actorOf(ctx),
     });
     return created;
   });
@@ -102,15 +101,12 @@ export async function createDeal(ctx: ServiceContext, data: CreateDealData): Pro
   return deal;
 }
 
-export async function moveDealStage(
-  ctx: ServiceContext,
-  data: MoveDealStageData,
-): Promise<CrmDeal> {
-  const current = await ctx.adapter.findOne<CrmDeal>({
-    model: CRM_MODELS.deal,
-    where: [{ field: "id", value: data.dealId }],
-  });
-  if (!current) throw APIError.from("NOT_FOUND", CRM_ERROR_CODES.DEAL_NOT_FOUND);
+export async function moveDealStage(ctx: CrmAccess, data: MoveDealStageData): Promise<CrmDeal> {
+  const current = (await findCrmRecord(ctx, {
+    type: "deal",
+    id: data.dealId,
+    action: "deal:update",
+  })) as CrmDeal;
   if (data.pipeline !== undefined && data.pipeline !== current.pipeline) {
     throw APIError.from("BAD_REQUEST", CRM_ERROR_CODES.PIPELINE_MISMATCH);
   }
@@ -130,7 +126,7 @@ export async function moveDealStage(
   const updated = await ctx.adapter.transaction(async (trx) => {
     const deal = await trx.update<CrmDeal>({
       model: CRM_MODELS.deal,
-      where: [{ field: "id", value: current.id }],
+      where: [{ field: "id", value: current.id }, ...crmScopeWhere(ctx)],
       update: {
         stage: data.stage,
         status,
@@ -140,18 +136,20 @@ export async function moveDealStage(
     if (!deal) throw APIError.from("NOT_FOUND", CRM_ERROR_CODES.DEAL_NOT_FOUND);
     if (ctx.options.lifecycle.recordTransitions) {
       await recordActivity(trx, ctx.options, {
+        scopeId: ctx.scopeId,
         dealId: deal.id,
         type: CRM_ACTIVITY_TYPES.lifecycleStageChanged,
         properties: { model: deal.pipeline, from, to: deal.stage },
-        actorUserId: ctx.actorUserId,
+        actorUserId: actorOf(ctx),
       });
     }
     if (status !== "open") {
       await recordActivity(trx, ctx.options, {
+        scopeId: ctx.scopeId,
         dealId: deal.id,
         type: status === "won" ? CRM_ACTIVITY_TYPES.dealWon : CRM_ACTIVITY_TYPES.dealLost,
         properties: { pipeline: deal.pipeline, stage: deal.stage },
-        actorUserId: ctx.actorUserId,
+        actorUserId: actorOf(ctx),
       });
     }
     return deal;

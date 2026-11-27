@@ -74,9 +74,9 @@ describe("buildCrmSchema", () => {
 
   it("applies Better Auth style schema overrides", () => {
     const schema = schemaFor({
-      schema: { crmContact: { modelName: "contacts", fields: { userId: "user_id" } } },
+      schema: { crmContact: { modelName: "contacts", fields: { linkedUserId: "linked_user_id" } } },
     });
     expect(schema.crmContact?.modelName).toBe("contacts");
-    expect(schema.crmContact?.fields.userId?.fieldName).toBe("user_id");
+    expect(schema.crmContact?.fields.linkedUserId?.fieldName).toBe("linked_user_id");
   });
 });

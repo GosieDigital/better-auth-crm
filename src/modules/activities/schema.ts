@@ -1,10 +1,11 @@
 import type { DBFieldAttribute } from "better-auth/db";
 import type { CrmSchema } from "../../core/compat";
 import type { ResolvedCrmOptions } from "../../core/options";
-import { CRM_MODELS, subjectReferenceFields } from "../../core/schema";
+import { CRM_MODELS, scopeField, subjectReferenceFields } from "../../core/schema";
 
 export function activitySchema(options: ResolvedCrmOptions): CrmSchema {
   const fields: Record<string, DBFieldAttribute> = {
+    ...scopeField(),
     ...subjectReferenceFields(options),
     type: { type: "string", required: true, index: true },
     properties: { type: "json", required: false },

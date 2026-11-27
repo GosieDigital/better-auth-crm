@@ -10,7 +10,7 @@ import {
 const context: CrmAuthorizeContext = {
   action: "note:create",
   session: { user: { id: "u1" } as User, session: { id: "s1" } as Session },
-  subject: { userId: "u2" },
+  scope: "default",
   getOrganizationMember: async () => null,
 };
 

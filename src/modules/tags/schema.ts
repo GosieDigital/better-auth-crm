@@ -1,6 +1,6 @@
 import type { CrmSchema } from "../../core/compat";
 import type { ResolvedCrmOptions } from "../../core/options";
-import { CRM_MODELS, timestampFields } from "../../core/schema";
+import { CRM_MODELS, scopeField, timestampFields } from "../../core/schema";
 
 const createdAt = {
   type: "date",
@@ -20,19 +20,24 @@ const tagReference = {
  * One join table per subject type (instead of one polymorphic table) so both
  * sides of every assignment are real foreign keys with a compound unique index.
  *
- * Compat: the compound unique index is enforced by the database only on
- * Better Auth ≥ 1.7 (see core/compat.ts); assignment services must check for
- * an existing row before inserting.
+ * Tags belong to a CRM scope; `slug` is unique **per scope** (compound
+ * index), never globally, so two workspaces can both have a `vip` tag.
+ *
+ * Compat: compound unique indexes are enforced by the database only on
+ * Better Auth ≥ 1.7 (see core/compat.ts); services must check for an
+ * existing row before inserting.
  */
 export function tagSchema(options: ResolvedCrmOptions): CrmSchema {
   const schema: CrmSchema = {
     [CRM_MODELS.tag]: {
       fields: {
+        ...scopeField(),
         name: { type: "string", required: true },
-        slug: { type: "string", required: true, unique: true },
+        slug: { type: "string", required: true, index: true },
         color: { type: "string", required: false },
         ...timestampFields(),
       },
+      indexes: [{ fields: ["scopeId", "slug"], unique: true }],
     },
   };
   if (options.modules.contacts) {

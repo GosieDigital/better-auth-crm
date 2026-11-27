@@ -15,6 +15,8 @@ export {
   resolveLifecycleModel,
 } from "./core/lifecycle";
 export { CRM_MODELS } from "./core/schema";
+export { CRM_DEFAULT_SCOPE_ID, crmOrganizationScope } from "./core/scope";
+export { crmContactDisplayName } from "./modules/contacts/display";
 export { crmAccessControl, crmStatements } from "./permissions/statements";
 export { crm } from "./plugin";
 export type * from "./types";

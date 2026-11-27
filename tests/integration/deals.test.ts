@@ -113,4 +113,41 @@ describe.each(getTestAdapters())("deals on %s", (adapter) => {
     );
     expect(response.status).toBe(404);
   });
+
+  it("stores deals in the default scope in single-scope mode", async () => {
+    const { auth, db } = await setup();
+    const deal = await auth.api.crmCreateDeal({ body: { name: "ACME", pipeline: "deal" } });
+    expect(deal.scopeId).toBe("default");
+    const activity = await db.findOne<{ scopeId: string }>({
+      model: CRM_MODELS.activity,
+      where: [{ field: "dealId", value: deal.id }],
+    });
+    expect(activity?.scopeId).toBe("default");
+    await expect(
+      auth.api.crmCreateDeal({ body: { name: "Elsewhere", pipeline: "deal", scopeId: "other" } }),
+    ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.INVALID_SCOPE.code } });
+  });
+});
+
+describe("deals with a scope resolver", () => {
+  it("require trusted callers to name the scope and stay inside it", async () => {
+    const { auth } = await createCrmTestInstance("sqlite", {
+      plugins: [crm({ deals: true, lifecycle, scope: { resolve: () => null } })],
+    });
+    await expect(
+      auth.api.crmCreateDeal({ body: { name: "ACME", pipeline: "deal" } }),
+    ).rejects.toMatchObject({
+      body: { code: CRM_ERROR_CODES.INVALID_SCOPE.code },
+    });
+    const deal = await auth.api.crmCreateDeal({
+      body: { name: "ACME", pipeline: "deal", scopeId: "ws-1" },
+    });
+    expect(deal.scopeId).toBe("ws-1");
+    await expect(
+      auth.api.crmMoveDealStage({ body: { dealId: deal.id, stage: "proposal", scopeId: "ws-2" } }),
+    ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.DEAL_NOT_FOUND.code } });
+    await expect(
+      auth.api.crmMoveDealStage({ body: { dealId: deal.id, stage: "proposal", scopeId: "ws-1" } }),
+    ).resolves.toMatchObject({ stage: "proposal", scopeId: "ws-1" });
+  });
 });

@@ -12,10 +12,10 @@ import type { CrmPlugin } from "../plugin";
  * ```
  *
  * The server plugin is referenced **type-only**, so no server code is bundled
- * into clients. Current deal endpoints are server-only and therefore (by
- * design) do not appear on the client; HTTP endpoints will appear
- * automatically when added. Pass the server's lifecycle models type to keep
- * future client inputs typed: `crmClient<typeof lifecycleModels>()`.
+ * into clients. HTTP endpoints (contacts) appear as `client.crm.contact.*`;
+ * server-only endpoints (deal writes) do not appear on the client, by design.
+ * Pass the server's lifecycle models type to keep client inputs typed:
+ * `crmClient<typeof lifecycleModels>()`.
  */
 export const crmClient = <M extends LifecycleModelsInput = EmptyObject>() => {
   return {
@@ -27,3 +27,4 @@ export const crmClient = <M extends LifecycleModelsInput = EmptyObject>() => {
 
 export type { CrmErrorCode } from "../core/errors";
 export { CRM_ERROR_CODES } from "../core/errors";
+export { crmContactDisplayName } from "../modules/contacts/display";

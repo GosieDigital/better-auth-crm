@@ -11,11 +11,16 @@ import { createAccessControl } from "better-auth/plugins/access";
  * const supportAgent = crmAccessControl.newRole({ contact: ["read"], note: ["read", "create"] });
  * ```
  *
- * `list` is separate from `read`: being allowed to read one subject's record
- * never implies enumerating records (docs/architecture/crm-api-foundation.md).
+ * `list` is separate from `read`: being allowed to read one record never
+ * implies enumerating records (docs/architecture/crm-api-foundation.md).
+ * `contact:assign` governs setting or clearing a contact's `ownerUserId` (the
+ * CRM operator responsible for it); it is checked in addition to
+ * `contact:create` / `contact:update`. `contact:link` governs linking a
+ * contact to a Better Auth user (`linkedUserId`) and unlinking it; it is
+ * separate because self-service policies usually key off that link.
  */
 export const crmStatements = {
-  contact: ["read", "list", "update"],
+  contact: ["read", "list", "create", "update", "delete", "assign", "link"],
   account: ["read", "list", "update"],
   deal: ["read", "list", "create", "update", "delete"],
   activity: ["read", "create"],

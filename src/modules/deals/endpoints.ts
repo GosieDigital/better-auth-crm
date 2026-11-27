@@ -1,5 +1,6 @@
 import { createAuthEndpoint } from "better-auth/api";
 import type * as z from "zod";
+import { crmTrustedAccess } from "../../core/access";
 import { SERVER_ONLY_METADATA } from "../../core/compat";
 import type { PipelineStagePair } from "../../core/lifecycle/types";
 import type { ResolvedCrmOptions } from "../../core/options";
@@ -10,7 +11,8 @@ import { createDealInputSchema, moveDealStageInputSchema } from "./validation";
 /**
  * Deal endpoints — **server-only** in this phase (callable through `auth.api`
  * from trusted code; no HTTP route, no client action). HTTP variants with
- * session + `authorize` come with the deal read/list endpoints.
+ * session + `authorize` come with the deal read/list endpoints. Trusted
+ * callers name the CRM scope with `scopeId` (see `crmTrustedAccess`).
  *
  * The Zod schemas are built at runtime from configuration, so TypeScript
  * cannot derive the literal stage unions from them. The static input types
@@ -35,14 +37,16 @@ export function createDealEndpoints<M>(options: ResolvedCrmOptions) {
     crmCreateDeal: createAuthEndpoint(
       { method: "POST", body: createBody, metadata: SERVER_ONLY_METADATA },
       async (ctx): Promise<Deal> => {
-        const deal = await createDeal({ adapter: ctx.context.adapter, options }, ctx.body);
+        const { scopeId, ...data } = ctx.body;
+        const deal = await createDeal(crmTrustedAccess(ctx, options, scopeId), data);
         return deal as Deal;
       },
     ),
     crmMoveDealStage: createAuthEndpoint(
       { method: "POST", body: moveBody, metadata: SERVER_ONLY_METADATA },
       async (ctx): Promise<Deal> => {
-        const deal = await moveDealStage({ adapter: ctx.context.adapter, options }, ctx.body);
+        const { scopeId, ...data } = ctx.body;
+        const deal = await moveDealStage(crmTrustedAccess(ctx, options, scopeId), data);
         return deal as Deal;
       },
     ),

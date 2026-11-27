@@ -1,7 +1,9 @@
 export interface CrmTag {
   id: string;
+  /** CRM scope; tags are never shared between scopes. */
+  scopeId: string;
   name: string;
-  /** Stable identifier derived from `name`; unique. */
+  /** Stable identifier derived from `name`; unique within the scope. */
   slug: string;
   color?: string | null;
   createdAt: Date;

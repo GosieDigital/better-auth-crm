@@ -9,10 +9,10 @@ contacts and accounts, and are not attributes of either.
 
 ```
                       ┌──────────────┐ 0..1  accountId (set null)
-                      │   crmDeal    │──────────────────────────▶ crmAccount ──▶ organization
+                      │   crmDeal    │──────────────────────────▶ crmAccount
  user ◀── ownerUserId │ pipeline     │
      (set null)       │ stage        │ *          *
-                      │ status       │◀──── crmDealContact ────▶ crmContact ──▶ user
+                      │ status       │◀──── crmDealContact ────▶ crmContact ··▶ user (optional link)
                       │ amount/curr. │       (role?)
                       └──────┬───────┘
           ┌──────────────────┼─────────────────────┐
@@ -25,6 +25,7 @@ contacts and accounts, and are not attributes of either.
 | Field                 | Type                  | Notes                                                                                    |
 | --------------------- | --------------------- | ---------------------------------------------------------------------------------------- |
 | id                    | string                | Better Auth id                                                                           |
+| scopeId               | string                | required, indexed, immutable ([CRM scope](multi-tenancy.md)). Linked records share it.   |
 | name                  | string                | required                                                                                 |
 | pipeline              | string                | lifecycle model key, indexed                                                             |
 | stage                 | string                | stage id within `pipeline`, indexed                                                      |

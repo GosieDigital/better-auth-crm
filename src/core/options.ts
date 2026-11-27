@@ -4,6 +4,7 @@ import type { CrmEventHandlers } from "./events";
 import { type ResolvedLifecycle, resolveLifecycle } from "./lifecycle/configuration";
 import type { LifecycleModelsInput, ValidateLifecycleModels } from "./lifecycle/types";
 import type { CrmModuleId } from "./module";
+import { type CrmScopeOptions, type ResolvedCrmScope, resolveScopeOptions } from "./scope";
 
 export interface CrmLifecycleOptions<M = LifecycleModelsInput> {
   /**
@@ -51,9 +52,15 @@ export type CrmSchemaOverrides = {
  * widening.
  */
 export interface CrmOptions<M = LifecycleModelsInput> {
-  /** Contact profiles linked 1:1 to Better Auth users. @default true */
+  /**
+   * Contacts: people the CRM tracks. Independent of Better Auth users; a
+   * contact may optionally be linked to one. @default true
+   */
   contacts?: boolean;
-  /** Account profiles linked 1:1 to organizations. Requires the `organization` plugin. @default false */
+  /**
+   * Accounts (companies / customer organizations) — schema only, no API yet.
+   * Independent of Better Auth organizations. @default false
+   */
   accounts?: boolean;
   /** Deals. Requires at least one deal pipeline in `lifecycle.models`. @default false */
   deals?: boolean;
@@ -69,6 +76,14 @@ export interface CrmOptions<M = LifecycleModelsInput> {
   segments?: boolean;
 
   lifecycle?: CrmLifecycleOptions<M>;
+  /**
+   * How the CRM scope (the isolation boundary every record belongs to) is
+   * resolved for a request. Omit it for a single CRM per application
+   * (every record is in scope `"default"`). Use `crmOrganizationScope()` to
+   * scope by the active Better Auth organization, or provide your own
+   * resolver. See docs/architecture/multi-tenancy.md.
+   */
+  scope?: CrmScopeOptions;
   /** Rename CRM tables / columns. */
   schema?: CrmSchemaOverrides;
   /**
@@ -85,6 +100,7 @@ export interface CrmOptions<M = LifecycleModelsInput> {
 export interface ResolvedCrmOptions {
   modules: Readonly<Record<CrmModuleId, boolean>>;
   lifecycle: ResolvedLifecycle & { recordTransitions: boolean };
+  scope: ResolvedCrmScope;
   schema: CrmSchemaOverrides | undefined;
   authorize: CrmAuthorize | undefined;
   /** Stored untyped internally; handlers are only invoked with matching payloads. */
@@ -130,6 +146,7 @@ export function resolveCrmOptions<M extends LifecycleModelsInput>(
   return {
     modules,
     lifecycle: { ...lifecycle, recordTransitions: options.lifecycle?.recordTransitions ?? true },
+    scope: resolveScopeOptions(options.scope),
     schema: options.schema,
     authorize: options.authorize,
     // Handlers are contravariant in M; internally they are only invoked with

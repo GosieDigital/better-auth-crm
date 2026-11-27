@@ -8,6 +8,11 @@ import { CRM_MODELS } from "./schema";
  */
 export const CRM_ACTIVITY_TYPES = {
   lifecycleStageChanged: "crm.lifecycle.stage_changed",
+  contactCreated: "crm.contact.created",
+  contactUpdated: "crm.contact.updated",
+  contactOwnerChanged: "crm.contact.owner_changed",
+  contactLinked: "crm.contact.linked",
+  contactUnlinked: "crm.contact.unlinked",
   dealCreated: "crm.deal.created",
   dealWon: "crm.deal.won",
   dealLost: "crm.deal.lost",
@@ -18,6 +23,14 @@ export const RESERVED_ACTIVITY_PREFIX = "crm.";
 /** Typed `properties` of built-in activity types. */
 export interface CrmBuiltInActivityProperties {
   "crm.lifecycle.stage_changed": { model: string; from: string | null; to: string };
+  "crm.contact.created": { stage: string | null };
+  /** Names of the changed fields; values are not copied into the timeline. */
+  "crm.contact.updated": { fields: string[] };
+  /** CRM operator assignment (Better Auth user ids); `null` = unassigned. */
+  "crm.contact.owner_changed": { from: string | null; to: string | null };
+  /** Identity link to a Better Auth user id. No authentication data is copied. */
+  "crm.contact.linked": { userId: string };
+  "crm.contact.unlinked": { userId: string };
   "crm.deal.created": { pipeline: string; stage: string };
   "crm.deal.won": { pipeline: string; stage: string };
   "crm.deal.lost": { pipeline: string; stage: string };
@@ -47,6 +60,8 @@ export type CrmActivityProperties<T extends string> = T extends keyof CrmBuiltIn
     : Record<string, unknown>;
 
 export interface ActivitySubject {
+  /** CRM scope of the subject record; the activity inherits it. */
+  scopeId: string;
   contactId?: string;
   accountId?: string;
   dealId?: string;
