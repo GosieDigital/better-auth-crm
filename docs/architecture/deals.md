@@ -126,6 +126,15 @@ Rules:
   derived `status` and `closedAt`, the transition checks and the lifecycle
   events. `crmUpdateDeal` cannot change `pipeline`, `stage` or `status`
   (unknown keys are stripped). A deal never changes pipeline.
+- **Stage moves are compare-and-set.** The transition is checked against the
+  stage that was read, and the write is one conditional update that applies
+  only while the deal is still in that stage (and pipeline). Of two
+  concurrent moves from the same stage at most one succeeds; the other gets
+  `409 STAGE_CONFLICT` and nothing is written, recorded or emitted. A deal
+  that reached a final stage therefore cannot be moved out of it by a request
+  that was validated against the earlier stage. A deal deleted meanwhile is
+  `404 DEAL_NOT_FOUND`. The conflict is only reported after the caller was
+  authorized for `deal:update` on the deal, so it reveals nothing new.
 - **Explicit fields only.** `scopeId`, `id`, `status`, `closedAt` and
   timestamps can never be set by a client; the scope is resolved server-side.
 - **Owner assignment** (`ownerUserId` on create, any change on update,
@@ -169,12 +178,20 @@ contact_unlinked { contactId }`), so deleting a contact or editing a deal
 | `FORBIDDEN`               | create/list/assign denied by the policy                        |
 | `INVALID_STAGE`           | stage not in the deal's pipeline                               |
 | `INVALID_TRANSITION`      | not allowed by `transitions` or by a final stage               |
+| `STAGE_CONFLICT`          | the stage changed concurrently; reload and retry (409)         |
 | `PIPELINE_MISMATCH`       | `pipeline` given but the deal is in another one                |
 | `PIPELINE_NOT_CONFIGURED` | the deal's pipeline was removed from the configuration         |
 
 Limits: a duplicate link created concurrently is caught only by the compound
 unique index on Better Auth ≥ 1.7 (surfacing as a database error); on 1.6 the
-check is check-then-insert. Tested on SQLite and the memory adapter only.
+check is check-then-insert. The stage-move conflict is tested with a
+deterministic interleaving (a competing move between the read and the write)
+on SQLite and the memory adapter, not with truly parallel requests against a
+networked database. On Better Auth 1.6's MySQL adapter (untested), `update`
+cannot report "no row matched", so the service recognizes a lost race by the
+returned row's stage: two concurrent moves to the _same_ target stage may then
+both report success (the stored state is still valid; the transition activity
+and events may be recorded twice). Tested on SQLite and the memory adapter only.
 
 ## Extensibility
 
