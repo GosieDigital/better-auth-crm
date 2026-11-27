@@ -23,8 +23,12 @@
    field is copied from Better Auth's `user`, and the optional `linkedUserId`
    only references it. Deleting a Better Auth user never deletes CRM data:
    references are cleared (`set null` plus a `user.delete.after` hook).
-   Deleting CRM PII is an explicit `crmDeleteContact`. Activities record
-   changed field **names**, never values.
+   Deleting CRM PII is an explicit `crmDeleteContact`. Timeline entries
+   record changed field **names**, never values. Activity records (calls,
+   meetings, emails, tasks) are user-written content and are **kept** when a
+   linked contact is deleted (only the link is cleared, ADR 0023): to erase a
+   person's data, list their activities (`crmListActivities({ contactId })`)
+   and delete or edit them **before** deleting the contact.
 6. **Rate limiting.** CRM endpoints will declare `rateLimit` rules through the
    plugin's `rateLimit` field ⏳.
 7. **Error hygiene.** Errors use `APIError.from(status, CRM_ERROR_CODES.X)`

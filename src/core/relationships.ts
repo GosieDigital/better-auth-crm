@@ -15,7 +15,8 @@ import type { ResolvedCrmOptions } from "./options";
  * - **many-to-many** relationships are dedicated join tables
  *   (`crmDealContact`, `crmContactTag`, …), each with a compound unique index;
  * - **subject references** are the nullable `contactId` / `companyId` /
- *   `dealId` fields of activities and notes.
+ *   `dealId` fields of timeline entries and notes (`cascade`) and of activity
+ *   records (`set null`: activities outlive what they were linked to).
  *
  * There is no generic polymorphic relation table. This module reads the
  * declared references and applies their `onDelete` actions portably, so

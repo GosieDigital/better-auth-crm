@@ -20,12 +20,14 @@ describe("crmReferences", () => {
   it("derives every relationship from the schema", () => {
     expect(crmReferencesTo(full, CRM_MODELS.contact).map(key).sort()).toEqual([
       "crmActivity.contactId cascade",
+      "crmActivityRecord.contactId set null",
       "crmContactTag.contactId cascade",
       "crmDealContact.contactId cascade",
       "crmNote.contactId cascade",
     ]);
     expect(crmReferencesTo(full, CRM_MODELS.company).map(key).sort()).toEqual([
       "crmActivity.companyId cascade",
+      "crmActivityRecord.companyId set null",
       "crmCompanyTag.companyId cascade",
       "crmContact.companyId set null",
       "crmDeal.companyId set null",
@@ -35,6 +37,7 @@ describe("crmReferences", () => {
     const toUser = crmReferencesTo(full, "user");
     expect(toUser.map(key).sort()).toEqual([
       "crmActivity.actorUserId set null",
+      "crmActivityRecord.ownerUserId set null",
       "crmCompany.ownerUserId set null",
       "crmContact.linkedUserId set null",
       "crmContact.ownerUserId set null",
@@ -49,6 +52,7 @@ describe("crmReferences", () => {
       crmContact: true,
       crmDeal: true,
       crmActivity: true,
+      crmActivityRecord: true,
       crmNote: true,
       crmContactTag: false,
       crmDealContact: false,

@@ -121,7 +121,19 @@ async function seed({ api, adapter, headers, userId }: World) {
       model: CRM_MODELS.companyTag,
       data: { companyId: company.id, tagId: tag.id },
     });
-    return { company, contact, deal };
+    // An activity record linked to all three: deleting any of them must keep it.
+    const activity = await api.crmCreateActivity({
+      body: {
+        type: "call",
+        title: name,
+        ownerUserId: userId,
+        contactId: contact.id,
+        companyId: company.id,
+        dealId: deal.id,
+      },
+      headers,
+    });
+    return { company, contact, deal, activity };
   }
   // Linking the same user to two contacts in one scope is refused, so the
   // control graph is linked to nobody.
@@ -129,6 +141,14 @@ async function seed({ api, adapter, headers, userId }: World) {
   await api.crmUnlinkContactUser({ body: { contactId: target.contact.id }, headers });
   const control = await graph("Control");
   return { target, control, tag };
+}
+
+/** The stored activity record, or `null`; used to prove it outlives linked records. */
+async function storedActivity(adapter: DBAdapter, id: string) {
+  return adapter.findOne<Record<string, unknown>>({
+    model: CRM_MODELS.activityRecord,
+    where: [{ field: "id", value: id }],
+  });
 }
 
 async function countWhere(adapter: DBAdapter, model: string, field: string, value: string) {
@@ -158,6 +178,12 @@ describe.each([
         `${model}.${field} (control)`,
       ).resolves.toBeGreaterThan(0);
     }
+    // The activity record is history: kept, only its contact link cleared.
+    await expect(storedActivity(world.adapter, target.activity.id)).resolves.toMatchObject({
+      contactId: null,
+      companyId: target.company.id,
+      dealId: target.deal.id,
+    });
     // Referenced records are untouched.
     for (const [model, id] of [
       [CRM_MODELS.company, target.company.id],
@@ -190,6 +216,11 @@ describe.each([
       countWhere(world.adapter, CRM_MODELS.contact, "id", target.contact.id),
     ).resolves.toBe(1);
     await expect(countWhere(world.adapter, CRM_MODELS.deal, "id", target.deal.id)).resolves.toBe(1);
+    await expect(storedActivity(world.adapter, target.activity.id)).resolves.toMatchObject({
+      contactId: target.contact.id,
+      companyId: null,
+      dealId: target.deal.id,
+    });
   });
 
   it("deleting a deal applies exactly the declared actions", async () => {
@@ -198,7 +229,13 @@ describe.each([
     await world.api.crmDeleteDeal({ body: { dealId: target.deal.id }, headers: world.headers });
     const references = crmReferencesTo(resolved, CRM_MODELS.deal);
     expect(references.map((r) => r.model).sort()).toEqual(
-      [CRM_MODELS.activity, CRM_MODELS.dealContact, CRM_MODELS.dealTag, CRM_MODELS.note].sort(),
+      [
+        CRM_MODELS.activity,
+        CRM_MODELS.activityRecord,
+        CRM_MODELS.dealContact,
+        CRM_MODELS.dealTag,
+        CRM_MODELS.note,
+      ].sort(),
     );
     for (const { model, field } of references) {
       await expect(
@@ -220,6 +257,11 @@ describe.each([
         model === CRM_MODELS.deal ? 0 : 1,
       );
     }
+    await expect(storedActivity(world.adapter, target.activity.id)).resolves.toMatchObject({
+      contactId: target.contact.id,
+      companyId: target.company.id,
+      dealId: null,
+    });
   });
 
   it("deleting a Better Auth user clears every CRM reference to it and deletes no CRM data", async () => {

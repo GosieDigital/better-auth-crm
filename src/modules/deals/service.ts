@@ -36,8 +36,9 @@ import type { CrmDeal, CrmDealContact, DealStatus } from "./types";
  *   needs `deal:update` on the deal and `contact:read` on the contact.
  * - `ownerUserId` is an operator assignment guarded by `deal:assign`.
  * - Deleting a deal applies the schema's declared actions
- *   (`applyCrmDeleteActions`): links, tag assignments, activities and notes
- *   of the deal are removed; contacts and companies are untouched.
+ *   (`applyCrmDeleteActions`): links, tag assignments, timeline entries and
+ *   notes of the deal are removed; activity records linked to it are kept
+ *   and detached; contacts and companies are untouched.
  */
 
 export interface CreateDealData {
@@ -399,8 +400,9 @@ export async function moveDealStage(access: CrmAccess, data: MoveDealStageData):
 /**
  * Hard delete in one transaction: the schema's declared actions for deals
  * (`applyCrmDeleteActions`) remove the deal's contact links, tag
- * assignments, activities and notes; then the deal. Contacts, companies and
- * Better Auth users are untouched.
+ * assignments, timeline entries and notes, and detach linked activity
+ * records (`set null`); then the deal. Contacts, companies and Better Auth
+ * users are untouched.
  */
 export async function deleteDeal(
   access: CrmAccess,

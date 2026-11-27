@@ -10,14 +10,15 @@ relationship from the schema and enforces it the same way on every adapter.
 
 ## The relationship model
 
-| Relationship                   | Cardinality | Stored as                                                    | On delete of the target            | API today                                                                               |
-| ------------------------------ | ----------- | ------------------------------------------------------------ | ---------------------------------- | --------------------------------------------------------------------------------------- |
-| Contact → Company              | 0..1        | `crmContact.companyId`                                       | `set null` (contact kept)          | `crmCreateContact` / `crmUpdateContact` (`companyId`), `crmListContacts({ companyId })` |
-| Deal → Company                 | 0..1        | `crmDeal.companyId`                                          | `set null` (deal kept)             | `crmCreateDeal` / `crmUpdateDeal` (`companyId`), `crmListDeals({ companyId })`          |
-| Deal ↔ Contact                 | n..m        | join table `crmDealContact` (unique pair, `role?`)           | `cascade` (link removed)           | `crmLinkDealContact` / `crmUnlinkDealContact`, `crmListDealContacts`                    |
-| Tag ↔ Contact / Company / Deal | n..m        | `crmContactTag` / `crmCompanyTag` / `crmDealTag`             | `cascade` (assignment removed)     | — (Tags API)                                                                            |
-| Activity / Note → subject      | 0..1 each   | `contactId` / `companyId` / `dealId` on the row              | `cascade` (timeline entry removed) | — (Activities / Notes API)                                                              |
-| Record → Better Auth user      | 0..1        | `ownerUserId`, `linkedUserId`, `actorUserId`, `authorUserId` | `set null` (record kept)           | owner/link fields of contacts, companies and deals                                      |
+| Relationship                               | Cardinality            | Stored as                                                    | On delete of the target            | API today                                                                                                         |
+| ------------------------------------------ | ---------------------- | ------------------------------------------------------------ | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Contact → Company                          | 0..1                   | `crmContact.companyId`                                       | `set null` (contact kept)          | `crmCreateContact` / `crmUpdateContact` (`companyId`), `crmListContacts({ companyId })`                           |
+| Deal → Company                             | 0..1                   | `crmDeal.companyId`                                          | `set null` (deal kept)             | `crmCreateDeal` / `crmUpdateDeal` (`companyId`), `crmListDeals({ companyId })`                                    |
+| Deal ↔ Contact                             | n..m                   | join table `crmDealContact` (unique pair, `role?`)           | `cascade` (link removed)           | `crmLinkDealContact` / `crmUnlinkDealContact`, `crmListDealContacts`                                              |
+| Tag ↔ Contact / Company / Deal             | n..m                   | `crmContactTag` / `crmCompanyTag` / `crmDealTag`             | `cascade` (assignment removed)     | — (Tags API)                                                                                                      |
+| Timeline entry / Note → subject            | 0..1 each              | `contactId` / `companyId` / `dealId` on the row              | `cascade` (timeline entry removed) | — (Notes API)                                                                                                     |
+| Activity record → Contact / Company / Deal | 0..1 each, independent | `crmActivityRecord.contactId` / `companyId` / `dealId`       | `set null` (activity kept)         | `crmCreateActivity` / `crmUpdateActivity`, `crmListActivities({ contactId, … })` ([activities.md](activities.md)) |
+| Record → Better Auth user                  | 0..1                   | `ownerUserId`, `linkedUserId`, `actorUserId`, `authorUserId` | `set null` (record kept)           | owner/link fields of contacts, companies, deals and activities                                                    |
 
 Fields and join tables exist only when both modules are enabled (for example
 `crmContact.companyId` needs `companies: true`).

@@ -66,7 +66,11 @@ export interface CrmOptions<M = LifecycleModelsInput> {
   companies?: boolean;
   /** Deals. Requires at least one deal pipeline in `lifecycle.models`. @default false */
   deals?: boolean;
-  /** Activity timeline. Requires contacts, companies or deals. @default false */
+  /**
+   * Activities: the activity timeline and the activity records API (calls,
+   * meetings, emails, tasks). Requires contacts, companies or deals.
+   * @default false
+   */
   activities?: boolean;
   /** Notes. Requires contacts, companies or deals. @default false */
   notes?: boolean;

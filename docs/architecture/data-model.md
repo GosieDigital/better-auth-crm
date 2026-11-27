@@ -5,7 +5,7 @@
 | Category                          | Entities                                                                                                        | Owner                                      | Notes                                                                                     |
 | --------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------- |
 | **Better Auth-owned**             | `user`, `session`, `account` (auth accounts), `verification`; `organization`, `member`, … (organization plugin) | Better Auth                                | Never duplicated or altered by the CRM. Optionally referenced by id (nullable, set null). |
-| **CRM-owned**                     | `crmContact`, `crmCompany`, `crmDeal`, `crmActivity`, `crmNote`, `crmTag`                                       | this plugin                                | Prefixed with `crm` ([ADR 0010](../adr/0010-crm-model-naming-and-subject-references.md)). |
+| **CRM-owned**                     | `crmContact`, `crmCompany`, `crmDeal`, `crmActivity`, `crmActivityRecord`, `crmNote`, `crmTag`                  | this plugin                                | Prefixed with `crm` ([ADR 0010](../adr/0010-crm-model-naming-and-subject-references.md)). |
 | **Relationship**                  | `crmContactTag`, `crmCompanyTag`, `crmDealTag`, `crmDealContact`                                                | this plugin                                | Join tables with a compound unique index (Better Auth ≥ 1.7).                             |
 | **Configuration (not persisted)** | lifecycle models, stages, transitions                                                                           | your `crm()` options                       | Rows store stage ids only ([lifecycle.md](lifecycle.md)).                                 |
 | **Customizable fields**           | custom attributes                                                                                               | app-defined                                | ⏳ Storage undecided ([ADR 0008](../adr/0008-custom-attribute-storage.md)).               |
@@ -22,6 +22,9 @@
    │ companyId                   │ *                          user ◀──    * crmActivity.actorUserId, crmNote.authorUserId
  * crmContact ── crmDealContact ─┘                                       (all set null)
    └── * crmActivity / crmNote / crmContactTag               organization: not referenced (optional scope source only)
+
+ crmActivityRecord ── 0..1 contactId / 0..1 companyId / 0..1 dealId  (each set null: the activity is kept)
+                   ── 0..1 ownerUserId ──▶ user                      (set null)
 ```
 
 - **CRM entities are independent** of Better Auth entities
@@ -95,7 +98,7 @@ ownerUserId, companyId †, timestamps. Index on (pipeline, stage).
 
 dealId, contactId, role?, createdAt. Unique (dealId, contactId).
 
-### `crmActivity` (activities)
+### `crmActivity` (activities: timeline entries)
 
 | Field                                | Type   | Constraints                                                |
 | ------------------------------------ | ------ | ---------------------------------------------------------- |
@@ -107,6 +110,25 @@ dealId, contactId, role?, createdAt. Unique (dealId, contactId).
 | actorUserId                          | string | optional, set null                                         |
 | createdAt                            | date   |                                                            |
 | _indexes_                            |        | (subjectId, occurredAt) per enabled subject                |
+
+### `crmActivityRecord` (activities: calls, meetings, emails, tasks)
+
+| Field                                | Type   | Constraints                                                            |
+| ------------------------------------ | ------ | ---------------------------------------------------------------------- |
+| scopeId                              | string | required, indexed                                                      |
+| type                                 | string | required, indexed: `call` \| `meeting` \| `email` \| `task`            |
+| title                                | string | required                                                               |
+| description                          | string | optional                                                               |
+| status                               | string | optional, indexed; tasks only: `open` \| `completed` \| `cancelled`    |
+| dueAt                                | date   | optional; tasks only                                                   |
+| completedAt                          | date   | optional; server-managed, set iff `status = completed`                 |
+| occurredAt                           | date   | required, default now                                                  |
+| ownerUserId                          | string | optional, indexed, set null                                            |
+| contactId † / companyId † / dealId † | string | optional, indexed, **set null** (the activity outlives linked records) |
+| createdAt / updatedAt                | date   |                                                                        |
+| _indexes_                            |        | (linkId, occurredAt) per enabled subject                               |
+
+See [activities.md](activities.md) and [ADR 0023](../adr/0023-activities-api.md).
 
 ### `crmNote` (notes)
 

@@ -281,8 +281,9 @@ export async function updateCompany(
  * actions for companies (`applyCrmDeleteActions`):
  * - contacts and deals of the company are **kept** and detached
  *   (`companyId`: `set null`), restricted to the same scope;
- * - the company's own activities, notes and tag assignments are deleted
- *   (`cascade`);
+ * - the company's own timeline entries, notes and tag assignments are
+ *   deleted (`cascade`);
+ * - activity records linked to it are **kept** and detached (`set null`);
  * - then the company itself.
  * Done explicitly rather than relying on the database's foreign keys, which
  * the memory and MongoDB adapters do not enforce. Better Auth users are

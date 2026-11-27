@@ -1,0 +1,249 @@
+# Activities
+
+> **Status:** ✅ Activities API (`activities: true`). Decision record:
+> [ADR 0023](../adr/0023-activities-api.md).
+
+Activities are the CRM's interaction history: calls, meetings, emails and
+tasks that CRM users log, schedule, complete and delete, linked to the
+contacts, companies and deals they concern.
+
+The `activities` module has two tables:
+
+| Table               | What it holds                                                               | Written by                            | Linked record deleted           |
+| ------------------- | --------------------------------------------------------------------------- | ------------------------------------- | ------------------------------- |
+| `crmActivityRecord` | **activity records** — calls, meetings, emails, tasks (this document)       | CRM users, through the Activities API | activity **kept**, link cleared |
+| `crmActivity`       | **timeline entries** — `crm.deal.won`, `crm.contact.updated`, … (immutable) | the CRM itself (`recordActivity`)     | entry removed with it           |
+
+"Activity" in the API (`crmCreateActivity`, `activity:*`) always means an
+activity record. The TypeScript type is `CrmActivityRecord`; `CrmActivity`
+is a timeline entry.
+
+## Model (`crmActivityRecord`)
+
+| Field                                | Type   | Notes                                                                                     |
+| ------------------------------------ | ------ | ----------------------------------------------------------------------------------------- |
+| `id`                                 | string |                                                                                           |
+| `scopeId`                            | string | from the server-resolved scope; never changes                                             |
+| `type`                               | string | `call` \| `meeting` \| `email` \| `task`; immutable after creation                        |
+| `title`                              | string | 1–200 characters, trimmed                                                                 |
+| `description`                        | string | optional, ≤ 10,000 characters                                                             |
+| `status`                             | string | tasks only: `open` \| `completed` \| `cancelled`; `null` for other types                  |
+| `dueAt`                              | date   | tasks only, optional                                                                      |
+| `completedAt`                        | date   | server-managed: set when `status` becomes `completed`, `null` otherwise                   |
+| `occurredAt`                         | date   | when the call/meeting/email happened or is scheduled; for tasks, when logged; default now |
+| `ownerUserId`                        | string | CRM operator responsible (Better Auth user id); optional; `set null` on user deletion     |
+| `contactId` / `companyId` / `dealId` | string | optional, independent links; each exists when its module is enabled; `set null`           |
+| `createdAt` / `updatedAt`            | date   |                                                                                           |
+
+Indexes: `type`, `status`, `ownerUserId`, `scopeId`, each link, and
+`(link, occurredAt)` per enabled subject module.
+
+### Types
+
+`call`, `meeting`, `email`, `task` — `CRM_ACTIVITY_RECORD_TYPES`. Anything else
+is a validation error. There is deliberately no `note` type: notes have their
+own model (`crmNote`) and API. Application-defined events (`feature_used`, …)
+belong on the timeline.
+
+### Task status
+
+| Change                            | `completedAt`            |
+| --------------------------------- | ------------------------ |
+| create without `status`           | `status: "open"`, `null` |
+| create with `status: "completed"` | set to now               |
+| → `completed`                     | set to now               |
+| `completed` → `completed`         | unchanged (no-op)        |
+| → `open` or `cancelled`           | cleared (`null`)         |
+
+Any status may follow any other; there is no transition table.
+`status` and `completedAt` are always written together, so
+"`completedAt` is set exactly when `status` is `completed`" holds under any
+interleaving of requests. `status` and `dueAt` on a call, meeting or email
+are rejected with `400 TASK_ONLY_FIELD` (`dueAt: null` is accepted as a no-op).
+
+## API
+
+Registered with `activities: true` (which requires contacts, companies or
+deals). All endpoints are HTTP endpoints (session + server-resolved scope +
+`authorize`), also callable as `auth.api.*` with the caller's `headers`, and
+on the client as `authClient.crm.activity.*` with
+`crmClient<typeof models, { activities: true }>()`.
+
+| Key                 | Route                       | Input                                                                                                                                                                 | Authorization                                                                        |
+| ------------------- | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `crmCreateActivity` | `POST /crm/activity/create` | `{ type, title, description?, occurredAt?, status?, dueAt?, ownerUserId?, contactId?, companyId?, dealId? }`                                                          | `activity:create`; `activity:assign` with an owner; `<entity>:read` per link         |
+| `crmGetActivity`    | `GET /crm/activity/get`     | `{ activityId }`                                                                                                                                                      | `activity:read`                                                                      |
+| `crmListActivities` | `GET /crm/activity/list`    | `{ limit?, cursor?, type?, status?, ownerUserId?, contactId?, companyId?, dealId?, occurredAfter?, occurredBefore?, dueAfter?, dueBefore?, sortBy?, sortDirection? }` | `activity:list`                                                                      |
+| `crmUpdateActivity` | `POST /crm/activity/update` | `{ activityId, title?, description?, occurredAt?, status?, dueAt?, ownerUserId?, contactId?, companyId?, dealId? }`; `null` clears optional fields and links          | `activity:update`; `activity:assign` for owner changes; `<entity>:read` per new link |
+| `crmDeleteActivity` | `POST /crm/activity/delete` | `{ activityId }`                                                                                                                                                      | `activity:delete`                                                                    |
+
+Dates are `Date` objects (server) or ISO 8601 date-time strings with an
+offset (`2026-12-01T09:00:00Z`). Unknown keys are stripped: `scopeId`, `id`,
+`type` (on update), `completedAt` and timestamps can never be set.
+
+```ts
+// Log a call with a contact, about a deal
+const call = await auth.api.crmCreateActivity({
+  body: {
+    type: "call",
+    title: "Discovery call",
+    description: "Budget confirmed for Q1",
+    occurredAt: "2026-11-27T14:00:00Z",
+    contactId: contact.id,
+    companyId: company.id,
+    dealId: deal.id,
+  },
+  headers,
+});
+
+// Schedule a task for a teammate (needs activity:assign)
+const task = await authClient.crm.activity.create({
+  type: "task",
+  title: "Send proposal",
+  dueAt: "2026-12-01T09:00:00Z",
+  ownerUserId: teammateId,
+  dealId: deal.id,
+});
+
+// Complete it (sets completedAt), reopen it (clears completedAt)
+await auth.api.crmUpdateActivity({ body: { activityId: task.id, status: "completed" }, headers });
+await auth.api.crmUpdateActivity({ body: { activityId: task.id, status: "open" }, headers });
+
+// Move the call to another contact and drop the company link
+await auth.api.crmUpdateActivity({
+  body: { activityId: call.id, contactId: otherContact.id, companyId: null },
+  headers,
+});
+
+// A deal's timeline of logged interactions, newest first
+const page = await auth.api.crmListActivities({
+  query: { dealId: deal.id, sortBy: "occurredAt", sortDirection: "desc", limit: 20 },
+  headers,
+});
+
+// My open tasks due this week
+await auth.api.crmListActivities({
+  query: {
+    type: "task",
+    status: "open",
+    ownerUserId: me.id,
+    dueAfter: "2026-11-30T00:00:00Z",
+    dueBefore: "2026-12-07T00:00:00Z",
+  },
+  headers,
+});
+```
+
+### Listing
+
+- Filters are AND-ed equality filters (`type`, `status`, `ownerUserId`,
+  `contactId`, `companyId`, `dealId`) plus half-open ranges:
+  `occurredAfter ≤ occurredAt < occurredBefore`,
+  `dueAfter ≤ dueAt < dueBefore`. A due-date range never matches activities
+  without a due date (explicit `dueAt ≠ null`; adapters disagree on comparing
+  `null`).
+- A link filter for a disabled module matches nothing.
+- Sorting: `sortBy` `createdAt` (default) or `occurredAt` — both always set —
+  and `sortDirection` `desc` (default) or `asc`. Nullable fields such as
+  `dueAt` are not sortable, because adapters order `null` differently.
+- Pagination: the shared opaque cursor (`limit` 1–100, default 25;
+  [crm-api-foundation.md](crm-api-foundation.md#5-pagination)).
+- `crmListActivities` is authorized once with `activity:list` and returns
+  every activity of the scope that matches; per-record policies apply to
+  get/update/delete.
+
+## Permissions
+
+| Action                                        | Needed for                                                                           |
+| --------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `activity:read`                               | `crmGetActivity`                                                                     |
+| `activity:list`                               | `crmListActivities`                                                                  |
+| `activity:create`                             | `crmCreateActivity`                                                                  |
+| `activity:update`                             | `crmUpdateActivity` (fields, links, task status; clearing a link)                    |
+| `activity:delete`                             | `crmDeleteActivity`                                                                  |
+| `activity:assign`                             | setting, changing or clearing `ownerUserId` (create and update), with `targetUserId` |
+| `contact:read` / `company:read` / `deal:read` | each **new** link, on the linked record                                              |
+
+The policy receives `entity: { type: "activity", id, scopeId, ownerUserId }`
+for get/update/delete/assign, so "reps may change the activities they own" is
+a one-line rule. No policy → everything is denied.
+
+## Security
+
+- **Scope.** Every read and write is confined to the server-resolved scope;
+  input never carries a scope. Activities of another scope are invisible.
+- **Hidden records.** A missing, other-scope or denied activity is
+  `404 ACTIVITY_NOT_FOUND` on get, update and delete alike; ids cannot be
+  probed.
+- **References.** A missing, other-scope or unreadable contact, company,
+  deal or owner is `400 INVALID_REFERENCE` — the same error for each case, so
+  linking cannot be used to probe other records. Filtering a list by another
+  scope's ids returns nothing.
+- **Linked ids are visible to readers.** Whoever may read an activity sees
+  the ids it links to, but not the linked records themselves (those need
+  their own read action), as for deals' `companyId`.
+
+## Relationship integrity
+
+| Event                            | Effect on activity records                                            |
+| -------------------------------- | --------------------------------------------------------------------- |
+| Contact / company / deal deleted | activities **kept**; only that link is cleared (same scope only)      |
+| All linked records deleted       | activity kept with no links; still readable and listable in its scope |
+| Owner's Better Auth user deleted | activity kept; `ownerUserId` cleared                                  |
+| Activity deleted                 | only the activity; linked records and users untouched                 |
+
+This comes from the declared references (`set null`) and the relationship
+engine (`applyCrmDeleteActions`, [relationships.md](relationships.md)), so
+it holds on adapters without foreign keys too. The timeline entries of a
+deleted record are still removed with it; activity records are not.
+
+### Concurrency
+
+| Situation                                                       | Behavior                                                                     |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Linked record deleted between the reference check and the write | re-checked inside the transaction → `400 INVALID_REFERENCE`, nothing written |
+| Owner deleted between the user check and the write              | re-checked inside the transaction → `400 INVALID_REFERENCE`                  |
+| Linked record deleted while an unrelated field is updated       | updates write only changed fields → the cleared link is not restored         |
+| Two status changes from the same status                         | compare-and-set → the second gets `409 STATUS_CONFLICT`, writes nothing      |
+| Activity deleted between read and update                        | `404 ACTIVITY_NOT_FOUND`                                                     |
+| Two edits of other fields                                       | last write wins (no versioning)                                              |
+
+The interleavings above are tested deterministically (a competing request
+runs between the check and the write) on SQLite and the memory adapter.
+
+## Errors
+
+| Code                 | Status | When                                                     |
+| -------------------- | ------ | -------------------------------------------------------- |
+| `ACTIVITY_NOT_FOUND` | 404    | unknown, other-scope or denied `activityId`              |
+| `INVALID_REFERENCE`  | 400    | link or owner missing, other-scope or not readable       |
+| `TASK_ONLY_FIELD`    | 400    | `status` or `dueAt` on a call, meeting or email          |
+| `STATUS_CONFLICT`    | 409    | the task's status changed concurrently; reload and retry |
+| `FORBIDDEN`          | 403    | create/list/assign denied by the policy                  |
+| `VALIDATION_ERROR`   | 400    | unknown type or status, bad dates, empty title, …        |
+
+## Events
+
+`activity.created { activity }`, `activity.updated { activity, changes }`
+(`changes` lists field names, never values) and
+`activity.deleted { activityId, scopeId }`, after the transaction commits.
+Activity writes add no timeline entries: the activity record is the history.
+
+## Limits
+
+- **Erasure.** Deleting a contact keeps the activities linked to it and
+  clears only the link, so free text that mentions the person (title,
+  description) remains. To erase a person's data, list their activities with
+  `crmListActivities({ contactId })` and delete or edit them before deleting
+  the contact ([security.md](security.md)).
+
+- One contact, one company and one deal per activity. Several contacts per
+  meeting would need a join table (ADR 0023, alternatives).
+- No recurring tasks, reminders, calendar or email sync.
+- Offset cursors: rows with equal sort timestamps can shift between pages
+  under concurrent writes.
+- Edits other than status are last-write-wins.
+- On Better Auth 1.6's MySQL adapter (untested), two concurrent changes to
+  the _same_ status may both succeed (see [deals.md](deals.md#api)).
+- Tested on SQLite (foreign keys enforced) and the memory adapter; Postgres,
+  MySQL and MongoDB were not tested.
