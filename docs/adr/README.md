@@ -5,28 +5,29 @@ We record significant decisions as ADRs, using the format in
 immutable once accepted. To change a decision, add a new ADR that supersedes
 the old one.
 
-| #                                                              | Title                                                                 | Status                                       |
-| -------------------------------------------------------------- | --------------------------------------------------------------------- | -------------------------------------------- |
-| [0001](0001-record-architecture-decisions.md)                  | Record architecture decisions                                         | Accepted                                     |
-| [0002](0002-headless.md)                                       | The plugin is headless                                                | Accepted                                     |
-| [0003](0003-framework-agnostic.md)                             | Framework agnosticism                                                 | Accepted                                     |
-| [0004](0004-database-agnostic.md)                              | Database agnosticism                                                  | Accepted                                     |
-| [0005](0005-prefer-better-auth-abstractions.md)                | Prefer Better Auth's own abstractions                                 | Accepted                                     |
-| [0006](0006-standalone-package.md)                             | Start as a standalone npm package                                     | Accepted                                     |
-| [0007](0007-modular-architecture.md)                           | Modular architecture with a static module registry                    | Accepted                                     |
-| [0008](0008-custom-attribute-storage.md)                       | Custom attribute storage                                              | **Proposed**                                 |
-| [0009](0009-mvp-scope.md)                                      | MVP scope and explicit non-goals                                      | Accepted, partially superseded by 0015, 0019 |
-| [0010](0010-crm-model-naming-and-subject-references.md)        | CRM model naming and subject references                               | Accepted, decision 4 superseded by 0019      |
-| [0011](0011-secure-by-default-authorization.md)                | Secure-by-default authorization and two API surfaces                  | Accepted                                     |
-| [0012](0012-tooling.md)                                        | Tooling choices                                                       | Accepted                                     |
-| [0013](0013-better-auth-multi-version-compatibility.md)        | Better Auth multi-version compatibility strategy                      | Accepted                                     |
-| [0014](0014-configurable-lifecycle-architecture.md)            | Configurable lifecycle architecture                                   | Accepted                                     |
-| [0015](0015-deal-entity-architecture.md)                       | Deal entity architecture                                              | Accepted                                     |
-| [0016](0016-lifecycle-transition-strategy.md)                  | Lifecycle transition strategy                                         | Accepted                                     |
-| [0017](0017-type-inference-strategy.md)                        | Type inference strategy for lifecycle models                          | Accepted                                     |
-| [0018](0018-tenant-scoped-access-and-list-contract.md)         | Tenant-scoped record access and the list contract                     | Accepted, decisions 1–2 superseded by 0019   |
-| [0019](0019-independent-crm-domain-and-scope.md)               | Independent CRM domain: contacts are not users, scope is not identity | Accepted                                     |
-| [0020](0020-companies-api-and-contact-company-relationship.md) | Companies API and the contact ↔ company relationship                  | Accepted                                     |
+| #                                                              | Title                                                                        | Status                                       |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------- | -------------------------------------------- |
+| [0001](0001-record-architecture-decisions.md)                  | Record architecture decisions                                                | Accepted                                     |
+| [0002](0002-headless.md)                                       | The plugin is headless                                                       | Accepted                                     |
+| [0003](0003-framework-agnostic.md)                             | Framework agnosticism                                                        | Accepted                                     |
+| [0004](0004-database-agnostic.md)                              | Database agnosticism                                                         | Accepted                                     |
+| [0005](0005-prefer-better-auth-abstractions.md)                | Prefer Better Auth's own abstractions                                        | Accepted                                     |
+| [0006](0006-standalone-package.md)                             | Start as a standalone npm package                                            | Accepted                                     |
+| [0007](0007-modular-architecture.md)                           | Modular architecture with a static module registry                           | Accepted                                     |
+| [0008](0008-custom-attribute-storage.md)                       | Custom attribute storage                                                     | **Proposed**                                 |
+| [0009](0009-mvp-scope.md)                                      | MVP scope and explicit non-goals                                             | Accepted, partially superseded by 0015, 0019 |
+| [0010](0010-crm-model-naming-and-subject-references.md)        | CRM model naming and subject references                                      | Accepted, decision 4 superseded by 0019      |
+| [0011](0011-secure-by-default-authorization.md)                | Secure-by-default authorization and two API surfaces                         | Accepted                                     |
+| [0012](0012-tooling.md)                                        | Tooling choices                                                              | Accepted                                     |
+| [0013](0013-better-auth-multi-version-compatibility.md)        | Better Auth multi-version compatibility strategy                             | Accepted                                     |
+| [0014](0014-configurable-lifecycle-architecture.md)            | Configurable lifecycle architecture                                          | Accepted                                     |
+| [0015](0015-deal-entity-architecture.md)                       | Deal entity architecture                                                     | Accepted                                     |
+| [0016](0016-lifecycle-transition-strategy.md)                  | Lifecycle transition strategy                                                | Accepted                                     |
+| [0017](0017-type-inference-strategy.md)                        | Type inference strategy for lifecycle models                                 | Accepted                                     |
+| [0018](0018-tenant-scoped-access-and-list-contract.md)         | Tenant-scoped record access and the list contract                            | Accepted, decisions 1–2 superseded by 0019   |
+| [0019](0019-independent-crm-domain-and-scope.md)               | Independent CRM domain: contacts are not users, scope is not identity        | Accepted                                     |
+| [0020](0020-companies-api-and-contact-company-relationship.md) | Companies API and the contact ↔ company relationship                         | Accepted                                     |
+| [0021](0021-relationship-architecture.md)                      | Relationship architecture: declared references, portable referential actions | Accepted                                     |
 
 **Terminology:** ADRs before 0020 call the CRM business entity "account"; it
 is named **company** since [ADR 0020](0020-companies-api-and-contact-company-relationship.md).

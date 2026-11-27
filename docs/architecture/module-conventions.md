@@ -40,7 +40,7 @@ Do not create files a module does not need. `custom-attributes` and
 3. Create `modules/<m>/` with `types.ts` and `index.ts`, plus `schema.ts` / `validation.ts` as needed.
 4. Register it in `CRM_MODULES` (`modules/index.ts`). The mapped type fails the build if you forget.
 5. Declare `requiresAnyOf` / `requiresPlugins` instead of hand-written checks.
-6. Use `CRM_MODELS` and `subjectReferenceFields()` for references, so that tables appear only when their counterparts exist.
+6. Use `CRM_MODELS` and `subjectReferenceFields()` for references, so that tables appear only when their counterparts exist. Every reference needs an explicit `onDelete` (`cascade` or `set null`); deletes apply it through `applyCrmDeleteActions`, and invalid declarations fail at `crm()` ([relationships.md](relationships.md)).
 7. Add unit tests for the schema shape and an integration assertion in `tests/integration/schema.test.ts`.
 8. Update the status table in `README.md` and `docs/architecture/data-model.md`.
 

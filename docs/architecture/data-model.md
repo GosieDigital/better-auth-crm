@@ -37,6 +37,9 @@
 - **Subjects** (contact, company, deal) receive activities, notes and tags
   through one nullable FK per subject type. "Exactly one is set" is enforced
   by services.
+- **Relationships** are explicit foreign keys and join tables declared with
+  `references`; their `onDelete` actions are applied by the plugin on every
+  adapter ([relationships.md](relationships.md), [ADR 0021](../adr/0021-relationship-architecture.md)).
 - **Contact → company is 0..1** (`crmContact.companyId`, set null), same
   scope, when the companies module is enabled. Deleting a company detaches
   its contacts and deals ([companies.md](companies.md),

@@ -14,6 +14,7 @@ import type {
   StagesByModel,
 } from "./core/lifecycle/types";
 import { type CrmOptions, resolveCrmOptions } from "./core/options";
+import { crmReferences } from "./core/relationships";
 import { clearDeletedUserReferences } from "./core/user-cleanup";
 import { type CrmCompanyEndpoints, createCompanyEndpoints } from "./modules/companies/endpoints";
 import type { CrmCompany } from "./modules/companies/types";
@@ -71,6 +72,8 @@ export interface CrmPlugin<M = EmptyObject, C extends boolean = true, Co extends
 function createCrmPlugin(options: CrmOptions | undefined): CrmPlugin<LifecycleModelsInput> {
   const resolved = resolveCrmOptions(options);
   assertValidModuleSelection(resolved);
+  // Validates the declared relationships (fail at configuration time).
+  crmReferences(resolved);
   const requiredPlugins = getRequiredPlugins(resolved);
 
   // Deal endpoints exist iff a pipeline is configured (enforced by

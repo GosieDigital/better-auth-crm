@@ -7,6 +7,7 @@
 |              | [lifecycle.md](architecture/lifecycle.md)                                 | Configurable lifecycle models, stages, transitions, events, inference            |
 |              | [contacts.md](architecture/contacts.md)                                   | Contacts API: endpoints, filters, lifecycle, authorization, events, deletion     |
 |              | [companies.md](architecture/companies.md)                                 | Companies API, ownership, contacts ↔ companies, deletion                         |
+|              | [relationships.md](architecture/relationships.md)                         | Relationship model, referential actions, rules for relationship writes           |
 |              | [deals.md](architecture/deals.md)                                         | Deal model, relationships, API, roadmap                                          |
 |              | [better-auth-compatibility.md](architecture/better-auth-compatibility.md) | Supported and tested Better Auth versions, API differences, peer range           |
 |              | [data-model.md](architecture/data-model.md)                               | Conceptual and current physical model                                            |

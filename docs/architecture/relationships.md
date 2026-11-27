@@ -1,0 +1,102 @@
+# Relationships
+
+> **Status:** ✅ Declared references with portable referential actions
+> (`src/core/relationships.ts`). Decision record:
+> [ADR 0021](../adr/0021-relationship-architecture.md).
+
+CRM relationships are **explicit, typed foreign keys** declared in the module
+schemas. There is no generic relation table. The plugin derives every
+relationship from the schema and enforces it the same way on every adapter.
+
+## The relationship model
+
+| Relationship                   | Cardinality | Stored as                                                    | On delete of the target            | API today                                                                               |
+| ------------------------------ | ----------- | ------------------------------------------------------------ | ---------------------------------- | --------------------------------------------------------------------------------------- |
+| Contact → Company              | 0..1        | `crmContact.companyId`                                       | `set null` (contact kept)          | `crmCreateContact` / `crmUpdateContact` (`companyId`), `crmListContacts({ companyId })` |
+| Deal → Company                 | 0..1        | `crmDeal.companyId`                                          | `set null` (deal kept)             | — (Deals API)                                                                           |
+| Deal ↔ Contact                 | n..m        | join table `crmDealContact` (unique pair, `role?`)           | `cascade` (link removed)           | — (Deals API)                                                                           |
+| Tag ↔ Contact / Company / Deal | n..m        | `crmContactTag` / `crmCompanyTag` / `crmDealTag`             | `cascade` (assignment removed)     | — (Tags API)                                                                            |
+| Activity / Note → subject      | 0..1 each   | `contactId` / `companyId` / `dealId` on the row              | `cascade` (timeline entry removed) | — (Activities / Notes API)                                                              |
+| Record → Better Auth user      | 0..1        | `ownerUserId`, `linkedUserId`, `actorUserId`, `authorUserId` | `set null` (record kept)           | owner/link fields of contacts and companies                                             |
+
+Fields and join tables exist only when both modules are enabled (for example
+`crmContact.companyId` needs `companies: true`).
+
+## Referential actions (`core/relationships.ts`)
+
+- `crmReferences(options)` reads every `references` declaration of the enabled
+  modules. It is validated when `crm()` is called (`CrmConfigurationError`):
+  - only `cascade` and `set null`;
+  - `set null` fields must be explicitly optional (`required: false`; Better
+    Auth treats an omitted `required` as required and creates a NOT NULL
+    column);
+  - every reference targets `id` (actions match on the deleted record's id);
+  - a model removed by `cascade` must not itself be referenced (one level of
+    cascade, so applying one record's actions is complete);
+  - outside the CRM only Better Auth's `user` may be referenced, and only
+    with `set null` (user deletion is the only external delete that runs the
+    actions, through the `user.delete.after` hook).
+- `applyCrmDeleteActions(trx, options, { model, id, scopeId })` applies a
+  deleted record's actions in the delete's transaction: `deleteMany` for
+  `cascade`, `updateMany` (field → `null`) for `set null`. On tables with a
+  `scopeId` the writes are confined to the deleted record's scope.
+
+Used by `crmDeleteContact`, `crmDeleteCompany` and the `user.delete.after`
+hook. Because the actions are explicit, deleting behaves the same on SQL
+databases with enforced foreign keys and on the memory and MongoDB adapters,
+which have none. On SQL databases the foreign keys additionally act on rows of
+other scopes (which the API cannot create).
+
+## Writing a relationship
+
+Every relationship write follows the same rules (see
+[crm-api-foundation.md](crm-api-foundation.md#2-scope-isolation)):
+
+1. Load the record being changed with its write action (`findCrmRecord`,
+   e.g. `contact:update`). Missing, other-scope and denied are the same `404`.
+2. Validate the other side with at least its read action
+   (`assertCrmReference`, e.g. `company:read`): it must exist **in the same
+   scope**. Missing, other-scope and unreadable are the same
+   `400 INVALID_REFERENCE`. Clearing a 0..1 reference needs only step 1.
+3. For join tables, reject duplicates (`assertCrmRelationshipAbsent`,
+   `409 DUPLICATE_RELATIONSHIP`); the compound unique index is the final
+   guard on Better Auth ≥ 1.7.
+4. Inside the write transaction, re-check every newly referenced target —
+   CRM records with `assertCrmRecordInScope`, Better Auth users (owners,
+   linked users) with `assertBetterAuthUser(access, id, trx)` — so a
+   concurrent delete cannot leave a dangling reference. The policy is not
+   re-run inside the transaction.
+5. Record the change on the timeline with ids only (e.g.
+   `crm.contact.company_changed { from, to }`).
+
+## Adding a relationship (future modules)
+
+- Declare it in the schema with `references` and an explicit `onDelete`
+  (`set null` for "keep the record", `cascade` for "the row only exists for
+  this relationship"). Delete behavior follows automatically.
+- 0..1 → a nullable field on the owning record. n..m → a join table with a
+  compound unique index on the pair. Never a polymorphic `type` + `id` pair.
+- Expose writes through the owning entity's API (as `companyId` on contacts),
+  or through link/unlink endpoints of the entity whose API owns the join
+  table (e.g. deal ↔ contact with the Deals API). Do not add a second way to
+  manage an existing relationship.
+
+## Concurrency and limits
+
+- Reference checks happen before the write and are repeated inside the write
+  transaction. On SQLite transactions serialize writes, so a concurrently
+  deleted target is detected (`400 INVALID_REFERENCE`). On Postgres/MySQL the
+  foreign key rejects a write that races a delete. The memory adapter has no
+  transaction isolation.
+- Uniqueness that the database cannot express portably remains
+  check-then-insert: join-table pairs on Better Auth 1.6 (the compound unique
+  index exists on ≥ 1.7), and one linked contact per user per scope.
+- Only SQLite (with foreign keys) and the memory adapter (without) are tested;
+  Postgres, MySQL and MongoDB are not verified.
+
+## Tests
+
+`tests/integration/relationships.test.ts` (generic integrity checks driven by
+the declared references, on SQLite and the memory adapter; user deletion;
+concurrent deletion), `tests/unit/relationships.test.ts` (derivation and
+validation rules), plus the relationship tests in `companies.test.ts`.
