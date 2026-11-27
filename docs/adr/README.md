@@ -24,3 +24,4 @@ the old one.
 | [0015](0015-deal-entity-architecture.md)                | Deal entity architecture                             | Accepted                               |
 | [0016](0016-lifecycle-transition-strategy.md)           | Lifecycle transition strategy                        | Accepted                               |
 | [0017](0017-type-inference-strategy.md)                 | Type inference strategy for lifecycle models         | Accepted                               |
+| [0018](0018-tenant-scoped-access-and-list-contract.md)  | Tenant-scoped record access and the list contract    | Accepted                               |

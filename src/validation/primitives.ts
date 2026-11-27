@@ -14,11 +14,36 @@ export const idSchema = z.string().min(1).max(255);
 /** Arbitrary JSON object, e.g. activity properties. */
 export const jsonObjectSchema = z.record(z.string(), z.unknown());
 
-/** Cursor pagination input shared by all list endpoints. */
+/** Page-size bounds of every CRM list endpoint. Out-of-range limits are rejected, not clamped. */
+export const CRM_PAGINATION = { defaultLimit: 25, maxLimit: 100, maxCursorLength: 256 } as const;
+
+/**
+ * Page size. Accepts a number (`auth.api`, JSON) or a decimal string (HTTP
+ * `GET` query values are strings). The input type stays `number | string`
+ * so client inference is preserved (`z.coerce` would widen it to `unknown`).
+ */
+export const paginationLimitSchema = z
+  .union([
+    z.number(),
+    z
+      .string()
+      .regex(/^\d{1,4}$/, "Expected an integer")
+      .transform(Number),
+  ])
+  .pipe(z.number().int().min(1).max(CRM_PAGINATION.maxLimit));
+
+/**
+ * Cursor pagination input shared by all list endpoints. Extend it with the
+ * endpoint's explicit filters: `paginationSchema.extend({ stage: … })`.
+ * The cursor is opaque; it is decoded (and rejected with `INVALID_CURSOR`) by
+ * `findCrmPage` in `core/listing.ts`.
+ */
 export const paginationSchema = z.object({
-  limit: z.number().int().min(1).max(100).optional(),
-  cursor: z.string().min(1).optional(),
+  limit: paginationLimitSchema.optional(),
+  cursor: z.string().min(1).max(CRM_PAGINATION.maxCursorLength).optional(),
 });
+
+export type CrmPaginationInput = z.input<typeof paginationSchema>;
 
 /**
  * Identifies the subject of a CRM operation by its **Better Auth** identity.

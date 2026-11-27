@@ -21,10 +21,17 @@
    a user cascades to their contact, activities and notes.
 6. **Rate limiting.** CRM endpoints will declare `rateLimit` rules through the
    plugin's `rateLimit` field ⏳.
-7. **Error hygiene.** Errors use `APIError.from(status, CRM_ERROR_CODES.X)`.
-   An unauthorized request must not reveal whether a subject exists (`FORBIDDEN`
-   before `NOT_FOUND`).
+7. **Error hygiene.** Errors use `APIError.from(status, CRM_ERROR_CODES.X)`
+   and fixed messages without record data. Requests must not reveal whether
+   a record exists: subject-addressed input is authorized before any read
+   (`FORBIDDEN`), and an id-addressed record that is missing or denied
+   answers the same `<ENTITY>_NOT_FOUND`
+   ([ADR 0018](../adr/0018-tenant-scoped-access-and-list-contract.md)).
 8. **Events never leak across trust boundaries.** Event handlers are
    server-side configuration. Webhooks, when they exist, will be signed.
+
+9. **Tenant derived from storage.** Policies see the tenant of a record as
+   stored (`core/access.ts`), never as claimed by the client. See
+   [crm-api-foundation.md](crm-api-foundation.md).
 
 Please report vulnerabilities as described in [SECURITY.md](../../SECURITY.md).

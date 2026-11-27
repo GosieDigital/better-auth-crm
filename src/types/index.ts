@@ -32,6 +32,7 @@ export type {
   StageOutcome,
   StagesByModel,
 } from "../core/lifecycle/types";
+export type { CrmPage } from "../core/listing";
 export type { CrmModuleId, CrmModuleStatus } from "../core/module";
 export type { CrmLifecycleOptions, CrmOptions, CrmSchemaOverrides } from "../core/options";
 export type { CrmModelName } from "../core/schema";
@@ -59,6 +60,13 @@ export type {
   CrmSegmentOperator,
 } from "../modules/segments/types";
 export type { CrmAccountTag, CrmContactTag, CrmDealTag, CrmTag } from "../modules/tags/types";
-export type { CrmAuthorize, CrmAuthorizeContext, CrmSubjectRef } from "../permissions/authorize";
+export type {
+  CrmAuthorize,
+  CrmAuthorizeContext,
+  CrmEntityRef,
+  CrmEntityType,
+  CrmOrganizationMember,
+  CrmSubjectRef,
+} from "../permissions/authorize";
 export type { CrmAction, CrmResource, CrmStatements } from "../permissions/statements";
 export type { CrmEndpoints, CrmPlugin } from "../plugin";
