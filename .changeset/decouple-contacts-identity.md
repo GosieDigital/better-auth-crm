@@ -36,3 +36,8 @@ Contacts are independent CRM records; CRM scope replaces identity-based tenancy
   user are cleared on every adapter.
 - Migration: reset development databases (nothing was published), or follow
   docs/architecture/data-model.md#migrating-from-the-pre-release-contact-schema.
+- Operating models: omit `scope` for a single-tenant CRM (shared data context,
+  not tenant isolation), pass `{ resolve }` for your own multi-tenancy, or
+  `crmOrganizationScope()` for Better Auth organizations (now fails at
+  initialization without the organization plugin). New optional
+  `scope.requiresPlugins`.

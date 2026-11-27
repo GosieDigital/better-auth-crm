@@ -151,3 +151,20 @@ join table) is likewise decided with the Accounts API.
 - Future extension points: an optional organization mapping on accounts,
   team/queue ownership in addition to `ownerUserId`, scope-level settings,
   and a migration helper if the package is ever released with data.
+
+## Addendum (same PR, before release): explicit operating models
+
+A review of the scope mechanism confirmed the three operating models —
+single-tenant (no `scope`), multi-tenant with an application-defined
+resolver, and the optional organization resolver — and kept the API. Targeted
+hardening only:
+
+- The default `"default"` scope is documented as a **single-tenant** shared
+  data context, explicitly not an isolation mechanism between customers.
+- Lists go through `findCrmScopedPage`, which always prepends the scope
+  (endpoints can no longer forget it) and refuses foreign-scope rows; the deal
+  stage update repeats the scope in its `where`.
+- `CrmScopeOptions.requiresPlugins`: `crmOrganizationScope()` declares
+  `["organization"]`, so a missing organization plugin fails at
+  initialization instead of denying every request. Custom resolvers need no
+  plugin. A non-function `scope.resolve` is a configuration error.

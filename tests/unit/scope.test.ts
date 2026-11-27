@@ -1,7 +1,8 @@
 import type { DBAdapter, Session, User } from "better-auth/types";
 import { describe, expect, it, vi } from "vitest";
-import { CRM_DEFAULT_SCOPE_ID, crmOrganizationScope } from "../../src";
-import { crmSessionAccess, crmTrustedAccess } from "../../src/core/access";
+import { CRM_DEFAULT_SCOPE_ID, CrmConfigurationError, crm, crmOrganizationScope } from "../../src";
+import { crmSessionAccess, crmTrustedAccess, findCrmScopedPage } from "../../src/core/access";
+import { getRequiredPlugins } from "../../src/core/compose";
 import { crmListWhere } from "../../src/core/listing";
 import { resolveCrmOptions } from "../../src/core/options";
 import { isValidScopeId, resolveScopeOptions } from "../../src/core/scope";
@@ -113,6 +114,54 @@ describe("scope in list queries", () => {
     expect(where).toEqual([
       { field: "scopeId", value: "ws-1", connector: "AND" },
       { field: "scopeId", value: "ws-2", operator: "eq", connector: "AND" },
+    ]);
+  });
+});
+
+describe("findCrmScopedPage", () => {
+  function access(rows: unknown[]) {
+    const findMany = vi.fn(async () => rows);
+    const adapter = { findMany } as unknown as DBAdapter;
+    const ctx = { headers: undefined, context: { adapter, hasPlugin: () => false } };
+    return { findMany, access: crmTrustedAccess(ctx, resolveCrmOptions({}), undefined) };
+  }
+
+  it("always prepends the scope and ANDs filters and extra clauses after it", async () => {
+    const { findMany, access: a } = access([]);
+    await findCrmScopedPage(a, {
+      model: "crmContact",
+      filters: { scopeId: "other", ownerUserId: undefined },
+      where: [{ field: "createdAt", operator: "gte", value: new Date(0) }],
+      sortBy: { field: "createdAt", direction: "desc" },
+    });
+    const where = (findMany.mock.calls[0] as unknown as [{ where: unknown[] }])[0].where;
+    expect(where[0]).toMatchObject({ field: "scopeId", value: CRM_DEFAULT_SCOPE_ID });
+    expect(where.every((c) => (c as { connector: string }).connector === "AND")).toBe(true);
+  });
+
+  it("refuses OR clauses and rows of another scope", async () => {
+    const { access: a } = access([{ id: "x", scopeId: "other" }]);
+    const query = {
+      model: "crmContact",
+      sortBy: { field: "createdAt", direction: "desc" as const },
+    };
+    await expect(
+      findCrmScopedPage(a, { ...query, where: [{ field: "id", value: "x", connector: "OR" }] }),
+    ).rejects.toThrow(/OR/);
+    await expect(findCrmScopedPage(a, query)).rejects.toThrow(/outside the scope/);
+  });
+});
+
+describe("scope configuration", () => {
+  it("rejects a resolver that is not a function", () => {
+    expect(() => crm({ scope: { resolve: "default" } as never })).toThrow(CrmConfigurationError);
+  });
+
+  it("requires the organization plugin only for the organization resolver", () => {
+    expect(getRequiredPlugins(resolveCrmOptions({}))).toEqual([]);
+    expect(getRequiredPlugins(resolveCrmOptions({ scope: { resolve: () => "t" } }))).toEqual([]);
+    expect(getRequiredPlugins(resolveCrmOptions({ scope: crmOrganizationScope() }))).toEqual([
+      "organization",
     ]);
   });
 });

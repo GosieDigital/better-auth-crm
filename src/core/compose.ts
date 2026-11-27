@@ -31,9 +31,14 @@ export function assertValidModuleSelection(options: ResolvedCrmOptions): void {
   }
 }
 
-/** Better Auth plugin ids required by the enabled modules. */
+/** Better Auth plugin ids required by the enabled modules and the scope resolver. */
 export function getRequiredPlugins(options: ResolvedCrmOptions): string[] {
-  return [...new Set(getEnabledModules(options).flatMap((m) => m.requiresPlugins ?? []))];
+  return [
+    ...new Set([
+      ...getEnabledModules(options).flatMap((m) => m.requiresPlugins ?? []),
+      ...options.scope.requiresPlugins,
+    ]),
+  ];
 }
 
 /**

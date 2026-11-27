@@ -11,6 +11,7 @@ import {
 } from "../permissions/authorize";
 import type { CrmAction } from "../permissions/statements";
 import { CRM_ERROR_CODES, type CrmRawError } from "./errors";
+import { type CrmPage, crmListWhere, findCrmPage } from "./listing";
 import type { CrmModuleId } from "./module";
 import type { ResolvedCrmOptions } from "./options";
 import { CRM_MODELS } from "./schema";
@@ -179,6 +180,45 @@ async function isAllowed(access: CrmAccess, target: ActionTarget): Promise<boole
 /** `where` clause that confines a query to the access's scope. */
 export function crmScopeWhere(access: CrmAccess): Where[] {
   return [{ field: "scopeId", value: access.scopeId, operator: "eq", connector: "AND" }];
+}
+
+/**
+ * Reads one page of a CRM model **confined to the access's scope**: the scope
+ * clause is always prepended and the explicit equality `filters` are AND-ed
+ * after it, so no caller can forget or widen the scope. `where` holds extra
+ * AND-only clauses (e.g. date ranges). Every list endpoint must use this
+ * instead of calling `findCrmPage` directly.
+ */
+export async function findCrmScopedPage<T>(
+  access: CrmAccess,
+  query: {
+    model: string;
+    filters?: Parameters<typeof crmListWhere>[1];
+    where?: Where[];
+    sortBy: { field: string; direction: "asc" | "desc" };
+    limit?: number | undefined;
+    cursor?: string | undefined;
+  },
+): Promise<CrmPage<T>> {
+  const extra = query.where ?? [];
+  if (extra.some((clause) => clause.connector === "OR")) {
+    throw new Error("findCrmScopedPage: extra clauses must not use the OR connector");
+  }
+  const page = await findCrmPage<T & { scopeId?: unknown }>(access.adapter, {
+    model: query.model,
+    where: [
+      ...crmListWhere(crmScopeWhere(access), query.filters),
+      ...extra.map((clause) => ({ ...clause, connector: "AND" as const })),
+    ],
+    sortBy: query.sortBy,
+    limit: query.limit,
+    cursor: query.cursor,
+  });
+  // Defense in depth: never return a row of another scope, even if an adapter ignored a clause.
+  if (page.items.some((item) => item.scopeId !== access.scopeId)) {
+    throw new Error("findCrmScopedPage: adapter returned a row outside the scope");
+  }
+  return page as CrmPage<T>;
 }
 
 /**

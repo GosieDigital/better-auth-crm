@@ -146,18 +146,16 @@ pnpm add better-auth-crm better-auth
 ```ts
 // auth.ts
 import { betterAuth } from "better-auth";
-import { organization } from "better-auth/plugins/organization";
-import { crm, crmOrganizationScope } from "better-auth-crm";
+import { crm } from "better-auth-crm";
 
 export const auth = betterAuth({
   database: /* any Better Auth adapter */,
   plugins: [
-    organization(), // optional: one possible source of CRM scope
     crm({
       deals: true,
       activities: true,
       lifecycle: { models: { deal: { stages: ["open", "won", "lost"] } } },
-      scope: crmOrganizationScope(), // optional; omit for a single CRM ("default" scope)
+      // No `scope`: a single-tenant CRM (see "Operating models" below).
       authorize: ({ session, action }) => isStaff(session.user), // your policy (HTTP endpoints)
       events: { "deal.won": ({ deal }) => notifySales(deal) },
     }),
@@ -172,12 +170,34 @@ const contact = await auth.api.crmCreateContact({
 });
 await auth.api.crmLinkContactUser({ body: { contactId: contact.id, userId: user.id }, headers });
 
-// Trusted server code only: these endpoints have no HTTP route and name the scope.
-const deal = await auth.api.crmCreateDeal({
-  body: { scopeId: organizationId, name: "ACME", amount: 120_000, currency: "EUR" },
-});
-await auth.api.crmMoveDealStage({ body: { scopeId: organizationId, dealId: deal.id, stage: "won" } });
+// Trusted server code only: these endpoints have no HTTP route. In a
+// multi-tenant setup they also take `scopeId`.
+const deal = await auth.api.crmCreateDeal({ body: { name: "ACME", amount: 120_000, currency: "EUR" } });
+await auth.api.crmMoveDealStage({ body: { dealId: deal.id, stage: "won" } });
 ```
+
+### Operating models
+
+Better Auth organizations are **optional** in every model.
+
+| `scope`                  | Model                                                                                                                |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| _omitted_                | **Single-tenant**: one shared CRM; access decided by `authorize` only. Not an isolation mechanism between customers. |
+| `{ resolve }`            | **Multi-tenant** with your own tenancy: resolve the tenant from trusted server-side context on every request.        |
+| `crmOrganizationScope()` | Multi-tenant via the active Better Auth organization (requires `organization()`).                                    |
+
+```ts
+// Multi-tenant, your own tenant/membership model (no organization plugin):
+crm({
+  scope: { resolve: async ({ session }) => (await tenantOf(session.user.id)) ?? null },
+  authorize,
+});
+
+// Multi-tenant via Better Auth organizations:
+betterAuth({ plugins: [organization(), crm({ scope: crmOrganizationScope(), authorize })] });
+```
+
+Details and security rules: [docs/architecture/multi-tenancy.md](docs/architecture/multi-tenancy.md).
 
 ```ts
 // auth-client.ts

@@ -84,7 +84,7 @@ function createCrmPlugin(options: CrmOptions | undefined): CrmPlugin<LifecycleMo
       for (const pluginId of requiredPlugins) {
         if (!ctx.hasPlugin(pluginId)) {
           throw new CrmConfigurationError(
-            `crm(): the enabled modules require the Better Auth "${pluginId}" plugin. ` +
+            `crm(): the configuration (modules or scope resolver) requires the Better Auth "${pluginId}" plugin. ` +
               `Add ${pluginId}() to the plugins array.`,
           );
         }

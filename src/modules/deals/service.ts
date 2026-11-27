@@ -1,5 +1,5 @@
 import { APIError } from "better-auth/api";
-import { type CrmAccess, findCrmRecord } from "../../core/access";
+import { type CrmAccess, crmScopeWhere, findCrmRecord } from "../../core/access";
 import { CRM_ACTIVITY_TYPES, recordActivity } from "../../core/activity-log";
 import { CRM_ERROR_CODES } from "../../core/errors";
 import { emitCrmEvent } from "../../core/events";
@@ -126,7 +126,7 @@ export async function moveDealStage(ctx: CrmAccess, data: MoveDealStageData): Pr
   const updated = await ctx.adapter.transaction(async (trx) => {
     const deal = await trx.update<CrmDeal>({
       model: CRM_MODELS.deal,
-      where: [{ field: "id", value: current.id }],
+      where: [{ field: "id", value: current.id }, ...crmScopeWhere(ctx)],
       update: {
         stage: data.stage,
         status,

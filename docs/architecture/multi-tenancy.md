@@ -1,6 +1,20 @@
-# CRM scope (multi-tenancy)
+# Operating models: single-tenant and multi-tenant CRMs
 
 > Decision record: [ADR 0019](../adr/0019-independent-crm-domain-and-scope.md).
+
+The CRM runs in one of three operating models, chosen with the `scope`
+option. **None of them requires Better Auth's `organization` plugin** except
+the one that explicitly integrates it.
+
+| `scope` option           | Operating model                            | Organization plugin | Isolation between customers of your app |
+| ------------------------ | ------------------------------------------ | ------------------- | --------------------------------------- |
+| _omitted_                | **Single-tenant CRM**: one shared CRM      | not used            | none — one data context                 |
+| `{ resolve }`            | **Multi-tenant CRM**, your own tenancy     | not used            | per scope, resolved server-side         |
+| `crmOrganizationScope()` | Multi-tenant via Better Auth organizations | **required**        | per active organization                 |
+
+In every model: HTTP endpoints require a session, the `authorize` policy
+decides every action (deny by default), and every CRM record carries a
+`scopeId` that every query is confined to.
 
 ## Four separate concepts
 
@@ -12,104 +26,190 @@
 | **Scope (isolation)** | Which CRM does this record belong to? | `scopeId` on every CRM-owned record                   |
 
 None of them is derived from another. A contact is not a user, a scope is
-not a user, and a scope is not necessarily an organization.
+not a user, and a scope is not necessarily an organization. The plugin owns
+no workspace/tenant table and no membership model.
 
-## What a scope is
+## 1. Single-tenant CRM
 
-A scope is an **opaque, application-defined string** stored as `scopeId` on
-every CRM-owned record (contacts, accounts, deals, activities, notes, tags).
-It can mean whatever your product needs:
+**A shared CRM data context for an application, without Better Auth
+organizations or a tenant-management system.** Example: a company's internal
+CRM; employees sign in with Better Auth and all authorized employees work in
+the same CRM.
 
-- one CRM for the whole application (single-scope mode, the default);
-- a SaaS tenant or workspace;
-- an agency's client workspace;
-- a sales team or business unit;
-- a Better Auth organization.
+```ts
+import { betterAuth } from "better-auth";
+import { crm } from "better-auth-crm";
 
-The plugin owns **no** workspace/tenant table and no membership model. It
-does not claim to be a tenant-management system: creating workspaces,
-inviting members and assigning roles stay in your application (or in Better
-Auth's `organization` plugin).
+const EMPLOYEE_DOMAIN = "@corp.example";
 
-## Resolving the scope
+export const auth = betterAuth({
+  database,
+  emailAndPassword: { enabled: true },
+  plugins: [
+    crm({
+      // No `scope`: single-tenant. No organization plugin needed.
+      authorize: ({ action, session, entity }) => {
+        if (!session.user.email.endsWith(EMPLOYEE_DOMAIN)) return false; // employees only
+        if (isManager(session.user)) return true;
+        // Reps: create and list; read/update the contacts assigned to them.
+        if (action === "contact:create" || action === "contact:list") return true;
+        if (action === "contact:read" || action === "contact:update") {
+          return entity?.ownerUserId === session.user.id;
+        }
+        return false;
+      },
+    }),
+  ],
+});
+```
 
-The scope of every HTTP request is resolved **server-side**:
+How it behaves:
+
+- Every record is stored with `scopeId: "default"` (`CRM_DEFAULT_SCOPE_ID`).
+  Every authenticated request resolves to that scope.
+- **The default scope is not an isolation mechanism.** It does not separate
+  users, teams or customers from each other. Who sees what is decided only by
+  the `authorize` policy (for example with `entity.ownerUserId`).
+- It is still safe by default: without `authorize`, every HTTP action is
+  denied; without a session, every request is `401`. Signing up does not
+  grant CRM access — the policy must allow it (e.g. "employees only").
+- Clients cannot leave the default scope: `scopeId` in a body or query is
+  stripped, headers are not read, and trusted server calls may only pass
+  `scopeId: "default"` (or omit it). Rows of any other scope are invisible.
+
+> ⚠️ Do **not** use the single-tenant model for an application where several
+> customers (tenants) each manage their own CRM data. Omitting `scope` would
+> put all of them in one CRM, separated only by your policy. Use a resolver.
+
+## 2. Multi-tenant CRM (application-defined)
+
+**An application-defined scope resolver that securely resolves the tenant
+context on each request.** Use your own tenant, workspace and membership
+model; Better Auth organizations are not involved.
 
 ```ts
 crm({
-  // 1. Default: omit `scope` → single-scope mode, every record in "default".
-
-  // 2. Better Auth organizations as the scope source (membership re-checked):
-  scope: crmOrganizationScope(),
-
-  // 3. Your own resolver, e.g. a workspace chosen by the client and verified:
   scope: {
-    async resolve({ session, headers }) {
-      const workspaceId = headers?.get("x-workspace-id");
-      if (!workspaceId) return null;
-      return (await isWorkspaceMember(session.user.id, workspaceId)) ? workspaceId : null;
+    // Trusted server-side context: the tenant the authenticated user belongs to.
+    async resolve({ session }) {
+      const membership = await db.tenantMember.findFirst({
+        where: { userId: session.user.id },
+      });
+      return membership?.tenantId ?? null; // null → 403 SCOPE_NOT_RESOLVED
     },
+  },
+  authorize: async ({ action, session, scope, targetUserId }) => {
+    const role = await getTenantRole(session.user.id, scope); // your access control
+    if (!role) return false;
+    // Keep assignment and identity links inside the tenant.
+    if (targetUserId != null && !(await getTenantRole(targetUserId, scope))) return false;
+    return role === "admin" || !action.endsWith(":delete");
   },
 });
 ```
 
-The resolver receives `{ session, headers, getOrganizationMember }` — never
-the request body or query. Returning `null`, `undefined` or `""` denies the
-request with `403 SCOPE_NOT_RESOLVED` before any database read or policy call.
+When users belong to several tenants, the client may **select** one — but
+the resolver must verify it:
 
-> ⚠️ If the client selects the scope (a header, a cookie, a subdomain), the
-> resolver **must verify** that the caller may use it. The resolver is a
-> trust boundary; the `authorize` policy additionally receives the resolved
-> `scope` and can apply finer rules.
+```ts
+scope: {
+  async resolve({ session, headers }) {
+    const requested = headers?.get("x-tenant-id");
+    if (!requested) return defaultTenantOf(session.user.id); // or null
+    return (await isTenantMember(session.user.id, requested)) ? requested : null;
+  },
+},
+```
 
-Trusted, server-only endpoints (deal writes today) have no session; trusted
-code names the scope explicitly with `scopeId`. It is optional in
-single-scope mode (and must then be `"default"`) and required when a
-resolver is configured (`400 INVALID_SCOPE` otherwise).
+Rules for resolvers:
 
-## Isolation rules (apply to every endpoint)
+- Use **trusted server-side context**: the session's user, your membership
+  data, a verified token or gateway header from your own infrastructure.
+- **Never return a client-supplied tenant id without verifying it.** The
+  resolver receives `{ session, headers, getOrganizationMember }` — never the
+  request body or query — but headers are client-controlled.
+- The resolver runs on **every** request, so revoking a membership takes
+  effect immediately.
+- Return `null` (or `undefined` / `""`) to deny: `403 SCOPE_NOT_RESOLVED`,
+  before any database read or policy call. A thrown error fails the request.
+- The returned id is opaque (≤ 255 chars) and becomes `scopeId` on created
+  records. It is not a foreign key; the plugin cannot check that a tenant
+  "exists" — that is your resolver's job.
 
-1. **HTTP endpoints always authenticate** (`sessionMiddleware`), resolve the
-   scope and authorize. With no `authorize` policy every action is denied:
-   a session alone never grants access.
-2. **Scope is structural.** Every lookup adds `scopeId = <resolved scope>` to
-   its `where` (`core/access.ts`). A record in another scope is never loaded,
-   so it is indistinguishable from a missing id (`404 <ENTITY>_NOT_FOUND`).
-3. **Scope is immutable and never client input.** Services write `scopeId`
-   from the resolved scope; no create or update schema contains it; unknown
-   keys are stripped.
-4. **Lists are scoped and authorized once.** `crmListWhere(crmScopeWhere(access), filters)`
-   ANDs the scope with explicit equality filters, so filters can only narrow.
-   Listing is its own action (`contact:list`); reading one record never
-   implies listing.
-5. **Relationships stay inside one scope.** `assertCrmReference` loads the
-   referenced record in the same scope (`400 INVALID_REFERENCE` otherwise).
-6. **Self-service is a policy decision.** "A user may read their own contact"
-   is expressed with the contact's optional `linkedUserId`
-   (`entity.linkedUserId === session.user.id`), not by making the user the
-   tenant.
+The policy receives the resolved `scope`, so it can apply per-tenant roles.
+`assertBetterAuthUser` only checks that an owner / linked user _exists_; in a
+multi-tenant application the policy should also check that `targetUserId`
+belongs to the tenant (example above). Even without that check, a user of
+another tenant cannot read the record, because their requests resolve to
+their own scope.
 
-## Choosing a setup
+## 3. Better Auth organizations (optional integration)
 
-| Application                                  | Setup                                                              |
-| -------------------------------------------- | ------------------------------------------------------------------ |
-| One CRM, operated by your staff              | No `scope` option; `authorize` restricts to staff.                 |
-| SaaS where each organization has its own CRM | `scope: crmOrganizationScope()`; policy by member role.            |
-| Agency / workspaces not modeled as orgs      | Custom resolver backed by your workspace membership table.         |
-| Hybrid                                       | Custom resolver that maps your workspace ↔ organization as needed. |
+**An optional integration that uses the Better Auth organization context as
+one possible scope source.**
+
+```ts
+import { organization } from "better-auth/plugins";
+import { crm, crmOrganizationScope } from "better-auth-crm";
+
+betterAuth({
+  plugins: [
+    organization(),
+    crm({
+      scope: crmOrganizationScope(),
+      authorize: async ({ scope, getOrganizationMember }) =>
+        (await getOrganizationMember(scope)) !== null, // or role-based rules
+    }),
+  ],
+});
+```
+
+- The scope is the session's `activeOrganizationId` (set server-side by the
+  organization plugin), and only while the caller is still a `member` of it —
+  membership is re-read on every request. No active organization → `403`.
+- `crm()` fails at initialization with `CrmConfigurationError` if the
+  organization plugin is not installed (instead of denying every request).
+- The CRM schema is identical with or without it: organization ids are stored
+  only as opaque `scopeId` values; no CRM table references `organization`.
+- It is one resolver among others. A custom `{ resolve }` can use
+  organizations differently (or not at all) even when the plugin is installed.
+
+## Enforcement (all models)
+
+1. **Authentication:** HTTP endpoints use `sessionMiddleware`;
+   `crmSessionAccess` refuses a missing session again (`401`).
+2. **Scope resolution:** `crmSessionAccess` calls the resolver and rejects
+   anything but a non-empty string (`403 SCOPE_NOT_RESOLVED`).
+3. **Structural scoping** (`core/access.ts`): every lookup adds
+   `scopeId = <scope>` to its `where` and re-checks the loaded row; every list
+   goes through `findCrmScopedPage`, which prepends the scope, ANDs filters
+   after it and refuses rows of another scope; scoped writes repeat the
+   scope in their `where`.
+4. **Immutability:** `scopeId` is written only from the resolved scope, is in
+   no input schema, and unknown keys are stripped.
+5. **Concealment:** missing, other-scope and denied records all return the
+   same `404 <ENTITY>_NOT_FOUND`.
+6. **Relationships:** `assertCrmReference` requires the other record in the
+   same scope (`400 INVALID_REFERENCE`).
+7. **Trusted server calls** (deal writes) name the scope explicitly: optional
+   and only `"default"` in single-tenant mode, required otherwise
+   (`400 INVALID_SCOPE`).
 
 ## Limits (current implementation)
 
-- One scope per request. Cross-scope reporting needs one request per scope
-  (or trusted server code).
-- No scope table, so the plugin cannot validate that a scope id "exists";
-  that is the resolver's job.
-- Uniqueness within a scope (tag slugs on Better Auth 1.6, one linked contact
-  per user) is enforced by check-then-insert in the service.
+- One scope per request. Cross-scope reporting needs one request per scope or
+  trusted server code.
+- Uniqueness within a scope (one linked contact per user; tag slugs on Better
+  Auth 1.6) is check-then-insert.
+- Moving data between scopes is not supported by the API.
 
 ## Tests
 
-`tests/integration/access.test.ts` (resolver denial, client-selected scope
-verification, organization scope, cross-scope isolation and relationships),
-`tests/integration/contacts.test.ts` (scope isolation for every contact
-endpoint) and `tests/unit/scope.test.ts`.
+`tests/integration/tenancy.test.ts` covers the three models end to end
+(single-tenant without the organization plugin; a custom multi-tenant
+resolver without the organization plugin, including client-claimed tenants,
+cross-tenant get/update/link/unlink/delete/list/filters, scope changes,
+assignment/linking policy, relationships, trusted calls and revocation; the
+organization integration including the missing-plugin check and membership
+revocation). Also `access.test.ts`, `contacts.test.ts` and
+`tests/unit/scope.test.ts`.

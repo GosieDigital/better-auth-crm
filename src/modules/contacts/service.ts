@@ -8,13 +8,14 @@ import {
   crmScopeWhere,
   findCrmRecord,
   findCrmRecordWhere,
+  findCrmScopedPage,
 } from "../../core/access";
 import { CRM_ACTIVITY_TYPES, recordActivity } from "../../core/activity-log";
 import { CRM_ERROR_CODES } from "../../core/errors";
 import { type CrmEventMap, emitCrmEvent } from "../../core/events";
 import type { ResolvedLifecycleModel } from "../../core/lifecycle/configuration";
 import { checkTransition } from "../../core/lifecycle/transitions";
-import { type CrmPage, crmListWhere, findCrmPage } from "../../core/listing";
+import type { CrmPage } from "../../core/listing";
 import { CRM_MODELS } from "../../core/schema";
 import type { CrmContactBase } from "./types";
 import { hasContactIdentifier } from "./validation";
@@ -246,12 +247,12 @@ export async function listContacts(
   data: ListContactsData,
 ): Promise<CrmPage<StoredContact>> {
   await authorizeCrmAction(access, { action: "contact:list" });
-  const where = crmListWhere(crmScopeWhere(access), {
+  const filters = {
     ownerUserId: data.ownerUserId,
     linkedUserId: data.linkedUserId,
     email: data.email,
     lifecycleStage: lifecycleOf(access) ? data.lifecycleStage : undefined,
-  });
+  };
   const ranges: Where[] = [];
   if (data.createdAfter) {
     ranges.push({
@@ -269,9 +270,10 @@ export async function listContacts(
       connector: "AND",
     });
   }
-  return findCrmPage<StoredContact>(access.adapter, {
+  return findCrmScopedPage<StoredContact>(access, {
     model: CRM_MODELS.contact,
-    where: [...where, ...ranges],
+    filters,
+    where: ranges,
     sortBy: { field: "createdAt", direction: "desc" },
     limit: data.limit,
     cursor: data.cursor,

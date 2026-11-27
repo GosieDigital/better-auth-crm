@@ -246,6 +246,7 @@ their `actorUserId` is the authenticated operator — never the contact.
 ## Tests
 
 `tests/integration/contacts.test.ts` (real Better Auth, migrations,
-organization-backed scopes), `tests/integration/plugin.test.ts` (user
+organization-backed scopes), `tests/integration/tenancy.test.ts` (single-tenant, custom
+multi-tenant and organization models), `tests/integration/plugin.test.ts` (user
 deletion on an adapter without foreign keys),
 `tests/unit/contact-validation.test.ts` and `tests/type-tests/contacts.test-d.ts`.

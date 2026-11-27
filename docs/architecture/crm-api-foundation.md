@@ -159,8 +159,11 @@ shift offsets: this is the accepted trade-off of the first version.
 - **Explicit filters per endpoint.** Each list endpoint declares its filters
   as optional fields in its own Zod schema (`paginationSchema.extend({ stage, status })`).
   There is no generic query language and no client-supplied `where`.
-- **Equality only for now.** `crmListWhere(crmScopeWhere(access), filters)`
-  AND-s the server-resolved **scope** with the defined filters (`eq`). `undefined`
+- **Equality only for now.** `findCrmScopedPage(access, { filters, where })`
+  prepends the server-resolved **scope**, then AND-s the defined filters
+  (`eq`) and extra AND-only clauses, and refuses rows of another scope.
+  `findCrmPage` is the scope-unaware primitive underneath; endpoints never
+  call it directly. `undefined`
   filters are skipped. An `OR` in the scope is refused because it could
   widen the result set.
 - **Scope first, then filters.** The scope always comes from the access,
@@ -180,6 +183,6 @@ shift offsets: this is the accepted trade-off of the first version.
 3. Validate input with Zod, built from the shared primitives.
 4. Address CRM records by id through `findCrmRecord` (or `findCrmRecordWhere` for a field unique within the scope); write `scopeId` only from `access.scopeId`.
 5. Validate every referenced record with `assertCrmReference`, and every new relationship with `assertCrmRelationshipAbsent`.
-6. Lists: `authorizeCrmAction(<entity>:list)`, scope, `crmListWhere`, `findCrmPage`, return `CrmPage<T>`.
+6. Lists: `authorizeCrmAction(<entity>:list)`, then `findCrmScopedPage`, return `CrmPage<T>`.
 7. Lifecycle changes go through `checkTransition` (see [lifecycle.md](lifecycle.md)).
 8. Tests: authorized path, denied path, unresolved scope, cross-scope isolation (lookups, lists, relationships), not-found indistinguishable from denied, invalid input.

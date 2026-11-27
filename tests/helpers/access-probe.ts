@@ -5,13 +5,12 @@ import {
   assertCrmReference,
   assertCrmRelationshipAbsent,
   authorizeCrmAction,
-  crmScopeWhere,
   crmSessionAccess,
   crmTrustedAccess,
   findCrmRecord,
+  findCrmScopedPage,
 } from "../../src/core/access";
 import { SERVER_ONLY_METADATA } from "../../src/core/compat";
-import { crmListWhere, findCrmPage } from "../../src/core/listing";
 import type { CrmOptions } from "../../src/core/options";
 import { resolveCrmOptions } from "../../src/core/options";
 import { CRM_MODELS } from "../../src/core/schema";
@@ -62,9 +61,9 @@ export function crmAccessProbe(crmOptions: CrmOptions) {
           const access = await crmSessionAccess(ctx, options);
           const { accountId, stage, limit, cursor } = ctx.query;
           await authorizeCrmAction(access, { action: "deal:list" });
-          return findCrmPage(ctx.context.adapter, {
+          return findCrmScopedPage(access, {
             model: CRM_MODELS.deal,
-            where: crmListWhere(crmScopeWhere(access), { accountId, stage }),
+            filters: { accountId, stage },
             sortBy: { field: "createdAt", direction: "asc" },
             limit,
             cursor,
