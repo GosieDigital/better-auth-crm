@@ -55,9 +55,9 @@ src/
 │   └── events.ts          CrmEventMap<M>, emitCrmEvent()
 ├── modules/               One folder per capability
 │   ├── index.ts           Static module registry (CRM_MODULES)
-│   ├── contacts/          Reference module: types, schema, validation
+│   ├── contacts/          Reference module: types, schema, validation, service, endpoints
 │   ├── accounts/
-│   ├── deals/             types, schema, validation, service, endpoints (first module with endpoints)
+│   ├── deals/             types, schema, validation, service, endpoints (server-only so far)
 │   ├── activities/
 │   ├── notes/
 │   ├── tags/

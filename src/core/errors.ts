@@ -45,6 +45,7 @@ export const CRM_ERROR_CODES = defineCrmErrorCodes({
   INVALID_STAGE: "The stage does not exist in this lifecycle model",
   INVALID_TRANSITION: "This lifecycle transition is not allowed",
   CONTACT_NOT_FOUND: "Contact not found",
+  CONTACT_ALREADY_EXISTS: "A contact already exists for this user",
   ACCOUNT_NOT_FOUND: "Account not found",
   DEAL_NOT_FOUND: "Deal not found",
   INVALID_REFERENCE: "A referenced CRM record does not exist or is not accessible",

@@ -38,7 +38,13 @@ export type { CrmLifecycleOptions, CrmOptions, CrmSchemaOverrides } from "../cor
 export type { CrmModelName } from "../core/schema";
 export type { CrmAccount, CrmAccountBase } from "../modules/accounts/types";
 export type { CrmActivity } from "../modules/activities/types";
-export type { CrmContact, CrmContactBase } from "../modules/contacts/types";
+export type {
+  CreateContactInput,
+  CrmContact,
+  CrmContactBase,
+  ListContactsInput,
+  UpdateContactInput,
+} from "../modules/contacts/types";
 export type {
   CrmAttributeDefinition,
   CrmAttributeEntity,

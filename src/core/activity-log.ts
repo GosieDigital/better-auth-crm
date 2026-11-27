@@ -8,6 +8,8 @@ import { CRM_MODELS } from "./schema";
  */
 export const CRM_ACTIVITY_TYPES = {
   lifecycleStageChanged: "crm.lifecycle.stage_changed",
+  contactCreated: "crm.contact.created",
+  contactUpdated: "crm.contact.updated",
   dealCreated: "crm.deal.created",
   dealWon: "crm.deal.won",
   dealLost: "crm.deal.lost",
@@ -18,6 +20,9 @@ export const RESERVED_ACTIVITY_PREFIX = "crm.";
 /** Typed `properties` of built-in activity types. */
 export interface CrmBuiltInActivityProperties {
   "crm.lifecycle.stage_changed": { model: string; from: string | null; to: string };
+  "crm.contact.created": { stage: string | null };
+  /** Names of the changed fields; values are not copied into the timeline. */
+  "crm.contact.updated": { fields: string[] };
   "crm.deal.created": { pipeline: string; stage: string };
   "crm.deal.won": { pipeline: string; stage: string };
   "crm.deal.lost": { pipeline: string; stage: string };

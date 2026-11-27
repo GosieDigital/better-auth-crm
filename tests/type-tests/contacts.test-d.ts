@@ -1,0 +1,78 @@
+import { betterAuth } from "better-auth";
+import { createAuthClient } from "better-auth/client";
+import { describe, expectTypeOf, it } from "vitest";
+import { type CrmPage, crm } from "../../src";
+import { crmClient } from "../../src/client";
+
+const models = { contact: { stages: ["lead", "customer", "churned"] } } as const;
+const auth = betterAuth({ plugins: [crm({ lifecycle: { models } })] });
+const plain = betterAuth({ plugins: [crm()] });
+const headers = new Headers();
+
+type Stage = "lead" | "customer" | "churned";
+
+describe("contact endpoint types", () => {
+  it("types inputs from the contact lifecycle", () => {
+    auth.api.crmCreateContact({ body: { userId: "u", lifecycleStage: "lead" }, headers });
+    // @ts-expect-error unknown stage
+    auth.api.crmCreateContact({ body: { userId: "u", lifecycleStage: "vip" }, headers });
+    // @ts-expect-error userId is required
+    auth.api.crmCreateContact({ body: { jobTitle: "CTO" }, headers });
+    auth.api.crmUpdateContact({
+      body: { contactId: "c", lifecycleStage: "customer", phone: null },
+      headers,
+    });
+    // @ts-expect-error the stage cannot be cleared
+    auth.api.crmUpdateContact({ body: { contactId: "c", lifecycleStage: null }, headers });
+    auth.api.crmListContacts({ query: { lifecycleStage: "churned", limit: "10" }, headers });
+    // @ts-expect-error unknown stage filter
+    auth.api.crmListContacts({ query: { lifecycleStage: "vip" }, headers });
+    auth.api.crmGetContact({ query: { contactId: "c" }, headers });
+    auth.api.crmDeleteContact({ body: { contactId: "c" }, headers });
+  });
+
+  it("returns contacts typed with the configured stages", async () => {
+    const contact = await auth.api.crmCreateContact({ body: { userId: "u" }, headers });
+    expectTypeOf(contact.lifecycleStage).toEqualTypeOf<Stage>();
+    expectTypeOf(contact.userId).toEqualTypeOf<string>();
+    expectTypeOf(contact.ownerUserId).toEqualTypeOf<string | null | undefined>();
+
+    const page = await auth.api.crmListContacts({ query: {}, headers });
+    expectTypeOf(page).toExtend<CrmPage<{ lifecycleStage: Stage }>>();
+    const deleted = await auth.api.crmDeleteContact({ body: { contactId: "c" }, headers });
+    expectTypeOf(deleted).toEqualTypeOf<{ success: true }>();
+  });
+
+  it("has no lifecycle field without a contact lifecycle", async () => {
+    const contact = await plain.api.crmGetContact({ query: { userId: "u" }, headers });
+    expectTypeOf(contact).not.toHaveProperty("lifecycleStage");
+    // @ts-expect-error no contact lifecycle configured
+    plain.api.crmCreateContact({ body: { userId: "u", lifecycleStage: "lead" }, headers });
+  });
+
+  it("removes the endpoints when contacts are disabled", () => {
+    const withoutContacts = betterAuth({
+      plugins: [
+        crm({ contacts: false, deals: true, lifecycle: { models: { deal: { stages: ["a"] } } } }),
+      ],
+    });
+    expectTypeOf<
+      "crmCreateContact" extends keyof typeof withoutContacts.api ? true : false
+    >().toEqualTypeOf<false>();
+    expectTypeOf<
+      "crmCreateDeal" extends keyof typeof withoutContacts.api ? true : false
+    >().toEqualTypeOf<true>();
+  });
+
+  it("exposes the HTTP endpoints on the client, typed by the server plugin", () => {
+    const client = createAuthClient({ plugins: [crmClient<typeof models>()] });
+    expectTypeOf(client.crm.contact.create).toBeFunction();
+    expectTypeOf(client.crm.contact.get).toBeFunction();
+    expectTypeOf(client.crm.contact.list).toBeFunction();
+    expectTypeOf(client.crm.contact.update).toBeFunction();
+    expectTypeOf(client.crm.contact.delete).toBeFunction();
+    client.crm.contact.create({ userId: "u", lifecycleStage: "lead" });
+    // @ts-expect-error unknown stage
+    client.crm.contact.create({ userId: "u", lifecycleStage: "vip" });
+  });
+});

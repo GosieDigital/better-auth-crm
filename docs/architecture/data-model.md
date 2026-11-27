@@ -48,6 +48,10 @@ related module or lifecycle model is enabled are marked †.
 | lifecycleStage †        | string | only if `lifecycle.models.contact` / `.account` is configured. Required, indexed, default `defaultStage`. |
 | createdAt / updatedAt   | date   |                                                                                                           |
 
+`crmContact` also has the CRM-only, nullable columns `ownerUserId` (→ `user`,
+set null, indexed), `jobTitle`, `phone` and `description`
+([contacts.md](contacts.md#fields-crmcontact)).
+
 ### `crmDeal` (deals)
 
 See [deals.md](deals.md#fields-crmdeal--in-schema): name, pipeline, stage,
@@ -101,5 +105,5 @@ and `crmDealTag` † each have a compound unique index.
    scope.
 2. **Contact auto-provisioning:** a database hook on `user.create`, or lazy
    creation on the first CRM write?
-3. **Owner/assignee on contacts and accounts:** deals have `ownerUserId`.
-   Should contacts and accounts get one too?
+3. ~~**Owner on contacts.**~~ Contacts have `ownerUserId`. Accounts are
+   decided with the Accounts API.

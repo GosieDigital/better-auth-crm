@@ -11,8 +11,8 @@ is the reference module. Copy its layout.
 | `types.ts`      | Entity types (`CrmContact`, …). Pure types, client-safe.                                                            | yes                      |
 | `schema.ts`     | Better Auth schema contribution: a function of `ResolvedCrmOptions` that returns `BetterAuthPluginDBSchema`.        | if the module has tables |
 | `validation.ts` | Zod input schemas for the module's endpoints.                                                                       | if the module has input  |
-| `endpoints.ts`  | ⏳ `createAuthEndpoint` definitions. They are thin: validate, authorize, call the service, return.                  | when endpoints exist     |
-| `service.ts`    | ⏳ Business logic, with a `DBAdapter` as an explicit parameter. No HTTP concepts.                                   | when logic exists        |
+| `endpoints.ts`  | `createAuthEndpoint` definitions. They are thin: validate, build `CrmAccess`, call the service, return.             | when endpoints exist     |
+| `service.ts`    | Business logic, taking a `CrmAccess` (or a `DBAdapter`) as an explicit parameter. No HTTP concepts.                 | when logic exists        |
 | `README.md`     | Design notes for planned modules.                                                                                   | optional                 |
 
 Do not create files a module does not need. `custom-attributes` and
@@ -24,7 +24,7 @@ Do not create files a module does not need. `custom-attributes` and
 | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Where is a data model defined?            | `modules/<m>/types.ts` (TypeScript) and `modules/<m>/schema.ts` (Better Auth schema). A type test keeps the two aligned.                                                                                                                  |
 | Where is the Better Auth schema extended? | Only in `modules/<m>/schema.ts`. `core/compose.ts#buildCrmSchema` merges the modules and applies user overrides through `mergeSchema`.                                                                                                    |
-| Where are endpoints registered?           | ⏳ In `modules/<m>/endpoints.ts`, collected by `core/compose.ts` into `plugin.endpoints`. Paths use `crmPath()`.                                                                                                                          |
+| Where are endpoints registered?           | In `modules/<m>/endpoints.ts`, collected by `plugin.ts` into `plugin.endpoints` (with matching types in `CrmEndpoints`). Paths use `crmPath()`.                                                                                           |
 | Where is validation performed?            | Endpoint input goes through the Zod schemas in `modules/<m>/validation.ts`, passed to `createAuthEndpoint`'s `body`/`query`. Cross-field invariants (exactly one subject) are refined in Zod. Shared primitives are in `src/validation/`. |
 | Where is authorization performed?         | In the endpoint, after `sessionMiddleware`, through `core/access.ts` (`crmSessionAccess` → `authorizeCrmAction` / `findCrmRecord` / `findCrmSubjectRecord`). Never in services. See [crm-api-foundation.md](crm-api-foundation.md).       |
 | Where does business logic live?           | `modules/<m>/service.ts`.                                                                                                                                                                                                                 |

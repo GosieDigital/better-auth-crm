@@ -56,15 +56,15 @@ describe("lifecycle configuration validation (compile time)", () => {
   });
 
   it("rejects transitions from or to unknown stages", () => {
-    // Reported on the call (overload resolution), hence the directive placement.
-    // @ts-expect-error "closed" is not a stage
+    // Reported on the property by the last matching overload.
     crm({
       deals: true,
+      // @ts-expect-error "closed" is not a stage
       lifecycle: { models: { deal: { stages: ["a", "b"], transitions: { a: ["closed"] } } } },
     });
-    // @ts-expect-error "z" is not a stage
     crm({
       deals: true,
+      // @ts-expect-error "z" is not a stage
       lifecycle: { models: { deal: { stages: ["a", "b"], transitions: { z: ["a"] } } } },
     });
     // Valid allow-list compiles.

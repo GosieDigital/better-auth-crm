@@ -1,7 +1,8 @@
 # API design (proposed)
 
 > **Status:** Proposal. Implemented so far: plugin registration,
-> configuration, the client plugin shell, and the two server-only deal
+> configuration, the client plugin, the Contacts API
+> ([contacts.md](../architecture/contacts.md)) and the two server-only deal
 > endpoints (`crmCreateDeal`, `crmMoveDealStage`; see
 > [deals.md](../architecture/deals.md#api)). Examples marked ⏳ are design
 > targets.
@@ -48,6 +49,11 @@ The resulting conventions are:
 | ------------------ | ----------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | `crmCreateDeal`    | server-only | `{ name, pipeline?, stage?, amount?, currency?, expectedCloseDate?, description?, ownerUserId? }`. `stage` is typed per `pipeline`. |
 | `crmMoveDealStage` | server-only | `{ dealId, stage, pipeline? }`. `stage` is narrowed when `pipeline` is given.                                                       |
+| `crmCreateContact` | http        | `{ userId, lifecycleStage?, ownerUserId?, jobTitle?, phone?, description? }` (`contact:create`)                                     |
+| `crmGetContact`    | http        | query `{ contactId }` or `{ userId }` (`contact:read`)                                                                              |
+| `crmListContacts`  | http        | query `{ limit?, cursor?, lifecycleStage?, ownerUserId?, createdAfter?, createdBefore? }` (`contact:list`)                          |
+| `crmUpdateContact` | http        | `{ contactId, …fields }`; `null` clears (`contact:update`, `contact:assign` for owner changes)                                      |
+| `crmDeleteContact` | http        | `{ contactId }` (`contact:delete`)                                                                                                  |
 
 ## Proposed endpoints ⏳
 
@@ -63,22 +69,17 @@ await auth.api.crmTrackActivity({
 });
 
 // HTTP (session + authorize): also callable server-side with headers
-await auth.api.crmGetContact({ query: { userId: "user_123" }, headers });
 await auth.api.crmAddNote({
   body: { userId: "user_123", content: "Interested in enterprise features" },
   headers,
 });
 
 // Client
-await authClient.crm.contact.get({ query: { userId: "user_123" } });
 await authClient.crm.note.create({ userId: "user_123", content: "…" });
 ```
 
 | Key                                                                | Path                   | Method   | Surface       | Action            |
 | ------------------------------------------------------------------ | ---------------------- | -------- | ------------- | ----------------- |
-| `crmGetContact`                                                    | `/crm/contact/get`     | GET      | http          | `contact:read`    |
-| `crmListContacts`                                                  | `/crm/contact/list`    | GET      | http          | `contact:list`    |
-| `crmUpdateContact`                                                 | `/crm/contact/update`  | POST     | http          | `contact:update`  |
 | `crmGetDeal` / `crmListDeals` / `crmUpdateDeal` / `crmDeleteDeal`  | `/crm/deal/*`          | GET/POST | http + server | `deal:*`          |
 | `crmGetAccount` / `crmUpdateAccount`                               | `/crm/account/*`       | GET/POST | http          | `account:*`       |
 | `crmTrackActivity`                                                 | (none)                 | n/a      | server-only   | n/a               |

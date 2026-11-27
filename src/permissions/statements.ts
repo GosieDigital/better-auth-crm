@@ -13,9 +13,11 @@ import { createAccessControl } from "better-auth/plugins/access";
  *
  * `list` is separate from `read`: being allowed to read one subject's record
  * never implies enumerating records (docs/architecture/crm-api-foundation.md).
+ * `contact:assign` governs setting or clearing a contact's `ownerUserId`; it
+ * is checked in addition to `contact:create` / `contact:update`.
  */
 export const crmStatements = {
-  contact: ["read", "list", "update"],
+  contact: ["read", "list", "create", "update", "delete", "assign"],
   account: ["read", "list", "update"],
   deal: ["read", "list", "create", "update", "delete"],
   activity: ["read", "create"],
