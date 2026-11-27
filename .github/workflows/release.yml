@@ -122,19 +122,13 @@ jobs:
           node-version: 22
           cache: pnpm
           registry-url: https://registry.npmjs.org
+      # Fails closed: refuses pending changesets, a missing .changeset/, and a
+      # missing, invalid or 0.0.0 version. Node built-ins only, so it runs
+      # before any dependency is installed. Tested in
+      # tests/unit/release-guard.test.ts.
+      - name: Guard — no pending changesets, valid non-0.0.0 version
+        run: node scripts/release-guard.mjs
       - run: pnpm install --frozen-lockfile
-      - name: Guard — no pending changesets, versioned package
-        run: |
-          pending=$(find .changeset -maxdepth 1 -name '*.md' ! -name 'README.md' | wc -l)
-          if [ "$pending" -ne 0 ]; then
-            echo "::error::$pending changeset(s) are pending. Run task=version and merge the Version Packages PR first."
-            exit 1
-          fi
-          version=$(node -p "require('./package.json').version")
-          if [ "$version" = "0.0.0" ]; then
-            echo "::error::package.json is still at 0.0.0. Version the package (task=version) before publishing."
-            exit 1
-          fi
       - uses: changesets/action@v1
         with:
           publish: pnpm release
