@@ -3,7 +3,7 @@ import { memoryAdapter } from "better-auth/adapters/memory";
 import type { DBAdapter } from "better-auth/types";
 import { describe, expect, it, vi } from "vitest";
 import { CRM_ACTIVITY_TYPES, CRM_ERROR_CODES, CRM_MODELS, type CrmAuthorize, crm } from "../../src";
-import { createCrmTestInstance } from "../helpers/test-instance";
+import { createCrmTestInstance, getTestKinds } from "../helpers/test-instance";
 
 /**
  * Contact and company lifecycle stages are compare-and-set (audit F3), like
@@ -104,7 +104,7 @@ async function rejection(promise: Promise<unknown>) {
 type Row = { id: string; lifecycleStage?: string | null } & Record<string, unknown>;
 type Call = (input: unknown) => Promise<unknown>;
 
-describe.each(["sqlite", "memory"] as const)("lifecycle compare-and-set on %s", (kind) => {
+describe.each(getTestKinds())("lifecycle compare-and-set on %s", (kind) => {
   describe.each(CASES)("$entity", (c) => {
     async function racing() {
       const race: { during?: (() => Promise<unknown>) | undefined; verdict?: boolean } = {};
@@ -133,8 +133,8 @@ describe.each(["sqlite", "memory"] as const)("lifecycle compare-and-set on %s", 
       let db: DBAdapter;
       let headers: Headers;
       let tables: Record<string, Record<string, unknown>[]> | undefined;
-      if (kind === "sqlite") {
-        const instance = await createCrmTestInstance("sqlite", { plugins: [crm(config)] });
+      if (kind !== "memory") {
+        const instance = await createCrmTestInstance(kind, { plugins: [crm(config)] });
         auth = instance.auth as unknown as typeof auth;
         db = instance.db as unknown as DBAdapter;
         headers = (await instance.signInWithTestUser()).headers;

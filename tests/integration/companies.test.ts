@@ -9,7 +9,11 @@ import {
   type CrmScopeOptions,
   crm,
 } from "../../src";
-import { createCrmTestInstance, getTestAdapters } from "../helpers/test-instance";
+import {
+  createCrmTestInstance,
+  getDefaultTestAdapter,
+  getTestAdapters,
+} from "../helpers/test-instance";
 
 const TENANT_HEADER = "x-tenant-id";
 
@@ -823,7 +827,7 @@ describe.each(getTestAdapters())("companies API on %s", (adapter) => {
 
 describe("companies configuration", () => {
   it("registers no company endpoints unless companies are enabled", async () => {
-    const { auth } = await createCrmTestInstance("sqlite", { plugins: [crm()] });
+    const { auth } = await createCrmTestInstance(getDefaultTestAdapter(), { plugins: [crm()] });
     expect("crmCreateCompany" in auth.api).toBe(false);
     const response = await auth.handler(
       new Request("http://localhost:3000/api/auth/crm/company/list"),
@@ -832,7 +836,7 @@ describe("companies configuration", () => {
   });
 
   it("rejects company references on contacts when companies are disabled", async () => {
-    const { auth, signInWithTestUser } = await createCrmTestInstance("sqlite", {
+    const { auth, signInWithTestUser } = await createCrmTestInstance(getDefaultTestAdapter(), {
       plugins: [crm({ authorize: () => true })],
     });
     const { headers } = await signInWithTestUser();
@@ -851,7 +855,7 @@ describe("companies configuration", () => {
   });
 
   it("works with contacts disabled", async () => {
-    const { auth, signInWithTestUser } = await createCrmTestInstance("sqlite", {
+    const { auth, signInWithTestUser } = await createCrmTestInstance(getDefaultTestAdapter(), {
       plugins: [crm({ contacts: false, companies: true, authorize: () => true })],
     });
     const { headers } = await signInWithTestUser();
@@ -902,8 +906,10 @@ describe("Better Auth account model compatibility", () => {
   });
 
   it("adds only crm-prefixed endpoints and keeps Better Auth's account endpoints", async () => {
-    const plain = await createCrmTestInstance("sqlite", {});
-    const withCrm = await createCrmTestInstance("sqlite", { plugins: [crm(fullConfig)] });
+    const plain = await createCrmTestInstance(getDefaultTestAdapter(), {});
+    const withCrm = await createCrmTestInstance(getDefaultTestAdapter(), {
+      plugins: [crm(fullConfig)],
+    });
     const plainApi = plain.auth.api as Record<string, { path?: string }>;
     const crmApi = withCrm.auth.api as Record<string, { path?: string }>;
     for (const [key, endpoint] of Object.entries(plainApi)) {
@@ -919,7 +925,7 @@ describe("Better Auth account model compatibility", () => {
   });
 
   it("does not read or write Better Auth accounts during company operations", async () => {
-    const { auth, db, signInWithTestUser } = await createCrmTestInstance("sqlite", {
+    const { auth, db, signInWithTestUser } = await createCrmTestInstance(getDefaultTestAdapter(), {
       plugins: [crm(fullConfig)],
     });
     const { headers, user } = await signInWithTestUser();

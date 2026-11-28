@@ -13,7 +13,7 @@ import {
   crm,
   crmOrganizationScope,
 } from "../../src";
-import { createCrmTestInstance } from "../helpers/test-instance";
+import { createCrmTestInstance, getTestKinds, type TestKind } from "../helpers/test-instance";
 
 /**
  * Audit F4: every Better Auth user a CRM write stores as an owner or a
@@ -26,7 +26,7 @@ const lifecycle = { models: { deal: { stages: ["open", "won"] } } } as const;
 const modules = { contacts: true, companies: true, deals: true, activities: true } as const;
 const allowAll: CrmAuthorize = () => true;
 
-type Kind = "sqlite" | "memory";
+type Kind = TestKind;
 type Row = { id: string; ownerUserId?: string | null; linkedUserId?: string | null } & Record<
   string,
   unknown
@@ -61,11 +61,11 @@ const FORBIDDEN = {
   message: CRM_ERROR_CODES.FORBIDDEN.message,
 };
 
-/** A Better Auth instance with the given plugins on SQLite or the memory adapter. */
+/** A Better Auth instance with the given plugins on a database adapter or the memory adapter. */
 async function instance(kind: Kind, plugins: AnyPlugin[]) {
   let auth: { api: Record<string, Call>; $context: Promise<unknown> };
-  if (kind === "sqlite") {
-    auth = (await createCrmTestInstance("sqlite", { plugins })).auth as unknown as typeof auth;
+  if (kind !== "memory") {
+    auth = (await createCrmTestInstance(kind, { plugins })).auth as unknown as typeof auth;
   } else {
     const tables: Record<string, Record<string, unknown>[]> = {
       user: [],
@@ -236,360 +236,353 @@ async function expectRejectedEverywhere(
   }
 }
 
-describe.each(["sqlite", "memory"] as const)(
-  "scope membership of user references on %s",
-  (kind) => {
-    describe("organization scope (Better Auth organization plugin)", () => {
-      async function setup(authorize: CrmAuthorize = allowAll) {
-        const env = await instance(kind, [
-          organization(),
-          crm({ ...modules, lifecycle, authorize, scope: crmOrganizationScope() }),
-        ]);
-        const { auth, signUp } = env;
-        const staff = await signUp("staff@a.example");
-        const orgA = (await auth.api.createOrganization?.({
-          body: { name: "A", slug: "org-a" },
-          headers: staff.headers,
-        })) as { id: string };
-        const alice = await signUp("alice@a.example");
-        await auth.api.addMember?.({
-          body: { userId: alice.id, role: "member", organizationId: orgA.id },
-        });
-        // Bob belongs to organization B only; the outsider to no organization.
-        const bob = await signUp("bob@b.example");
-        const orgB = (await auth.api.createOrganization?.({
-          body: { name: "B", slug: "org-b" },
-          headers: bob.headers,
-        })) as { id: string };
-        const outsider = await signUp("outsider@x.example");
-        return { ...env, staff, alice, bob, outsider, orgA, orgB };
-      }
-
-      it("assigns and links members of the active organization on every write path", async () => {
-        const env = await setup();
-        await expectAdmittedEverywhere(env, env.staff.headers, env.alice.id);
-        // The caller is a member too.
-        await expect(
-          env.call(
-            "crmCreateContact",
-            { firstName: "Me", ownerUserId: env.staff.id },
-            env.staff.headers,
-          ),
-        ).resolves.toMatchObject({ ownerUserId: env.staff.id, scopeId: env.orgA.id });
+describe.each(getTestKinds())("scope membership of user references on %s", (kind) => {
+  describe("organization scope (Better Auth organization plugin)", () => {
+    async function setup(authorize: CrmAuthorize = allowAll) {
+      const env = await instance(kind, [
+        organization(),
+        crm({ ...modules, lifecycle, authorize, scope: crmOrganizationScope() }),
+      ]);
+      const { auth, signUp } = env;
+      const staff = await signUp("staff@a.example");
+      const orgA = (await auth.api.createOrganization?.({
+        body: { name: "A", slug: "org-a" },
+        headers: staff.headers,
+      })) as { id: string };
+      const alice = await signUp("alice@a.example");
+      await auth.api.addMember?.({
+        body: { userId: alice.id, role: "member", organizationId: orgA.id },
       });
+      // Bob belongs to organization B only; the outsider to no organization.
+      const bob = await signUp("bob@b.example");
+      const orgB = (await auth.api.createOrganization?.({
+        body: { name: "B", slug: "org-b" },
+        headers: bob.headers,
+      })) as { id: string };
+      const outsider = await signUp("outsider@x.example");
+      return { ...env, staff, alice, bob, outsider, orgA, orgB };
+    }
 
-      it("rejects users of another organization and unknown users identically, writing nothing", async () => {
-        const env = await setup();
-        for (const userId of [env.bob.id, env.outsider.id, "missing-user"]) {
-          await expectRejectedEverywhere(env, env.staff.headers, userId);
-        }
-      });
-
-      it("checks membership per scope: a member of A cannot be assigned in B", async () => {
-        const env = await setup();
-        // Bob's active organization is B.
-        await expectRejectedEverywhere(env, env.bob.headers, env.alice.id);
-        await expect(
-          env.call(
-            "crmCreateContact",
-            { firstName: "B", ownerUserId: env.bob.id },
-            env.bob.headers,
-          ),
-        ).resolves.toMatchObject({ ownerUserId: env.bob.id, scopeId: env.orgB.id });
-        // Bob's records stay invisible to organization A.
-        const page = await env.list("crmListContacts", env.staff.headers);
-        expect(page.items).toEqual([]);
-      });
-
-      it("authorizes the action before checking membership", async () => {
-        const denyAssign: CrmAuthorize = ({ action }) =>
-          !action.endsWith(":assign") && action !== "contact:link";
-        const env = await setup(denyAssign);
-        for (const userId of [env.alice.id, env.bob.id, "missing-user"]) {
-          await expectRejectedEverywhere(env, env.staff.headers, userId, FORBIDDEN);
-        }
-      });
-
-      it("re-reads membership on every write; unassigning, unlinking and user cleanup are never blocked", async () => {
-        const env = await setup();
-        const { call, db, staff, alice } = env;
-        const h = staff.headers;
-        const contact = await call(
+    it("assigns and links members of the active organization on every write path", async () => {
+      const env = await setup();
+      await expectAdmittedEverywhere(env, env.staff.headers, env.alice.id);
+      // The caller is a member too.
+      await expect(
+        env.call(
           "crmCreateContact",
-          { firstName: "C", ownerUserId: alice.id, linkedUserId: alice.id },
-          h,
-        );
-        const company = await call("crmCreateCompany", { name: "Co", ownerUserId: alice.id }, h);
-        const deal = await call("crmCreateDeal", { name: "D", ownerUserId: alice.id }, h);
-        const activity = await call(
-          "crmCreateActivity",
-          { type: "task", title: "T", ownerUserId: alice.id },
-          h,
-        );
-
-        // Alice leaves organization A.
-        await db.deleteMany({ model: "member", where: [{ field: "userId", value: alice.id }] });
-        await expectRejectedEverywhere(env, h, alice.id);
-
-        // Existing references are not re-validated on reads (no per-row lookups).
-        const page = await env.list("crmListContacts", h);
-        expect(page.items.map((c) => c.ownerUserId)).toContain(alice.id);
-        // Unrelated edits of records she still owns keep working.
-        await expect(
-          call("crmUpdateContact", { contactId: contact.id, jobTitle: "CTO" }, h),
-        ).resolves.toMatchObject({ jobTitle: "CTO", ownerUserId: alice.id });
-
-        // Clearing references needs no membership.
-        await expect(
-          call("crmUpdateContact", { contactId: contact.id, ownerUserId: null }, h),
-        ).resolves.toMatchObject({ ownerUserId: null });
-        await expect(
-          call("crmUnlinkContactUser", { contactId: contact.id }, h),
-        ).resolves.toMatchObject({ linkedUserId: null });
-        await expect(
-          call("crmUpdateCompany", { companyId: company.id, ownerUserId: null }, h),
-        ).resolves.toMatchObject({ ownerUserId: null });
-        await expect(
-          call("crmUpdateActivity", { activityId: activity.id, ownerUserId: null }, h),
-        ).resolves.toMatchObject({ ownerUserId: null });
-
-        // Deleting the (no longer member) user clears the remaining reference.
-        await env.context.internalAdapter.deleteUser(alice.id);
-        const storedDeal = await db.findOne<Row>({
-          model: CRM_MODELS.deal,
-          where: [{ field: "id", value: deal.id }],
-        });
-        expect(storedDeal).toMatchObject({ id: deal.id });
-        expect(storedDeal?.ownerUserId ?? null).toBeNull();
-      });
-
-      it("records the authenticated caller as actor without a membership check, and keeps it", async () => {
-        const env = await setup();
-        const { call, db, alice, staff } = env;
-        await call("setActiveOrganization", { organizationId: env.orgA.id }, alice.headers);
-        const contact = await call("crmCreateContact", { firstName: "Mine" }, alice.headers);
-        const entries = () =>
-          db.findMany<{ type: string; actorUserId: string | null }>({
-            model: CRM_MODELS.activity,
-            where: [{ field: "contactId", value: contact.id }],
-          });
-        expect(await entries()).toEqual([
-          expect.objectContaining({
-            type: CRM_ACTIVITY_TYPES.contactCreated,
-            actorUserId: alice.id,
-          }),
-        ]);
-
-        // After Alice leaves, she can no longer act in A, but history keeps her as actor.
-        await db.deleteMany({ model: "member", where: [{ field: "userId", value: alice.id }] });
-        await expect(
-          rejection(call("crmCreateContact", { firstName: "x" }, alice.headers)),
-        ).resolves.toMatchObject({ code: CRM_ERROR_CODES.SCOPE_NOT_RESOLVED.code });
-        await call("crmUpdateContact", { contactId: contact.id, jobTitle: "x" }, staff.headers);
-        const actors = (await entries()).map((e) => [e.type, e.actorUserId]);
-        expect(actors).toEqual(
-          expect.arrayContaining([
-            [CRM_ACTIVITY_TYPES.contactCreated, alice.id],
-            [CRM_ACTIVITY_TYPES.contactUpdated, staff.id],
-          ]),
-        );
-      });
+          { firstName: "Me", ownerUserId: env.staff.id },
+          env.staff.headers,
+        ),
+      ).resolves.toMatchObject({ ownerUserId: env.staff.id, scopeId: env.orgA.id });
     });
 
-    describe("custom scope with isUserInScope", () => {
-      /** Application tenancy: user → tenant, and customers (not staff) per tenant. */
-      async function setup(
-        isUserInScope?: (context: CrmScopeUserContext, staff: Map<string, string>) => unknown,
-      ) {
-        const staffOf = new Map<string, string>();
-        const resolver = vi.fn((context: CrmScopeUserContext) =>
-          isUserInScope
-            ? isUserInScope(context, staffOf)
-            : staffOf.get(context.userId) === context.scopeId,
-        );
-        const scope: CrmScopeOptions = {
-          resolve: ({ session }) => staffOf.get(session.user.id) ?? null,
-          isUserInScope: resolver as CrmScopeOptions["isUserInScope"],
-        };
-        const env = await instance(kind, [
-          crm({ ...modules, lifecycle, authorize: allowAll, scope }),
-        ]);
-        const join = async (email: string, tenant: string | null) => {
-          const user = await env.signUp(email);
-          if (tenant) staffOf.set(user.id, tenant);
-          return user;
-        };
-        const alice = await join("alice@a.example", "tenant-a");
-        const alice2 = await join("alice2@a.example", "tenant-a");
-        const bob = await join("bob@b.example", "tenant-b");
-        const customer = await join("customer@a.example", null);
-        return { ...env, resolver, staffOf, alice, alice2, bob, customer };
+    it("rejects users of another organization and unknown users identically, writing nothing", async () => {
+      const env = await setup();
+      for (const userId of [env.bob.id, env.outsider.id, "missing-user"]) {
+        await expectRejectedEverywhere(env, env.staff.headers, userId);
       }
+    });
 
-      it("admits exactly the users the resolver accepts, on every path", async () => {
-        const env = await setup();
-        await expectAdmittedEverywhere(env, env.alice.headers, env.alice2.id);
-        for (const userId of [env.bob.id, env.customer.id, "missing-user"]) {
-          await expectRejectedEverywhere(env, env.alice.headers, userId);
-        }
-      });
+    it("checks membership per scope: a member of A cannot be assigned in B", async () => {
+      const env = await setup();
+      // Bob's active organization is B.
+      await expectRejectedEverywhere(env, env.bob.headers, env.alice.id);
+      await expect(
+        env.call("crmCreateContact", { firstName: "B", ownerUserId: env.bob.id }, env.bob.headers),
+      ).resolves.toMatchObject({ ownerUserId: env.bob.id, scopeId: env.orgB.id });
+      // Bob's records stay invisible to organization A.
+      const page = await env.list("crmListContacts", env.staff.headers);
+      expect(page.items).toEqual([]);
+    });
 
-      it("passes the target, the scope, the reference kind and the write's adapter", async () => {
-        const env = await setup();
-        const { call, resolver, alice, alice2 } = env;
-        await call(
-          "crmCreateContact",
-          { firstName: "C", ownerUserId: alice2.id, linkedUserId: alice2.id },
-          alice.headers,
-        );
-        const contexts = resolver.mock.calls.map(([context]) => context);
-        // Each reference is checked before the write and again inside its transaction.
-        expect(contexts.map((c) => [c.userId, c.scopeId, c.reference])).toEqual([
-          [alice2.id, "tenant-a", "owner"],
-          [alice2.id, "tenant-a", "linkedUser"],
-          [alice2.id, "tenant-a", "owner"],
-          [alice2.id, "tenant-a", "linkedUser"],
-        ]);
-        for (const context of contexts) expect(typeof context.adapter.findOne).toBe("function");
-        // Unknown users never reach the resolver: existence is checked first.
-        resolver.mockClear();
-        await rejection(
-          call("crmCreateContact", { firstName: "C", ownerUserId: "nope" }, alice.headers),
-        );
-        expect(resolver).not.toHaveBeenCalled();
-      });
+    it("authorizes the action before checking membership", async () => {
+      const denyAssign: CrmAuthorize = ({ action }) =>
+        !action.endsWith(":assign") && action !== "contact:link";
+      const env = await setup(denyAssign);
+      for (const userId of [env.alice.id, env.bob.id, "missing-user"]) {
+        await expectRejectedEverywhere(env, env.staff.headers, userId, FORBIDDEN);
+      }
+    });
 
-      it("lets a scope treat owners and linked users differently", async () => {
-        // Customers of a tenant may be linked to their contact, but never own records.
-        const customers = new Map<string, string>();
-        const env = await setup(
-          ({ userId, scopeId, reference }, staff) =>
-            staff.get(userId) === scopeId ||
-            (reference === "linkedUser" && customers.get(userId) === scopeId),
-        );
-        const { call, alice, customer } = env;
-        customers.set(customer.id, "tenant-a");
-        await expect(
-          call("crmCreateContact", { firstName: "C", linkedUserId: customer.id }, alice.headers),
-        ).resolves.toMatchObject({ linkedUserId: customer.id });
-        const other = await call("crmCreateContact", { firstName: "D" }, alice.headers);
-        await expect(
-          rejection(
-            call(
-              "crmUpdateContact",
-              { contactId: other.id, ownerUserId: customer.id },
-              alice.headers,
-            ),
-          ),
-        ).resolves.toEqual(INVALID);
-        await expect(
-          rejection(call("crmCreateDeal", { name: "D", ownerUserId: customer.id }, alice.headers)),
-        ).resolves.toEqual(INVALID);
-      });
-
-      it.each([["yes"], [1], [{}], [null], [undefined], [false]])(
-        "fails closed unless the resolver returns exactly true (%j)",
-        async (answer) => {
-          const env = await setup(() => answer);
-          await expectRejectedEverywhere(env, env.alice.headers, env.alice2.id);
-        },
+    it("re-reads membership on every write; unassigning, unlinking and user cleanup are never blocked", async () => {
+      const env = await setup();
+      const { call, db, staff, alice } = env;
+      const h = staff.headers;
+      const contact = await call(
+        "crmCreateContact",
+        { firstName: "C", ownerUserId: alice.id, linkedUserId: alice.id },
+        h,
+      );
+      const company = await call("crmCreateCompany", { name: "Co", ownerUserId: alice.id }, h);
+      const deal = await call("crmCreateDeal", { name: "D", ownerUserId: alice.id }, h);
+      const activity = await call(
+        "crmCreateActivity",
+        { type: "task", title: "T", ownerUserId: alice.id },
+        h,
       );
 
-      it("re-validates membership at the write boundary (membership removed in between)", async () => {
-        let calls = 0;
-        // In scope when first checked, gone when re-checked inside the transaction.
-        const env = await setup(({ userId, scopeId }, staff) => {
-          calls += 1;
-          return calls % 2 === 1 && staff.get(userId) === scopeId;
+      // Alice leaves organization A.
+      await db.deleteMany({ model: "member", where: [{ field: "userId", value: alice.id }] });
+      await expectRejectedEverywhere(env, h, alice.id);
+
+      // Existing references are not re-validated on reads (no per-row lookups).
+      const page = await env.list("crmListContacts", h);
+      expect(page.items.map((c) => c.ownerUserId)).toContain(alice.id);
+      // Unrelated edits of records she still owns keep working.
+      await expect(
+        call("crmUpdateContact", { contactId: contact.id, jobTitle: "CTO" }, h),
+      ).resolves.toMatchObject({ jobTitle: "CTO", ownerUserId: alice.id });
+
+      // Clearing references needs no membership.
+      await expect(
+        call("crmUpdateContact", { contactId: contact.id, ownerUserId: null }, h),
+      ).resolves.toMatchObject({ ownerUserId: null });
+      await expect(
+        call("crmUnlinkContactUser", { contactId: contact.id }, h),
+      ).resolves.toMatchObject({ linkedUserId: null });
+      await expect(
+        call("crmUpdateCompany", { companyId: company.id, ownerUserId: null }, h),
+      ).resolves.toMatchObject({ ownerUserId: null });
+      await expect(
+        call("crmUpdateActivity", { activityId: activity.id, ownerUserId: null }, h),
+      ).resolves.toMatchObject({ ownerUserId: null });
+
+      // Deleting the (no longer member) user clears the remaining reference.
+      await env.context.internalAdapter.deleteUser(alice.id);
+      const storedDeal = await db.findOne<Row>({
+        model: CRM_MODELS.deal,
+        where: [{ field: "id", value: deal.id }],
+      });
+      expect(storedDeal).toMatchObject({ id: deal.id });
+      expect(storedDeal?.ownerUserId ?? null).toBeNull();
+    });
+
+    it("records the authenticated caller as actor without a membership check, and keeps it", async () => {
+      const env = await setup();
+      const { call, db, alice, staff } = env;
+      await call("setActiveOrganization", { organizationId: env.orgA.id }, alice.headers);
+      const contact = await call("crmCreateContact", { firstName: "Mine" }, alice.headers);
+      const entries = () =>
+        db.findMany<{ type: string; actorUserId: string | null }>({
+          model: CRM_MODELS.activity,
+          where: [{ field: "contactId", value: contact.id }],
         });
-        await expectRejectedEverywhere(env, env.alice.headers, env.alice2.id);
-        // Every one of the 10 writes passed the first check and failed the re-check
-        // inside its transaction.
-        expect(calls).toBe(20);
-        const entries = await env.db.findMany<{ type: string }>({ model: CRM_MODELS.activity });
-        // Nothing of the rejected writes was recorded (only the update fixtures' creations).
-        expect(entries.every((e) => e.type.endsWith(".created"))).toBe(true);
-      });
+      expect(await entries()).toEqual([
+        expect.objectContaining({
+          type: CRM_ACTIVITY_TYPES.contactCreated,
+          actorUserId: alice.id,
+        }),
+      ]);
 
-      it("never consults the resolver when a reference is cleared", async () => {
-        const env = await setup();
-        const { call, resolver, alice, alice2 } = env;
-        const contact = await call(
-          "crmCreateContact",
-          { firstName: "C", ownerUserId: alice2.id, linkedUserId: alice2.id },
-          alice.headers,
-        );
-        resolver.mockClear();
-        env.staffOf.delete(alice2.id); // alice2 left the tenant
-        await expect(
-          call("crmUpdateContact", { contactId: contact.id, ownerUserId: null }, alice.headers),
-        ).resolves.toMatchObject({ ownerUserId: null });
-        await expect(
-          call("crmUnlinkContactUser", { contactId: contact.id }, alice.headers),
-        ).resolves.toMatchObject({ linkedUserId: null });
-        expect(resolver).not.toHaveBeenCalled();
-      });
+      // After Alice leaves, she can no longer act in A, but history keeps her as actor.
+      await db.deleteMany({ model: "member", where: [{ field: "userId", value: alice.id }] });
+      await expect(
+        rejection(call("crmCreateContact", { firstName: "x" }, alice.headers)),
+      ).resolves.toMatchObject({ code: CRM_ERROR_CODES.SCOPE_NOT_RESOLVED.code });
+      await call("crmUpdateContact", { contactId: contact.id, jobTitle: "x" }, staff.headers);
+      const actors = (await entries()).map((e) => [e.type, e.actorUserId]);
+      expect(actors).toEqual(
+        expect.arrayContaining([
+          [CRM_ACTIVITY_TYPES.contactCreated, alice.id],
+          [CRM_ACTIVITY_TYPES.contactUpdated, staff.id],
+        ]),
+      );
     });
+  });
 
-    describe("custom scope without isUserInScope (fail closed)", () => {
-      async function setup() {
-        const tenantOf = new Map<string, string>();
-        const env = await instance(kind, [
-          crm({
-            ...modules,
-            lifecycle,
-            authorize: allowAll,
-            scope: { resolve: ({ session }) => tenantOf.get(session.user.id) ?? null },
-          }),
-        ]);
-        const join = async (email: string, tenant: string) => {
-          const user = await env.signUp(email);
-          tenantOf.set(user.id, tenant);
-          return user;
-        };
-        const alice = await join("alice@a.example", "tenant-a");
-        const alice2 = await join("alice2@a.example", "tenant-a");
-        const bob = await join("bob@b.example", "tenant-b");
-        return { ...env, alice, alice2, bob };
+  describe("custom scope with isUserInScope", () => {
+    /** Application tenancy: user → tenant, and customers (not staff) per tenant. */
+    async function setup(
+      isUserInScope?: (context: CrmScopeUserContext, staff: Map<string, string>) => unknown,
+    ) {
+      const staffOf = new Map<string, string>();
+      const resolver = vi.fn((context: CrmScopeUserContext) =>
+        isUserInScope
+          ? isUserInScope(context, staffOf)
+          : staffOf.get(context.userId) === context.scopeId,
+      );
+      const scope: CrmScopeOptions = {
+        resolve: ({ session }) => staffOf.get(session.user.id) ?? null,
+        isUserInScope: resolver as CrmScopeOptions["isUserInScope"],
+      };
+      const env = await instance(kind, [
+        crm({ ...modules, lifecycle, authorize: allowAll, scope }),
+      ]);
+      const join = async (email: string, tenant: string | null) => {
+        const user = await env.signUp(email);
+        if (tenant) staffOf.set(user.id, tenant);
+        return user;
+      };
+      const alice = await join("alice@a.example", "tenant-a");
+      const alice2 = await join("alice2@a.example", "tenant-a");
+      const bob = await join("bob@b.example", "tenant-b");
+      const customer = await join("customer@a.example", null);
+      return { ...env, resolver, staffOf, alice, alice2, bob, customer };
+    }
+
+    it("admits exactly the users the resolver accepts, on every path", async () => {
+      const env = await setup();
+      await expectAdmittedEverywhere(env, env.alice.headers, env.alice2.id);
+      for (const userId of [env.bob.id, env.customer.id, "missing-user"]) {
+        await expectRejectedEverywhere(env, env.alice.headers, userId);
       }
-
-      it("admits only the calling user", async () => {
-        const env = await setup();
-        await expectAdmittedEverywhere(env, env.alice.headers, env.alice.id);
-      });
-
-      it("rejects every other user — same tenant, other tenant or unknown — identically", async () => {
-        const env = await setup();
-        for (const userId of [env.alice2.id, env.bob.id, "missing-user"]) {
-          await expectRejectedEverywhere(env, env.alice.headers, userId);
-        }
-      });
-
-      it("still allows unassignment", async () => {
-        const env = await setup();
-        const { call, alice } = env;
-        const contact = await call(
-          "crmCreateContact",
-          { firstName: "C", ownerUserId: alice.id, linkedUserId: alice.id },
-          alice.headers,
-        );
-        await expect(
-          call("crmUpdateContact", { contactId: contact.id, ownerUserId: null }, alice.headers),
-        ).resolves.toMatchObject({ ownerUserId: null });
-        await expect(
-          call("crmUnlinkContactUser", { contactId: contact.id }, alice.headers),
-        ).resolves.toMatchObject({ linkedUserId: null });
-      });
     });
 
-    describe("single-scope mode (no scope option)", () => {
-      it("keeps its behavior: every existing user is in the one CRM; unknown users are rejected", async () => {
-        const env = await instance(kind, [crm({ ...modules, lifecycle, authorize: allowAll })]);
-        const caller = await env.signUp("ceo@corp.example");
-        const rep = await env.signUp("rep@corp.example");
-        await expectAdmittedEverywhere(env, caller.headers, rep.id);
-        await expectRejectedEverywhere(env, caller.headers, "missing-user");
-      });
+    it("passes the target, the scope, the reference kind and the write's adapter", async () => {
+      const env = await setup();
+      const { call, resolver, alice, alice2 } = env;
+      await call(
+        "crmCreateContact",
+        { firstName: "C", ownerUserId: alice2.id, linkedUserId: alice2.id },
+        alice.headers,
+      );
+      const contexts = resolver.mock.calls.map(([context]) => context);
+      // Each reference is checked before the write and again inside its transaction.
+      expect(contexts.map((c) => [c.userId, c.scopeId, c.reference])).toEqual([
+        [alice2.id, "tenant-a", "owner"],
+        [alice2.id, "tenant-a", "linkedUser"],
+        [alice2.id, "tenant-a", "owner"],
+        [alice2.id, "tenant-a", "linkedUser"],
+      ]);
+      for (const context of contexts) expect(typeof context.adapter.findOne).toBe("function");
+      // Unknown users never reach the resolver: existence is checked first.
+      resolver.mockClear();
+      await rejection(
+        call("crmCreateContact", { firstName: "C", ownerUserId: "nope" }, alice.headers),
+      );
+      expect(resolver).not.toHaveBeenCalled();
     });
-  },
-);
+
+    it("lets a scope treat owners and linked users differently", async () => {
+      // Customers of a tenant may be linked to their contact, but never own records.
+      const customers = new Map<string, string>();
+      const env = await setup(
+        ({ userId, scopeId, reference }, staff) =>
+          staff.get(userId) === scopeId ||
+          (reference === "linkedUser" && customers.get(userId) === scopeId),
+      );
+      const { call, alice, customer } = env;
+      customers.set(customer.id, "tenant-a");
+      await expect(
+        call("crmCreateContact", { firstName: "C", linkedUserId: customer.id }, alice.headers),
+      ).resolves.toMatchObject({ linkedUserId: customer.id });
+      const other = await call("crmCreateContact", { firstName: "D" }, alice.headers);
+      await expect(
+        rejection(
+          call(
+            "crmUpdateContact",
+            { contactId: other.id, ownerUserId: customer.id },
+            alice.headers,
+          ),
+        ),
+      ).resolves.toEqual(INVALID);
+      await expect(
+        rejection(call("crmCreateDeal", { name: "D", ownerUserId: customer.id }, alice.headers)),
+      ).resolves.toEqual(INVALID);
+    });
+
+    it.each([["yes"], [1], [{}], [null], [undefined], [false]])(
+      "fails closed unless the resolver returns exactly true (%j)",
+      async (answer) => {
+        const env = await setup(() => answer);
+        await expectRejectedEverywhere(env, env.alice.headers, env.alice2.id);
+      },
+    );
+
+    it("re-validates membership at the write boundary (membership removed in between)", async () => {
+      let calls = 0;
+      // In scope when first checked, gone when re-checked inside the transaction.
+      const env = await setup(({ userId, scopeId }, staff) => {
+        calls += 1;
+        return calls % 2 === 1 && staff.get(userId) === scopeId;
+      });
+      await expectRejectedEverywhere(env, env.alice.headers, env.alice2.id);
+      // Every one of the 10 writes passed the first check and failed the re-check
+      // inside its transaction.
+      expect(calls).toBe(20);
+      const entries = await env.db.findMany<{ type: string }>({ model: CRM_MODELS.activity });
+      // Nothing of the rejected writes was recorded (only the update fixtures' creations).
+      expect(entries.every((e) => e.type.endsWith(".created"))).toBe(true);
+    });
+
+    it("never consults the resolver when a reference is cleared", async () => {
+      const env = await setup();
+      const { call, resolver, alice, alice2 } = env;
+      const contact = await call(
+        "crmCreateContact",
+        { firstName: "C", ownerUserId: alice2.id, linkedUserId: alice2.id },
+        alice.headers,
+      );
+      resolver.mockClear();
+      env.staffOf.delete(alice2.id); // alice2 left the tenant
+      await expect(
+        call("crmUpdateContact", { contactId: contact.id, ownerUserId: null }, alice.headers),
+      ).resolves.toMatchObject({ ownerUserId: null });
+      await expect(
+        call("crmUnlinkContactUser", { contactId: contact.id }, alice.headers),
+      ).resolves.toMatchObject({ linkedUserId: null });
+      expect(resolver).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("custom scope without isUserInScope (fail closed)", () => {
+    async function setup() {
+      const tenantOf = new Map<string, string>();
+      const env = await instance(kind, [
+        crm({
+          ...modules,
+          lifecycle,
+          authorize: allowAll,
+          scope: { resolve: ({ session }) => tenantOf.get(session.user.id) ?? null },
+        }),
+      ]);
+      const join = async (email: string, tenant: string) => {
+        const user = await env.signUp(email);
+        tenantOf.set(user.id, tenant);
+        return user;
+      };
+      const alice = await join("alice@a.example", "tenant-a");
+      const alice2 = await join("alice2@a.example", "tenant-a");
+      const bob = await join("bob@b.example", "tenant-b");
+      return { ...env, alice, alice2, bob };
+    }
+
+    it("admits only the calling user", async () => {
+      const env = await setup();
+      await expectAdmittedEverywhere(env, env.alice.headers, env.alice.id);
+    });
+
+    it("rejects every other user — same tenant, other tenant or unknown — identically", async () => {
+      const env = await setup();
+      for (const userId of [env.alice2.id, env.bob.id, "missing-user"]) {
+        await expectRejectedEverywhere(env, env.alice.headers, userId);
+      }
+    });
+
+    it("still allows unassignment", async () => {
+      const env = await setup();
+      const { call, alice } = env;
+      const contact = await call(
+        "crmCreateContact",
+        { firstName: "C", ownerUserId: alice.id, linkedUserId: alice.id },
+        alice.headers,
+      );
+      await expect(
+        call("crmUpdateContact", { contactId: contact.id, ownerUserId: null }, alice.headers),
+      ).resolves.toMatchObject({ ownerUserId: null });
+      await expect(
+        call("crmUnlinkContactUser", { contactId: contact.id }, alice.headers),
+      ).resolves.toMatchObject({ linkedUserId: null });
+    });
+  });
+
+  describe("single-scope mode (no scope option)", () => {
+    it("keeps its behavior: every existing user is in the one CRM; unknown users are rejected", async () => {
+      const env = await instance(kind, [crm({ ...modules, lifecycle, authorize: allowAll })]);
+      const caller = await env.signUp("ceo@corp.example");
+      const rep = await env.signUp("rep@corp.example");
+      await expectAdmittedEverywhere(env, caller.headers, rep.id);
+      await expectRejectedEverywhere(env, caller.headers, "missing-user");
+    });
+  });
+});

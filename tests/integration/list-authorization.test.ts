@@ -9,7 +9,7 @@ import {
   type CrmAuthorize,
   crm,
 } from "../../src";
-import { createCrmTestInstance, getTestAdapters } from "../helpers/test-instance";
+import { createCrmTestInstance, getTestKinds, type TestKind } from "../helpers/test-instance";
 
 /**
  * List authorization (ADR 0025): a list never returns a record the caller may
@@ -82,9 +82,9 @@ async function signUp(
   return { id: body.user.id, headers: new Headers({ cookie }) };
 }
 
-async function world(adapter: "sqlite" | "memory"): Promise<World> {
-  if (adapter === "sqlite") {
-    const instance = await createCrmTestInstance("sqlite", { plugins: [crm(config)] });
+async function world(adapter: TestKind): Promise<World> {
+  if (adapter !== "memory") {
+    const instance = await createCrmTestInstance(adapter, { plugins: [crm(config)] });
     const auth = instance.auth;
     return {
       api: auth.api as unknown as Api,
@@ -195,9 +195,7 @@ async function walk<T extends { id: string }>(
   throw new Error("pagination did not terminate");
 }
 
-const ADAPTERS = [...new Set([...getTestAdapters(), "memory" as const])].filter(
-  (adapter): adapter is "sqlite" | "memory" => adapter === "sqlite" || adapter === "memory",
-);
+const ADAPTERS = getTestKinds();
 
 describe.each(ADAPTERS)("list authorization on %s", (adapter) => {
   describe("a policy that allows list but restricts read (audit reproduction)", () => {

@@ -12,7 +12,12 @@ import {
   type CrmTaggableType,
   crm,
 } from "../../src";
-import { createCrmTestInstance } from "../helpers/test-instance";
+import {
+  createCrmTestInstance,
+  getDefaultTestAdapter,
+  getTestKinds,
+  type TestKind,
+} from "../helpers/test-instance";
 
 /**
  * Tags API (ADR 0024): tags shared by a CRM scope and their assignments to
@@ -74,13 +79,13 @@ function typedAuth() {
 }
 type Auth = ReturnType<typeof typedAuth>;
 
-type Kind = "sqlite" | "memory";
-const KINDS: Kind[] = ["sqlite", "memory"];
+type Kind = TestKind;
+const KINDS: Kind[] = getTestKinds();
 
 async function makeWorld(kind: Kind, options: CrmOptions) {
   const plugin = crm(options as typeof baseOptions);
-  if (kind === "sqlite") {
-    const instance = await createCrmTestInstance("sqlite", { plugins: [plugin] });
+  if (kind !== "memory") {
+    const instance = await createCrmTestInstance(kind, { plugins: [plugin] });
     const auth = instance.auth as unknown as Auth;
     return {
       auth,
@@ -735,7 +740,7 @@ describe.each(KINDS)("tags API on %s", (kind) => {
 
 describe("tags with only some record modules", () => {
   it("treats record types of disabled modules as missing", async () => {
-    const instance = await createCrmTestInstance("sqlite", {
+    const instance = await createCrmTestInstance(getDefaultTestAdapter(), {
       plugins: [crm({ tags: true, authorize: () => true })],
     });
     const { headers } = await instance.signInWithTestUser();

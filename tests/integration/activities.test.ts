@@ -13,7 +13,12 @@ import {
   crm,
   type ListActivitiesInput,
 } from "../../src";
-import { createCrmTestInstance } from "../helpers/test-instance";
+import {
+  createCrmTestInstance,
+  getDefaultTestAdapter,
+  getTestKinds,
+  type TestKind,
+} from "../helpers/test-instance";
 
 /**
  * Activities API (ADR 0023): calls, meetings, emails and tasks stored in
@@ -79,8 +84,8 @@ function typedAuth() {
 }
 type Auth = ReturnType<typeof typedAuth>;
 
-type Kind = "sqlite" | "memory";
-const KINDS: Kind[] = ["sqlite", "memory"];
+type Kind = TestKind;
+const KINDS: Kind[] = getTestKinds();
 
 /**
  * One isolated Better Auth instance on `kind`, with a `signUp` helper that
@@ -88,8 +93,8 @@ const KINDS: Kind[] = ["sqlite", "memory"];
  */
 async function makeWorld(kind: Kind, options: CrmOptions) {
   const plugin = crm(options as typeof baseOptions);
-  if (kind === "sqlite") {
-    const instance = await createCrmTestInstance("sqlite", { plugins: [plugin] });
+  if (kind !== "memory") {
+    const instance = await createCrmTestInstance(kind, { plugins: [plugin] });
     const auth = instance.auth as unknown as Auth;
     return {
       auth,
@@ -1089,7 +1094,7 @@ describe.each(KINDS)("activities API on %s", (kind) => {
 
 describe("activities with only some subject modules", () => {
   it("rejects links and filters for disabled modules", async () => {
-    const instance = await createCrmTestInstance("sqlite", {
+    const instance = await createCrmTestInstance(getDefaultTestAdapter(), {
       plugins: [crm({ activities: true, authorize: () => true })],
     });
     const { headers } = await instance.signInWithTestUser();

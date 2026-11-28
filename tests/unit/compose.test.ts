@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { assertValidModuleSelection, buildCrmSchema } from "../../src/core/compose";
+import {
+  assertValidModuleSelection,
+  buildCrmSchema,
+  orderByReferences,
+} from "../../src/core/compose";
 import { CrmConfigurationError } from "../../src/core/errors";
 import { type CrmOptions, resolveCrmOptions } from "../../src/core/options";
 
@@ -44,6 +48,41 @@ describe("buildCrmSchema", () => {
       "crmContactTag",
       "crmDealTag",
     ]);
+  });
+
+  it("orders every table after the CRM tables it references (FK-validating databases)", () => {
+    const full = schemaFor({
+      companies: true,
+      deals: true,
+      activities: true,
+      notes: true,
+      tags: true,
+      ...pipeline,
+    });
+    const tables = Object.keys(full);
+    expect(tables.length).toBeGreaterThan(8);
+    for (const [index, table] of tables.entries()) {
+      for (const field of Object.values(full[table]?.fields ?? {})) {
+        const target = field.references?.model;
+        if (!target || target === table || !tables.includes(target)) continue;
+        expect(tables.indexOf(target), `${table} → ${target}`).toBeLessThan(index);
+      }
+    }
+    // Regression: the contacts module declares crmContact.companyId → crmCompany.
+    expect(tables.indexOf("crmCompany")).toBeLessThan(tables.indexOf("crmContact"));
+  });
+
+  it("keeps the declaration order otherwise and ignores external and self references", () => {
+    const ref = (model: string) => ({
+      type: "string" as const,
+      references: { model, field: "id" },
+    });
+    const ordered = orderByReferences({
+      b: { fields: { a: ref("a"), user: ref("user") } },
+      c: { fields: { self: ref("c") } },
+      a: { fields: {} },
+    });
+    expect(Object.keys(ordered)).toEqual(["a", "b", "c"]);
   });
 
   it("adds subject foreign keys only for enabled subject modules", () => {

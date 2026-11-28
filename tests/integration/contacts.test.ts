@@ -8,7 +8,11 @@ import {
   type CrmScopeOptions,
   crm,
 } from "../../src";
-import { createCrmTestInstance, getTestAdapters } from "../helpers/test-instance";
+import {
+  createCrmTestInstance,
+  getDefaultTestAdapter,
+  getTestAdapters,
+} from "../helpers/test-instance";
 
 const STAFF_EMAIL = "staff@example.com";
 const REP_EMAIL = "rep@example.com";
@@ -1060,7 +1064,7 @@ describe.each(getTestAdapters())("contacts API on %s", (adapter) => {
 
 describe("contacts API configuration", () => {
   it("is not registered when contacts are disabled", async () => {
-    const { auth } = await createCrmTestInstance("sqlite", {
+    const { auth } = await createCrmTestInstance(getDefaultTestAdapter(), {
       plugins: [
         crm({
           contacts: false,
@@ -1078,7 +1082,7 @@ describe("contacts API configuration", () => {
   });
 
   it("works in single-scope mode without a contact lifecycle", async () => {
-    const { auth, signInWithTestUser } = await createCrmTestInstance("sqlite", {
+    const { auth, signInWithTestUser } = await createCrmTestInstance(getDefaultTestAdapter(), {
       plugins: [crm({ authorize: () => true })],
     });
     const { headers } = await signInWithTestUser();
@@ -1093,7 +1097,7 @@ describe("contacts API configuration", () => {
   });
 
   it("denies every contact action without a policy", async () => {
-    const { auth, signInWithTestUser } = await createCrmTestInstance("sqlite", {
+    const { auth, signInWithTestUser } = await createCrmTestInstance(getDefaultTestAdapter(), {
       plugins: [crm()],
     });
     const { headers, user } = await signInWithTestUser();

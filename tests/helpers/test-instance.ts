@@ -31,6 +31,26 @@ export function getTestAdapters(): TestAdapter[] {
 }
 
 /**
+ * The database adapter for tests that need exactly one database: the first
+ * entry of `CRM_TEST_ADAPTERS` (`sqlite` by default).
+ */
+export function getDefaultTestAdapter(): TestAdapter {
+  return getTestAdapters()[0] ?? "sqlite";
+}
+
+/** A configured database adapter, or Better Auth's in-process memory adapter. */
+export type TestKind = TestAdapter | "memory";
+
+/**
+ * The configured database adapters plus the memory adapter, for suites that
+ * check behavior on a real database and on an adapter without foreign keys
+ * or transactions. Default: `["sqlite", "memory"]`.
+ */
+export function getTestKinds(): TestKind[] {
+  return [...getTestAdapters(), "memory"];
+}
+
+/**
  * The return type is spelled out: inferred, it references a module path that
  * is internal to Better Auth 1.6 (`dist/cookies/cookie-utils`) and fails
  * declaration checks there (TS2883).

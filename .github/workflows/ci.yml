@@ -37,6 +37,54 @@ jobs:
       - run: pnpm build
       - run: pnpm check:package
 
+  postgres:
+    # The full test suite with every database-backed suite on PostgreSQL
+    # (CRM_TEST_ADAPTERS=postgres; memory-adapter suites run as well).
+    # Uses the pinned Better Auth devDependency: its test utilities give each
+    # instance its own schema. See docs/architecture/testing.md.
+    name: PostgreSQL 16 (full test suite)
+    runs-on: ubuntu-latest
+    env:
+      CRM_TEST_ADAPTERS: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Not a `services:` container: those cannot take server arguments.
+      # max_connections: every test instance opens its own pool; parallel
+      # test files peak near the default of 100. Credentials are the fixed
+      # test-only values Better Auth's getTestInstance connects with.
+      - name: Start PostgreSQL 16
+        run: |
+          docker run --detach --name crm-postgres \
+            --env POSTGRES_USER=user --env POSTGRES_PASSWORD=password \
+            --env POSTGRES_DB=better_auth --publish 5432:5432 \
+            --health-cmd "pg_isready -h 127.0.0.1 -U user -d better_auth" \
+            --health-interval 2s --health-timeout 5s --health-retries 30 \
+            postgres:16 -c max_connections=300
+          for _ in $(seq 1 60); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' crm-postgres)" = healthy ] && break
+            sleep 1
+          done
+          docker inspect -f '{{.State.Health.Status}}' crm-postgres | grep -qx healthy
+          docker exec crm-postgres psql -U user -d better_auth -Atc "select version()"
+      - run: pnpm test
+      # Fails if the suite did not actually use the database (for example a
+      # lost CRM_TEST_ADAPTERS would silently fall back to SQLite).
+      - name: Verify the suite ran on PostgreSQL
+        run: |
+          commits=$(docker exec crm-postgres psql -U user -d better_auth -Atc \
+            "select xact_commit from pg_stat_database where datname = 'better_auth'")
+          echo "PostgreSQL transactions committed: $commits" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$commits" -gt 10000 ]
+      - name: PostgreSQL logs
+        if: failure()
+        run: docker logs crm-postgres 2>&1 | tail -100
+
   better-auth-compat:
     # Full typecheck + test suite against each supported Better Auth series.
     # See docs/architecture/better-auth-compatibility.md.

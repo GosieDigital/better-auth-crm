@@ -11,7 +11,12 @@ import {
   type CrmScopeOptions,
   crm,
 } from "../../src";
-import { createCrmTestInstance, getTestAdapters } from "../helpers/test-instance";
+import {
+  createCrmTestInstance,
+  getDefaultTestAdapter,
+  getTestAdapters,
+  getTestKinds,
+} from "../helpers/test-instance";
 
 const TENANT_HEADER = "x-tenant-id";
 
@@ -971,7 +976,7 @@ describe.each(getTestAdapters())("deals API on %s", (adapter) => {
 
 describe("deals in single-scope mode", () => {
   it("stores deals in the default scope and ignores a client-supplied scope", async () => {
-    const { auth, db, signInWithTestUser } = await createCrmTestInstance("sqlite", {
+    const { auth, db, signInWithTestUser } = await createCrmTestInstance(getDefaultTestAdapter(), {
       plugins: [crm({ deals: true, activities: true, lifecycle, authorize: () => true })],
     });
     const { headers } = await signInWithTestUser();
@@ -988,7 +993,7 @@ describe("deals in single-scope mode", () => {
   });
 
   it("rejects owners that are not Better Auth users, even when the policy allows them", async () => {
-    const { auth, db, signInWithTestUser } = await createCrmTestInstance("sqlite", {
+    const { auth, db, signInWithTestUser } = await createCrmTestInstance(getDefaultTestAdapter(), {
       plugins: [crm({ deals: true, lifecycle, authorize: () => true })],
     });
     const { headers } = await signInWithTestUser();
@@ -1008,7 +1013,7 @@ describe("deals in single-scope mode", () => {
 
 describe("deals without the contacts and companies modules", () => {
   it("rejects contact links and company references as invalid", async () => {
-    const { auth, signInWithTestUser } = await createCrmTestInstance("sqlite", {
+    const { auth, signInWithTestUser } = await createCrmTestInstance(getDefaultTestAdapter(), {
       plugins: [crm({ contacts: false, deals: true, lifecycle, authorize: () => true })],
     });
     const { headers } = await signInWithTestUser();
@@ -1045,7 +1050,7 @@ describe("deal relationship writes under concurrent deletion", () => {
       }
       return true;
     };
-    const instance = await createCrmTestInstance("sqlite", {
+    const instance = await createCrmTestInstance(getDefaultTestAdapter(), {
       plugins: [crm({ companies: true, deals: true, lifecycle, authorize })],
     });
     race.db = instance.db as unknown as DBAdapter;
@@ -1087,7 +1092,7 @@ describe("deal relationship writes under concurrent deletion", () => {
   });
 });
 
-describe.each(["sqlite", "memory"] as const)("concurrent deal stage moves on %s", (kind) => {
+describe.each(getTestKinds())("concurrent deal stage moves on %s", (kind) => {
   /**
    * Deterministic interleaving: the policy runs after a move has loaded the
    * deal and before it writes, so `race.during` executes a competing write
@@ -1117,8 +1122,8 @@ describe.each(["sqlite", "memory"] as const)("concurrent deal stage moves on %s"
     let auth: { api: { crmCreateDeal: Call; crmMoveDealStage: Call; crmDeleteDeal: Call } };
     let db: DBAdapter;
     let headers: Headers;
-    if (kind === "sqlite") {
-      const instance = await createCrmTestInstance("sqlite", { plugins: [crm(config)] });
+    if (kind !== "memory") {
+      const instance = await createCrmTestInstance(kind, { plugins: [crm(config)] });
       auth = instance.auth as unknown as typeof auth;
       db = instance.db as unknown as DBAdapter;
       headers = (await instance.signInWithTestUser()).headers;

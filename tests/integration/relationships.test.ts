@@ -5,7 +5,12 @@ import { describe, expect, it } from "vitest";
 import { CRM_ERROR_CODES, CRM_MODELS, type CrmAuthorize, crm } from "../../src";
 import { resolveCrmOptions } from "../../src/core/options";
 import { crmReferences, crmReferencesTo } from "../../src/core/relationships";
-import { createCrmTestInstance } from "../helpers/test-instance";
+import {
+  createCrmTestInstance,
+  getDefaultTestAdapter,
+  getTestAdapters,
+  type TestAdapter,
+} from "../helpers/test-instance";
 
 /**
  * Referential integrity, checked generically from the declared schema
@@ -39,8 +44,8 @@ interface World {
   deleteUser: (id: string) => Promise<void>;
 }
 
-async function sqliteWorld(): Promise<World> {
-  const instance = await createCrmTestInstance("sqlite", { plugins: [crm(config)] });
+async function databaseWorld(adapter: TestAdapter): Promise<World> {
+  const instance = await createCrmTestInstance(adapter, { plugins: [crm(config)] });
   const { headers, user } = await instance.signInWithTestUser();
   const ctx = await instance.auth.$context;
   return {
@@ -153,8 +158,14 @@ async function countWhere(adapter: DBAdapter, model: string, field: string, valu
 }
 
 describe.each([
-  ["sqlite (foreign keys enforced)", sqliteWorld],
-  ["memory adapter (no foreign keys)", memoryWorld],
+  ...getTestAdapters().map(
+    (adapter) =>
+      [`${adapter} (foreign keys enforced)`, () => databaseWorld(adapter)] as [
+        string,
+        () => Promise<World>,
+      ],
+  ),
+  ["memory adapter (no foreign keys)", memoryWorld] as [string, () => Promise<World>],
 ])("referential integrity on %s", (_label, makeWorld) => {
   it("deleting a contact applies exactly the declared actions", async () => {
     const world = await makeWorld();
@@ -360,7 +371,7 @@ describe("relationship writes under concurrent deletion", () => {
       }
       return true;
     };
-    const instance = await createCrmTestInstance("sqlite", {
+    const instance = await createCrmTestInstance(getDefaultTestAdapter(), {
       plugins: [crm({ ...config, authorize })],
     });
     race.db = instance.db as unknown as DBAdapter;
@@ -404,7 +415,7 @@ describe("user references under concurrent user deletion", () => {
       }
       return true;
     };
-    const instance = await createCrmTestInstance("sqlite", {
+    const instance = await createCrmTestInstance(getDefaultTestAdapter(), {
       plugins: [crm({ ...config, authorize })],
     });
     const { auth } = instance;
