@@ -146,8 +146,11 @@ await auth.api.crmListActivities({
 - Sorting: `sortBy` `createdAt` (default) or `occurredAt` — both always set —
   and `sortDirection` `desc` (default) or `asc`. Nullable fields such as
   `dueAt` are not sortable, because adapters order `null` differently.
-- Pagination: the shared opaque cursor (`limit` 1–100, default 25;
-  [crm-api-foundation.md](crm-api-foundation.md#5-pagination)).
+- Pagination: the shared opaque keyset cursor (`limit` 1–100, default 25;
+  [crm-api-foundation.md](crm-api-foundation.md#5-pagination)). Activities
+  with the same sort timestamp are ordered by `id`, so every activity
+  appears exactly once across pages. A cursor is only valid for the
+  `sortBy` and `sortDirection` it was issued for.
 - `crmListActivities` is authorized with `activity:list` (a policy may
   return a list constraint, e.g. `{ where: { ownerUserId } }`) and returns
   only activities that also pass `activity:read`; a page containing an
@@ -244,8 +247,6 @@ Activity writes add no timeline entries: the activity record is the history.
 - One contact, one company and one deal per activity. Several contacts per
   meeting would need a join table (ADR 0023, alternatives).
 - No recurring tasks, reminders, calendar or email sync.
-- Offset cursors: rows with equal sort timestamps can shift between pages
-  under concurrent writes.
 - Edits other than status are last-write-wins.
 - On Better Auth 1.6's MySQL adapter (untested), two concurrent changes to
   the _same_ status may both succeed (see [deals.md](deals.md#api)).

@@ -117,7 +117,7 @@ Then every record about to be returned is checked with `<type>:read` on the
 stored record, as `crmGet*` would. If one is denied, the whole request fails
 with `403 FORBIDDEN` and the server logs a warning: the policy allowed a list
 broader than its reads. Rows are never silently dropped, because shorter
-pages and cursor offsets would reveal that hidden records exist. Responses
+pages would reveal that hidden records exist. Responses
 carry no totals (`{ items, nextCursor }` only).
 
 **Writing an ownership policy safely**: give `list` the same rule as `read`,

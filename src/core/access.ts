@@ -15,7 +15,14 @@ import {
 import type { CrmAction } from "../permissions/statements";
 import { CRM_ERROR_CODES, type CrmRawError } from "./errors";
 import { parseCrmListConstraint } from "./list-constraint";
-import { type CrmPage, crmListWhere, findCrmPage, paginateCrmItems } from "./listing";
+import {
+  type CrmPage,
+  type CrmSortBy,
+  crmListWhere,
+  findCrmPage,
+  paginateCrmItems,
+  sortCrmItems,
+} from "./listing";
 import type { CrmModuleId } from "./module";
 import type { ResolvedCrmOptions } from "./options";
 import { CRM_MODELS } from "./schema";
@@ -310,7 +317,7 @@ export async function findCrmScopedPage<
   query: {
     filters?: Parameters<typeof crmListWhere>[1];
     where?: Where[];
-    sortBy: { field: string; direction: "asc" | "desc" };
+    sortBy: CrmSortBy;
     limit?: number | undefined;
     cursor?: string | undefined;
   },
@@ -350,7 +357,7 @@ export const CRM_LIST_CONSTRAINT_MAX_ROWS = 1000;
 /**
  * One page of a relationship list — rows of a join table (`model`, `where`)
  * whose `targetField` references records of `grant.type` — exposing only
- * records the caller may list and read. Oldest row first.
+ * records the caller may list and read. Oldest row first (ties by row id).
  *
  * - Unrestricted grant: the join table is paginated directly; the targets of
  *   the page are loaded in one query (scoped) and checked with
@@ -397,7 +404,7 @@ export async function findCrmRelatedPage<T extends CrmEntityType, Row extends { 
         .map((record) => [record.id, record]),
     );
   };
-  const sortBy = { field: "createdAt", direction: "asc" } as const;
+  const sortBy: CrmSortBy = { field: "createdAt", direction: "asc" };
 
   let page: CrmPage<Row>;
   let targets: Map<string, CrmEntityRecords[T]>;
@@ -416,8 +423,11 @@ export async function findCrmRelatedPage<T extends CrmEntityType, Row extends { 
     }
     targets = await loadTargets(rows, grant.where);
     page = paginateCrmItems(
-      rows.filter((row) => targets.has(targetOf(row))),
-      query,
+      sortCrmItems(
+        rows.filter((row) => targets.has(targetOf(row))),
+        sortBy,
+      ),
+      { ...query, sortBy },
     );
   }
   const items = page.items.flatMap((row) => {
