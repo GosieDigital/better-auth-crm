@@ -110,14 +110,29 @@ crm({
 });
 ```
 
-## 5. Use the inferred types
+## 5. Track application events (server only)
+
+With `activities: true`, your backend can put its own events on a record's
+timeline. `crmTrackActivity` is server-only: call it from server code, never
+expose it as a route.
+
+```ts
+await auth.api.crmTrackActivity({
+  body: { dealId: deal.id, type: "proposal_sent", properties: { version: 2 } },
+});
+```
+
+In a multi-tenant setup pass the tenant as `scopeId`. See
+[activities.md](../architecture/activities.md#server-only-tracking-crmtrackactivity).
+
+## 6. Use the inferred types
 
 ```ts
 type Stages = typeof auth.$Infer.CrmLifecycleStages; // { contact: "lead" | …; deal: "discovery" | … }
 type Deal = typeof auth.$Infer.CrmDeal;
 ```
 
-## 6. Rename tables (optional)
+## 7. Rename tables (optional)
 
 ```ts
 crm({
@@ -130,7 +145,7 @@ crm({
 });
 ```
 
-## 7. Client
+## 8. Client
 
 ```ts
 import { createAuthClient } from "better-auth/client";

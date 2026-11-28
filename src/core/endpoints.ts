@@ -6,8 +6,8 @@ import { CRM_BASE_PATH } from "./constants";
  * - HTTP endpoints are created with `createAuthEndpoint(path, …)` under
  *   `/crm/<resource>/<action>`, e.g. `/crm/contact/get`. Better Auth's client
  *   maps that path to `authClient.crm.contact.get()`.
- * - Trusted, server-to-server operations (none today; tracking and
- *   imports later) are path-less endpoints with `SERVER_ONLY_METADATA`
+ * - Trusted, server-to-server operations (`crmTrackActivity`; imports
+ *   later) are path-less endpoints with `SERVER_ONLY_METADATA`
  *   (see core/compat.ts — `createAuthEndpoint.serverOnly` is missing in
  *   Better Auth 1.6.0): callable via `auth.api.*`, never exposed over HTTP.
  * - Endpoint keys (the property name on `auth.api`) are flat and global across

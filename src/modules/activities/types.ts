@@ -1,3 +1,5 @@
+import type { CrmActivityProperties } from "../../core/activity-log";
+
 /**
  * An immutable entry on a contact's, company's or deal's timeline.
  * Exactly one of `contactId` / `companyId` / `dealId` is set.
@@ -22,6 +24,33 @@ export interface CrmActivity<Properties extends Record<string, unknown> = Record
   actorUserId?: string | null;
   createdAt: Date;
 }
+
+/**
+ * Input of the **server-only** `crmTrackActivity`: one application-defined
+ * timeline entry (`crmActivity`) for exactly one contact, company or deal.
+ *
+ * - `scopeId`: the CRM scope, named by trusted code. Optional in
+ *   single-scope mode (must then be `"default"`), required with a scope
+ *   resolver.
+ * - `type`: an application event name (`feature_used`,
+ *   `billing.invoice_paid`); the `crm.` prefix is reserved.
+ * - `properties`: a plain JSON object (≤ 16 KiB serialized, ≤ 10 levels
+ *   deep). Typed per `type` through `CrmActivityTypeRegistry`: check a
+ *   literal input with `satisfies TrackActivityInput<"feature_used">`.
+ * - `occurredAt`: when it happened (default: now).
+ * - `actorUserId`: the Better Auth user who caused it, if any.
+ */
+export type TrackActivityInput<T extends string = string> = {
+  scopeId?: string;
+  type: T;
+  properties?: CrmActivityProperties<T>;
+  occurredAt?: Date | string;
+  actorUserId?: string;
+} & (
+  | { contactId: string; companyId?: never; dealId?: never }
+  | { companyId: string; contactId?: never; dealId?: never }
+  | { dealId: string; contactId?: never; companyId?: never }
+);
 
 /** Types of activity records. Validated server-side; not extensible through input. */
 export const CRM_ACTIVITY_RECORD_TYPES = ["call", "meeting", "email", "task"] as const;

@@ -1,5 +1,6 @@
 import { createAuthEndpoint, sessionMiddleware } from "better-auth/api";
-import { crmSessionAccess } from "../../core/access";
+import { crmSessionAccess, crmTrustedAccess } from "../../core/access";
+import { SERVER_ONLY_METADATA } from "../../core/compat";
 import { crmPath } from "../../core/endpoints";
 import type { CrmPage } from "../../core/listing";
 import type { ResolvedCrmOptions } from "../../core/options";
@@ -10,20 +11,29 @@ import {
   listActivities,
   updateActivity,
 } from "./service";
-import type { CrmActivityRecord } from "./types";
+import { trackActivity } from "./tracking";
+import type { CrmActivity, CrmActivityRecord } from "./types";
 import {
   createActivityInputSchema,
   deleteActivityInputSchema,
   getActivityInputSchema,
   listActivitiesInputSchema,
+  trackActivityInputSchema,
   updateActivityInputSchema,
 } from "./validation";
 
 /**
+ * Activity endpoints. Registered only with `activities: true`.
+ *
+ * `crmTrackActivity` is **server-only**: path-less with
+ * `SERVER_ONLY_METADATA`, so it exists on `auth.api` but has no HTTP route
+ * and no client method. Trusted code names the scope (`crmTrustedAccess`);
+ * the `authorize` policy is not consulted. It writes a timeline entry
+ * (`crmActivity`), not an activity record.
+ *
  * Activity record endpoints — **HTTP** (session + server-resolved CRM scope +
  * `authorize` policy), also callable from server code through `auth.api.*`
- * with the caller's `headers`. Registered only with `activities: true`.
- * Handlers are thin: validated input → `crmSessionAccess` → service. The
+ * with the caller's `headers`. Handlers are thin: validated input → `crmSessionAccess` → service. The
  * schemas do not depend on configuration, so no type assertions are needed.
  */
 export function createActivityEndpoints(options: ResolvedCrmOptions) {
@@ -51,6 +61,13 @@ export function createActivityEndpoints(options: ResolvedCrmOptions) {
       { method: "POST", body: updateActivityInputSchema, use: [sessionMiddleware] },
       async (ctx): Promise<CrmActivityRecord> =>
         updateActivity(await crmSessionAccess(ctx, options), ctx.body),
+    ),
+    crmTrackActivity: createAuthEndpoint(
+      { method: "POST", body: trackActivityInputSchema, metadata: SERVER_ONLY_METADATA },
+      async (ctx): Promise<CrmActivity> => {
+        const { scopeId, ...data } = ctx.body;
+        return trackActivity(crmTrustedAccess(ctx, options, scopeId), data);
+      },
     ),
     crmDeleteActivity: createAuthEndpoint(
       crmPath("/activity/delete"),

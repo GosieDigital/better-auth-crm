@@ -62,7 +62,7 @@ describe("lifecycle.recordTransitions", () => {
 describe("event handlers", () => {
   const noop = () => {};
 
-  it.each(["note.created", "activity.tracked", "deal.wonn"])(
+  it.each(["note.created", "activity.trackd", "deal.wonn"])(
     "rejects %s: no endpoint emits it",
     (event) => {
       expect(() => resolve({ events: { [event]: noop } })).toThrow(CrmConfigurationError);
@@ -104,6 +104,7 @@ describe("event handlers", () => {
       /"deals" and "contacts" modules/,
     ],
     ["activity.created", {}, /"activities" module/],
+    ["activity.tracked", {}, /"activities" module/],
     ["tag.assigned", {}, /"tags" module/],
     ["lifecycle.stageChanged", { activities: true }, /lifecycle\.models is empty/],
   ])("rejects a %s handler when it can never fire (%o)", (event, options, message) => {
@@ -178,6 +179,7 @@ describe("event handlers", () => {
       "activity.created": ["activities"],
       "activity.updated": ["activities"],
       "activity.deleted": ["activities"],
+      "activity.tracked": ["activities"],
       "tag.created": ["tags"],
       "tag.updated": ["tags"],
       "tag.deleted": ["tags"],
@@ -228,6 +230,8 @@ describe("module combinations: schema, endpoints and events agree with the toggl
       if (id === "notes") expect(keys.some((key) => /Note/.test(key))).toBe(false);
       else expect(keys.includes(endpoint[id]), `${id} endpoint`).toBe(modules[id]);
     }
+    // Server-only tracking is part of the activities module.
+    expect(keys.includes("crmTrackActivity"), "tracking endpoint").toBe(modules.activities);
     for (const [event, source] of Object.entries(CRM_EVENT_SOURCES)) {
       const needed = source === "lifecycle" ? [] : "modules" in source ? source.modules : source;
       const emittable =

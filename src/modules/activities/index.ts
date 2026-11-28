@@ -4,7 +4,8 @@ import { activitySchema } from "./schema";
 
 /**
  * Activities module. Two tables (ADR 0023):
- * - `crmActivity`: the system timeline written by the CRM (`recordActivity`);
+ * - `crmActivity`: the timeline written by the CRM (`recordActivity`) and by
+ *   trusted server code (`crmTrackActivity`);
  * - `crmActivityRecord`: calls, meetings, emails and tasks managed through the
  *   HTTP endpoints (`crmCreateActivity` …). See docs/architecture/activities.md.
  */
@@ -22,6 +23,7 @@ export type {
   CrmActivityRecordType,
   CrmTaskStatus,
   ListActivitiesInput,
+  TrackActivityInput,
   UpdateActivityInput,
 } from "./types";
 export { CRM_ACTIVITY_RECORD_TYPES, CRM_TASK_STATUSES } from "./types";

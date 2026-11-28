@@ -1,6 +1,11 @@
 import * as z from "zod";
 import { RESERVED_ACTIVITY_PREFIX } from "../../core/activity-log";
-import { dateInputSchema, idSchema, paginationSchema } from "../../validation/primitives";
+import {
+  dateInputSchema,
+  idSchema,
+  jsonObjectSchema,
+  paginationSchema,
+} from "../../validation/primitives";
 import { CRM_ACTIVITY_RECORD_TYPES, CRM_TASK_STATUSES } from "./types";
 
 /**
@@ -74,3 +79,100 @@ export const listActivitiesInputSchema = paginationSchema.extend({
   sortBy: z.enum(["createdAt", "occurredAt"]).optional(),
   sortDirection: z.enum(["asc", "desc"]).optional(),
 });
+
+/** Bounds of `crmTrackActivity` `properties` (portable across adapters' JSON columns). */
+export const CRM_TRACK_PROPERTIES_LIMITS = {
+  /** Maximum size of `JSON.stringify(properties)` in UTF-8 bytes (16 KiB). */
+  maxBytes: 16 * 1024,
+  /** Maximum nesting depth of objects and arrays (the top-level object is depth 1). */
+  maxDepth: 10,
+} as const;
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+/**
+ * Why `value` is not a JSON value that round-trips unchanged through
+ * `JSON.stringify` / `JSON.parse` (strings, finite numbers, booleans, `null`,
+ * arrays and plain objects), or `null` when it is. `undefined`, `Date`,
+ * `bigint`, functions, symbols, `NaN` / `Infinity`, class instances and
+ * cycles (caught by the depth bound) are rejected rather than silently
+ * changed by serialization.
+ */
+function jsonValueProblem(value: unknown, depth: number): string | null {
+  if (value === null || typeof value === "string" || typeof value === "boolean") return null;
+  if (typeof value === "number") return Number.isFinite(value) ? null : "non-finite number";
+  if (depth >= CRM_TRACK_PROPERTIES_LIMITS.maxDepth) return "nested too deeply";
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const problem = jsonValueProblem(item, depth + 1);
+      if (problem) return problem;
+    }
+    return null;
+  }
+  if (isPlainObject(value)) {
+    for (const item of Object.values(value)) {
+      const problem = jsonValueProblem(item, depth + 1);
+      if (problem) return problem;
+    }
+    return null;
+  }
+  return value === undefined ? "undefined value" : `unsupported value (${typeof value})`;
+}
+
+/**
+ * `properties` of a tracked timeline entry: a plain object of JSON values,
+ * at most `CRM_TRACK_PROPERTIES_LIMITS.maxBytes` serialized and
+ * `maxDepth` levels deep.
+ */
+export const trackPropertiesSchema = jsonObjectSchema.superRefine((value, ctx) => {
+  if (!isPlainObject(value)) {
+    ctx.addIssue({ code: "custom", message: "properties must be a plain object" });
+    return;
+  }
+  const problem = jsonValueProblem(value, 0);
+  if (problem) {
+    ctx.addIssue({ code: "custom", message: `properties must be JSON-serializable: ${problem}` });
+    return;
+  }
+  const bytes = new TextEncoder().encode(JSON.stringify(value)).byteLength;
+  if (bytes > CRM_TRACK_PROPERTIES_LIMITS.maxBytes) {
+    ctx.addIssue({
+      code: "custom",
+      message: `properties must be at most ${CRM_TRACK_PROPERTIES_LIMITS.maxBytes} bytes serialized`,
+    });
+  }
+});
+
+/**
+ * Input of the server-only `crmTrackActivity`. Exactly one subject
+ * (`contactId`, `companyId` or `dealId`); `type` follows the user-defined
+ * activity type rules (no `crm.` prefix). `scopeId` is validated by
+ * `crmTrustedAccess`. Unknown keys are stripped.
+ */
+export const trackActivityInputSchema = z
+  .object({
+    scopeId: idSchema.optional(),
+    contactId: idSchema.optional(),
+    companyId: idSchema.optional(),
+    dealId: idSchema.optional(),
+    type: activityTypeSchema,
+    properties: trackPropertiesSchema.optional(),
+    occurredAt: dateInputSchema.optional(),
+    actorUserId: idSchema.optional(),
+  })
+  .superRefine((input, ctx) => {
+    const subjects = [input.contactId, input.companyId, input.dealId].filter(
+      (id) => id !== undefined,
+    );
+    if (subjects.length !== 1) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Exactly one of contactId, companyId or dealId is required",
+        path: ["contactId"],
+      });
+    }
+  });

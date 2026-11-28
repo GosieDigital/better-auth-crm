@@ -117,7 +117,8 @@ HTTP request
 
 Server-only endpoints (path-less `createAuthEndpoint` + `SERVER_ONLY_METADATA`,
 see `core/compat.ts`) skip the session and `authorize` steps. They can only be invoked from trusted server code through
-`auth.api.*`. None exists yet; tracking and imports are the planned users.
+`auth.api.*`. `crmTrackActivity` is the first
+([ADR 0028](../adr/0028-server-only-activity-tracking.md)); imports are planned.
 
 ## Related documents
 

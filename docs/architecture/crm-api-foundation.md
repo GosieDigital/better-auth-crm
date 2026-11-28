@@ -31,9 +31,10 @@ server-only surfaces have different trust.
 | HTTP (`crmPath(...)`, `use: [sessionMiddleware]`) | `await crmSessionAccess(ctx, options)`         | resolved server-side (`403 SCOPE_NOT_RESOLVED`)  | always consulted | `401 UNAUTHORIZED` (defense in depth) |
 | Server-only (`SERVER_ONLY_METADATA`, no path)     | `crmTrustedAccess(ctx, options, body.scopeId)` | explicit from trusted code (`400 INVALID_SCOPE`) | not consulted    | n/a                                   |
 
-Every contact, company and deal endpoint is an HTTP endpoint today; the
-trusted constructor is kept for future server-only operations (tracking,
-imports) and is exercised by the access tests.
+Every contact, company, deal, activity record and tag endpoint is an HTTP
+endpoint. The trusted constructor is used by the server-only
+`crmTrackActivity` ([ADR 0028](../adr/0028-server-only-activity-tracking.md));
+imports are a planned second user.
 
 **Policy context** (`CrmAuthorizeContext`):
 
