@@ -28,8 +28,13 @@ export const dateInputSchema = z.union([
 /** Arbitrary JSON object, e.g. activity properties. */
 export const jsonObjectSchema = z.record(z.string(), z.unknown());
 
-/** Page-size bounds of every CRM list endpoint. Out-of-range limits are rejected, not clamped. */
-export const CRM_PAGINATION = { defaultLimit: 25, maxLimit: 100, maxCursorLength: 256 } as const;
+/**
+ * Page-size bounds of every CRM list endpoint. Out-of-range limits are
+ * rejected, not clamped. A cursor carries the last row's sort value, so its
+ * length bound fits the longest tag slug (a 64-character name can expand to
+ * about 2 KB under NFKC).
+ */
+export const CRM_PAGINATION = { defaultLimit: 25, maxLimit: 100, maxCursorLength: 4096 } as const;
 
 /**
  * Page size. Accepts a number (`auth.api`, JSON) or a decimal string (HTTP

@@ -150,33 +150,72 @@ Add new codes to `core/errors.ts` in the PR that first throws them.
 | Field    | Type                         | Rule                                                                      |
 | -------- | ---------------------------- | ------------------------------------------------------------------------- |
 | `limit`  | `number \| string` (decimal) | 1–100, default **25**. Out-of-range values are **rejected**, not clamped. |
-| `cursor` | `string`                     | Opaque, 1–256 chars, from a previous `nextCursor`.                        |
+| `cursor` | `string`                     | Opaque, 1–4096 chars, from a previous `nextCursor`.                       |
 
 **Response** (`CrmPage<T>`): `{ items: T[]; nextCursor: string | null }`.
 `nextCursor` is `null` on the last page. No total count (it would cost a
 second query on every adapter); add a separate count endpoint if needed.
 
-**Implementation** (`findCrmPage`): one `adapter.findMany` with `where`,
-`sortBy`, `limit + 1` and `offset`. These options exist in every supported
-Better Auth version and every adapter. The cursor currently encodes an offset
-(`base64url("o:<n>")`); because it is opaque, it can move to keyset
-pagination later without changing the public contract. A tampered cursor
-can only change the offset within the already-scoped query: it can never
-widen the result set. Every list must pass a `sortBy` (prefer `createdAt`).
-Rows inserted or deleted between page requests can shift offsets: this is
-the accepted trade-off of the first version.
+**Order.** Every list has a documented sort field (`createdAt` for most
+lists, `occurredAt` or `createdAt` for activities, `slug` for tags,
+the link's `createdAt` for relationship lists). Rows with the same sort
+value are ordered by their `id`, in the same direction. The page order is
+therefore a total order, and walking the pages returns every matching row
+exactly once — on every database, also when many rows share a timestamp
+(timeline entries written by one update, imported activities with one
+`occurredAt`).
 
-**Known limitation: ties.** The adapter sorts by one field, with no
-tiebreaker. PostgreSQL does not keep a stable order between rows with equal
-sort values (with `LIMIT`/`OFFSET`), so when several rows share the sort
-value, walking the pages can return one twice and skip another. Measured on
-PostgreSQL 16: 40 contacts with one `createdAt`, paged by 3, 7 or 10 —
-one duplicate and one missing each time. SQLite returned each exactly once.
-Ties are rare for `createdAt` (millisecond timestamps) and likely for the
-client-supplied `occurredAt` of activities. Every returned row is still
-scoped and read-checked; nothing outside the caller's access is exposed.
-Fix planned: keyset pagination on `(sortBy, id)` behind the same opaque
-cursor.
+**Keyset cursors** (`findCrmPage`, `src/core/listing.ts`). A cursor holds
+the last returned row's sort value and, when rows with the same value may
+follow, its `id`. The next page starts strictly after that position, so
+rows created or deleted between page requests never shift other rows across
+pages: an existing row is neither repeated nor skipped (a row created
+meanwhile appears only if it sorts after the cursor). The cursor also names
+its sort field and direction; a cursor used with another `sortBy` or
+`sortDirection`, a tampered cursor, or a cursor of the earlier offset format
+is rejected with `400 INVALID_CURSOR`. Cursor values only ever add AND-ed
+range clauses on the sort field and `id` to the already scoped query, so a
+tampered cursor can never widen the result set.
+
+**Implementation.** Better Auth's adapter sorts by one field only, and the
+CRM combines clauses with AND only (scope, filters, list constraints), so
+the `(field, id)` order is assembled from AND-only `findMany` calls:
+
+1. rows after the cursor's value: `field > v` (`<` descending), sorted by
+   `field`, `limit + 2` rows. Rows whose value is unique in this result are
+   in their final order and are used as they are;
+2. at the first value shared by several rows (or the last value of a full
+   result, which may continue), that value's rows are read with
+   `field = v`, sorted by `id` in the database (after the cursor's `id` when
+   the previous page ended inside the group). Then step 1 continues after
+   `v`.
+
+A page needs one query when its sort values are unique, two when its
+boundary falls inside a group of equal values, and more only when it spans
+several such groups. `id` is compared and sorted by the database with one
+collation, so the order is consistent with itself on every SQL database.
+The memory adapter is the exception: it sorts strings with `localeCompare`
+but compares them with `<`/`>`, and `eq` never matches a `Date`. As it scans
+the whole table on every query anyway, its rows are read at once and paged
+in JavaScript with the same order and cursors (`sortCrmItems`,
+`paginateCrmItems`). Constrained relationship lists, which already read
+all (at most 1000) rows of the parent, are paged the same way.
+
+**Limitations.**
+
+- Sort fields must be required columns (`null` is ordered differently by
+  each database).
+- Timestamps are compared at millisecond precision, the precision the CRM
+  writes. Rows whose timestamps were written outside the CRM with
+  sub-millisecond precision (PostgreSQL `timestamptz` keeps microseconds)
+  can repeat at a page boundary when they share a millisecond.
+- A walk across a change of the caller's list constraint (unconstrained ↔
+  constrained) keeps the order of the sort field but may order tied rows
+  differently (database collation vs. JavaScript).
+- Tested on SQLite, PostgreSQL 16 (in CI) and the memory adapter. MySQL and
+  MongoDB are not tested; MySQL's default case-insensitive collation treats
+  ids that differ only in case as equal (random 32-character ids make that
+  practically impossible within one group of equal sort values).
 
 ## 6. Filtering
 
