@@ -57,8 +57,11 @@ depend on it: both use the existing `crmActivity` model.
    | `scopeId`                            | see 2.                                                                                                                                                                                                          |
 
    Values that `JSON.stringify` would drop or change (`undefined`, `Date`,
-   `NaN`, `bigint`, class instances, cycles) are rejected rather than stored
-   differently from what was sent. Schema failures are `400 VALIDATION_ERROR`.
+   `NaN`, `bigint`, class instances, cycles, symbol keys) and `__proto__`
+   keys (dropped or turned into prototypes by object copies) are rejected
+   rather than stored differently from what was sent. The validated object
+   is stored as a detached JSON copy. Schema failures are
+   `400 VALIDATION_ERROR`.
 5. **References.**
    - The subject must exist **in the scope** and its module must be enabled;
      otherwise `400 INVALID_REFERENCE` (one error for missing, other-scope,

@@ -442,6 +442,34 @@ describe.each(getTestKinds())("crmTrackActivity on %s", (kind) => {
       ).resolves.toEqual(validationError);
     });
 
+    it("rejects __proto__ keys instead of dropping them (JSON bodies)", async () => {
+      const { contact, track, trackedRows } = await setup();
+      for (const properties of [
+        JSON.parse('{"__proto__": {"admin": true}, "plan": "pro"}'),
+        JSON.parse('{"nested": {"__proto__": {"admin": true}}}'),
+      ]) {
+        await expect(
+          rejection(track({ body: { contactId: contact.id, type: "x", properties } })),
+        ).resolves.toEqual(validationError);
+      }
+      expect(await trackedRows()).toEqual([]);
+    });
+
+    it("stores a copy: later changes to the caller's object do not reach the entry", async () => {
+      const { api, contact, timeline } = await setup();
+      const properties = { plan: "pro", seats: [1] };
+      const entry = await api.crmTrackActivity({
+        body: { contactId: contact.id, type: "x", properties },
+      });
+      properties.plan = "free";
+      properties.seats.push(2);
+      expect(entry.properties).toEqual({ plan: "pro", seats: [1] });
+      const [row] = await timeline([{ field: "id", value: entry.id }]);
+      const stored =
+        typeof row?.properties === "string" ? JSON.parse(row.properties) : row?.properties;
+      expect(stored).toEqual({ plan: "pro", seats: [1] });
+    });
+
     it("ignores unknown keys instead of storing them", async () => {
       const { contact, track, timeline } = await setup();
       const entry = await track({

@@ -1,11 +1,6 @@
 import * as z from "zod";
 import { RESERVED_ACTIVITY_PREFIX } from "../../core/activity-log";
-import {
-  dateInputSchema,
-  idSchema,
-  jsonObjectSchema,
-  paginationSchema,
-} from "../../validation/primitives";
+import { dateInputSchema, idSchema, paginationSchema } from "../../validation/primitives";
 import { CRM_ACTIVITY_RECORD_TYPES, CRM_TASK_STATUSES } from "./types";
 
 /**
@@ -114,6 +109,10 @@ function jsonValueProblem(value: unknown, depth: number): string | null {
     return null;
   }
   if (isPlainObject(value)) {
+    // `__proto__` keys are dropped or turned into prototypes by object copies
+    // and merges; symbol keys are dropped by `JSON.stringify`.
+    if (Object.hasOwn(value, "__proto__")) return 'key "__proto__"';
+    if (Object.getOwnPropertySymbols(value).length > 0) return "symbol key";
     for (const item of Object.values(value)) {
       const problem = jsonValueProblem(item, depth + 1);
       if (problem) return problem;
@@ -126,26 +125,31 @@ function jsonValueProblem(value: unknown, depth: number): string | null {
 /**
  * `properties` of a tracked timeline entry: a plain object of JSON values,
  * at most `CRM_TRACK_PROPERTIES_LIMITS.maxBytes` serialized and
- * `maxDepth` levels deep.
+ * `maxDepth` levels deep. Validates the caller's object itself (`z.custom`
+ * does not copy it): a copying schema such as `z.record` would silently drop
+ * a top-level `__proto__` key before it could be checked. `__proto__` and
+ * symbol keys are rejected at every depth.
  */
-export const trackPropertiesSchema = jsonObjectSchema.superRefine((value, ctx) => {
-  if (!isPlainObject(value)) {
-    ctx.addIssue({ code: "custom", message: "properties must be a plain object" });
-    return;
-  }
-  const problem = jsonValueProblem(value, 0);
-  if (problem) {
-    ctx.addIssue({ code: "custom", message: `properties must be JSON-serializable: ${problem}` });
-    return;
-  }
-  const bytes = new TextEncoder().encode(JSON.stringify(value)).byteLength;
-  if (bytes > CRM_TRACK_PROPERTIES_LIMITS.maxBytes) {
-    ctx.addIssue({
-      code: "custom",
-      message: `properties must be at most ${CRM_TRACK_PROPERTIES_LIMITS.maxBytes} bytes serialized`,
-    });
-  }
-});
+export const trackPropertiesSchema = z
+  .custom<Record<string, unknown>>(isPlainObject, "properties must be a plain object")
+  .superRefine((value, ctx) => {
+    const problem = jsonValueProblem(value, 0);
+    if (problem) {
+      ctx.addIssue({ code: "custom", message: `properties must be JSON-serializable: ${problem}` });
+      return;
+    }
+    const bytes = new TextEncoder().encode(JSON.stringify(value)).byteLength;
+    if (bytes > CRM_TRACK_PROPERTIES_LIMITS.maxBytes) {
+      ctx.addIssue({
+        code: "custom",
+        message: `properties must be at most ${CRM_TRACK_PROPERTIES_LIMITS.maxBytes} bytes serialized`,
+      });
+    }
+  })
+  // A detached copy in exactly the form a JSON column stores (lossless for
+  // every value accepted above), so later changes to the caller's object never
+  // reach the stored row, the event payload or the result.
+  .transform((value) => JSON.parse(JSON.stringify(value)) as Record<string, unknown>);
 
 /**
  * Input of the server-only `crmTrackActivity`. Exactly one subject

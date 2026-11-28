@@ -282,8 +282,9 @@ Rules:
   `[a-zA-Z0-9][a-zA-Z0-9_.:-]*`), not starting with `crm.`.
 - **`properties`:** a plain object of JSON values, at most 16 KiB as UTF-8
   JSON and 10 levels deep (`CRM_TRACK_PROPERTIES_LIMITS`). `undefined`,
-  `Date`, `NaN`, `bigint`, class instances and cycles are rejected, so the
-  stored value always equals the input. Omitted → `{}`.
+  `Date`, `NaN`, `bigint`, class instances, cycles, symbol keys and
+  `__proto__` keys are rejected, so the stored value always equals the
+  input. A detached copy is stored. Omitted → `{}`.
 - **`actorUserId`:** must be an existing user (`400 INVALID_REFERENCE`). It
   is attribution: scope membership is not checked (ADR 0026). Deleting the
   user clears it.
