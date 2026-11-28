@@ -23,6 +23,7 @@ export {
 export { CRM_MODELS } from "./core/schema";
 export { CRM_DEFAULT_SCOPE_ID, crmOrganizationScope } from "./core/scope";
 export { CRM_ACTIVITY_RECORD_TYPES, CRM_TASK_STATUSES } from "./modules/activities/types";
+export { CRM_TRACK_PROPERTIES_LIMITS } from "./modules/activities/validation";
 export { crmContactDisplayName } from "./modules/contacts/display";
 export { CRM_TAGGABLE_TYPES } from "./modules/tags/types";
 export { crmTagSlug, normalizeCrmTagName } from "./modules/tags/validation";

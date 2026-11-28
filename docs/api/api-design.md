@@ -75,25 +75,41 @@ The resulting conventions are:
 | `crmListActivities`    | http        | query `{ limit?, cursor?, type?, status?, ownerUserId?, contactId?, companyId?, dealId?, occurredAfter?, occurredBefore?, dueAfter?, dueBefore?, sortBy?, sortDirection? }` (`activity:list`)                                |
 | `crmUpdateActivity`    | http        | `{ activityId, …fields }` except type; `null` clears; status sets/clears `completedAt` (`activity:update`, `activity:assign` for owner changes)                                                                              |
 | `crmDeleteActivity`    | http        | `{ activityId }` (`activity:delete`); linked records untouched                                                                                                                                                               |
+| `crmTrackActivity`     | server-only | `{ scopeId?, contactId \| companyId \| dealId, type, properties?, occurredAt?, actorUserId? }`; timeline entry; no route, no client method, no policy ([ADR 0028](../adr/0028-server-only-activity-tracking.md))             |
 
 HTTP endpoints never accept a scope: it is resolved server-side
-([multi-tenancy.md](../architecture/multi-tenancy.md)). Future server-only
-endpoints (tracking, imports) take `scopeId` from trusted code.
+([multi-tenancy.md](../architecture/multi-tenancy.md)). Server-only
+endpoints (`crmTrackActivity`; imports later) take `scopeId` from trusted code.
+
+### Server-side tracking ✅
+
+`crmTrackActivity` is **not** an endpoint of the CRM's HTTP API. It exists
+only on `auth.api` in your server code: `auth.handler` has no route for it
+and `authClient` has no method for it. Call it where your backend already
+knows what happened, after your own authentication and authorization:
+
+```ts
+// e.g. in a server action, webhook handler or background job
+export async function onReportExported(workspaceId: string, contactId: string, userId: string) {
+  await auth.api.crmTrackActivity({
+    body: {
+      scopeId: workspaceId, // trusted code names the scope (optional in single-scope mode)
+      contactId, // or companyId / dealId: exactly one
+      type: "report_exported", // application event; "crm." is reserved
+      properties: { format: "csv" }, // optional JSON object, ≤ 16 KiB
+      actorUserId: userId, // optional
+    },
+  });
+}
+```
+
+Errors: `400 VALIDATION_ERROR` (input), `400 INVALID_SCOPE` (scope),
+`400 INVALID_REFERENCE` (subject or actor). Details:
+[activities.md](../architecture/activities.md#server-only-tracking-crmtrackactivity).
 
 ## Proposed endpoints ⏳
 
 ```ts
-// Server-only: trusted backend code (timeline entry, not an activity record)
-await auth.api.crmTrackActivity({
-  body: {
-    scopeId: "workspace_1", // trusted code names the scope
-    contactId: "contact_123", // or companyId / dealId
-    type: "feature_used",
-    properties: { feature: "analytics" },
-    occurredAt: new Date(), // optional
-  },
-});
-
 // HTTP (session + authorize): also callable server-side with headers
 await auth.api.crmAddNote({
   body: { contactId: "contact_123", content: "Interested in enterprise features" },
@@ -104,11 +120,10 @@ await auth.api.crmAddNote({
 await authClient.crm.note.create({ contactId: "contact_123", content: "…" });
 ```
 
-| Key                                                                                                                                                                | Path          | Method     | Surface     | Action                                                                                 |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------- | ---------- | ----------- | -------------------------------------------------------------------------------------- |
-| `crmTrackActivity`                                                                                                                                                 | (none)        | n/a        | server-only | n/a                                                                                    |
-| `crmAddNote` / `crmUpdateNote` / `crmDeleteNote` / `crmListNotes`                                                                                                  | `/crm/note/*` |            | http        | `note:*`                                                                               |
-| `crmCreateTag` / `crmGetTag` / `crmListTags` / `crmUpdateTag` / `crmDeleteTag`, `crmAssignTag` / `crmUnassignTag`, `crmListRecordTags` / `crmListTaggedRecords` ✅ | `/crm/tag/*`  | GET / POST | http        | `tag:*` + the record's `update` / `read` / `list` ([tags.md](../architecture/tags.md)) |
+| Key                                                                                                                                                                | Path          | Method     | Surface | Action                                                                                 |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------- | ---------- | ------- | -------------------------------------------------------------------------------------- |
+| `crmAddNote` / `crmUpdateNote` / `crmDeleteNote` / `crmListNotes`                                                                                                  | `/crm/note/*` |            | http    | `note:*`                                                                               |
+| `crmCreateTag` / `crmGetTag` / `crmListTags` / `crmUpdateTag` / `crmDeleteTag`, `crmAssignTag` / `crmUnassignTag`, `crmListRecordTags` / `crmListTaggedRecords` ✅ | `/crm/tag/*`  | GET / POST | http    | `tag:*` + the record's `update` / `read` / `list` ([tags.md](../architecture/tags.md)) |
 
 ## Conventions
 

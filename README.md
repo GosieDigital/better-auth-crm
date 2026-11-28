@@ -63,7 +63,8 @@ compilation alone does not count. The peer range is
 | **Activities API**: calls, meetings, emails, tasks (status, due date, completion); optional links to a contact, company and deal; kept when those are deleted                  | ✅ Implemented ([activities.md](docs/architecture/activities.md))                       |
 | Lifecycle activities (`crm.lifecycle.stage_changed`, `crm.deal.*`, `crm.contact.*`, `crm.company.*`) and events (`contact.*`, `company.*`, `deal.*`, `lifecycle.stageChanged`) | ✅ Emitted by the contact, company and deal endpoints                                   |
 | **Tags API**: tags shared per scope (case-insensitive unique names) on contacts, companies, deals and activities; assign/unassign, list a record's tags or a tag's records     | ✅ Implemented ([tags.md](docs/architecture/tags.md))                                   |
-| Activity tracking (`track`) and notes endpoints                                                                                                                                | ⏳ Planned                                                                              |
+| **Server-side tracking** (`auth.api.crmTrackActivity`): application events on a contact's, company's or deal's timeline; server-only, no HTTP route; `activity.tracked` event  | ✅ Implemented ([activities.md](docs/architecture/activities.md))                       |
+| Timeline listing and notes endpoints                                                                                                                                           | ⏳ Planned                                                                              |
 | Custom attributes                                                                                                                                                              | ⏳ Planned, storage design open ([ADR 0008](docs/adr/0008-custom-attribute-storage.md)) |
 | Segmentation                                                                                                                                                                   | ⏳ Planned (filter types drafted)                                                       |
 | Webhooks, automations, integrations                                                                                                                                            | 💭 Future, outside the MVP                                                              |
@@ -282,6 +283,27 @@ createAuthClient({ plugins: [crmClient<typeof lifecycleModels, { companies: true
 
 Details: [docs/architecture/companies.md](docs/architecture/companies.md).
 
+### Server-side activity tracking
+
+Record your application's own events on a CRM record's timeline from **server
+code** with `auth.api.crmTrackActivity` (needs `activities: true`). It is a
+trusted, server-only call: it has no HTTP route and no client method, takes no
+session, and does not consult `authorize`. Only call it after your own code
+has decided the event is real.
+
+```ts
+await auth.api.crmTrackActivity({
+  body: {
+    scopeId: tenantId, // required with a scope resolver; omit in single-scope mode
+    contactId: ada.id, // exactly one of contactId / companyId / dealId
+    type: "feature_used", // "crm." is reserved for the CRM's own entries
+    properties: { feature: "analytics" }, // JSON object, ≤ 16 KiB
+  },
+});
+```
+
+Details: [docs/architecture/activities.md](docs/architecture/activities.md#server-only-tracking-crmtrackactivity).
+
 Generate or run migrations with the Better Auth CLI as usual (`npx @better-auth/cli generate` / `migrate`).
 The planned API is described in [docs/api/api-design.md](docs/api/api-design.md).
 
@@ -349,7 +371,7 @@ See [docs/architecture/testing.md](docs/architecture/testing.md).
 2. **Lifecycle & compatibility**: configurable lifecycles, transitions, deal scaffolding, Better Auth 1.6–1.8 matrix. ✅ (current)
 3. **CRM API foundation** (authorization, CRM scope, lists) ✅, **Contacts API** ✅ (independent of Better Auth users, [ADR 0019](docs/adr/0019-independent-crm-domain-and-scope.md)), **Companies API** ✅ (with contacts ↔ companies, [ADR 0020](docs/adr/0020-companies-api-and-contact-company-relationship.md)).
 4. **Deals, part 2**: get/list/update/delete, HTTP endpoints, contact/company linking.
-5. **Activities** API ✅, **Tags** API ✅. Next: `track` and timeline listing, then **notes** endpoints.
+5. **Activities** API ✅, **Tags** API ✅, server-side `track` ✅. Next: timeline listing, then **notes** endpoints.
 6. **Custom attributes** (after ADR 0008), then **segments**.
 7. **0.1.0 release**: schema freeze, verify Better Auth 1.8.0 stable, npm publish.
 8. **Later**: webhooks/outbox, automations, import/export, integrations.
