@@ -15,12 +15,12 @@
   "sideEffects": false,
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/gosiedigital/better-auth-crm.git"
+    "url": "git+https://github.com/GosieDigital/better-auth-crm.git"
   },
   "bugs": {
-    "url": "https://github.com/gosiedigital/better-auth-crm/issues"
+    "url": "https://github.com/GosieDigital/better-auth-crm/issues"
   },
-  "homepage": "https://github.com/gosiedigital/better-auth-crm#readme",
+  "homepage": "https://github.com/GosieDigital/better-auth-crm#readme",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

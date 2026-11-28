@@ -1,7 +1,8 @@
 # Getting started
 
-> What you can do **today** with the `0.0.0` foundation. See the
-> [README status table](../../README.md#project-status).
+> A walkthrough of the main modules. The full list of capabilities is in the
+> [README status table](../../README.md#project-status); every endpoint is in
+> the [API reference](../api/api-design.md).
 
 Supported Better Auth versions: 1.6.x, 1.7.x and 1.8 betas from
 `1.8.0-beta.11` ([compatibility](../architecture/better-auth-compatibility.md)).

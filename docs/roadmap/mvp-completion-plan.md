@@ -1,5 +1,14 @@
 # MVP completion plan
 
+> **Historical.** The MVP this plan describes was completed before `0.1.0`:
+> B-01 timeline read API (#19), B-02 server-only tracking (#18), B-03 notes
+> API (#20), B-04 keyset pagination (#17) and B-09 MySQL CI (#21) were
+> merged, plus the contact → deals read `crmListContactDeals` (#22) found in
+> a later sales-pipeline audit. B-12 (release readiness) is the `0.1.0`
+> release PR. B-06 (getting-started walkthrough and example app) and B-08
+> (renamed-models suite) were moved after `0.1.0`. The text below is the
+> plan as written on 2026-11-28 and is not updated.
+
 > **Status:** Assessment and plan, 2026-11-28. Nothing in this document is
 > implemented by the PR that adds it. Identifiers such as `MVP-PR 3` and
 > `B-03` are planning identifiers, not GitHub PR or issue numbers.
