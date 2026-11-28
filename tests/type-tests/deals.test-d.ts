@@ -136,3 +136,54 @@ describe("deal endpoint types", () => {
     expectTypeOf<"deal" extends keyof typeof defaults.crm ? true : false>().toEqualTypeOf<false>();
   });
 });
+
+describe("contact → deals endpoint types (crmListContactDeals)", () => {
+  const lifecycle = { models: { deal: { stages: ["open", "won"] } } } as const;
+
+  it("exists with contacts and a pipeline, typed like crmListDealContacts", async () => {
+    const page = await multi.api.crmListContactDeals({
+      query: { contactId: "c", limit: 10, cursor: "x" },
+      headers,
+    });
+    expectTypeOf(page).toEqualTypeOf<CrmPage<CrmDealContact>>();
+    // @ts-expect-error contactId is required
+    multi.api.crmListContactDeals({ query: {}, headers });
+  });
+
+  it("is absent without the contacts module or without a pipeline", () => {
+    const noContacts = betterAuth({
+      plugins: [crm({ contacts: false, deals: true, lifecycle })],
+    });
+    expectTypeOf<
+      "crmListContactDeals" extends keyof typeof noContacts.api ? true : false
+    >().toEqualTypeOf<false>();
+    expectTypeOf<
+      "crmListDealContacts" extends keyof typeof noContacts.api ? true : false
+    >().toEqualTypeOf<true>();
+
+    const noDeals = betterAuth({ plugins: [crm()] });
+    expectTypeOf<
+      "crmListContactDeals" extends keyof typeof noDeals.api ? true : false
+    >().toEqualTypeOf<false>();
+  });
+
+  it("is exposed on the client as crm.contact.deals only with contacts and a pipeline", () => {
+    const models = lifecycle.models;
+    const client = createAuthClient({ plugins: [crmClient<typeof models>()] });
+    expectTypeOf(client.crm.contact.deals).toBeFunction();
+    client.crm.contact.deals({ query: { contactId: "c", limit: 5 } });
+
+    const noPipeline = createAuthClient({ plugins: [crmClient()] });
+    expectTypeOf<
+      "deals" extends keyof typeof noPipeline.crm.contact ? true : false
+    >().toEqualTypeOf<false>();
+
+    const noContacts = createAuthClient({
+      plugins: [crmClient<typeof models, { contacts: false }>()],
+    });
+    expectTypeOf<
+      "contact" extends keyof typeof noContacts.crm ? true : false
+    >().toEqualTypeOf<false>();
+    expectTypeOf(noContacts.crm.deal.contacts).toBeFunction();
+  });
+});

@@ -563,3 +563,38 @@ export async function listDealContacts(
   });
   return { items: page.items.map((item) => item.row), nextCursor: page.nextCursor };
 }
+
+/**
+ * The deal links of one contact (`crmDealContact` rows: deal ids and roles),
+ * oldest first — the reverse of `listDealContacts`. Listing a contact's
+ * deals enumerates deals, so it needs `deal:list` (authorized first, with
+ * the policy's list constraint applied to the linked deals) and
+ * `contact:read` on the contact (else `CONTACT_NOT_FOUND`); every listed
+ * deal must pass `deal:read` (ADR 0025). The join table has no `scopeId`:
+ * the contact and the deals are loaded in the access's scope. Registered
+ * only when the contacts and deals modules are both enabled.
+ */
+export async function listContactDeals(
+  access: CrmAccess,
+  data: { contactId: string; limit?: number | undefined; cursor?: string | undefined },
+): Promise<CrmPage<CrmDealContact>> {
+  const grant = await authorizeCrmList(access, "deal");
+  const contact = await findCrmRecord(access, {
+    type: "contact",
+    id: data.contactId,
+    action: "contact:read",
+  });
+  const page = await findCrmRelatedPage<"deal", CrmDealContact>(access, grant, {
+    model: CRM_MODELS.dealContact,
+    where: [{ field: "contactId", value: contact.id }],
+    targetField: "dealId",
+    limit: data.limit,
+    cursor: data.cursor,
+  });
+  // Defense in depth: never return a link of another contact, even if an
+  // adapter ignored a clause (deals are re-checked by findCrmRelatedPage).
+  if (page.items.some((item) => item.row.contactId !== contact.id)) {
+    throw new Error("listContactDeals: adapter returned a link of another contact");
+  }
+  return { items: page.items.map((item) => item.row), nextCursor: page.nextCursor };
+}

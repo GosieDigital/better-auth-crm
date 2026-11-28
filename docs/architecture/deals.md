@@ -78,7 +78,9 @@ Deliberately **not** assumed:
 Every endpoint is registered under `/crm/deal/*`, is callable through
 `auth.api.*` with the caller's `headers`, and appears on the client as
 `authClient.crm.deal.*` (pass the server's lifecycle models to
-`crmClient<typeof models>()` to keep stages typed).
+`crmClient<typeof models>()` to keep stages typed). The one exception is the
+contact-side read of the deal ↔ contact relationship, `crmListContactDeals`,
+under `/crm/contact/deals` (`authClient.crm.contact.deals`).
 
 | Key                    | Route                           | Input                                                                                                                               | Authorization                                                                      |
 | ---------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
@@ -90,6 +92,7 @@ Every endpoint is registered under `/crm/deal/*`, is callable through
 | `crmDeleteDeal`        | `POST /crm/deal/delete`         | `{ dealId }`                                                                                                                        | `deal:delete`                                                                      |
 | `crmLinkDealContact`   | `POST /crm/deal/link-contact`   | `{ dealId, contactId, role? }`                                                                                                      | `deal:update` on the deal, `contact:read` on the contact                           |
 | `crmUnlinkDealContact` | `POST /crm/deal/unlink-contact` | `{ dealId, contactId }` (no-op when not linked)                                                                                     | `deal:update`                                                                      |
+| `crmListContactDeals`  | `GET /crm/contact/deals`        | `?contactId&limit&cursor` → `crmDealContact` rows (`dealId`, `role`), oldest first; needs the contacts module                       | `deal:list` + `contact:read` (+ `deal:read` per listed deal)                       |
 | `crmListDealContacts`  | `GET /crm/deal/contacts`        | `?dealId&limit&cursor` → `crmDealContact` rows (`contactId`, `role`), oldest first                                                  | `contact:list` + `deal:read` (+ `contact:read` per listed contact)                 |
 
 ```ts
@@ -157,6 +160,14 @@ DUPLICATE_RELATIONSHIP`. To change a role, unlink and link again. Without
   enumerates contacts, so it needs `contact:list` (its list constraint
   applies to the linked contacts) and `deal:read` on the deal, and every
   listed contact must pass `contact:read` ([ADR 0025](../adr/0025-list-authorization.md)).
+  The reverse, `crmListContactDeals` (`authClient.crm.contact.deals`),
+  returns a contact's link rows (deal **ids** and roles), oldest first. It
+  enumerates deals, so it needs `deal:list` (its list constraint applies to
+  the linked deals) and `contact:read` on the contact; every listed deal must
+  pass `deal:read`, and a page with an unreadable deal fails closed with
+  `403 FORBIDDEN`. A missing, other-scope or unreadable contact is
+  `404 CONTACT_NOT_FOUND`. It exists only when the contacts and deals
+  modules are both enabled.
 - **Missing, other-scope and denied deals** are the same `404 DEAL_NOT_FOUND`
   on every id-addressed endpoint, including link/unlink and contact listing.
 - **Delete** is a hard delete in one transaction. The schema's declared

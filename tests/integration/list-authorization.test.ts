@@ -244,6 +244,25 @@ describe.each(ADAPTERS)("list authorization on %s", (adapter) => {
       ).resolves.toEqual(forbidden);
     });
 
+    it("a contact's deals fail closed when a linked deal is not readable", async () => {
+      const w = await world(adapter);
+      const { admin, rep, mine, theirs } = await seed(w);
+      // rep's own contact, linked (by the admin) to a deal owned by someone else.
+      await w.api.crmLinkDealContact({
+        body: { dealId: theirs[0].deal.id, contactId: mine[0].contact.id },
+        headers: admin.headers,
+      });
+      policy.current = ownerReadOnly;
+      await expect(
+        rejection(
+          w.api.crmListContactDeals({
+            query: { contactId: mine[0].contact.id },
+            headers: rep.headers,
+          }),
+        ),
+      ).resolves.toEqual(forbidden);
+    });
+
     it("listing tags fails closed when a tag is not readable", async () => {
       const w = await world(adapter);
       const { rep, mine } = await seed(w);
@@ -336,6 +355,38 @@ describe.each(ADAPTERS)("list authorization on %s", (adapter) => {
         context.action === "contact:list" ? false : ownerConstrained(context);
       await expect(
         rejection(w.api.crmListDealContacts({ query: { dealId: deal.id }, headers: rep.headers })),
+      ).resolves.toEqual(forbidden);
+    });
+
+    it("restricts a contact's deals by the deal constraint and requires deal:list", async () => {
+      const w = await world(adapter);
+      const { admin, rep, mine, theirs, deal } = await seed(w);
+      const contactId = mine[0].contact.id; // already linked to the shared deal (rep's)
+      for (const dealId of [mine[1].deal.id, theirs[0].deal.id, theirs[1].deal.id]) {
+        await w.api.crmLinkDealContact({ body: { dealId, contactId }, headers: admin.headers });
+      }
+      policy.current = ownerConstrained;
+      const links = await walk(async (query) => {
+        const page = await w.api.crmListContactDeals({
+          query: { contactId, ...query },
+          headers: rep.headers,
+        });
+        return { ...page, items: page.items.map((link) => ({ ...link, id: link.dealId })) };
+      });
+      expect(sorted(links.map((link) => link.dealId))).toEqual(sorted([deal.id, mine[1].deal.id]));
+      expect(links.every((link) => link.contactId === contactId)).toBe(true);
+
+      // The admin (unrestricted) sees every link of the contact.
+      const all = await w.api.crmListContactDeals({
+        query: { contactId, limit: 100 },
+        headers: admin.headers,
+      });
+      expect(all.items).toHaveLength(4);
+
+      policy.current = (context) =>
+        context.action === "deal:list" ? false : ownerConstrained(context);
+      await expect(
+        rejection(w.api.crmListContactDeals({ query: { contactId }, headers: rep.headers })),
       ).resolves.toEqual(forbidden);
     });
 

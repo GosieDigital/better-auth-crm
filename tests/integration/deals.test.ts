@@ -386,6 +386,28 @@ describe.each(getTestAdapters())("deals API on %s", (adapter) => {
       expect(events["deal.lost"]).toHaveBeenCalledWith({ deal: lost });
     });
 
+    it("reopens a deal from a non-final outcome stage: status open, closedAt cleared", async () => {
+      const { auth, headers } = await setup();
+      const deal = await auth.api.crmCreateDeal({
+        body: { name: "R", pipeline: "renewals" },
+        headers,
+      });
+      const renewed = await auth.api.crmMoveDealStage({
+        body: { dealId: deal.id, stage: "renewed" },
+        headers,
+      });
+      expect(renewed).toMatchObject({ stage: "renewed", status: "won" });
+      expect(renewed.closedAt).toBeTruthy();
+      const reopened = await auth.api.crmMoveDealStage({
+        body: { dealId: deal.id, stage: "due" },
+        headers,
+      });
+      expect(reopened).toMatchObject({ stage: "due", status: "open", closedAt: null });
+      await expect(
+        auth.api.crmGetDeal({ query: { dealId: deal.id }, headers }),
+      ).resolves.toMatchObject({ status: "open", closedAt: null });
+    });
+
     it("treats a move to the current stage as a no-op", async () => {
       const { auth, headers } = await setup();
       const deal = await auth.api.crmCreateDeal({ body: { pipeline: "deal", name: "A" }, headers });
@@ -852,6 +874,223 @@ describe.each(getTestAdapters())("deals API on %s", (adapter) => {
     });
   });
 
+  describe("a contact's deals (crmListContactDeals)", () => {
+    async function linked() {
+      const ctx = await setup();
+      const { auth, headers } = ctx;
+      const ada = await auth.api.crmCreateContact({ body: { firstName: "Ada" }, headers });
+      const bob = await auth.api.crmCreateContact({ body: { firstName: "Bob" }, headers });
+      const deals = [];
+      for (const name of ["First", "Second", "Third"]) {
+        const deal = await auth.api.crmCreateDeal({ body: { pipeline: "deal", name }, headers });
+        await auth.api.crmLinkDealContact({
+          body: { dealId: deal.id, contactId: ada.id, role: `role-${name}` },
+          headers,
+        });
+        deals.push(deal);
+      }
+      // Bob's link to the first deal must never appear in Ada's list.
+      await auth.api.crmLinkDealContact({
+        body: { dealId: deals[0]?.id ?? "", contactId: bob.id },
+        headers,
+      });
+      return { ...ctx, ada, bob, deals };
+    }
+    const walkAll = async (
+      list: (query: { limit: number; cursor?: string }) => Promise<{
+        items: { dealId: string }[];
+        nextCursor: string | null;
+      }>,
+      limit: number,
+    ) => {
+      const seen: string[] = [];
+      let cursor: string | undefined;
+      for (let guard = 0; guard < 20; guard++) {
+        const page = await list({ limit, ...(cursor ? { cursor } : {}) });
+        if (page.nextCursor !== null) expect(page.items).toHaveLength(limit);
+        seen.push(...page.items.map((link) => link.dealId));
+        if (page.nextCursor === null) return seen;
+        cursor = page.nextCursor;
+      }
+      throw new Error("pagination did not terminate");
+    };
+
+    it("returns the contact's link rows (deal ids and roles), oldest first", async () => {
+      const { auth, headers, ada, deals } = await linked();
+      const page = await auth.api.crmListContactDeals({ query: { contactId: ada.id }, headers });
+      expect(page.nextCursor).toBeNull();
+      expect(page.items.map((link) => link.dealId).sort()).toEqual(
+        deals.map((deal) => deal.id).sort(),
+      );
+      for (const link of page.items) {
+        expect(link.contactId).toBe(ada.id);
+        const deal = deals.find((d) => d.id === link.dealId);
+        expect(link.role).toBe(`role-${deal?.name}`);
+        expect(link.createdAt).toBeInstanceOf(Date);
+      }
+      const times = page.items.map((link) => link.createdAt.getTime());
+      expect(times).toEqual([...times].sort((a, b) => a - b));
+    });
+
+    it("returns an empty page for a contact without deals", async () => {
+      const { auth, headers } = await setup();
+      const lonely = await auth.api.crmCreateContact({ body: { firstName: "L" }, headers });
+      await expect(
+        auth.api.crmListContactDeals({ query: { contactId: lonely.id }, headers }),
+      ).resolves.toEqual({ items: [], nextCursor: null });
+    });
+
+    it("paginates with cursor continuation, each link exactly once", async () => {
+      const { auth, headers, ada, deals } = await linked();
+      for (const limit of [1, 2]) {
+        const seen = await walkAll(
+          (query) =>
+            auth.api.crmListContactDeals({ query: { contactId: ada.id, ...query }, headers }),
+          limit,
+        );
+        expect(seen.sort()).toEqual(deals.map((deal) => deal.id).sort());
+      }
+      await expect(
+        auth.api.crmListContactDeals({ query: { contactId: ada.id, cursor: "bogus" }, headers }),
+      ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.INVALID_CURSOR.code } });
+    });
+
+    it("reflects unlinking and deal deletion: no orphaned links", async () => {
+      const { auth, headers, ada, deals, db } = await linked();
+      const [first, second, third] = deals;
+      if (!first || !second || !third) throw new Error("seed");
+      await auth.api.crmUnlinkDealContact({
+        body: { dealId: first.id, contactId: ada.id },
+        headers,
+      });
+      await auth.api.crmDeleteDeal({ body: { dealId: second.id }, headers });
+      const page = await auth.api.crmListContactDeals({ query: { contactId: ada.id }, headers });
+      expect(page.items.map((link) => link.dealId)).toEqual([third.id]);
+      await expect(
+        db.count({
+          model: CRM_MODELS.dealContact,
+          where: [{ field: "contactId", value: ada.id }],
+        }),
+      ).resolves.toBe(1);
+    });
+
+    it("conceals missing, other-scope and unreadable contacts as CONTACT_NOT_FOUND", async () => {
+      const { auth, admin, member, headers, db } = await setup();
+      const foreign = await auth.api.crmCreateContact({
+        body: { firstName: "F" },
+        headers: admin.as("tenant-b"),
+      });
+      const hidden = await db.create<Record<string, unknown>, { id: string }>({
+        model: CRM_MODELS.contact,
+        data: { scopeId: "tenant-a", firstName: "Hidden" },
+      });
+      // The viewer may list deals but not read contacts.
+      const viewer = await member("viewer@a.example", { "tenant-a": "viewer" });
+
+      const missing = await rejection(
+        auth.api.crmListContactDeals({ query: { contactId: "missing" }, headers }),
+      );
+      expect(missing).toMatchObject({
+        status: "NOT_FOUND",
+        code: CRM_ERROR_CODES.CONTACT_NOT_FOUND.code,
+      });
+      await expect(
+        rejection(auth.api.crmListContactDeals({ query: { contactId: foreign.id }, headers })),
+      ).resolves.toEqual(missing);
+      await expect(
+        rejection(
+          auth.api.crmListContactDeals({
+            query: { contactId: hidden.id },
+            headers: viewer.as("tenant-a"),
+          }),
+        ),
+      ).resolves.toEqual(missing);
+    });
+
+    it("needs deal:list before reading anything", async () => {
+      const policy: CrmAuthorize = ({ action }) => action !== "deal:list";
+      const { auth, headers } = await setup(policy);
+      const ada = await auth.api.crmCreateContact({ body: { firstName: "Ada" }, headers });
+      await expect(
+        rejection(auth.api.crmListContactDeals({ query: { contactId: ada.id }, headers })),
+      ).resolves.toMatchObject({ status: "FORBIDDEN", code: CRM_ERROR_CODES.FORBIDDEN.code });
+      // Denied before the contact is read: a missing contact gets the same answer.
+      await expect(
+        rejection(auth.api.crmListContactDeals({ query: { contactId: "missing" }, headers })),
+      ).resolves.toMatchObject({ status: "FORBIDDEN", code: CRM_ERROR_CODES.FORBIDDEN.code });
+    });
+
+    it("fails closed when a linked deal is not readable", async () => {
+      const { auth, headers, ada, deals, authorize } = await linked();
+      const denied = deals[1]?.id;
+      authorize?.mockImplementation(({ action, entity }) =>
+        action === "deal:read" ? entity?.id !== denied : true,
+      );
+      await expect(
+        rejection(auth.api.crmListContactDeals({ query: { contactId: ada.id }, headers })),
+      ).resolves.toMatchObject({ status: "FORBIDDEN", code: CRM_ERROR_CODES.FORBIDDEN.code });
+    });
+
+    it("never returns links to deals of another scope", async () => {
+      const { auth, admin, headers, ada, deals, db } = await linked();
+      const foreignDeal = await auth.api.crmCreateDeal({
+        body: { pipeline: "deal", name: "B" },
+        headers: admin.as("tenant-b"),
+      });
+      // A corrupt cross-scope link written below the API (the link endpoints
+      // reject it): it must not surface in tenant-a.
+      await db.create({
+        model: CRM_MODELS.dealContact,
+        data: { dealId: foreignDeal.id, contactId: ada.id },
+      });
+      const page = await auth.api.crmListContactDeals({
+        query: { contactId: ada.id, limit: 100 },
+        headers,
+      });
+      expect(page.items.map((link) => link.dealId).sort()).toEqual(
+        deals.map((deal) => deal.id).sort(),
+      );
+      // Tenant-b's view of the same contact id is concealed.
+      await expect(
+        auth.api.crmListContactDeals({
+          query: { contactId: ada.id },
+          headers: admin.as("tenant-b"),
+        }),
+      ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.CONTACT_NOT_FOUND.code } });
+    });
+
+    it("is reachable over HTTP at /crm/contact/deals and rejects anonymous requests", async () => {
+      const { auth, headers, ada, deals } = await linked();
+      const url = `http://localhost:3000/api/auth/crm/contact/deals?contactId=${ada.id}&limit=2`;
+      const anonymous = await auth.handler(new Request(url));
+      expect(anonymous.status).toBe(401);
+      const response = await auth.handler(new Request(url, { headers }));
+      expect(response.status).toBe(200);
+      const body = (await response.json()) as {
+        items: { dealId: string; contactId: string }[];
+        nextCursor: string | null;
+      };
+      expect(body.items).toHaveLength(2);
+      expect(body.nextCursor).toEqual(expect.any(String));
+      const rest = await auth.handler(
+        new Request(`${url}&cursor=${encodeURIComponent(body.nextCursor ?? "")}`, { headers }),
+      );
+      const restBody = (await rest.json()) as { items: { dealId: string }[] };
+      expect([...body.items, ...restBody.items].map((link) => link.dealId).sort()).toEqual(
+        deals.map((deal) => deal.id).sort(),
+      );
+      const missing = await auth.handler(
+        new Request("http://localhost:3000/api/auth/crm/contact/deals?contactId=nope", {
+          headers,
+        }),
+      );
+      expect(missing.status).toBe(404);
+      expect(((await missing.json()) as { code: string }).code).toBe(
+        CRM_ERROR_CODES.CONTACT_NOT_FOUND.code,
+      );
+    });
+  });
+
   describe("deletion integrity", () => {
     it("removes the deal's links, tags, activities and notes, and nothing else", async () => {
       const { auth, db, headers, admin } = await setup();
@@ -1031,6 +1270,12 @@ describe("deals without the contacts and companies modules", () => {
     await expect(
       auth.api.crmListDealContacts({ query: { dealId: deal.id }, headers }),
     ).resolves.toEqual({ items: [], nextCursor: null });
+    // A contact's deals need the contacts module: no endpoint, no route.
+    expect("crmListContactDeals" in auth.api).toBe(false);
+    const response = await auth.handler(
+      new Request("http://localhost:3000/api/auth/crm/contact/deals?contactId=c", { headers }),
+    );
+    expect(response.status).toBe(404);
   });
 });
 

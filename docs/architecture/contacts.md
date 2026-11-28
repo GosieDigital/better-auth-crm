@@ -73,6 +73,7 @@ Assigning an owner never links, and linking never assigns.
 | `crmLinkContactUser`   | `/crm/contact/link-user`   | POST   | `contact:update` on the contact + `contact:link`                                             |
 | `crmUnlinkContactUser` | `/crm/contact/unlink-user` | POST   | `contact:update` on the contact + `contact:link` (`targetUserId: null`)                      |
 | `crmDeleteContact`     | `/crm/contact/delete`      | POST   | `contact:delete`                                                                             |
+| `crmListContactDeals`  | `/crm/contact/deals`       | GET    | `contact:read` + `deal:list` (deals module; see [deals.md](deals.md#api))                    |
 
 Every endpoint requires a session (`401`), a resolvable scope
 (`403 SCOPE_NOT_RESOLVED`) and the `authorize` policy (deny by default). On

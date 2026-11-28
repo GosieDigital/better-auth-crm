@@ -250,6 +250,10 @@ describe("module combinations: schema, endpoints and events agree with the toggl
     ).toEqual(modules.notes ? noteKeys : []);
     // Server-only tracking is part of the activities module.
     expect(keys.includes("crmTrackActivity"), "tracking endpoint").toBe(modules.activities);
+    // A contact's deals need both ends of the relationship.
+    expect(keys.includes("crmListContactDeals"), "contact deals endpoint").toBe(
+      modules.contacts && modules.deals,
+    );
     for (const [event, source] of Object.entries(CRM_EVENT_SOURCES)) {
       const needed = source === "lifecycle" ? [] : "modules" in source ? source.modules : source;
       const emittable =

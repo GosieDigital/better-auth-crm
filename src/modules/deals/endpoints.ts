@@ -10,6 +10,7 @@ import {
   deleteDeal,
   getDeal,
   linkDealContact,
+  listContactDeals,
   listDealContacts,
   listDeals,
   moveDealStage,
@@ -28,6 +29,7 @@ import {
   deleteDealInputSchema,
   getDealInputSchema,
   linkDealContactInputSchema,
+  listContactDealsInputSchema,
   listDealContactsInputSchema,
   listDealsInputSchema,
   moveDealStageInputSchema,
@@ -138,3 +140,23 @@ export function createDealEndpoints<M>(options: ResolvedCrmOptions) {
 }
 
 export type CrmDealEndpoints<M> = ReturnType<typeof createDealEndpoints<M>>;
+
+/**
+ * The reverse of `crmListDealContacts`: the deal links of one contact.
+ * Registered only when **both** the contacts and the deals modules are
+ * enabled (the plugin spreads it in, and `CrmEndpoints` encodes the same
+ * rule). Its path lives under the contact resource, so the client exposes it
+ * as `authClient.crm.contact.deals`.
+ */
+export function createContactDealEndpoints(options: ResolvedCrmOptions) {
+  return {
+    crmListContactDeals: createAuthEndpoint(
+      crmPath("/contact/deals"),
+      { method: "GET", query: listContactDealsInputSchema, use: [sessionMiddleware] },
+      async (ctx): Promise<CrmPage<CrmDealContact>> =>
+        listContactDeals(await crmSessionAccess(ctx, options), ctx.query),
+    ),
+  };
+}
+
+export type CrmContactDealEndpoints = ReturnType<typeof createContactDealEndpoints>;
