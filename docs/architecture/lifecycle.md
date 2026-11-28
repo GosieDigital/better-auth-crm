@@ -25,8 +25,9 @@
 crm({
   deals: true,
   companies: true,
+  activities: true, // stores the timeline that recordTransitions writes to
   lifecycle: {
-    recordTransitions: true, // default; needs the activities module
+    recordTransitions: true, // default; an explicit `true` without activities throws
     models: {
       contact: {
         stages: ["lead", "qualified", "customer", "churned"],

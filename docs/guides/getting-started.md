@@ -20,7 +20,7 @@ export const auth = betterAuth({
       companies: true,
       deals: true,
       activities: true,
-      notes: true,
+      notes: true, // schema only for now: adds crmNote, no notes API yet
       tags: true,
       lifecycle: {
         models: {
@@ -41,6 +41,10 @@ They always fail at startup with `CrmConfigurationError`. Examples:
 
 - `notes: true` with no subject module.
 - `deals: true` with no pipeline.
+- `lifecycle.recordTransitions: true` without `activities: true` (the
+  timeline it writes to belongs to the activities module).
+- An `events` handler that can never run: an unknown event name, or an event
+  of a disabled module (`"deal.won"` without `deals: true`).
 - A `defaultStage` or transition target that isn't a stage.
 - A planned module such as `customAttributes: true`.
 

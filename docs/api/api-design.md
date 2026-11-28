@@ -14,6 +14,7 @@ import { betterAuth } from "better-auth";
 import { crm } from "better-auth-crm";
 
 export const auth = betterAuth({
+  // `notes: true` only adds the crmNote table today; the notes API below is proposed.
   plugins: [crm({ contacts: true, activities: true, notes: true, tags: true })],
 });
 ```
