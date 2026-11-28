@@ -160,6 +160,12 @@ await authClient.crm.contact.update({
   `id` and timestamps are stripped.
 - Changing `ownerUserId` requires `contact:assign`; the new owner must exist.
 - `lifecycleStage` goes through `checkTransition` (`400 INVALID_TRANSITION`).
+  The stage change is compare-and-set: the update applies only while the
+  contact is still in the stage the transition was validated against. If
+  that stage changed meanwhile, nothing of the update is written, recorded or
+  emitted and the result is `409 STAGE_CONFLICT` (reload and retry); a
+  contact deleted meanwhile is `404`. Updates without a stage change are not
+  guarded.
 - No change → the current contact is returned (no write, activity or event).
 
 ### Link / unlink a Better Auth user
@@ -254,6 +260,7 @@ their `actorUserId` is the authenticated operator — never the contact.
 | 404    | `CONTACT_NOT_FOUND`              | contact missing, in another scope, **or** not accessible                                                       |
 | 409    | `USER_ALREADY_LINKED`            | the user is linked to another contact in this scope                                                            |
 | 409    | `CONTACT_ALREADY_LINKED`         | the contact is linked to a different user                                                                      |
+| 409    | `STAGE_CONFLICT`                 | the lifecycle stage changed concurrently; reload and retry                                                     |
 
 ## Tests
 

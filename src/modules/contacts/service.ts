@@ -14,6 +14,7 @@ import {
   findCrmScopedPage,
 } from "../../core/access";
 import { CRM_ACTIVITY_TYPES, recordActivity } from "../../core/activity-log";
+import { updateCrmRecordIf } from "../../core/compare-and-set";
 import { CRM_ERROR_CODES } from "../../core/errors";
 import { type CrmEventMap, emitCrmEvent } from "../../core/events";
 import type { ResolvedLifecycleModel } from "../../core/lifecycle/configuration";
@@ -378,7 +379,18 @@ export async function updateContact(
     if (companyChanged && data.companyId) {
       await assertCrmRecordInScope(trx, access, { type: "company", id: data.companyId });
     }
-    const contact = await updateInScope(trx, access, current.id, update);
+    // A stage change is compare-and-set: the transition was validated against
+    // `from`, so the whole update applies only while the contact is still in
+    // `from` — a final stage reached by a concurrent request is never left,
+    // and nothing of this request is written (409 STAGE_CONFLICT).
+    const contact = await updateCrmRecordIf<StoredContact>(trx, {
+      model: CRM_MODELS.contact,
+      where: [{ field: "id", value: current.id }, ...crmScopeWhere(access)],
+      update,
+      guard: stageChanged ? { field: "lifecycleStage", expected: from } : undefined,
+      notFound: CRM_ERROR_CODES.CONTACT_NOT_FOUND,
+      conflict: CRM_ERROR_CODES.STAGE_CONFLICT,
+    });
     const base = { scopeId: access.scopeId, contactId: contact.id, actorUserId };
     const fields = changes.filter((field) => field !== "lifecycleStage");
     if (fields.length > 0) {
