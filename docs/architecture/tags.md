@@ -143,7 +143,10 @@ policy.
 - An assignment links a tag and a record of the same scope only. Both are
   loaded within the caller's scope, then checked again inside the write.
 - Reading tags never discloses records: `crmListTaggedRecords` needs the
-  record type's list permission and returns ids only.
+  record type's list permission (its list constraint applies) and returns
+  ids only, of records that pass `<entity>:read`. `crmListTags` and
+  `crmListRecordTags` likewise return only tags that pass `tag:read`
+  ([ADR 0025](../adr/0025-list-authorization.md)).
 
 ## Relationship integrity
 

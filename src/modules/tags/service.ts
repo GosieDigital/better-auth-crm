@@ -4,14 +4,16 @@ import {
   assertCrmRecordInScope,
   assertCrmReference,
   authorizeCrmAction,
+  authorizeCrmList,
   type CrmAccess,
   crmScopeWhere,
   findCrmRecord,
+  findCrmRelatedPage,
   findCrmScopedPage,
 } from "../../core/access";
 import { CRM_ERROR_CODES } from "../../core/errors";
 import { emitCrmEvent } from "../../core/events";
-import { type CrmPage, findCrmPage } from "../../core/listing";
+import type { CrmPage } from "../../core/listing";
 import type { CrmModuleId } from "../../core/module";
 import { applyCrmDeleteActions } from "../../core/relationships";
 import { CRM_MODELS } from "../../core/schema";
@@ -47,7 +49,6 @@ const TARGETS: Record<
     field: string;
     module: CrmModuleId;
     read: CrmAction;
-    list: CrmAction;
     update: CrmAction;
   }
 > = {
@@ -56,7 +57,6 @@ const TARGETS: Record<
     field: "contactId",
     module: "contacts",
     read: "contact:read",
-    list: "contact:list",
     update: "contact:update",
   },
   company: {
@@ -64,7 +64,6 @@ const TARGETS: Record<
     field: "companyId",
     module: "companies",
     read: "company:read",
-    list: "company:list",
     update: "company:update",
   },
   deal: {
@@ -72,7 +71,6 @@ const TARGETS: Record<
     field: "dealId",
     module: "deals",
     read: "deal:read",
-    list: "deal:list",
     update: "deal:update",
   },
   activity: {
@@ -80,7 +78,6 @@ const TARGETS: Record<
     field: "activityId",
     module: "activities",
     read: "activity:read",
-    list: "activity:list",
     update: "activity:update",
   },
 };
@@ -190,15 +187,16 @@ export async function getTag(access: CrmAccess, data: { tagId: string }): Promis
 
 /**
  * Lists the scope's tags by slug (alphabetical, case-insensitive). `name`
- * matches the normalized name exactly (a lookup by name). Needs `tag:list`.
+ * matches the normalized name exactly (a lookup by name). Needs `tag:list`
+ * (with the policy's list constraint) and `tag:read` on every returned tag
+ * (ADR 0025).
  */
 export async function listTags(
   access: CrmAccess,
   data: { name?: string | undefined; limit?: number | undefined; cursor?: string | undefined },
 ): Promise<CrmPage<CrmTag>> {
-  await authorizeCrmAction(access, { action: "tag:list" });
-  return findCrmScopedPage<CrmTag>(access, {
-    model: CRM_MODELS.tag,
+  const grant = await authorizeCrmList(access, "tag");
+  return findCrmScopedPage(access, grant, {
     filters: { slug: data.name === undefined ? undefined : crmTagSlug(data.name) },
     sortBy: { field: "slug", direction: "asc" },
     limit: data.limit,
@@ -378,8 +376,10 @@ export async function unassignTag(
 }
 
 /**
- * The tags of one record, in the order they were added. Needs `tag:list` and
- * `<entity>:read` on the record (else `404 <ENTITY>_NOT_FOUND`).
+ * The tags of one record, in the order they were added. Needs `tag:list`
+ * (authorized first; its list constraint applies to the tags) and
+ * `<entity>:read` on the record (else `404 <ENTITY>_NOT_FOUND`); every
+ * listed tag must pass `tag:read` (ADR 0025).
  */
 export async function listRecordTags(
   access: CrmAccess,
@@ -390,44 +390,30 @@ export async function listRecordTags(
     cursor?: string | undefined;
   },
 ): Promise<CrmPage<CrmTag>> {
-  await authorizeCrmAction(access, { action: "tag:list" });
+  const grant = await authorizeCrmList(access, "tag");
   const target = TARGETS[data.entityType];
   const record = await findCrmRecord(access, {
     type: data.entityType,
     id: data.entityId,
     action: target.read,
   });
-  const page = await findCrmPage<JoinRow>(access.adapter, {
+  const page = await findCrmRelatedPage<"tag", JoinRow>(access, grant, {
     model: target.model,
     where: [{ field: target.field, value: record.id }],
-    sortBy: { field: "createdAt", direction: "asc" },
+    targetField: "tagId",
     limit: data.limit,
     cursor: data.cursor,
   });
-  const ids = [...new Set(page.items.map((row) => row.tagId))];
-  const tags =
-    ids.length === 0
-      ? []
-      : await access.adapter.findMany<CrmTag>({
-          model: CRM_MODELS.tag,
-          where: [{ field: "id", operator: "in", value: ids }, ...crmScopeWhere(access)],
-          limit: ids.length,
-        });
-  // Defense in depth: only tags of the access's scope, in assignment order.
-  const byId = new Map(
-    tags.filter((tag) => tag.scopeId === access.scopeId).map((tag) => [tag.id, tag]),
-  );
-  return {
-    items: ids.flatMap((id) => byId.get(id) ?? []),
-    nextCursor: page.nextCursor,
-  };
+  return { items: page.items.map((item) => item.record), nextCursor: page.nextCursor };
 }
 
 /**
  * The records of one type that carry a tag, oldest assignment first, as
- * assignments (record ids). Needs `<entity>:list` (like the record type's
- * own list endpoint) and `tag:read` on the tag (else `404 TAG_NOT_FOUND`).
- * A record type whose module is disabled has no assignments.
+ * assignments (record ids). Needs `<entity>:list` (authorized first, like
+ * the record type's own list endpoint; its list constraint applies to the
+ * tagged records) and `tag:read` on the tag (else `404 TAG_NOT_FOUND`);
+ * every listed record must pass `<entity>:read` (ADR 0025). A record type
+ * whose module is disabled has no assignments.
  */
 export async function listTaggedRecords(
   access: CrmAccess,
@@ -439,18 +425,18 @@ export async function listTaggedRecords(
   },
 ): Promise<CrmPage<CrmTagAssignment>> {
   const target = TARGETS[data.entityType];
-  await authorizeCrmAction(access, { action: target.list });
+  const grant = await authorizeCrmList(access, data.entityType);
   const tag = await findCrmRecord(access, { type: "tag", id: data.tagId, action: "tag:read" });
   if (!access.options.modules[target.module]) return { items: [], nextCursor: null };
-  const page = await findCrmPage<JoinRow>(access.adapter, {
+  const page = await findCrmRelatedPage<CrmTaggableType, JoinRow>(access, grant, {
     model: target.model,
     where: [{ field: "tagId", value: tag.id }],
-    sortBy: { field: "createdAt", direction: "asc" },
+    targetField: target.field,
     limit: data.limit,
     cursor: data.cursor,
   });
   return {
-    items: page.items.map((row) => toAssignment(data.entityType, row)),
+    items: page.items.map((item) => toAssignment(data.entityType, item.row)),
     nextCursor: page.nextCursor,
   };
 }

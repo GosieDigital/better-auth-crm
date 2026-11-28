@@ -70,6 +70,35 @@ export function decodeCrmCursor(cursor: string): number {
 }
 
 /**
+ * The page size to use: `CRM_PAGINATION.defaultLimit` when absent. Assumed
+ * validated by `paginationSchema`; re-checked here as defense in depth.
+ */
+export function crmPageLimit(limit: number | undefined): number {
+  const value = limit ?? CRM_PAGINATION.defaultLimit;
+  if (!Number.isInteger(value) || value < 1 || value > CRM_PAGINATION.maxLimit) {
+    throw new RangeError(`crmPageLimit: limit must be 1..${CRM_PAGINATION.maxLimit}`);
+  }
+  return value;
+}
+
+/**
+ * One page of an already materialized, ordered list, with the same cursor
+ * contract as `findCrmPage` (the offset counts items of `items` only).
+ */
+export function paginateCrmItems<T>(
+  items: readonly T[],
+  query: { limit?: number | undefined; cursor?: string | undefined },
+): CrmPage<T> {
+  const limit = crmPageLimit(query.limit);
+  const offset = query.cursor === undefined ? 0 : decodeCrmCursor(query.cursor);
+  const end = offset + limit;
+  return {
+    items: items.slice(offset, end),
+    nextCursor: items.length > end ? encodeCrmCursor(end) : null,
+  };
+}
+
+/**
  * Reads one page. `sortBy` is required so page boundaries are deterministic;
  * pick a field that rarely ties (e.g. `createdAt`). `limit` defaults to
  * `CRM_PAGINATION.defaultLimit` and is assumed validated by
@@ -85,10 +114,7 @@ export async function findCrmPage<T>(
     cursor?: string | undefined;
   },
 ): Promise<CrmPage<T>> {
-  const limit = query.limit ?? CRM_PAGINATION.defaultLimit;
-  if (!Number.isInteger(limit) || limit < 1 || limit > CRM_PAGINATION.maxLimit) {
-    throw new RangeError(`findCrmPage: limit must be 1..${CRM_PAGINATION.maxLimit}`);
-  }
+  const limit = crmPageLimit(query.limit);
   const offset = query.cursor === undefined ? 0 : decodeCrmCursor(query.cursor);
   // One extra row tells whether another page exists, without a count query.
   const rows = await adapter.findMany<T>({

@@ -148,9 +148,11 @@ await auth.api.crmListActivities({
   `dueAt` are not sortable, because adapters order `null` differently.
 - Pagination: the shared opaque cursor (`limit` 1–100, default 25;
   [crm-api-foundation.md](crm-api-foundation.md#5-pagination)).
-- `crmListActivities` is authorized once with `activity:list` and returns
-  every activity of the scope that matches; per-record policies apply to
-  get/update/delete.
+- `crmListActivities` is authorized with `activity:list` (a policy may
+  return a list constraint, e.g. `{ where: { ownerUserId } }`) and returns
+  only activities that also pass `activity:read`; a page containing an
+  unreadable one fails with `403` ([ADR 0025](../adr/0025-list-authorization.md),
+  [security.md](security.md#list-authorization)).
 
 ## Permissions
 

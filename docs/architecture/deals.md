@@ -90,7 +90,7 @@ Every endpoint is registered under `/crm/deal/*`, is callable through
 | `crmDeleteDeal`        | `POST /crm/deal/delete`         | `{ dealId }`                                                                                                                        | `deal:delete`                                                                      |
 | `crmLinkDealContact`   | `POST /crm/deal/link-contact`   | `{ dealId, contactId, role? }`                                                                                                      | `deal:update` on the deal, `contact:read` on the contact                           |
 | `crmUnlinkDealContact` | `POST /crm/deal/unlink-contact` | `{ dealId, contactId }` (no-op when not linked)                                                                                     | `deal:update`                                                                      |
-| `crmListDealContacts`  | `GET /crm/deal/contacts`        | `?dealId&limit&cursor` → `crmDealContact` rows (`contactId`, `role`), oldest first                                                  | `deal:read`                                                                        |
+| `crmListDealContacts`  | `GET /crm/deal/contacts`        | `?dealId&limit&cursor` → `crmDealContact` rows (`contactId`, `role`), oldest first                                                  | `contact:list` + `deal:read` (+ `contact:read` per listed contact)                 |
 
 ```ts
 const deal = await auth.api.crmCreateDeal({
@@ -150,9 +150,10 @@ Rules:
   `contact:read`; a second link of the same pair is `409
 DUPLICATE_RELATIONSHIP`. To change a role, unlink and link again. Without
   the contacts module, links are invalid references and the list is empty.
-  `crmListDealContacts` returns link rows (contact **ids** and roles) to
-  anyone with `deal:read` on the deal; reading a contact itself still needs
-  `contact:read` (`crmGetContact`).
+  `crmListDealContacts` returns link rows (contact **ids** and roles). It
+  enumerates contacts, so it needs `contact:list` (its list constraint
+  applies to the linked contacts) and `deal:read` on the deal, and every
+  listed contact must pass `contact:read` ([ADR 0025](../adr/0025-list-authorization.md)).
 - **Missing, other-scope and denied deals** are the same `404 DEAL_NOT_FOUND`
   on every id-addressed endpoint, including link/unlink and contact listing.
 - **Delete** is a hard delete in one transaction. The schema's declared

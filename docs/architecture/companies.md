@@ -97,8 +97,9 @@ const page = await auth.api.crmListCompanies({
 ```
 
 Get: missing, out-of-scope and denied all return `404 COMPANY_NOT_FOUND`.
-List: authorized once with `company:list`, always confined to the scope
-(`findCrmScopedPage`). Filters (optional, AND-ed, equality unless noted):
+List: authorized with `company:list` (the policy may return a list
+constraint), always confined to the scope (`findCrmScopedPage`); every
+returned company must pass `company:read`, else `403` ([ADR 0025](../adr/0025-list-authorization.md)). Filters (optional, AND-ed, equality unless noted):
 `ownerUserId`, `domain` (normalized), `industry`, `lifecycleStage` †,
 `createdAfter` (`>=`), `createdBefore` (`<`). Order `createdAt` descending;
 [foundation pagination](crm-api-foundation.md#5-pagination). Unknown keys,

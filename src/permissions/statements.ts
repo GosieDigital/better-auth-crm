@@ -26,7 +26,10 @@ import { createAccessControl } from "better-auth/plugins/access";
  * `tag:*` governs the scope's shared tags; `tag:assign` (checked against the
  * tag) adds or removes a tag on a record, together with `<entity>:update` on
  * that record. Listing a record's tags needs `<entity>:read` and `tag:list`;
- * listing a tag's records needs `tag:read` and `<entity>:list`.
+ * listing a tag's records needs `tag:read` and `<entity>:list`; listing a
+ * deal's contacts needs `deal:read` and `contact:list`. A list never returns
+ * a record whose `<entity>:read` is denied: restrict lists by returning a
+ * `CrmListConstraint` for `<entity>:list` (ADR 0025).
  */
 export const crmStatements = {
   contact: ["read", "list", "create", "update", "delete", "assign", "link"],
