@@ -11,6 +11,7 @@ import {
   findCrmScopedPage,
 } from "../../core/access";
 import { CRM_ACTIVITY_TYPES, recordActivity } from "../../core/activity-log";
+import { updateCrmRecordIf } from "../../core/compare-and-set";
 import { CRM_ERROR_CODES } from "../../core/errors";
 import { type CrmEventMap, emitCrmEvent } from "../../core/events";
 import type { ResolvedLifecycleModel } from "../../core/lifecycle/configuration";
@@ -239,12 +240,15 @@ export async function updateCompany(
     if (ownerChanged && data.ownerUserId) {
       await assertBetterAuthUser(access, data.ownerUserId, trx);
     }
-    const company = await trx.update<StoredCompany>({
+    // A stage change is compare-and-set (see contacts/service.ts › updateContact).
+    const company = await updateCrmRecordIf<StoredCompany>(trx, {
       model: CRM_MODELS.company,
       where: [{ field: "id", value: current.id }, ...crmScopeWhere(access)],
       update,
+      guard: stageChanged ? { field: "lifecycleStage", expected: from } : undefined,
+      notFound: CRM_ERROR_CODES.COMPANY_NOT_FOUND,
+      conflict: CRM_ERROR_CODES.STAGE_CONFLICT,
     });
-    if (!company) throw APIError.from("NOT_FOUND", CRM_ERROR_CODES.COMPANY_NOT_FOUND);
     const base = { scopeId: access.scopeId, companyId: company.id, actorUserId };
     const fields = changes.filter((field) => field !== "lifecycleStage");
     if (fields.length > 0) {

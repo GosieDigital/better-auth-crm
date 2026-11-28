@@ -125,6 +125,9 @@ await auth.api.crmUpdateCompany({ body: { companyId, ownerUserId: null }, header
 - An owner change additionally needs `company:assign` with
   `targetUserId` (the new owner, or `null`).
 - `lifecycleStage` goes through `checkTransition` (`400 INVALID_TRANSITION`).
+  The stage change is compare-and-set, as for contacts: if the stage changed
+  since it was read, nothing is written and the result is
+  `409 STAGE_CONFLICT`; a company deleted meanwhile is `404`.
 - No change → the stored company is returned (no write, activity or event).
 
 ### Delete
@@ -223,6 +226,7 @@ company's `scopeId`; `actorUserId` is the authenticated operator.
 | 403    | `SCOPE_NOT_RESOLVED`           | the scope resolver returned no scope                     |
 | 403    | `FORBIDDEN`                    | create / list / assign denied                            |
 | 404    | `COMPANY_NOT_FOUND`            | company missing, in another scope, **or** not accessible |
+| 409    | `STAGE_CONFLICT`               | the lifecycle stage changed concurrently; reload, retry  |
 
 ## Not included
 
