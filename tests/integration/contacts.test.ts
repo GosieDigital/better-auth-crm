@@ -34,6 +34,17 @@ const scope: CrmScopeOptions = {
     if (!requested) return null;
     return (await getOrganizationMember(requested)) ? requested : null;
   },
+  // Owners and linked users must be members of the workspace's organization.
+  async isUserInScope({ userId, scopeId, adapter }) {
+    const member = await adapter.findOne({
+      model: "member",
+      where: [
+        { field: "userId", value: userId },
+        { field: "organizationId", value: scopeId },
+      ],
+    });
+    return member !== null;
+  },
 };
 
 /**
@@ -115,13 +126,18 @@ describe.each(getTestAdapters())("contacts API on %s", (adapter) => {
         headers: staff.headers,
       });
       if (!org) throw new Error("organization not created");
-      for (const member of members) {
-        await auth.api.addMember({
-          body: { userId: member.id, role: "member", organizationId: org.id },
-        });
+      async function join(...users: { id: string }[]) {
+        for (const member of users) {
+          await auth.api.addMember({
+            body: { userId: member.id, role: "member", organizationId: org.id },
+          });
+        }
       }
+      await join(...members);
       return {
         scopeId: org.id,
+        /** Adds users as organization members: owners and linked users must be members. */
+        join,
         as(caller: { headers: Headers }) {
           const headers = new Headers(caller.headers);
           headers.set(SCOPE_HEADER, org.id);
@@ -195,6 +211,7 @@ describe.each(getTestAdapters())("contacts API on %s", (adapter) => {
     it("keeps the contact (and clears its references) when a linked or owning user is deleted", async () => {
       const { auth, db, user, ws, staff } = await setup();
       const alice = await user("alice@example.com");
+      await ws.join(alice);
       const contact = await auth.api.crmCreateContact({
         body: { firstName: "Alice", linkedUserId: alice.id, ownerUserId: alice.id },
         headers: ws.as(staff),
@@ -395,6 +412,7 @@ describe.each(getTestAdapters())("contacts API on %s", (adapter) => {
       const authorize = vi.fn<CrmAuthorize>(() => true);
       const { auth, user, ws, staff } = await setup(authorize);
       const rep = await user(REP_EMAIL);
+      await ws.join(rep);
       const contact = await auth.api.crmCreateContact({
         body: { firstName: "A" },
         headers: ws.as(staff),
@@ -418,6 +436,7 @@ describe.each(getTestAdapters())("contacts API on %s", (adapter) => {
     it("links and unlinks an existing user without touching the user's data", async () => {
       const { auth, db, events, user, ws, staff } = await setup();
       const alice = await user("alice@example.com");
+      await ws.join(alice);
       const userBefore = await db.findOne({
         model: "user",
         where: [{ field: "id", value: alice.id }],
@@ -504,7 +523,8 @@ describe.each(getTestAdapters())("contacts API on %s", (adapter) => {
       const { auth, user, workspace, ws, staff } = await setup();
       const alice = await user("alice@example.com");
       const bob = await user("bob@example.com");
-      const other = await workspace("other");
+      await ws.join(alice, bob);
+      const other = await workspace("other", [alice]);
       const first = await auth.api.crmCreateContact({
         body: { firstName: "Alice", linkedUserId: alice.id },
         headers: ws.as(staff),
@@ -615,7 +635,7 @@ describe.each(getTestAdapters())("contacts API on %s", (adapter) => {
       const { auth, user, workspace, ws, staff } = await setup();
       const alice = await user("alice@example.com");
       const bob = await user("bob@example.com");
-      const members = await workspace("members", [alice]);
+      const members = await workspace("members", [alice, bob]);
       const bobs = await auth.api.crmCreateContact({
         body: { firstName: "Bob", linkedUserId: bob.id },
         headers: members.as(staff),
@@ -665,7 +685,7 @@ describe.each(getTestAdapters())("contacts API on %s", (adapter) => {
       const { auth, user, workspace, staff } = ctx;
       const rep = await user(REP_EMAIL);
       const linked = await user("linked@example.com");
-      const sales = await workspace("sales", [rep]);
+      const sales = await workspace("sales", [rep, linked]);
       const ids: Record<string, string> = {};
       for (const [name, stage, owner] of [
         ["c1", "lead", rep.id],
@@ -687,6 +707,7 @@ describe.each(getTestAdapters())("contacts API on %s", (adapter) => {
         ids[name] = contact.id;
       }
       // Another scope's contacts must never appear.
+      await ctx.ws.join(rep);
       await auth.api.crmCreateContact({
         body: { firstName: "other", ownerUserId: rep.id, lifecycleStage: "lead" },
         headers: ctx.ws.as(staff),
@@ -955,6 +976,7 @@ describe.each(getTestAdapters())("contacts API on %s", (adapter) => {
     it("deletes the contact and its dependent rows only, keeping users, deals, tags and other scopes", async () => {
       const { auth, db, events, user, workspace, ws, staff } = await setup();
       const alice = await user("alice@example.com");
+      await ws.join(alice);
       const other = await workspace("other");
       const contact = await auth.api.crmCreateContact({
         body: { firstName: "Alice", linkedUserId: alice.id, ownerUserId: staff.id },

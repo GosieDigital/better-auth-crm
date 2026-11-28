@@ -54,10 +54,10 @@
     links to at most one contact per scope. Never grant `contact:link` on
     existing contacts to ordinary users ([contacts.md](contacts.md#authorization)).
 11. **Ownership is assignment, separately authorized.** `ownerUserId` on
-    contacts, companies and deals names a CRM operator, never an identity.
-    Every change needs `contact:assign` / `company:assign` / `deal:assign`,
-    and the policy sees the
-    assignee as `targetUserId` (check that it belongs to the scope).
+    contacts, companies, deals and activity records names a CRM operator,
+    never an identity. Every change needs `contact:assign` / `company:assign`
+    / `deal:assign` / `activity:assign`, and the policy sees the assignee as
+    `targetUserId`.
 12. **Relationships stay inside one scope, and deletes never orphan them.** A
     contact's or deal's `companyId`, and a deal's linked contacts, must
     reference readable records of the same scope; deleting a company
@@ -69,6 +69,18 @@
 13. **Lists never expose what reads hide.** A list returns only records the
     caller may `read`; restrict lists with a list constraint
     ([List authorization](#list-authorization), [ADR 0025](../adr/0025-list-authorization.md)).
+
+14. **User references stay inside the scope.** An owner or linked user must
+    belong to the request's scope, not merely exist
+    ([ADR 0026](../adr/0026-scope-membership-of-user-references.md)). The
+    scope decides through `isUserInScope` (`crmOrganizationScope()`:
+    organization membership); a custom scope without it admits only the
+    caller. The check comes after the policy (which still decides
+    permission), is repeated inside the write's transaction, and answers
+    unknown and out-of-scope users with the same `400 INVALID_REFERENCE`.
+    Clearing a reference and attribution (`actorUserId`, `authorUserId`) are
+    never checked. See
+    [multi-tenancy.md](multi-tenancy.md#user-references-must-belong-to-the-scope).
 
 ## List authorization
 

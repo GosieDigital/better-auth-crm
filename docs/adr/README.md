@@ -32,6 +32,7 @@ the old one.
 | [0023](0023-activities-api.md)                                 | Activities API: activity records separate from the timeline, kept on delete  | Accepted                                     |
 | [0024](0024-tags-api.md)                                       | Tags API: scope-shared tags, one join table per record type                  | Accepted                                     |
 | [0025](0025-list-authorization.md)                             | List authorization: lists never expose records the caller cannot read        | Accepted                                     |
+| [0026](0026-scope-membership-of-user-references.md)            | Scope membership of user references (owners, linked users)                   | Accepted                                     |
 
 **Terminology:** ADRs before 0020 call the CRM business entity "account"; it
 is named **company** since [ADR 0020](0020-companies-api-and-contact-company-relationship.md).

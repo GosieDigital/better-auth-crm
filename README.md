@@ -208,7 +208,12 @@ Better Auth organizations are **optional** in every model.
 ```ts
 // Multi-tenant, your own tenant/membership model (no organization plugin):
 crm({
-  scope: { resolve: async ({ session }) => (await tenantOf(session.user.id)) ?? null },
+  scope: {
+    resolve: async ({ session }) => (await tenantOf(session.user.id)) ?? null,
+    // Owners / linked users must be in the tenant. Omit it and only the
+    // caller can be assigned or linked (fail closed).
+    isUserInScope: ({ userId, scopeId }) => isTenantMember(userId, scopeId),
+  },
   authorize,
 });
 
@@ -216,7 +221,10 @@ crm({
 betterAuth({ plugins: [organization(), crm({ scope: crmOrganizationScope(), authorize })] });
 ```
 
-Details and security rules: [docs/architecture/multi-tenancy.md](docs/architecture/multi-tenancy.md).
+Owners and linked users must belong to the request's scope (`isUserInScope`;
+organization members under `crmOrganizationScope()`), so records never
+reference users of another tenant. Details and security rules:
+[docs/architecture/multi-tenancy.md](docs/architecture/multi-tenancy.md).
 
 ```ts
 // auth-client.ts
@@ -239,7 +247,10 @@ never clashes with Better Auth's own `account` model of sign-in methods.)
 // auth.ts — a multi-tenant app with its own tenant table (no organization plugin)
 crm({
   companies: true,
-  scope: { resolve: async ({ session }) => (await tenantOf(session.user.id)) ?? null },
+  scope: {
+    resolve: async ({ session }) => (await tenantOf(session.user.id)) ?? null,
+    isUserInScope: ({ userId, scopeId }) => isTenantMember(userId, scopeId), // owners must be in the tenant
+  },
   authorize, // e.g. tenant admins: everything; sales reps: companies they own
 });
 

@@ -50,6 +50,8 @@ function appTenancy() {
       if (!requested) return null;
       return members.get(session.user.id)?.has(requested) ? requested : null;
     },
+    // Owners must be members of the tenant (same membership data as `resolve`).
+    isUserInScope: ({ userId, scopeId }) => members.get(userId)?.has(scopeId) === true,
   };
   const roleOf = (userId: string, tenant: string) => members.get(userId)?.get(tenant);
   const authorize: CrmAuthorize = ({ action, session, scope: tenant, entity, targetUserId }) => {

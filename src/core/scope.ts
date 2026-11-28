@@ -1,4 +1,4 @@
-import type { Session, User } from "better-auth/types";
+import type { DBAdapter, Session, User } from "better-auth/types";
 import type { CrmOrganizationMember } from "../permissions/authorize";
 import { CrmConfigurationError } from "./errors";
 
@@ -50,6 +50,33 @@ export interface CrmScopeResolveContext {
   getOrganizationMember: (organizationId: string) => Promise<CrmOrganizationMember | null>;
 }
 
+/**
+ * Kind of Better Auth user reference a CRM write is about to store:
+ * - `owner`: an operator assignment (`ownerUserId` of contacts, companies,
+ *   deals and activity records);
+ * - `linkedUser`: a contact's identity link (`linkedUserId`).
+ *
+ * Attribution written by the plugin itself (`actorUserId` of timeline
+ * entries, `authorUserId` of notes) is never checked: it always records the
+ * authenticated caller.
+ */
+export type CrmUserReferenceKind = "owner" | "linkedUser";
+
+export interface CrmScopeUserContext {
+  /** The Better Auth user the write would reference. Known to exist. */
+  userId: string;
+  /** The server-resolved scope of the write. */
+  scopeId: string;
+  /** Which reference is being written. */
+  reference: CrmUserReferenceKind;
+  /**
+   * Database adapter of the write — inside the write's transaction when the
+   * check is repeated there. Read Better Auth models through it (e.g.
+   * `member`) so the answer reflects the state the write commits against.
+   */
+  adapter: Pick<DBAdapter, "findOne" | "findMany" | "count">;
+}
+
 export interface CrmScopeOptions {
   /**
    * Returns the CRM scope of an authenticated request. Return `null` /
@@ -67,6 +94,20 @@ export interface CrmScopeOptions {
    * `["organization"]`; custom resolvers usually need none.
    */
   requiresPlugins?: readonly string[];
+  /**
+   * Whether a Better Auth user belongs to a scope — asked before a CRM write
+   * stores that user as an owner or a contact's linked user (and again inside
+   * the write's transaction). Return exactly `true` to allow; anything else
+   * rejects the write with `400 INVALID_REFERENCE`, the same answer as for a
+   * user that does not exist. A thrown error fails the request.
+   *
+   * **Fail-closed default:** without it, a resolved scope admits only the
+   * calling user (whom `resolve` placed in the scope); assigning or linking
+   * any other user is rejected. Implement it with the same membership data
+   * `resolve` uses. `crmOrganizationScope()` implements it with Better Auth's
+   * organization `member` records.
+   */
+  isUserInScope?: (context: CrmScopeUserContext) => Awaitable<boolean>;
 }
 
 /** Normalized scope configuration. */
@@ -75,16 +116,31 @@ export interface ResolvedCrmScope {
   mode: "single" | "resolved";
   resolve: CrmScopeOptions["resolve"];
   requiresPlugins: readonly string[];
+  /** Scope membership of a user; absent → only the caller is in the scope. Unused in single mode. */
+  isUserInScope: CrmScopeOptions["isUserInScope"];
 }
 
 export function resolveScopeOptions(scope: CrmScopeOptions | undefined): ResolvedCrmScope {
   if (!scope) {
-    return { mode: "single", resolve: () => CRM_DEFAULT_SCOPE_ID, requiresPlugins: [] };
+    return {
+      mode: "single",
+      resolve: () => CRM_DEFAULT_SCOPE_ID,
+      requiresPlugins: [],
+      isUserInScope: undefined,
+    };
   }
   if (typeof scope.resolve !== "function") {
     throw new CrmConfigurationError("crm(): `scope.resolve` must be a function.");
   }
-  return { mode: "resolved", resolve: scope.resolve, requiresPlugins: scope.requiresPlugins ?? [] };
+  if (scope.isUserInScope !== undefined && typeof scope.isUserInScope !== "function") {
+    throw new CrmConfigurationError("crm(): `scope.isUserInScope` must be a function.");
+  }
+  return {
+    mode: "resolved",
+    resolve: scope.resolve,
+    requiresPlugins: scope.requiresPlugins ?? [],
+    isUserInScope: scope.isUserInScope,
+  };
 }
 
 /** Max length of a scope id; matches `idSchema`. */
@@ -107,6 +163,11 @@ export function isValidScopeId(value: unknown): value is string {
  * crm({ scope: crmOrganizationScope() })
  * ```
  *
+ * Owners and linked users must be **members** of the organization
+ * (`isUserInScope` reads Better Auth's `member` records for the target user
+ * and the scope's organization), so CRM records never reference users of
+ * other organizations.
+ *
  * This is one possible scope source, not the CRM's tenant model: CRM records
  * still store the organization id only as an opaque `scopeId`.
  */
@@ -118,6 +179,18 @@ export function crmOrganizationScope(): CrmScopeOptions {
       if (typeof active !== "string" || active.length === 0) return null;
       const member = await getOrganizationMember(active);
       return member ? active : null;
+    },
+    // The target's own membership row, read like Better Auth's organization
+    // plugin reads it — never inferred from the caller's membership.
+    async isUserInScope({ userId, scopeId, adapter }) {
+      const member = await adapter.findOne<{ userId: string; organizationId: string }>({
+        model: "member",
+        where: [
+          { field: "userId", value: userId },
+          { field: "organizationId", value: scopeId },
+        ],
+      });
+      return member !== null && member.userId === userId && member.organizationId === scopeId;
     },
   };
 }

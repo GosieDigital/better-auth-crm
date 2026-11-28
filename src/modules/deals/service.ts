@@ -1,10 +1,10 @@
 import { APIError } from "better-auth/api";
 import type { DBTransactionAdapter, Where } from "better-auth/types";
 import {
-  assertBetterAuthUser,
   assertCrmRecordInScope,
   assertCrmReference,
   assertCrmRelationshipAbsent,
+  assertCrmScopeUser,
   authorizeCrmAction,
   authorizeCrmList,
   type CrmAccess,
@@ -150,7 +150,8 @@ export async function createDeal(access: CrmAccess, data: CreateDealData): Promi
   if (!getStage(model, stage)) throw APIError.from("BAD_REQUEST", CRM_ERROR_CODES.INVALID_STAGE);
   const status = statusOf(model, stage);
 
-  if (data.ownerUserId !== undefined) await assertBetterAuthUser(access, data.ownerUserId);
+  if (data.ownerUserId !== undefined)
+    await assertCrmScopeUser(access, { userId: data.ownerUserId, reference: "owner" });
   if (data.companyId !== undefined) {
     await assertCrmReference(access, {
       type: "company",
@@ -161,7 +162,8 @@ export async function createDeal(access: CrmAccess, data: CreateDealData): Promi
 
   const deal = await access.adapter.transaction(async (trx) => {
     // Re-check references inside the write (concurrent deletes).
-    if (data.ownerUserId !== undefined) await assertBetterAuthUser(access, data.ownerUserId, trx);
+    if (data.ownerUserId !== undefined)
+      await assertCrmScopeUser(access, { userId: data.ownerUserId, reference: "owner" }, trx);
     if (data.companyId !== undefined) {
       await assertCrmRecordInScope(trx, access, { type: "company", id: data.companyId });
     }
@@ -257,7 +259,8 @@ export async function updateDeal(access: CrmAccess, data: UpdateDealData): Promi
       entity: crmEntityRef("deal", current),
       targetUserId: data.ownerUserId ?? null,
     });
-    if (data.ownerUserId) await assertBetterAuthUser(access, data.ownerUserId);
+    if (data.ownerUserId)
+      await assertCrmScopeUser(access, { userId: data.ownerUserId, reference: "owner" });
     update.ownerUserId = data.ownerUserId;
   }
   const companyFrom = current.companyId ?? null;
@@ -280,7 +283,7 @@ export async function updateDeal(access: CrmAccess, data: UpdateDealData): Promi
   const updated = await access.adapter.transaction(async (trx) => {
     // Re-check newly referenced records inside the write (concurrent deletes).
     if (ownerChanged && data.ownerUserId) {
-      await assertBetterAuthUser(access, data.ownerUserId, trx);
+      await assertCrmScopeUser(access, { userId: data.ownerUserId, reference: "owner" }, trx);
     }
     if (companyChanged && data.companyId) {
       await assertCrmRecordInScope(trx, access, { type: "company", id: data.companyId });

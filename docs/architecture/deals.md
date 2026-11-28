@@ -140,7 +140,10 @@ Rules:
 - **Owner assignment** (`ownerUserId` on create, any change on update,
   including unassigning) needs `deal:assign`; the policy receives the target
   as `targetUserId` (`null` when unassigning). The user must exist
-  (`400 INVALID_REFERENCE`) and is re-checked inside the write transaction.
+  and belong to the scope
+  ([scope membership](multi-tenancy.md#user-references-must-belong-to-the-scope));
+  otherwise `400 INVALID_REFERENCE`, the same for unknown and out-of-scope
+  users. Both are re-checked inside the write transaction.
 - **Company** (0..1): the company must exist in the same scope and be readable
   (`company:read`); missing, other-scope and unreadable are the same
   `400 INVALID_REFERENCE`, re-checked inside the write transaction. `null`
@@ -171,17 +174,17 @@ contact_unlinked { contactId }`), so deleting a contact or editing a deal
   `deal.contactUnlinked`, `deal.won`, `deal.lost`, `lifecycle.stageChanged`)
   fire after the transaction commits.
 
-| Error code                | When                                                           |
-| ------------------------- | -------------------------------------------------------------- |
-| `DEAL_NOT_FOUND`          | unknown, other-scope or denied `dealId`                        |
-| `INVALID_REFERENCE`       | owner, company or contact missing, other-scope or not readable |
-| `DUPLICATE_RELATIONSHIP`  | the contact is already linked to the deal                      |
-| `FORBIDDEN`               | create/list/assign denied by the policy                        |
-| `INVALID_STAGE`           | stage not in the deal's pipeline                               |
-| `INVALID_TRANSITION`      | not allowed by `transitions` or by a final stage               |
-| `STAGE_CONFLICT`          | the stage changed concurrently; reload and retry (409)         |
-| `PIPELINE_MISMATCH`       | `pipeline` given but the deal is in another one                |
-| `PIPELINE_NOT_CONFIGURED` | the deal's pipeline was removed from the configuration         |
+| Error code                | When                                                                                       |
+| ------------------------- | ------------------------------------------------------------------------------------------ |
+| `DEAL_NOT_FOUND`          | unknown, other-scope or denied `dealId`                                                    |
+| `INVALID_REFERENCE`       | owner missing or not in the scope; company or contact missing, other-scope or not readable |
+| `DUPLICATE_RELATIONSHIP`  | the contact is already linked to the deal                                                  |
+| `FORBIDDEN`               | create/list/assign denied by the policy                                                    |
+| `INVALID_STAGE`           | stage not in the deal's pipeline                                                           |
+| `INVALID_TRANSITION`      | not allowed by `transitions` or by a final stage                                           |
+| `STAGE_CONFLICT`          | the stage changed concurrently; reload and retry (409)                                     |
+| `PIPELINE_MISMATCH`       | `pipeline` given but the deal is in another one                                            |
+| `PIPELINE_NOT_CONFIGURED` | the deal's pipeline was removed from the configuration                                     |
 
 Limits: a duplicate link created concurrently is caught only by the compound
 unique index on Better Auth ≥ 1.7 (surfacing as a database error); on 1.6 the

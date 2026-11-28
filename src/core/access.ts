@@ -19,7 +19,7 @@ import { type CrmPage, crmListWhere, findCrmPage, paginateCrmItems } from "./lis
 import type { CrmModuleId } from "./module";
 import type { ResolvedCrmOptions } from "./options";
 import { CRM_MODELS } from "./schema";
-import { CRM_DEFAULT_SCOPE_ID, isValidScopeId } from "./scope";
+import { CRM_DEFAULT_SCOPE_ID, type CrmUserReferenceKind, isValidScopeId } from "./scope";
 
 /**
  * Scoped access to CRM records — the single place where endpoints combine
@@ -554,21 +554,49 @@ export async function assertCrmRecordInScope(
 }
 
 /**
- * Validates a reference to a Better Auth user (an owner or a linked user):
- * the user must exist. Otherwise `BAD_REQUEST` / `INVALID_REFERENCE`. Reads
- * only the id; no authentication data is copied. Pass the write's
- * transaction adapter to re-check inside it (concurrent user deletion).
+ * Validates a Better Auth user reference a write is about to store — an
+ * owner (`reference: "owner"`) or a contact's linked user (`"linkedUser"`):
+ * the user must **exist** and **belong to the access's scope**.
+ *
+ * Scope membership (ADR 0026):
+ * - single-scope mode: every existing user is in the one CRM;
+ * - resolved scope with `scope.isUserInScope`: only its exact `true` admits;
+ * - resolved scope without it: fail closed — only the calling user (placed
+ *   in the scope by `resolve`) is admitted; trusted callers have none.
+ *
+ * Unknown and out-of-scope users get the same `BAD_REQUEST` /
+ * `INVALID_REFERENCE`, so the answer never reveals that a user exists
+ * elsewhere. Call it after the action was authorized (membership does not
+ * replace the policy), and again with the write's transaction adapter to
+ * re-check at the write boundary (concurrent user deletion or membership
+ * removal). Not for attribution (`actorUserId`, `authorUserId`) and not for
+ * clearing a reference: `null` is never checked.
  */
-export async function assertBetterAuthUser(
+export async function assertCrmScopeUser(
   access: CrmAccess,
-  userId: string,
-  adapter: Pick<DBAdapter, "findOne"> = access.adapter,
+  target: { userId: string; reference: CrmUserReferenceKind },
+  adapter: Pick<DBAdapter, "findOne" | "findMany" | "count"> = access.adapter,
 ): Promise<void> {
+  const invalid = () => APIError.from("BAD_REQUEST", CRM_ERROR_CODES.INVALID_REFERENCE);
   const user = await adapter.findOne<{ id: string }>({
     model: "user",
-    where: [{ field: "id", value: userId }],
+    where: [{ field: "id", value: target.userId }],
   });
-  if (!user) throw APIError.from("BAD_REQUEST", CRM_ERROR_CODES.INVALID_REFERENCE);
+  if (!user || user.id !== target.userId) throw invalid();
+  const { scope } = access.options;
+  if (scope.mode === "single") return;
+  if (scope.isUserInScope) {
+    const inScope = await scope.isUserInScope({
+      userId: target.userId,
+      scopeId: access.scopeId,
+      reference: target.reference,
+      adapter,
+    });
+    if (inScope !== true) throw invalid();
+    return;
+  }
+  const caller = access.caller;
+  if (caller.kind !== "session" || caller.session.user.id !== target.userId) throw invalid();
 }
 
 /**

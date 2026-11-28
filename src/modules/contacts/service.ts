@@ -1,9 +1,9 @@
 import { APIError } from "better-auth/api";
 import type { DBTransactionAdapter, Where } from "better-auth/types";
 import {
-  assertBetterAuthUser,
   assertCrmRecordInScope,
   assertCrmReference,
+  assertCrmScopeUser,
   authorizeCrmAction,
   authorizeCrmList,
   type CrmAccess,
@@ -22,6 +22,7 @@ import { checkTransition } from "../../core/lifecycle/transitions";
 import type { CrmPage } from "../../core/listing";
 import { applyCrmDeleteActions } from "../../core/relationships";
 import { CRM_MODELS } from "../../core/schema";
+import type { CrmUserReferenceKind } from "../../core/scope";
 import type { CrmContactBase } from "./types";
 import { hasContactIdentifier } from "./validation";
 
@@ -104,6 +105,18 @@ function lifecycleOf(access: CrmAccess): ResolvedLifecycleModel | undefined {
   return access.options.lifecycle.models.contact;
 }
 
+/** The Better Auth user references a contact create would store. */
+function userReferences(
+  data: Pick<CreateContactData, "ownerUserId" | "linkedUserId">,
+): { userId: string; reference: CrmUserReferenceKind }[] {
+  const users: { userId: string; reference: CrmUserReferenceKind }[] = [];
+  if (data.ownerUserId !== undefined) users.push({ userId: data.ownerUserId, reference: "owner" });
+  if (data.linkedUserId !== undefined) {
+    users.push({ userId: data.linkedUserId, reference: "linkedUser" });
+  }
+  return users;
+}
+
 /** `CONFLICT` / `USER_ALREADY_LINKED` if another contact in the scope is linked to `userId`. */
 async function assertUserNotLinked(access: CrmAccess, userId: string): Promise<void> {
   const existing = await access.adapter.findOne<{ id: string }>({
@@ -162,7 +175,8 @@ async function updateInScope(
 /**
  * Creates a standalone contact in the access's scope. No Better Auth user is
  * created, required or modified. Optional `ownerUserId` / `linkedUserId` must
- * reference existing users and need `contact:assign` / `contact:link`.
+ * reference existing users of the scope and need `contact:assign` /
+ * `contact:link`.
  */
 export async function createContact(
   access: CrmAccess,
@@ -182,13 +196,11 @@ export async function createContact(
   }
   assertIdentifiable(data);
 
-  if (data.ownerUserId !== undefined) await assertBetterAuthUser(access, data.ownerUserId);
-  if (data.linkedUserId !== undefined) {
-    if (data.linkedUserId !== data.ownerUserId) {
-      await assertBetterAuthUser(access, data.linkedUserId);
-    }
-    await assertUserNotLinked(access, data.linkedUserId);
-  }
+  // Owner and linked user must exist and belong to the scope (ADR 0026);
+  // each reference is checked on its own (a scope may treat them differently).
+  const users = userReferences(data);
+  for (const user of users) await assertCrmScopeUser(access, user);
+  if (data.linkedUserId !== undefined) await assertUserNotLinked(access, data.linkedUserId);
   if (data.companyId !== undefined) await assertCompanyReference(access, data.companyId);
 
   const lifecycle = lifecycleOf(access);
@@ -197,9 +209,7 @@ export async function createContact(
 
   const contact = await access.adapter.transaction(async (trx) => {
     // Re-check every referenced record inside the write (concurrent deletes).
-    for (const userId of [data.ownerUserId, data.linkedUserId]) {
-      if (userId !== undefined) await assertBetterAuthUser(access, userId, trx);
-    }
+    for (const user of users) await assertCrmScopeUser(access, user, trx);
     if (data.companyId !== undefined) {
       await assertCrmRecordInScope(trx, access, { type: "company", id: data.companyId });
     }
@@ -337,7 +347,9 @@ export async function updateContact(
       entity: crmEntityRef("contact", current),
       targetUserId: data.ownerUserId ?? null,
     });
-    if (data.ownerUserId) await assertBetterAuthUser(access, data.ownerUserId);
+    if (data.ownerUserId) {
+      await assertCrmScopeUser(access, { userId: data.ownerUserId, reference: "owner" });
+    }
     update.ownerUserId = data.ownerUserId;
   }
   const companyFrom = current.companyId ?? null;
@@ -374,7 +386,7 @@ export async function updateContact(
   const updated = await access.adapter.transaction(async (trx) => {
     // Re-check every newly referenced record inside the write (concurrent deletes).
     if (ownerChanged && data.ownerUserId) {
-      await assertBetterAuthUser(access, data.ownerUserId, trx);
+      await assertCrmScopeUser(access, { userId: data.ownerUserId, reference: "owner" }, trx);
     }
     if (companyChanged && data.companyId) {
       await assertCrmRecordInScope(trx, access, { type: "company", id: data.companyId });
@@ -435,7 +447,8 @@ export async function updateContact(
 /**
  * Links a contact to an existing Better Auth user. Needs `contact:update` on
  * the contact (else `CONTACT_NOT_FOUND`) and `contact:link` with the target
- * user (else `FORBIDDEN`). Only the contact row changes: the user's data is
+ * user (else `FORBIDDEN`); the user must exist and belong to the scope (else
+ * `INVALID_REFERENCE`). Only the contact row changes: the user's data is
  * read for existence only and never modified. Linking the same user again
  * is a no-op; re-linking to a different user requires unlinking first.
  */
@@ -457,11 +470,13 @@ export async function linkContactUser(
   if (current.linkedUserId) {
     throw APIError.from("CONFLICT", CRM_ERROR_CODES.CONTACT_ALREADY_LINKED);
   }
-  await assertBetterAuthUser(access, data.userId);
+  const linkedUser = { userId: data.userId, reference: "linkedUser" } as const;
+  await assertCrmScopeUser(access, linkedUser);
   await assertUserNotLinked(access, data.userId);
 
   const linked = await access.adapter.transaction(async (trx) => {
-    await assertBetterAuthUser(access, data.userId, trx); // concurrent user deletion
+    // Re-checked at the write: concurrent user deletion or membership removal.
+    await assertCrmScopeUser(access, linkedUser, trx);
     const contact = await updateInScope(trx, access, current.id, { linkedUserId: data.userId });
     await recordActivity(trx, access.options, {
       scopeId: access.scopeId,

@@ -9,6 +9,8 @@ import {
   type CrmOrganizationMember,
   type CrmPage,
   type CrmScopeOptions,
+  type CrmScopeUserContext,
+  type CrmUserReferenceKind,
   crm,
   crmOrganizationScope,
 } from "../../src";
@@ -85,5 +87,33 @@ describe("CRM API foundation types", () => {
       // @ts-expect-error limit must be a number or a decimal string
       await auth.api.probeListDeals({ query: { limit: true }, headers });
     };
+  });
+});
+
+describe("scope membership contract (ADR 0026)", () => {
+  it("lets custom scopes implement isUserInScope", () => {
+    const scope: CrmScopeOptions = {
+      resolve: () => "t-1",
+      isUserInScope: async ({ userId, scopeId, reference, adapter }) => {
+        expectTypeOf(userId).toEqualTypeOf<string>();
+        expectTypeOf(scopeId).toEqualTypeOf<string>();
+        expectTypeOf(reference).toEqualTypeOf<CrmUserReferenceKind>();
+        expectTypeOf(reference).toEqualTypeOf<"owner" | "linkedUser">();
+        expectTypeOf(adapter.findOne).toBeFunction();
+        return (await adapter.count({ model: "member" })) > 0;
+      },
+    };
+    crm({ scope });
+    crm({ scope: { resolve: () => "t", isUserInScope: () => false } });
+    expectTypeOf<CrmScopeUserContext>().toHaveProperty("reference");
+  });
+
+  it("is optional, must answer a boolean and is implemented by crmOrganizationScope()", () => {
+    crm({ scope: { resolve: () => "t" } });
+    // @ts-expect-error membership must be answered with a boolean
+    crm({ scope: { resolve: () => "t", isUserInScope: () => "yes" } });
+    expectTypeOf(crmOrganizationScope().isUserInScope).toEqualTypeOf<
+      CrmScopeOptions["isUserInScope"]
+    >();
   });
 });
