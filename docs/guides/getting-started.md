@@ -20,7 +20,7 @@ export const auth = betterAuth({
       companies: true,
       deals: true,
       activities: true,
-      notes: true, // schema only for now: adds crmNote, no notes API yet
+      notes: true, // notes on contacts, companies and deals (crmCreateNote …)
       tags: true,
       lifecycle: {
         models: {

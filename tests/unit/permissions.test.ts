@@ -46,9 +46,15 @@ describe("assertCrmAuthorized", () => {
 
 describe("crmStatements", () => {
   it("separates listing from reading for addressable entities", () => {
-    for (const resource of ["contact", "company", "deal"] as const) {
+    for (const resource of ["contact", "company", "deal", "activity", "note", "tag"] as const) {
       expect(crmStatements[resource]).toContain("read");
       expect(crmStatements[resource]).toContain("list");
     }
+  });
+});
+
+describe("note statements", () => {
+  it("governs notes with read, list, create, update and delete (no assign)", () => {
+    expect([...crmStatements.note]).toEqual(["read", "list", "create", "update", "delete"]);
   });
 });

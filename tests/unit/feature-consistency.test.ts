@@ -62,7 +62,7 @@ describe("lifecycle.recordTransitions", () => {
 describe("event handlers", () => {
   const noop = () => {};
 
-  it.each(["note.created", "activity.trackd", "deal.wonn"])(
+  it.each(["note.creatd", "activity.trackd", "deal.wonn"])(
     "rejects %s: no endpoint emits it",
     (event) => {
       expect(() => resolve({ events: { [event]: noop } })).toThrow(CrmConfigurationError);
@@ -106,6 +106,8 @@ describe("event handlers", () => {
     ["activity.created", {}, /"activities" module/],
     ["activity.tracked", {}, /"activities" module/],
     ["tag.assigned", {}, /"tags" module/],
+    ["note.created", {}, /"notes" module/],
+    ["note.deleted", { activities: true, tags: true }, /"notes" module/],
     ["lifecycle.stageChanged", { activities: true }, /lifecycle\.models is empty/],
   ])("rejects a %s handler when it can never fire (%o)", (event, options, message) => {
     const config = { ...options, events: { [event]: vi.fn() } };
@@ -123,6 +125,7 @@ describe("event handlers", () => {
         deals: true,
         activities: true,
         tags: true,
+        notes: true,
         lifecycle: { models: { ...contactModel, ...pipeline } },
         events,
       }),
@@ -180,6 +183,9 @@ describe("event handlers", () => {
       "activity.updated": ["activities"],
       "activity.deleted": ["activities"],
       "activity.tracked": ["activities"],
+      "note.created": ["notes"],
+      "note.updated": ["notes"],
+      "note.deleted": ["notes"],
       "tag.created": ["tags"],
       "tag.updated": ["tags"],
       "tag.deleted": ["tags"],
@@ -211,6 +217,7 @@ describe("module combinations: schema, endpoints and events agree with the toggl
     companies: "crmCreateCompany",
     deals: "crmCreateDeal",
     activities: "crmCreateActivity",
+    notes: "crmCreateNote",
     tags: "crmCreateTag",
   } as const;
 
@@ -227,9 +234,20 @@ describe("module combinations: schema, endpoints and events agree with the toggl
     const keys = Object.keys(plugin.endpoints);
     for (const id of toggles) {
       expect(table[id] in plugin.schema, `${id} table`).toBe(modules[id]);
-      if (id === "notes") expect(keys.some((key) => /Note/.test(key))).toBe(false);
-      else expect(keys.includes(endpoint[id]), `${id} endpoint`).toBe(modules[id]);
+      expect(keys.includes(endpoint[id]), `${id} endpoint`).toBe(modules[id]);
     }
+    // Every note endpoint follows the notes toggle, and nothing else.
+    const noteKeys = [
+      "crmCreateNote",
+      "crmGetNote",
+      "crmListNotes",
+      "crmUpdateNote",
+      "crmDeleteNote",
+    ];
+    expect(
+      keys.filter((key) => /Note/.test(key)),
+      "note endpoints",
+    ).toEqual(modules.notes ? noteKeys : []);
     // Server-only tracking is part of the activities module.
     expect(keys.includes("crmTrackActivity"), "tracking endpoint").toBe(modules.activities);
     for (const [event, source] of Object.entries(CRM_EVENT_SOURCES)) {

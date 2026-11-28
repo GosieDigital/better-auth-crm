@@ -123,24 +123,24 @@ All errors are `APIError.from(status, CRM_ERROR_CODES.X)`; clients match on
 `error.code`. Messages are fixed strings: they never contain ids, names or
 other record data.
 
-| Situation                                               | Status | Code                                                                                                  |
-| ------------------------------------------------------- | ------ | ----------------------------------------------------------------------------------------------------- |
-| Schema validation failure                               | 400    | Better Auth's (`VALIDATION_ERROR`)                                                                    |
-| Invalid cursor                                          | 400    | `INVALID_CURSOR`                                                                                      |
-| Trusted call without / with a disallowed scope          | 400    | `INVALID_SCOPE`                                                                                       |
-| Unknown stage / disallowed transition                   | 400    | `INVALID_STAGE` / `INVALID_TRANSITION`                                                                |
-| Pipeline mismatch / unconfigured                        | 400    | `PIPELINE_MISMATCH` / `PIPELINE_NOT_CONFIGURED`                                                       |
-| Referenced record missing or inaccessible               | 400    | `INVALID_REFERENCE`                                                                                   |
-| No session                                              | 401    | `UNAUTHORIZED` (Better Auth's `sessionMiddleware` answers first)                                      |
-| Scope resolver returned no scope                        | 403    | `SCOPE_NOT_RESOLVED`                                                                                  |
-| Policy denies a create, collection or extra action      | 403    | `FORBIDDEN`                                                                                           |
-| Id-addressed record missing, out of scope **or** denied | 404    | `CONTACT_NOT_FOUND` / `COMPANY_NOT_FOUND` / `DEAL_NOT_FOUND` / `ACTIVITY_NOT_FOUND` / `TAG_NOT_FOUND` |
-| Relationship already exists                             | 409    | `DUPLICATE_RELATIONSHIP`                                                                              |
-| Tag name already used in the scope (case-insensitive)   | 409    | `DUPLICATE_TAG`                                                                                       |
-| Lifecycle stage changed between the check and the write | 409    | `STAGE_CONFLICT`                                                                                      |
-| Task status changed between the check and the write     | 409    | `STATUS_CONFLICT`                                                                                     |
-| `status` / `dueAt` on a non-task activity               | 400    | `TASK_ONLY_FIELD`                                                                                     |
-| Unexpected failure                                      | 500    | none: not caught; Better Auth logs it and returns a generic error                                     |
+| Situation                                               | Status | Code                                                                                                                     |
+| ------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------ |
+| Schema validation failure                               | 400    | Better Auth's (`VALIDATION_ERROR`)                                                                                       |
+| Invalid cursor                                          | 400    | `INVALID_CURSOR`                                                                                                         |
+| Trusted call without / with a disallowed scope          | 400    | `INVALID_SCOPE`                                                                                                          |
+| Unknown stage / disallowed transition                   | 400    | `INVALID_STAGE` / `INVALID_TRANSITION`                                                                                   |
+| Pipeline mismatch / unconfigured                        | 400    | `PIPELINE_MISMATCH` / `PIPELINE_NOT_CONFIGURED`                                                                          |
+| Referenced record missing or inaccessible               | 400    | `INVALID_REFERENCE`                                                                                                      |
+| No session                                              | 401    | `UNAUTHORIZED` (Better Auth's `sessionMiddleware` answers first)                                                         |
+| Scope resolver returned no scope                        | 403    | `SCOPE_NOT_RESOLVED`                                                                                                     |
+| Policy denies a create, collection or extra action      | 403    | `FORBIDDEN`                                                                                                              |
+| Id-addressed record missing, out of scope **or** denied | 404    | `CONTACT_NOT_FOUND` / `COMPANY_NOT_FOUND` / `DEAL_NOT_FOUND` / `ACTIVITY_NOT_FOUND` / `NOTE_NOT_FOUND` / `TAG_NOT_FOUND` |
+| Relationship already exists                             | 409    | `DUPLICATE_RELATIONSHIP`                                                                                                 |
+| Tag name already used in the scope (case-insensitive)   | 409    | `DUPLICATE_TAG`                                                                                                          |
+| Lifecycle stage changed between the check and the write | 409    | `STAGE_CONFLICT`                                                                                                         |
+| Task status changed between the check and the write     | 409    | `STATUS_CONFLICT`                                                                                                        |
+| `status` / `dueAt` on a non-task activity               | 400    | `TASK_ONLY_FIELD`                                                                                                        |
+| Unexpected failure                                      | 500    | none: not caught; Better Auth logs it and returns a generic error                                                        |
 
 Add new codes to `core/errors.ts` in the PR that first throws them.
 

@@ -23,6 +23,11 @@ import { createAccessControl } from "better-auth/plugins/access";
  * `activity:*` governs activity records (calls, meetings, emails, tasks);
  * `activity:assign` sets or clears their `ownerUserId`. Linking an activity
  * to a contact, company or deal also needs `<entity>:read` on that record.
+ * `note:*` governs notes (ADR 0030); `note:read`, `note:update` and
+ * `note:delete` see the note's `authorUserId`. Adding a note also needs
+ * `<entity>:read` on its contact, company or deal — for every note
+ * operation, so notes are visible only where their record is — and listing
+ * a record's notes needs `note:list` and `<entity>:read` on that record.
  * `tag:*` governs the scope's shared tags; `tag:assign` (checked against the
  * tag) adds or removes a tag on a record, together with `<entity>:update` on
  * that record. Listing a record's tags needs `<entity>:read` and `tag:list`;
@@ -36,7 +41,7 @@ export const crmStatements = {
   company: ["read", "list", "create", "update", "delete", "assign"],
   deal: ["read", "list", "create", "update", "delete", "assign"],
   activity: ["read", "list", "create", "update", "delete", "assign"],
-  note: ["read", "create", "update", "delete"],
+  note: ["read", "list", "create", "update", "delete"],
   tag: ["read", "list", "create", "update", "delete", "assign"],
 } as const;
 

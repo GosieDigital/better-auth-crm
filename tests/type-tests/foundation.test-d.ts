@@ -19,9 +19,11 @@ import { crmAccessProbe } from "../helpers/access-probe";
 
 describe("CRM API foundation types", () => {
   it("exposes list actions alongside read actions", () => {
-    expectTypeOf<"contact:list" | "company:list" | "deal:list">().toExtend<CrmAction>();
-    // @ts-expect-error notes are listed through their subject, there is no note:list
-    expectTypeOf<"note:list">().toExtend<CrmAction>();
+    expectTypeOf<
+      "contact:list" | "company:list" | "deal:list" | "activity:list" | "note:list" | "tag:list"
+    >().toExtend<CrmAction>();
+    // @ts-expect-error there is no note:assign (notes have an author, not an owner)
+    expectTypeOf<"note:assign">().toExtend<CrmAction>();
   });
 
   it("lets policies return booleans or a list constraint", () => {

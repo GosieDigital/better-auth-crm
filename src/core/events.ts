@@ -2,6 +2,7 @@ import type { CrmActivity, CrmActivityRecord } from "../modules/activities/types
 import type { CrmCompany } from "../modules/companies/types";
 import type { CrmContact } from "../modules/contacts/types";
 import type { CrmDeal } from "../modules/deals/types";
+import type { CrmNote } from "../modules/notes/types";
 import type { CrmTag, CrmTaggableType } from "../modules/tags/types";
 import type {
   CompanyStageOf,
@@ -39,12 +40,12 @@ export type LifecycleStageChangedEvent<M> = {
  * `company.deleted`, `deal.created`, `deal.updated`, `deal.deleted`,
  * `deal.contactLinked`, `deal.contactUnlinked`, `deal.won`, `deal.lost`,
  * `activity.created`, `activity.updated`, `activity.deleted`,
- * `activity.tracked`, `tag.created`,
- * `tag.updated`, `tag.deleted`, `tag.assigned`, `tag.unassigned` and
- * `lifecycle.stageChanged` (contacts, companies and deals) — every event in
- * this map is emitted by some endpoint. Events of planned capabilities (notes)
- * are added together with the code that emits them, so a
- * handler can never be registered for an event that cannot fire. Payloads stay
+ * `activity.tracked`, `note.created`, `note.updated`, `note.deleted`,
+ * `tag.created`, `tag.updated`, `tag.deleted`, `tag.assigned`,
+ * `tag.unassigned` and `lifecycle.stageChanged` (contacts, companies and
+ * deals) — every event in this map is emitted by some endpoint. Events of
+ * planned capabilities are added together with the code that emits them, so
+ * a handler can never be registered for an event that cannot fire. Payloads stay
  * serializable so they can later be written to an outbox.
  */
 export interface CrmEventMap<M = LifecycleModelsInput> {
@@ -89,6 +90,16 @@ export interface CrmEventMap<M = LifecycleModelsInput> {
    * Not emitted for the CRM's own (`crm.`) timeline entries.
    */
   "activity.tracked": { activity: CrmActivity };
+  /** A note was added to a contact, company or deal. */
+  "note.created": { note: CrmNote };
+  /** `changes` lists the names of the fields that changed (only `content` today), never their values. */
+  "note.updated": { note: CrmNote; changes: string[] };
+  /**
+   * Only ids: the note no longer exists. Not emitted when a note is removed
+   * together with its contact, company or deal (that record's own
+   * `*.deleted` event covers it).
+   */
+  "note.deleted": { noteId: string; scopeId: string };
   "tag.created": { tag: CrmTag };
   /** `changes` lists the names of the fields that changed, never their values. */
   "tag.updated": { tag: CrmTag; changes: string[] };
@@ -147,6 +158,9 @@ export const CRM_EVENT_SOURCES = {
   "activity.updated": ["activities"],
   "activity.deleted": ["activities"],
   "activity.tracked": ["activities"],
+  "note.created": ["notes"],
+  "note.updated": ["notes"],
+  "note.deleted": ["notes"],
   "tag.created": ["tags"],
   "tag.updated": ["tags"],
   "tag.deleted": ["tags"],

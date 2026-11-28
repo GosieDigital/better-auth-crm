@@ -59,6 +59,13 @@ export const CRM_LIST_CONSTRAINT_FIELDS: {
     { field: "companyId", module: "companies" },
     { field: "dealId", module: "deals" },
   ],
+  note: [
+    { field: "id" },
+    { field: "authorUserId" },
+    { field: "contactId", module: "contacts" },
+    { field: "companyId", module: "companies" },
+    { field: "dealId", module: "deals" },
+  ],
   tag: [{ field: "id" }],
 };
 

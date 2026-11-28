@@ -132,8 +132,10 @@ See [activities.md](activities.md) and [ADR 0023](../adr/0023-activities-api.md)
 
 ### `crmNote` (notes)
 
-scopeId, contactId † / companyId † / dealId †, authorUserId?, content
-(≤ 10,000 characters), timestamps.
+scopeId, contactId † / companyId † / dealId † (exactly one, `cascade`),
+authorUserId? (`set null`), content (≤ 10,000 characters), timestamps.
+Indexes: (subjectId, createdAt) per enabled subject. See [notes.md](notes.md)
+and [ADR 0030](../adr/0030-notes-api.md).
 
 ### Tags
 

@@ -1,11 +1,13 @@
 # API design (proposed)
 
 > **Status:** Proposal. Implemented so far: plugin registration,
-> configuration, the client plugin, and the Contacts, Companies and Deals
-> HTTP APIs ([contacts.md](../architecture/contacts.md),
+> configuration, the client plugin, and the Contacts, Companies, Deals,
+> Activities, Notes and Tags HTTP APIs ([contacts.md](../architecture/contacts.md),
 > [companies.md](../architecture/companies.md),
-> [deals.md](../architecture/deals.md#api)). Examples marked ⏳ are design
-> targets.
+> [deals.md](../architecture/deals.md#api),
+> [activities.md](../architecture/activities.md),
+> [notes.md](../architecture/notes.md), [tags.md](../architecture/tags.md)).
+> Examples marked ⏳ are design targets.
 
 ## Setup (✅ works today)
 
@@ -14,7 +16,6 @@ import { betterAuth } from "better-auth";
 import { crm } from "better-auth-crm";
 
 export const auth = betterAuth({
-  // `notes: true` only adds the crmNote table today; the notes API below is proposed.
   plugins: [crm({ contacts: true, activities: true, notes: true, tags: true })],
 });
 ```
@@ -76,6 +77,11 @@ The resulting conventions are:
 | `crmUpdateActivity`    | http        | `{ activityId, …fields }` except type; `null` clears; status sets/clears `completedAt` (`activity:update`, `activity:assign` for owner changes)                                                                              |
 | `crmDeleteActivity`    | http        | `{ activityId }` (`activity:delete`); linked records untouched                                                                                                                                                               |
 | `crmListTimeline`      | http        | query `{ contactId \| companyId \| dealId (exactly one), type?, limit?, cursor? }`; timeline entries newest first (`<entity>:read` on the subject; [activities.md](../architecture/activities.md#timeline))                  |
+| `crmCreateNote`        | http        | `{ contactId \| companyId \| dealId (exactly one), content }`; author = caller (`note:create` + `<entity>:read` on the subject; [notes.md](../architecture/notes.md))                                                        |
+| `crmGetNote`           | http        | query `{ noteId }` (`note:read` + `<entity>:read` on its subject)                                                                                                                                                            |
+| `crmListNotes`         | http        | query `{ contactId \| companyId \| dealId (exactly one), limit?, cursor? }`; newest first (`note:list` + `<entity>:read` on the subject)                                                                                     |
+| `crmUpdateNote`        | http        | `{ noteId, content }`; subject and author never change (`note:update` + subject read)                                                                                                                                        |
+| `crmDeleteNote`        | http        | `{ noteId }` (`note:delete` + subject read); the record is untouched                                                                                                                                                         |
 | `crmTrackActivity`     | server-only | `{ scopeId?, contactId \| companyId \| dealId, type, properties?, occurredAt?, actorUserId? }`; timeline entry; no route, no client method, no policy ([ADR 0028](../adr/0028-server-only-activity-tracking.md))             |
 
 HTTP endpoints never accept a scope: it is resolved server-side
@@ -108,23 +114,28 @@ Errors: `400 VALIDATION_ERROR` (input), `400 INVALID_SCOPE` (scope),
 `400 INVALID_REFERENCE` (subject or actor). Details:
 [activities.md](../architecture/activities.md#server-only-tracking-crmtrackactivity).
 
-## Proposed endpoints ⏳
+### Notes ✅
 
 ```ts
 // HTTP (session + authorize): also callable server-side with headers
-await auth.api.crmAddNote({
+await auth.api.crmCreateNote({
   body: { contactId: "contact_123", content: "Interested in enterprise features" },
   headers,
 });
 
-// Client
+// Client (crmClient<M, { notes: true }>())
 await authClient.crm.note.create({ contactId: "contact_123", content: "…" });
 ```
 
-| Key                                                                                                                                                                | Path          | Method     | Surface | Action                                                                                 |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------- | ---------- | ------- | -------------------------------------------------------------------------------------- |
-| `crmAddNote` / `crmUpdateNote` / `crmDeleteNote` / `crmListNotes`                                                                                                  | `/crm/note/*` |            | http    | `note:*`                                                                               |
-| `crmCreateTag` / `crmGetTag` / `crmListTags` / `crmUpdateTag` / `crmDeleteTag`, `crmAssignTag` / `crmUnassignTag`, `crmListRecordTags` / `crmListTaggedRecords` ✅ | `/crm/tag/*`  | GET / POST | http    | `tag:*` + the record's `update` / `read` / `list` ([tags.md](../architecture/tags.md)) |
+The roadmap sketched the create key as `crmAddNote`; it is `crmCreateNote`
+so that the key's verb matches the path's action like every other endpoint
+([ADR 0030](../adr/0030-notes-api.md)).
+
+## Proposed endpoints ⏳
+
+| Key                                                                                                                                                                | Path         | Method     | Surface | Action                                                                                 |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------ | ---------- | ------- | -------------------------------------------------------------------------------------- |
+| `crmCreateTag` / `crmGetTag` / `crmListTags` / `crmUpdateTag` / `crmDeleteTag`, `crmAssignTag` / `crmUnassignTag`, `crmListRecordTags` / `crmListTaggedRecords` ✅ | `/crm/tag/*` | GET / POST | http    | `tag:*` + the record's `update` / `read` / `list` ([tags.md](../architecture/tags.md)) |
 
 ## Conventions
 
