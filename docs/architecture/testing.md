@@ -26,7 +26,7 @@ All tests run with **Vitest**. Type tests use Vitest's built-in
 | Tags API              | `tags.test.ts` on SQLite **and** the memory adapter (CRUD, name normalization and case-insensitive uniqueness, validation, HTTP, assignments on all four record types, idempotency, both list directions, deletion of tags and records, missing/other-scope/unauthorized references, default-deny, roles, protected tags, scope isolation, deterministic interleavings for deleted tags and records, duplicate assignments and duplicate names), `unit/tags.test.ts` (slugs, schemas, unique-index violations resolved through a stub adapter), `tags.test-d.ts`, generic integrity checks in `relationships.test.ts` | ✅                                                        |
 | Scope isolation       | Operating models: `tenancy.test.ts` (single-tenant, custom multi-tenant without organizations, organization resolver). Foundation: `access.test.ts`, `scope.test.ts` (resolver denial, client-selected scope, organization scope, cross-scope lookups/lists/relations). Per endpoint: `contacts.test.ts`, `companies.test.ts`, `deals.test.ts`, `activities.test.ts`, `tags.test.ts`; required with each new endpoint ([multi-tenancy.md](multi-tenancy.md))                                                                                                                                                          | ✅                                                        |
 | Scope membership      | User references (owners, linked users) must belong to the scope: `scope-membership.test.ts` on SQLite and memory — every write path with the real organization plugin, custom scopes with/without `isUserInScope`, write-boundary re-check, identical errors, cleanup, attribution, single-tenant compatibility; `unit/scope-membership.test.ts`; `foundation.test-d.ts` ([ADR 0026](../adr/0026-scope-membership-of-user-references.md))                                                                                                                                                                             | ✅                                                        |
-| Adapter compatibility | `CRM_TEST_ADAPTERS` matrix; full suite on PostgreSQL 16 in CI                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | ✅ sqlite; PostgreSQL 16 in CI. MySQL and MongoDB opt-in. |
+| Adapter compatibility | `CRM_TEST_ADAPTERS` matrix; full suite on PostgreSQL 16 and MySQL 8.4 in CI; `database-portability.test.ts` (stored date range, collation-dependent tag identity, tag paging) on every database and the memory adapter                                                                                                                                                                                                                                                                                                                                                                                                | ✅ SQLite; PostgreSQL 16, MySQL 8.4 in CI; MongoDB opt-in |
 | Type inference        | `plugin.test-d.ts`, `lifecycle.test-d.ts` (stage unions, config errors, transitions, events), `deals.test-d.ts` (`auth.api` and client inputs/results, no endpoint leakage)                                                                                                                                                                                                                                                                                                                                                                                                                                           | ✅                                                        |
 | Better Auth versions  | `scripts/compat.sh`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | ✅ 1.6.0, 1.6.35, 1.7.0, 1.7.28, 1.8.0-beta.11            |
 
@@ -105,7 +105,37 @@ CRM_TEST_ADAPTERS=postgres pnpm test
   when its file finishes. Parallel test files peak near PostgreSQL's default of
   100 connections, so the limit is raised.
 
-MySQL and MongoDB are supported by the helper but are not run in CI.
+### MySQL
+
+CI runs the full suite on **MySQL 8.4** (LTS, official `mysql:8.4` image) in
+the job `MySQL 8.4 (full test suite)`, mirroring the PostgreSQL job: pinned
+Better Auth devDependency, `max_connections=300`, a TCP health check, the
+server's default `utf8mb4_0900_ai_ci` collation and REPEATABLE READ
+isolation. It fails unless the run created more than 100 databases and
+committed more than 1000 transactions.
+
+```sh
+docker run --rm -d --name crm-mysql -p 3306:3306 \
+  -e MYSQL_ROOT_PASSWORD=root_password mysql:8.4 --max-connections=300
+CRM_TEST_ADAPTERS=mysql pnpm test
+```
+
+- **Driver:** `mysql2` is a devDependency, like `pg`.
+- **Connection settings** are fixed by Better Auth's test utilities:
+  `mysql://root:root_password@127.0.0.1:3306`. Test-only credentials.
+- **Isolation:** each test instance creates its own database
+  (`ba_test_<uuid>`), dropped when its file finishes. Better Auth 1.6's test
+  utilities share one `better_auth` database (user `user`/`password`) and
+  cannot isolate parallel files, so 1.6 + MySQL is not run (see
+  [better-auth-compatibility.md](better-auth-compatibility.md#mysql)).
+- **Transactions:** enabled as for PostgreSQL (`createCrmTestInstance`).
+- **Runtime:** about 2.5 minutes locally, in a job that runs in parallel with
+  the others.
+
+What the MySQL run found, and the MySQL behavior the CRM depends on, is in
+[better-auth-compatibility.md › MySQL](better-auth-compatibility.md#mysql).
+
+MongoDB is supported by the helper but is not run in CI.
 
 ## Conventions
 

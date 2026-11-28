@@ -193,7 +193,8 @@ in-transaction check:
 | MongoDB (no migrations) | best effort, on every Better Auth version                                |
 | Memory adapter          | best effort (one process, no transaction isolation; for tests)           |
 
-Only SQLite and the memory adapter are tested.
+Tested on SQLite, the memory adapter, and in CI on PostgreSQL 16 and MySQL 8.4
+(Better Auth 1.7, unique indexes present).
 
 ## Errors
 
@@ -236,5 +237,14 @@ Tag writes add no timeline entries.
   endpoints needs either a join, which Better Auth's adapter interface does
   not offer portably, or an unbounded `id in (…)` (ADR 0024).
 - Offset cursors: rows can shift between pages under concurrent writes.
-- Tested on SQLite (foreign keys enforced) and the memory adapter. Postgres,
-  MySQL and MongoDB were not tested.
+- **MySQL compares slugs without accents.** The slug is compared by the
+  database (lookup and unique index). MySQL's default collation
+  (`utf8mb4_0900_ai_ci`) ignores accents and treats `ß` as `ss`, so on MySQL
+  `Café` and `Cafe`, or `Straße` and `strasse`, are the same tag: the second
+  gets `409 DUPLICATE_TAG`, and `crmListTags({ name: "cafe" })` finds `Café`.
+  SQLite and PostgreSQL keep them apart. A database or `slug` column with an
+  accent-sensitive collation (for example `utf8mb4_0900_as_ci`) restores the
+  behavior of the other databases; it is not tested.
+  (`tests/integration/database-portability.test.ts`.)
+- Tested on SQLite (foreign keys enforced) and the memory adapter, and in CI
+  on PostgreSQL 16 and MySQL 8.4. MongoDB was not tested.

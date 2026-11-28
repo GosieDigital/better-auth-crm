@@ -106,13 +106,13 @@ or upgrade to 1.7.
 
 ## What each run verifies
 
-| Check                                                                                               | Where                                                                                                                                                                                                                  |
-| --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Plugin registration, `hasPlugin`, `$ERROR_CODES` merge, init-time dependency errors                 | `tests/integration/plugin.test.ts`                                                                                                                                                                                     |
-| Schema registration and migrations, adapter round-trips, uniqueness                                 | `tests/integration/schema.test.ts`                                                                                                                                                                                     |
-| Endpoint behavior through `auth.api` and `auth.handler` (contacts, companies, deals, relationships) | `tests/integration/*.test.ts`                                                                                                                                                                                          |
-| Type inference against that version's `.d.ts` (server plugin, `auth.api`, `$Infer`, client plugin)  | `tests/type-tests/*.test-d.ts` + `tsc` over `src`, `tests`, `examples`                                                                                                                                                 |
-| Database adapters                                                                                   | SQLite in the matrix. The full suite also runs on PostgreSQL 16 in CI with the pinned Better Auth version ([testing.md](testing.md#postgresql)). MySQL/MongoDB are opt-in (`CRM_TEST_ADAPTERS`) and are not run in CI. |
+| Check                                                                                               | Where                                                                                                                                                                                                                                         |
+| --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Plugin registration, `hasPlugin`, `$ERROR_CODES` merge, init-time dependency errors                 | `tests/integration/plugin.test.ts`                                                                                                                                                                                                            |
+| Schema registration and migrations, adapter round-trips, uniqueness                                 | `tests/integration/schema.test.ts`                                                                                                                                                                                                            |
+| Endpoint behavior through `auth.api` and `auth.handler` (contacts, companies, deals, relationships) | `tests/integration/*.test.ts`                                                                                                                                                                                                                 |
+| Type inference against that version's `.d.ts` (server plugin, `auth.api`, `$Infer`, client plugin)  | `tests/type-tests/*.test-d.ts` + `tsc` over `src`, `tests`, `examples`                                                                                                                                                                        |
+| Database adapters                                                                                   | SQLite in the matrix. The full suite also runs on PostgreSQL 16 and MySQL 8.4 in CI with the pinned Better Auth version ([testing.md](testing.md#postgresql), [MySQL](#mysql)). MongoDB is opt-in (`CRM_TEST_ADAPTERS`) and is not run in CI. |
 
 ## Transactions
 
@@ -153,10 +153,50 @@ database already has CRM tables and a newly enabled module adds a table plus a
 column on an existing table that references it (for example `companies: true`
 after contacts: `crmContact.companyId` → `crmCompany`), PostgreSQL rejects the
 `ALTER TABLE` with `relation "crmCompany" does not exist`, and re-running fails
-the same way. SQLite does not check the target and is not affected.
+the same way. SQLite does not check the target and is not affected. MySQL is
+not affected either, because Better Auth creates no foreign keys there (see
+[MySQL](#mysql)); verified with Better Auth 1.7.28 on MySQL 8.4.
 Workaround: `npx @better-auth/cli generate` and run the `CREATE TABLE`
 statements before the `ALTER TABLE … ADD COLUMN` statements. Verified on
 PostgreSQL 16; a subsequent `migrate` then has nothing left to do.
+
+## MySQL
+
+Verified on **MySQL 8.4.13** with Better Auth 1.7.28 (the pinned
+devDependency): the full suite passes, and CI runs it on every PR
+([testing.md](testing.md#mysql)). MySQL behaves differently from SQLite and
+PostgreSQL in these ways:
+
+- **No foreign keys.** Better Auth's migration declares references inline
+  (`col REFERENCES …`), which MySQL parses and ignores, so neither Better
+  Auth's nor the CRM's tables get foreign keys. The CRM does not rely on them:
+  references are checked in the write transaction and declared `onDelete`
+  actions run in code, the path the memory-adapter suites also cover
+  ([relationships.md](relationships.md)). Rows written outside the CRM are not
+  checked by the database.
+- **Dates are `timestamp(3)`.** Milliseconds are kept, but only 1970 to
+  2038-01-19 fits. The CRM rejects stored dates outside
+  `1970-01-02T00:00:00.000Z … 2038-01-18T00:00:00.000Z` with `400` on every
+  database; before, MySQL failed with a database error (500). `mysql2`
+  converts dates in the Node process's local time zone by default; the range
+  holds for any offset (tested with TZ from UTC−12 to UTC+14). Run Node in UTC
+  or set `timezone: "Z"` on the pool if rows are also read outside the CRM.
+- **Collation.** The default `utf8mb4_0900_ai_ci` compares strings without
+  case and accents (`é` = `e`, `ß` = `ss`). Contact emails are stored
+  lowercase, so nothing changes there. Tag names that differ only in accents
+  are the same tag on MySQL ([tags.md › Limits](tags.md#limits)). Keyset
+  pagination stays consistent because the database both sorts and compares.
+- **Compare-and-set.** Better Auth 1.7.28's MySQL adapter returns `null` when a
+  conditional `update` matched nothing; the CRM's content check
+  (`src/core/compare-and-set.ts`) is not needed there but stays for 1.6.
+  The deterministic race tests (deal stages, lifecycles, task status) pass.
+
+**Not verified:** Better Auth 1.6 on MySQL. Its test utilities share one
+`better_auth` database between instances, so the suite cannot run there
+isolated; a run of the compare-and-set suite alone on 1.6.35 timed out without
+a determined cause. The 1.6-specific handling (an `update` that re-selects by
+id) therefore remains untested, and so do the 1.6 + MySQL limits in
+[deals.md](deals.md#api) and [activities.md](activities.md).
 
 ## Running the matrix
 

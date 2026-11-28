@@ -213,10 +213,12 @@ all (at most 1000) rows of the parent, are paged the same way.
 - A walk across a change of the caller's list constraint (unconstrained ↔
   constrained) keeps the order of the sort field but may order tied rows
   differently (database collation vs. JavaScript).
-- Tested on SQLite, PostgreSQL 16 (in CI) and the memory adapter. MySQL and
-  MongoDB are not tested; MySQL's default case-insensitive collation treats
-  ids that differ only in case as equal (random 32-character ids make that
-  practically impossible within one group of equal sort values).
+- Tested on SQLite, PostgreSQL 16 and MySQL 8.4 (both in CI) and the memory
+  adapter. MongoDB is not tested. MySQL's default collation compares strings
+  without case and accents; the order stays consistent because the database
+  both sorts and compares, but ids that differ only in case count as equal
+  (random 32-character ids make that practically impossible within one
+  group of equal sort values).
 
 ## 6. Filtering
 

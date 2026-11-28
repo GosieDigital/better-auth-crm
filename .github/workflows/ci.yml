@@ -85,6 +85,62 @@ jobs:
         if: failure()
         run: docker logs crm-postgres 2>&1 | tail -100
 
+  mysql:
+    # The full test suite with every database-backed suite on MySQL 8.4 LTS
+    # (CRM_TEST_ADAPTERS=mysql; memory-adapter suites run as well). Mirrors
+    # the PostgreSQL job: pinned Better Auth devDependency, whose test
+    # utilities give each instance its own database. See
+    # docs/architecture/testing.md.
+    name: MySQL 8.4 (full test suite)
+    runs-on: ubuntu-latest
+    env:
+      CRM_TEST_ADAPTERS: mysql
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Not a `services:` container: those cannot take server arguments.
+      # max_connections: every test instance opens its own pool. The root
+      # password is the fixed test-only value Better Auth's getTestInstance
+      # connects with. The health check uses TCP: the image's temporary
+      # initialization server listens on the socket only, so a TCP ping
+      # succeeds only once the real server is up.
+      - name: Start MySQL 8.4
+        run: |
+          docker run --detach --name crm-mysql \
+            --env MYSQL_ROOT_PASSWORD=root_password --publish 3306:3306 \
+            --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -proot_password --silent" \
+            --health-interval 2s --health-timeout 5s --health-retries 60 \
+            mysql:8.4 --max-connections=300
+          for _ in $(seq 1 120); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' crm-mysql)" = healthy ] && break
+            sleep 1
+          done
+          docker inspect -f '{{.State.Health.Status}}' crm-mysql | grep -qx healthy
+          docker exec crm-mysql mysql -uroot -proot_password -Nse \
+            "select version(), @@collation_server, @@transaction_isolation"
+      - run: pnpm test
+      # Fails if the suite did not actually use the database (for example a
+      # lost CRM_TEST_ADAPTERS would silently fall back to SQLite). Every test
+      # instance creates its own database.
+      - name: Verify the suite ran on MySQL
+        run: |
+          status() {
+            docker exec crm-mysql mysql -uroot -proot_password -Nse \
+              "show global status like '$1'" | cut -f2
+          }
+          databases=$(status Com_create_db)
+          commits=$(status Com_commit)
+          echo "MySQL databases created: $databases, transactions committed: $commits" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$databases" -gt 100 ] && [ "$commits" -gt 1000 ]
+      - name: MySQL logs
+        if: failure()
+        run: docker logs crm-mysql 2>&1 | tail -100
+
   better-auth-compat:
     # Full typecheck + test suite against each supported Better Auth series.
     # See docs/architecture/better-auth-compatibility.md.

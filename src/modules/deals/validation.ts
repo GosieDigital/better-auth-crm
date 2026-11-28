@@ -1,7 +1,12 @@
 import * as z from "zod";
 import type { ResolvedLifecycle } from "../../core/lifecycle/configuration";
 import { stageSchema } from "../../core/lifecycle/validation";
-import { dateInputSchema, idSchema, paginationSchema } from "../../validation/primitives";
+import {
+  dateInputSchema,
+  idSchema,
+  paginationSchema,
+  storedDate,
+} from "../../validation/primitives";
 
 export const dealNameSchema = z.string().trim().min(1).max(200);
 /** Integer minor units; avoids floating-point money across adapters. */
@@ -12,13 +17,16 @@ export const dealDescriptionSchema = z.string().max(10_000);
 /**
  * `Date` (server calls) or an ISO 8601 date (`2027-03-31`) / date-time string
  * (JSON bodies carry dates as strings). No coercion: `null`, numbers and
- * booleans are rejected rather than turned into 1970-01-01.
+ * booleans are rejected rather than turned into 1970-01-01. Limited to
+ * `CRM_STORED_DATE_RANGE`.
  */
-export const dealDateSchema = z.union([
-  z.date(),
-  z.iso.date().transform((value) => new Date(value)),
-  z.iso.datetime({ offset: true }).transform((value) => new Date(value)),
-]);
+export const dealDateSchema = storedDate(
+  z.union([
+    z.date(),
+    z.iso.date().transform((value) => new Date(value)),
+    z.iso.datetime({ offset: true }).transform((value) => new Date(value)),
+  ]),
+);
 export const dealContactRoleSchema = z.string().trim().min(1).max(100);
 export const dealStatusSchema = z.enum(["open", "won", "lost"]);
 
