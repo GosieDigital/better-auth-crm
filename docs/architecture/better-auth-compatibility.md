@@ -179,15 +179,27 @@ PostgreSQL in these ways:
   `1970-01-02T00:00:00.000Z … 2038-01-18T00:00:00.000Z` with `400` on every
   database; before, MySQL failed with a database error (500). `mysql2`
   converts dates in the Node process's local time zone by default; the range
-  holds for any offset (tested with TZ from UTC−12 to UTC+14). Run Node in UTC
-  or set `timezone: "Z"` on the pool if rows are also read outside the CRM.
+  holds for any offset (tested with TZ from UTC−12 to UTC+14).
+- **Time zone: set `timezone: "Z"` on the `mysql2` pool** (or run Node in
+  UTC). With the default `"local"` and a Node time zone that observes
+  daylight saving time, two instants in the hour the clocks fall back are sent
+  as the same local time and read back as one of them: on MySQL 8.4 with
+  `TZ=Europe/Berlin`, an `occurredAt` of `2026-10-25T01:30Z` came back as
+  `00:30Z`. This affects every date column, Better Auth's own included, and the
+  CRM cannot change the application's pool. With `timezone: "Z"` both values
+  round-trip exactly (verified with the server's default UTC time zone). CI
+  runs in UTC.
 - **Collation.** The default `utf8mb4_0900_ai_ci` compares strings without
   case and accents (`é` = `e`, `ß` = `ss`). Contact emails are stored
   lowercase, so nothing changes there. Tag names that differ only in accents
   are the same tag on MySQL ([tags.md › Limits](tags.md#limits)). Keyset
-  pagination stays consistent because the database both sorts and compares.
+  pagination stays consistent: the database both sorts and compares, and the
+  only string sort key (tag `slug`) cannot hold two collation-equal values in
+  one scope (unique index, or the service check on Better Auth 1.6).
 - **Compare-and-set.** Better Auth 1.7.28's MySQL adapter returns `null` when a
-  conditional `update` matched nothing; the CRM's content check
+  conditional `update` matched nothing. It reads the matched-row count, which
+  depends on `mysql2`'s default `FOUND_ROWS` connection flag; do not remove
+  that flag. The CRM's content check
   (`src/core/compare-and-set.ts`) is not needed there but stays for 1.6.
   The deterministic race tests (deal stages, lifecycles, task status) pass.
 

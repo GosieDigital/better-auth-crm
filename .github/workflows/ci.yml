@@ -111,6 +111,7 @@ jobs:
       # succeeds only once the real server is up.
       - name: Start MySQL 8.4
         run: |
+          set -o pipefail
           docker run --detach --name crm-mysql \
             --env MYSQL_ROOT_PASSWORD=root_password --publish 3306:3306 \
             --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -proot_password --silent" \
@@ -122,7 +123,8 @@ jobs:
           done
           docker inspect -f '{{.State.Health.Status}}' crm-mysql | grep -qx healthy
           docker exec crm-mysql mysql -uroot -proot_password -Nse \
-            "select version(), @@collation_server, @@transaction_isolation"
+            "select version(), @@collation_server, @@transaction_isolation, @@time_zone" |
+            sed 's/^/MySQL: /' | tee -a "$GITHUB_STEP_SUMMARY"
       - run: pnpm test
       # Fails if the suite did not actually use the database (for example a
       # lost CRM_TEST_ADAPTERS would silently fall back to SQLite). Every test

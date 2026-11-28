@@ -242,9 +242,10 @@ Tag writes add no timeline entries.
   (`utf8mb4_0900_ai_ci`) ignores accents and treats `ß` as `ss`, so on MySQL
   `Café` and `Cafe`, or `Straße` and `strasse`, are the same tag: the second
   gets `409 DUPLICATE_TAG`, and `crmListTags({ name: "cafe" })` finds `Café`.
-  SQLite and PostgreSQL keep them apart. A database or `slug` column with an
-  accent-sensitive collation (for example `utf8mb4_0900_as_ci`) restores the
-  behavior of the other databases; it is not tested.
+  SQLite and PostgreSQL keep them apart. Changing the `slug` column to the
+  binary collation `utf8mb4_bin` restores their behavior (slugs are already
+  normalized and lowercase, so names stay case-insensitive); verified on
+  MySQL 8.4. Better Auth's migration does not set it.
   (`tests/integration/database-portability.test.ts`.)
 - Tested on SQLite (foreign keys enforced) and the memory adapter, and in CI
   on PostgreSQL 16 and MySQL 8.4. MongoDB was not tested.

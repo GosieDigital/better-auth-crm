@@ -152,6 +152,12 @@ describe.each(getTestKinds())("stored dates on %s", (kind) => {
     // Nothing was written by the rejected calls.
     expect(await db.count({ model: CRM_MODELS.deal })).toBe(1);
     expect(await db.count({ model: CRM_MODELS.activityRecord })).toBe(1);
+    expect(
+      await db.count({
+        model: CRM_MODELS.activity,
+        where: [{ field: "type", value: "app.event" }],
+      }),
+    ).toBe(0);
     const unchanged = await api.crmGetDeal({ query: { dealId: deal.id }, headers });
     expect(unchanged.expectedCloseDate ?? null).toBeNull();
   });
