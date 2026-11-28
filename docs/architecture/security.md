@@ -103,6 +103,7 @@ not read. Every endpoint that returns records (or record ids) enforces both:
 | `crmListRecordTags`    | tags of a record   | `<entity>:read` on the record |
 | `crmListTaggedRecords` | records with a tag | `tag:read` on the tag         |
 | `crmListDealContacts`  | contacts of a deal | `deal:read` on the deal       |
+| `crmListContactDeals`  | deals of a contact | `contact:read` on the contact |
 
 For the listed type, the policy is asked `<type>:list` once, before any
 database read:

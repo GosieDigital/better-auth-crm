@@ -462,6 +462,60 @@ describe.each(getTestKinds())("deterministic pagination (%s)", (kind) => {
       }
     });
 
+    it("contact deals with tied link times, unrestricted and constrained, each once", async () => {
+      const contact = await w.api.crmCreateContact({
+        body: { firstName: "many deals", ownerUserId: rep.id },
+        headers: admin.headers,
+      });
+      const mine: string[] = [];
+      const every: string[] = [];
+      for (let index = 0; index < 20; index++) {
+        const owner = index % 2 ? rep.id : admin.id;
+        const deal = await w.api.crmCreateDeal({
+          body: { name: `cd${index}`, ownerUserId: owner },
+          headers: admin.headers,
+        });
+        every.push(deal.id);
+        if (owner === rep.id) mine.push(deal.id);
+        await w.api.crmLinkDealContact({
+          body: { dealId: deal.id, contactId: contact.id },
+          headers: admin.headers,
+        });
+      }
+      const rows = await w.db.findMany<{ id: string }>({
+        model: CRM_MODELS.dealContact,
+        where: [{ field: "contactId", value: contact.id }],
+        limit: 100,
+      });
+      expect(rows).toHaveLength(20);
+      await setTimestamps(
+        w.db,
+        CRM_MODELS.dealContact,
+        "createdAt",
+        rows.map((row) => row.id),
+        ALL_TIED,
+      );
+      for (const [user, expected] of [
+        [admin, every],
+        [rep, mine],
+      ] as const) {
+        for (const limit of [3, 7]) {
+          const page = await walk(
+            (query) =>
+              w.api.crmListContactDeals({
+                query: { ...query, contactId: contact.id },
+                headers: user.headers,
+              }),
+            limit,
+          );
+          expectEachOnce(
+            page.map((link) => link.dealId),
+            expected,
+          );
+        }
+      }
+    });
+
     it("tagged records with tied assignment times, unrestricted and constrained", async () => {
       const tag = await w.api.crmCreateTag({ body: { name: "tied" }, headers: admin.headers });
       const mine: string[] = [];

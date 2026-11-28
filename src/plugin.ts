@@ -22,7 +22,12 @@ import { type CrmCompanyEndpoints, createCompanyEndpoints } from "./modules/comp
 import type { CrmCompany } from "./modules/companies/types";
 import { type CrmContactEndpoints, createContactEndpoints } from "./modules/contacts/endpoints";
 import type { CrmContact } from "./modules/contacts/types";
-import { type CrmDealEndpoints, createDealEndpoints } from "./modules/deals/endpoints";
+import {
+  type CrmContactDealEndpoints,
+  type CrmDealEndpoints,
+  createContactDealEndpoints,
+  createDealEndpoints,
+} from "./modules/deals/endpoints";
 import type { CrmDeal } from "./modules/deals/types";
 import { type CrmNoteEndpoints, createNoteEndpoints } from "./modules/notes/endpoints";
 import type { CrmNote } from "./modules/notes/types";
@@ -34,7 +39,8 @@ import { type CrmTagEndpoints, createTagEndpoints } from "./modules/tags/endpoin
  * Company endpoints exist when companies are enabled (`Co = true`, the
  * `companies: true` overloads). Deal endpoints exist (at runtime and in the
  * type) only when at least one deal pipeline is configured — which
- * `resolveCrmOptions` requires whenever deals are enabled. Activity, tag and
+ * `resolveCrmOptions` requires whenever deals are enabled. The contact → deals
+ * read (`crmListContactDeals`) needs both: contacts and a pipeline. Activity, tag and
  * note endpoints exist when their module is enabled with a literal `true`
  * (`A = true`, `T = true`, `N = true`).
  */
@@ -48,6 +54,11 @@ export type CrmEndpoints<
 > = (C extends false ? EmptyObject : CrmContactEndpoints<M>) &
   (Co extends true ? CrmCompanyEndpoints<M> : EmptyObject) &
   ([PipelineOf<M>] extends [never] ? EmptyObject : CrmDealEndpoints<M>) &
+  (C extends false
+    ? EmptyObject
+    : [PipelineOf<M>] extends [never]
+      ? EmptyObject
+      : CrmContactDealEndpoints) &
   (A extends true ? CrmActivityEndpoints : EmptyObject) &
   (T extends true ? CrmTagEndpoints : EmptyObject) &
   (N extends true ? CrmNoteEndpoints : EmptyObject);
@@ -117,6 +128,9 @@ function createCrmPlugin(options: CrmOptions | undefined): CrmPlugin<LifecycleMo
     ...(resolved.modules.contacts ? createContactEndpoints(resolved) : {}),
     ...(resolved.modules.companies ? createCompanyEndpoints(resolved) : {}),
     ...(resolved.modules.deals ? createDealEndpoints(resolved) : {}),
+    ...(resolved.modules.contacts && resolved.modules.deals
+      ? createContactDealEndpoints(resolved)
+      : {}),
     ...(resolved.modules.activities ? createActivityEndpoints(resolved) : {}),
     ...(resolved.modules.tags ? createTagEndpoints(resolved) : {}),
     ...(resolved.modules.notes ? createNoteEndpoints(resolved) : {}),

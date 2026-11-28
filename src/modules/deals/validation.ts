@@ -125,3 +125,5 @@ export const unlinkDealContactInputSchema = z.object({
 });
 
 export const listDealContactsInputSchema = paginationSchema.extend({ dealId: idSchema });
+
+export const listContactDealsInputSchema = paginationSchema.extend({ contactId: idSchema });

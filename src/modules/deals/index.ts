@@ -19,6 +19,7 @@ export type {
   CrmDealContact,
   DealStatus,
   LinkDealContactInput,
+  ListContactDealsInput,
   ListDealContactsInput,
   ListDealsInput,
   MoveDealStageInput,

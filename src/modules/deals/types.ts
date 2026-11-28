@@ -139,3 +139,10 @@ export type ListDealContactsInput = {
   limit?: number | string;
   cursor?: string;
 };
+
+/** Query of `crmListContactDeals`. */
+export type ListContactDealsInput = {
+  contactId: string;
+  limit?: number | string;
+  cursor?: string;
+};
