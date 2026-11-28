@@ -1,8 +1,12 @@
 import type { CrmAuthorize } from "../permissions/authorize";
 import { CrmConfigurationError } from "./errors";
-import type { CrmEventHandlers } from "./events";
+import { CRM_EVENT_SOURCES, type CrmEventHandlers } from "./events";
 import { type ResolvedLifecycle, resolveLifecycle } from "./lifecycle/configuration";
-import type { LifecycleModelsInput, ValidateLifecycleModels } from "./lifecycle/types";
+import type {
+  LifecycleModelsInput,
+  StageOutcome,
+  ValidateLifecycleModels,
+} from "./lifecycle/types";
 import type { CrmModuleId } from "./module";
 import { type CrmScopeOptions, type ResolvedCrmScope, resolveScopeOptions } from "./scope";
 
@@ -23,8 +27,11 @@ export interface CrmLifecycleOptions<M = LifecycleModelsInput> {
    */
   models?: M & ValidateLifecycleModels<NoInfer<M>>;
   /**
-   * Record every stage change as a `crm.lifecycle.stage_changed` activity.
-   * Requires the activities module; ignored otherwise.
+   * Record every stage change as a `crm.lifecycle.stage_changed` timeline
+   * entry. Timeline entries are stored by the activities module: an explicit
+   * `true` without `activities: true` is a `CrmConfigurationError`. When the
+   * option is omitted it defaults to `true` with activities and has nothing
+   * to record without them.
    *
    * @default true
    */
@@ -72,7 +79,12 @@ export interface CrmOptions<M = LifecycleModelsInput> {
    * @default false
    */
   activities?: boolean;
-  /** Notes. Requires contacts, companies or deals. @default false */
+  /**
+   * Notes: **schema only for now.** Adds the `crmNote` table (removed with
+   * the contact, company or deal it belongs to) but no endpoints, events or
+   * service yet — the notes API is planned (README, Project status). Requires
+   * contacts, companies or deals. @default false
+   */
   notes?: boolean;
   /** Tags. Requires contacts, companies or deals. @default false */
   tags?: boolean;
@@ -98,7 +110,13 @@ export interface CrmOptions<M = LifecycleModelsInput> {
    * `auth.api` from trusted code) do not consult it.
    */
   authorize?: CrmAuthorize;
-  /** Typed domain event handlers (foundation for webhooks/automations). */
+  /**
+   * Typed domain event handlers (foundation for webhooks/automations). A
+   * handler is only accepted for an event the configuration can emit: an
+   * unknown event name, an event of a disabled module (`"deal.won"` without
+   * `deals: true`), or `deal.won` / `deal.lost` without a pipeline stage of
+   * that `outcome` makes `crm()` throw `CrmConfigurationError`.
+   */
   events?: CrmEventHandlers<M>;
 }
 
@@ -149,9 +167,21 @@ export function resolveCrmOptions<M extends LifecycleModelsInput>(
     );
   }
 
+  const recordTransitions = options.lifecycle?.recordTransitions;
+  if (recordTransitions !== undefined && typeof recordTransitions !== "boolean") {
+    throw new CrmConfigurationError("lifecycle.recordTransitions must be a boolean.");
+  }
+  if (recordTransitions === true && !modules.activities) {
+    throw new CrmConfigurationError(
+      'lifecycle.recordTransitions records stage changes as timeline entries, which requires the "activities" module. ' +
+        "Enable activities: true, or remove recordTransitions.",
+    );
+  }
+  assertEmittableEventHandlers(options.events, modules, lifecycle);
+
   return {
     modules,
-    lifecycle: { ...lifecycle, recordTransitions: options.lifecycle?.recordTransitions ?? true },
+    lifecycle: { ...lifecycle, recordTransitions: recordTransitions ?? true },
     scope: resolveScopeOptions(options.scope),
     schema: options.schema,
     authorize: options.authorize,
@@ -159,4 +189,63 @@ export function resolveCrmOptions<M extends LifecycleModelsInput>(
     // payloads built from the same configuration, so widening is sound.
     events: (options.events ?? {}) as unknown as CrmEventHandlers,
   };
+}
+
+/**
+ * Rejects event handlers that could never run: unknown event names (typos, or
+ * events of planned capabilities that nothing emits yet), non-function
+ * handlers, events whose module is disabled, and deal outcome events without
+ * a pipeline stage of that outcome (`CRM_EVENT_SOURCES`). `undefined` entries
+ * are ignored, so `{ "deal.won": maybeHandler }` works; `events: null` means
+ * no handlers, as before.
+ */
+function assertEmittableEventHandlers(
+  events: object | null | undefined,
+  modules: Readonly<Record<CrmModuleId, boolean>>,
+  lifecycle: ResolvedLifecycle,
+): void {
+  if (events === undefined || events === null) return;
+  if (typeof events !== "object") {
+    throw new CrmConfigurationError("events must be an object of event handlers.");
+  }
+  for (const [event, handler] of Object.entries(events)) {
+    if (handler === undefined) continue;
+    if (!Object.hasOwn(CRM_EVENT_SOURCES, event)) {
+      throw new CrmConfigurationError(
+        `events["${event}"]: unknown event; no CRM endpoint emits it.`,
+      );
+    }
+    if (typeof handler !== "function") {
+      throw new CrmConfigurationError(`events["${event}"] must be a function.`);
+    }
+    const source = CRM_EVENT_SOURCES[event as keyof typeof CRM_EVENT_SOURCES];
+    if (source === "lifecycle") {
+      if (Object.keys(lifecycle.models).length === 0) {
+        throw new CrmConfigurationError(
+          `events["${event}"] is only emitted for records governed by a lifecycle model; lifecycle.models is empty.`,
+        );
+      }
+      continue;
+    }
+    const required = "modules" in source ? source.modules : source;
+    const disabled = required.filter((id) => !modules[id]);
+    if (disabled.length > 0) {
+      throw new CrmConfigurationError(
+        `events["${event}"] requires the ${disabled.map((id) => `"${id}"`).join(" and ")} module${disabled.length > 1 ? "s" : ""}, which ${disabled.length > 1 ? "are" : "is"} disabled; the handler would never run.`,
+      );
+    }
+    if ("stageOutcome" in source && !hasStageOutcome(lifecycle, source.stageOutcome)) {
+      throw new CrmConfigurationError(
+        `events["${event}"] is only emitted when a deal reaches a stage with outcome "${source.stageOutcome}", ` +
+          `and no deal pipeline has one. Add { id, outcome: "${source.stageOutcome}" } to a pipeline, or remove the handler.`,
+      );
+    }
+  }
+}
+
+/** Whether some deal pipeline has a stage with `outcome`. */
+function hasStageOutcome(lifecycle: ResolvedLifecycle, outcome: StageOutcome): boolean {
+  return lifecycle.pipelines.some((key) =>
+    lifecycle.models[key]?.stages.some((stage) => stage.outcome === outcome),
+  );
 }

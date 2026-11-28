@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { emitCrmEvent } from "../../src/core/events";
 
-const note = {
-  id: "n1",
+const tag = {
+  id: "t1",
   scopeId: "default",
-  contactId: "c1",
-  content: "Interested in enterprise",
+  name: "VIP",
+  slug: "vip",
+  color: null,
+  description: null,
   createdAt: new Date(),
   updatedAt: new Date(),
 };
@@ -13,8 +15,8 @@ const note = {
 describe("emitCrmEvent", () => {
   it("calls the matching handler with the payload", async () => {
     const handler = vi.fn();
-    await emitCrmEvent({ "note.created": handler }, "note.created", { note });
-    expect(handler).toHaveBeenCalledWith({ note });
+    await emitCrmEvent({ "tag.created": handler }, "tag.created", { tag });
+    expect(handler).toHaveBeenCalledWith({ tag });
   });
 
   it("isolates handler failures from the caller", async () => {
@@ -23,8 +25,8 @@ describe("emitCrmEvent", () => {
       throw new Error("boom");
     };
     await expect(
-      emitCrmEvent({ "note.created": failing }, "note.created", { note }, onError),
+      emitCrmEvent({ "tag.created": failing }, "tag.created", { tag }, onError),
     ).resolves.toBeUndefined();
-    expect(onError).toHaveBeenCalledWith(expect.any(Error), "note.created");
+    expect(onError).toHaveBeenCalledWith(expect.any(Error), "tag.created");
   });
 });

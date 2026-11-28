@@ -1,8 +1,7 @@
-import type { CrmActivity, CrmActivityRecord } from "../modules/activities/types";
+import type { CrmActivityRecord } from "../modules/activities/types";
 import type { CrmCompany } from "../modules/companies/types";
 import type { CrmContact } from "../modules/contacts/types";
 import type { CrmDeal } from "../modules/deals/types";
-import type { CrmNote } from "../modules/notes/types";
 import type { CrmTag, CrmTaggableType } from "../modules/tags/types";
 import type {
   CompanyStageOf,
@@ -11,7 +10,9 @@ import type {
   LifecycleModelsInput,
   PipelineStagePair,
   StageOf,
+  StageOutcome,
 } from "./lifecycle/types";
+import type { CrmModuleId } from "./module";
 
 type Awaitable<T> = T | Promise<T>;
 
@@ -39,8 +40,11 @@ export type LifecycleStageChangedEvent<M> = {
  * `deal.contactLinked`, `deal.contactUnlinked`, `deal.won`, `deal.lost`,
  * `activity.created`, `activity.updated`, `activity.deleted`, `tag.created`,
  * `tag.updated`, `tag.deleted`, `tag.assigned`, `tag.unassigned` and
- * `lifecycle.stageChanged` (contacts, companies and deals). The remaining
- * events are reserved for their modules' endpoints. Payloads stay serializable so they can later be written to an outbox.
+ * `lifecycle.stageChanged` (contacts, companies and deals) — every event in
+ * this map is emitted by some endpoint. Events of planned capabilities (notes,
+ * server-side tracking) are added together with the code that emits them, so a
+ * handler can never be registered for an event that cannot fire. Payloads stay
+ * serializable so they can later be written to an outbox.
  */
 export interface CrmEventMap<M = LifecycleModelsInput> {
   "lifecycle.stageChanged": LifecycleStageChangedEvent<M>;
@@ -73,14 +77,12 @@ export interface CrmEventMap<M = LifecycleModelsInput> {
   "deal.contactUnlinked": { dealId: string; contactId: string };
   "deal.won": { deal: CrmDeal<PipelineStagePair<M>> };
   "deal.lost": { deal: CrmDeal<PipelineStagePair<M>> };
-  "activity.tracked": { activity: CrmActivity };
   /** An activity record (call, meeting, email, task) was created. */
   "activity.created": { activity: CrmActivityRecord };
   /** `changes` lists the names of the fields that changed, never their values. */
   "activity.updated": { activity: CrmActivityRecord; changes: string[] };
   /** Only ids: the activity record no longer exists. */
   "activity.deleted": { activityId: string; scopeId: string };
-  "note.created": { note: CrmNote };
   "tag.created": { tag: CrmTag };
   /** `changes` lists the names of the fields that changed, never their values. */
   "tag.updated": { tag: CrmTag; changes: string[] };
@@ -97,6 +99,53 @@ export type CrmEventName = keyof CrmEventMap;
 export type CrmEventHandlers<M = LifecycleModelsInput> = {
   [E in CrmEventName]?: (payload: CrmEventMap<M>[E]) => Awaitable<void>;
 };
+
+/**
+ * What must be configured for an event to be emitted at all:
+ * - a list of modules: every listed module enabled;
+ * - `"lifecycle"`: at least one lifecycle model (every model governs an
+ *   enabled entity, and records of that entity emit the event on create);
+ * - `{ modules, stageOutcome }`: the modules, and a deal pipeline with a
+ *   stage of that outcome (`deal.won` / `deal.lost` fire only on such stages).
+ * `crm()` rejects a handler whose event cannot fire under the configuration
+ * (`CrmConfigurationError`) instead of accepting a handler that never runs.
+ *
+ * Keyed by every `CrmEventName`, so adding an event to `CrmEventMap` without
+ * declaring its source fails the build.
+ */
+export type CrmEventSource =
+  | "lifecycle"
+  | readonly CrmModuleId[]
+  | { readonly modules: readonly CrmModuleId[]; readonly stageOutcome: StageOutcome };
+
+export const CRM_EVENT_SOURCES = {
+  "lifecycle.stageChanged": "lifecycle",
+  "contact.created": ["contacts"],
+  "contact.updated": ["contacts"],
+  "contact.deleted": ["contacts"],
+  "contact.linked": ["contacts"],
+  "contact.unlinked": ["contacts"],
+  "company.created": ["companies"],
+  "company.updated": ["companies"],
+  "company.deleted": ["companies"],
+  "deal.created": ["deals"],
+  "deal.updated": ["deals"],
+  "deal.deleted": ["deals"],
+  // Deal ↔ contact links need the contacts module (the join table exists
+  // only with contacts; without it the link endpoints always reject).
+  "deal.contactLinked": ["deals", "contacts"],
+  "deal.contactUnlinked": ["deals", "contacts"],
+  "deal.won": { modules: ["deals"], stageOutcome: "won" },
+  "deal.lost": { modules: ["deals"], stageOutcome: "lost" },
+  "activity.created": ["activities"],
+  "activity.updated": ["activities"],
+  "activity.deleted": ["activities"],
+  "tag.created": ["tags"],
+  "tag.updated": ["tags"],
+  "tag.deleted": ["tags"],
+  "tag.assigned": ["tags"],
+  "tag.unassigned": ["tags"],
+} as const satisfies Record<CrmEventName, CrmEventSource>;
 
 /**
  * Invokes the configured handler for `event`, if any.

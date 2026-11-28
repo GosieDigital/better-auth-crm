@@ -56,7 +56,7 @@ compilation alone does not count. The peer range is
 | **Configurable lifecycle models** (stages, labels, metadata, defaults, order, outcomes)                                                                                        | ✅ Implemented                                                                          |
 | **Transition rules** (optional allow-lists, final stages), centralized checks                                                                                                  | ✅ Implemented                                                                          |
 | Type inference of configured stages (`$Infer`, endpoint inputs/results, events)                                                                                                | ✅ Implemented                                                                          |
-| Schema / migrations: contacts, companies, **deals**, activities, notes, tags                                                                                                   | ✅ Implemented (draft schema, may change before 0.1)                                    |
+| Schema / migrations: contacts, companies, **deals**, activities, notes (schema only, no API yet), tags                                                                         | ✅ Implemented (draft schema, may change before 0.1)                                    |
 | **Contacts API**: create, get, list (filters, pagination), update (lifecycle transitions), delete — HTTP + `auth.api`                                                          | ✅ Implemented ([contacts.md](docs/architecture/contacts.md))                           |
 | **Companies API**: create, get, list (filters, pagination), update (owner assignment, lifecycle transitions), delete; contacts ↔ companies (0..1)                              | ✅ Implemented ([companies.md](docs/architecture/companies.md))                         |
 | **Deals API**: create, get, list (filters, pagination), update (owner assignment), stage moves, delete; deal → company (0..1), deal ↔ contacts (n..m)                          | ✅ Implemented ([deals.md](docs/architecture/deals.md#api))                             |
@@ -166,7 +166,12 @@ export const auth = betterAuth({
     crm({
       deals: true,
       activities: true,
-      lifecycle: { models: { deal: { stages: ["open", "won", "lost"] } } },
+      lifecycle: {
+        models: {
+          // `outcome` makes a stage close the deal: reaching it emits deal.won / deal.lost.
+          deal: { stages: ["open", { id: "won", outcome: "won" }, { id: "lost", outcome: "lost" }] },
+        },
+      },
       // No `scope`: a single-tenant CRM (see "Operating models" below).
       authorize: ({ session, action }) => isStaff(session.user), // your policy (HTTP endpoints)
       events: { "deal.won": ({ deal }) => notifySales(deal) },

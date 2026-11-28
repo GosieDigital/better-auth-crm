@@ -52,7 +52,7 @@ const crmPlugin = crm({
   companies: true,
   deals: true,
   activities: true,
-  notes: true,
+  notes: true, // schema only for now (crmNote table); the notes API is planned
   tags: true,
   lifecycle: { models: lifecycleModels },
   scope: {
