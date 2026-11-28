@@ -22,7 +22,7 @@ import {
 } from "../helpers/test-instance";
 
 /**
- * Timeline read API (`crmListTimeline`, ADR 0028): the `crmActivity` entries
+ * Timeline read API (`crmListTimeline`, ADR 0029): the `crmActivity` entries
  * that contact, company and deal writes record, read back for one subject.
  * Runs on every configured database and on Better Auth's memory adapter.
  * Everything goes through the public endpoint (`auth.api` or `auth.handler`);

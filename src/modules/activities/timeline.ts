@@ -5,7 +5,7 @@ import type { CrmActivity } from "./types";
 import { TIMELINE_SUBJECT_FIELDS } from "./validation";
 
 /**
- * Timeline read path (ADR 0028): the system timeline entries (`crmActivity`)
+ * Timeline read path (ADR 0029): the system timeline entries (`crmActivity`)
  * that the CRM writes through `recordActivity`, read back for one subject
  * record.
  *

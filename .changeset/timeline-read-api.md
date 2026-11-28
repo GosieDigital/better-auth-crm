@@ -2,7 +2,7 @@
 "better-auth-crm": minor
 ---
 
-Timeline read API (ADR 0028): `crmListTimeline` (`GET /crm/timeline/list`)
+Timeline read API (ADR 0029): `crmListTimeline` (`GET /crm/timeline/list`)
 returns the timeline entries (`crmActivity`) of one contact, company or deal,
 newest first.
 

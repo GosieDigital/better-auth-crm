@@ -1,4 +1,4 @@
-# 0028. Timeline read API: one list endpoint per subject, authorized by the subject's read action
+# 0029. Timeline read API: one list endpoint per subject, authorized by the subject's read action
 
 - **Status:** Accepted
 - **Date:** 2026-11-28

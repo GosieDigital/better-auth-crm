@@ -2,7 +2,7 @@
 
 > **Status:** ✅ Activities API and timeline read API (`activities: true`).
 > Decision records: [ADR 0023](../adr/0023-activities-api.md),
-> [ADR 0028](../adr/0028-timeline-read-api.md).
+> [ADR 0029](../adr/0029-timeline-read-api.md).
 
 Activities are the CRM's interaction history: calls, meetings, emails and
 tasks that CRM users log, schedule, complete and delete, linked to the
@@ -242,7 +242,7 @@ contact, company and deal write records immutable entries such as
 `crm.lifecycle.stage_changed` (`CRM_ACTIVITY_TYPES`, typed `properties` in
 `CrmBuiltInActivityProperties`). Each entry belongs to exactly one contact,
 company or deal and is removed with it. Built-in entries carry ids, stage ids
-and field names, never field values. Design: [ADR 0028](../adr/0028-timeline-read-api.md).
+and field names, never field values. Design: [ADR 0029](../adr/0029-timeline-read-api.md).
 
 | Key               | Route                    | Input                                                                        | Authorization                         |
 | ----------------- | ------------------------ | ---------------------------------------------------------------------------- | ------------------------------------- |
@@ -294,7 +294,7 @@ await authClient.crm.timeline.list({
   routine; their order follows the shared pagination's handling of equal
   sort values described there.
 - **Limitation.** The policy cannot restrict a record's timeline separately
-  from the record (ADR 0028); to be revisited with the post-0.1
+  from the record (ADR 0029); to be revisited with the post-0.1
   access-control work.
 
 ## Limits
