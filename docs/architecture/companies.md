@@ -81,7 +81,9 @@ const company = await auth.api.crmCreateCompany({
 
 Authorizes `company:create` in the scope — and `company:assign` with
 `targetUserId` when an owner is given — **before** any read. The owner must
-be an existing user (`400 INVALID_REFERENCE`). `scopeId`, `id`, timestamps
+be an existing user of the scope
+([scope membership](multi-tenancy.md#user-references-must-belong-to-the-scope));
+unknown and out-of-scope users are the same `400 INVALID_REFERENCE`. `scopeId`, `id`, timestamps
 and unknown keys are stripped.
 
 ### Get / list
@@ -216,17 +218,17 @@ company's `scopeId`; `actorUserId` is the authenticated operator.
 
 ## Errors
 
-| Status | Code                           | When                                                     |
-| ------ | ------------------------------ | -------------------------------------------------------- |
-| 400    | Better Auth `VALIDATION_ERROR` | invalid input, unknown stage, bad domain/URL/date/limit  |
-| 400    | `INVALID_REFERENCE`            | `ownerUserId` is not a user; contact `companyId` invalid |
-| 400    | `INVALID_TRANSITION`           | transition not allowed                                   |
-| 400    | `INVALID_CURSOR`               | tampered cursor                                          |
-| 401    | `UNAUTHORIZED`                 | no session                                               |
-| 403    | `SCOPE_NOT_RESOLVED`           | the scope resolver returned no scope                     |
-| 403    | `FORBIDDEN`                    | create / list / assign denied                            |
-| 404    | `COMPANY_NOT_FOUND`            | company missing, in another scope, **or** not accessible |
-| 409    | `STAGE_CONFLICT`               | the lifecycle stage changed concurrently; reload, retry  |
+| Status | Code                           | When                                                                  |
+| ------ | ------------------------------ | --------------------------------------------------------------------- |
+| 400    | Better Auth `VALIDATION_ERROR` | invalid input, unknown stage, bad domain/URL/date/limit               |
+| 400    | `INVALID_REFERENCE`            | `ownerUserId` is not a user of the scope; contact `companyId` invalid |
+| 400    | `INVALID_TRANSITION`           | transition not allowed                                                |
+| 400    | `INVALID_CURSOR`               | tampered cursor                                                       |
+| 401    | `UNAUTHORIZED`                 | no session                                                            |
+| 403    | `SCOPE_NOT_RESOLVED`           | the scope resolver returned no scope                                  |
+| 403    | `FORBIDDEN`                    | create / list / assign denied                                         |
+| 404    | `COMPANY_NOT_FOUND`            | company missing, in another scope, **or** not accessible              |
+| 409    | `STAGE_CONFLICT`               | the lifecycle stage changed concurrently; reload, retry               |
 
 ## Not included
 

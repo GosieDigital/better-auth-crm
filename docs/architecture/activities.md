@@ -178,7 +178,9 @@ a one-line rule. No policy → everything is denied.
   `404 ACTIVITY_NOT_FOUND` on get, update and delete alike; ids cannot be
   probed.
 - **References.** A missing, other-scope or unreadable contact, company,
-  deal or owner is `400 INVALID_REFERENCE` — the same error for each case, so
+  deal, or an owner that does not exist or is not in the scope
+  ([scope membership](multi-tenancy.md#user-references-must-belong-to-the-scope)),
+  is `400 INVALID_REFERENCE` — the same error for each case, so
   linking cannot be used to probe other records. Filtering a list by another
   scope's ids returns nothing.
 - **Linked ids are visible to readers.** Whoever may read an activity sees
@@ -201,28 +203,28 @@ deleted record are still removed with it; activity records are not.
 
 ### Concurrency
 
-| Situation                                                       | Behavior                                                                     |
-| --------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| Linked record deleted between the reference check and the write | re-checked inside the transaction → `400 INVALID_REFERENCE`, nothing written |
-| Owner deleted between the user check and the write              | re-checked inside the transaction → `400 INVALID_REFERENCE`                  |
-| Linked record deleted while an unrelated field is updated       | updates write only changed fields → the cleared link is not restored         |
-| Two status changes from the same status                         | compare-and-set → the second gets `409 STATUS_CONFLICT`, writes nothing      |
-| Activity deleted between read and update                        | `404 ACTIVITY_NOT_FOUND`                                                     |
-| Two edits of other fields                                       | last write wins (no versioning)                                              |
+| Situation                                                                 | Behavior                                                                     |
+| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Linked record deleted between the reference check and the write           | re-checked inside the transaction → `400 INVALID_REFERENCE`, nothing written |
+| Owner deleted (or removed from the scope) between the check and the write | re-checked inside the transaction → `400 INVALID_REFERENCE`                  |
+| Linked record deleted while an unrelated field is updated                 | updates write only changed fields → the cleared link is not restored         |
+| Two status changes from the same status                                   | compare-and-set → the second gets `409 STATUS_CONFLICT`, writes nothing      |
+| Activity deleted between read and update                                  | `404 ACTIVITY_NOT_FOUND`                                                     |
+| Two edits of other fields                                                 | last write wins (no versioning)                                              |
 
 The interleavings above are tested deterministically (a competing request
 runs between the check and the write) on SQLite and the memory adapter.
 
 ## Errors
 
-| Code                 | Status | When                                                     |
-| -------------------- | ------ | -------------------------------------------------------- |
-| `ACTIVITY_NOT_FOUND` | 404    | unknown, other-scope or denied `activityId`              |
-| `INVALID_REFERENCE`  | 400    | link or owner missing, other-scope or not readable       |
-| `TASK_ONLY_FIELD`    | 400    | `status` or `dueAt` on a call, meeting or email          |
-| `STATUS_CONFLICT`    | 409    | the task's status changed concurrently; reload and retry |
-| `FORBIDDEN`          | 403    | create/list/assign denied by the policy                  |
-| `VALIDATION_ERROR`   | 400    | unknown type or status, bad dates, empty title, …        |
+| Code                 | Status | When                                                                         |
+| -------------------- | ------ | ---------------------------------------------------------------------------- |
+| `ACTIVITY_NOT_FOUND` | 404    | unknown, other-scope or denied `activityId`                                  |
+| `INVALID_REFERENCE`  | 400    | link missing, other-scope or not readable; owner missing or not in the scope |
+| `TASK_ONLY_FIELD`    | 400    | `status` or `dueAt` on a call, meeting or email                              |
+| `STATUS_CONFLICT`    | 409    | the task's status changed concurrently; reload and retry                     |
+| `FORBIDDEN`          | 403    | create/list/assign denied by the policy                                      |
+| `VALIDATION_ERROR`   | 400    | unknown type or status, bad dates, empty title, …                            |
 
 ## Events
 

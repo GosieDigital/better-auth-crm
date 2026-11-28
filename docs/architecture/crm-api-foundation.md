@@ -72,19 +72,19 @@ records by a Better Auth user or organization id from the input.
 
 Access helpers (`src/core/access.ts`):
 
-| Helper                                                             | Use for                                                                                                               | Not found / denied                                            |
-| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `authorizeCrmAction(access, { action, entity?, targetUserId? })`   | Create actions (before any read), and extra checks on a loaded record (`assign`, `link`).                             | `403 FORBIDDEN`                                               |
-| `authorizeCrmList(access, type)`                                   | List actions (before any read). Returns the `CrmListGrant` every list reader requires (with the policy's constraint). | `403 FORBIDDEN`; `500 INVALID_LIST_CONSTRAINT`                |
-| `findCrmScopedPage(access, grant, { filters, where, sortBy })`     | One page of an entity list: scope + filters + constraint, then `<entity>:read` on every row.                          | `403 FORBIDDEN` if a row is unreadable                        |
-| `findCrmRelatedPage(access, grant, { model, where, targetField })` | One page of a relationship list (join table → records of `grant.type`), same guarantees.                              | `403 FORBIDDEN`; `403 LIST_CONSTRAINT_LIMIT`                  |
-| `findCrmRecord(access, { type, id, action })`                      | Any id-addressed contact/company/deal/activity. Loads **within the scope**, authorizes against the stored record.     | `404 <ENTITY>_NOT_FOUND` for missing, out-of-scope and denied |
-| `findCrmRecordWhere(access, { type, action, where })`              | Same, by another field unique within the scope (a contact's `linkedUserId`).                                          | as above                                                      |
-| `assertCrmReference(access, { type, id, action })`                 | The _other_ side of a relationship in a write; must be in the same scope.                                             | `400 INVALID_REFERENCE` for every case                        |
-| `assertBetterAuthUser(access, userId, adapter?)`                   | An owner / linked-user reference. Reads only existence. Pass the transaction adapter to re-check inside a write.      | `400 INVALID_REFERENCE`                                       |
-| `crmScopeWhere(access)`                                            | The scope clause for list queries and scoped writes.                                                                  | n/a                                                           |
-| `assertCrmRelationshipAbsent(adapter, { model, where })`           | Before inserting a relationship row.                                                                                  | `409 DUPLICATE_RELATIONSHIP`                                  |
-| `assertCrmRecordInScope(trx, access, { type, id })`                | Inside a write transaction: re-check a reference validated with `assertCrmReference` (concurrent deletes).            | `400 INVALID_REFERENCE`                                       |
+| Helper                                                             | Use for                                                                                                                                                                               | Not found / denied                                            |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `authorizeCrmAction(access, { action, entity?, targetUserId? })`   | Create actions (before any read), and extra checks on a loaded record (`assign`, `link`).                                                                                             | `403 FORBIDDEN`                                               |
+| `authorizeCrmList(access, type)`                                   | List actions (before any read). Returns the `CrmListGrant` every list reader requires (with the policy's constraint).                                                                 | `403 FORBIDDEN`; `500 INVALID_LIST_CONSTRAINT`                |
+| `findCrmScopedPage(access, grant, { filters, where, sortBy })`     | One page of an entity list: scope + filters + constraint, then `<entity>:read` on every row.                                                                                          | `403 FORBIDDEN` if a row is unreadable                        |
+| `findCrmRelatedPage(access, grant, { model, where, targetField })` | One page of a relationship list (join table → records of `grant.type`), same guarantees.                                                                                              | `403 FORBIDDEN`; `403 LIST_CONSTRAINT_LIMIT`                  |
+| `findCrmRecord(access, { type, id, action })`                      | Any id-addressed contact/company/deal/activity. Loads **within the scope**, authorizes against the stored record.                                                                     | `404 <ENTITY>_NOT_FOUND` for missing, out-of-scope and denied |
+| `findCrmRecordWhere(access, { type, action, where })`              | Same, by another field unique within the scope (a contact's `linkedUserId`).                                                                                                          | as above                                                      |
+| `assertCrmReference(access, { type, id, action })`                 | The _other_ side of a relationship in a write; must be in the same scope.                                                                                                             | `400 INVALID_REFERENCE` for every case                        |
+| `assertCrmScopeUser(access, { userId, reference }, adapter?)`      | An owner / linked-user reference: the user must exist **and** be in the scope (ADR 0026). Pass the transaction adapter to re-check inside a write. Never for clearing or attribution. | `400 INVALID_REFERENCE` (unknown and out-of-scope alike)      |
+| `crmScopeWhere(access)`                                            | The scope clause for list queries and scoped writes.                                                                                                                                  | n/a                                                           |
+| `assertCrmRelationshipAbsent(adapter, { model, where })`           | Before inserting a relationship row.                                                                                                                                                  | `409 DUPLICATE_RELATIONSHIP`                                  |
+| `assertCrmRecordInScope(trx, access, { type, id })`                | Inside a write transaction: re-check a reference validated with `assertCrmReference` (concurrent deletes).                                                                            | `400 INVALID_REFERENCE`                                       |
 
 Rules:
 
@@ -162,9 +162,21 @@ Better Auth version and every adapter. The cursor currently encodes an offset
 (`base64url("o:<n>")`); because it is opaque, it can move to keyset
 pagination later without changing the public contract. A tampered cursor
 can only change the offset within the already-scoped query: it can never
-widen the result set. Every list must pass a deterministic `sortBy`
-(prefer `createdAt`). Rows inserted or deleted between page requests can
-shift offsets: this is the accepted trade-off of the first version.
+widen the result set. Every list must pass a `sortBy` (prefer `createdAt`).
+Rows inserted or deleted between page requests can shift offsets: this is
+the accepted trade-off of the first version.
+
+**Known limitation: ties.** The adapter sorts by one field, with no
+tiebreaker. PostgreSQL does not keep a stable order between rows with equal
+sort values (with `LIMIT`/`OFFSET`), so when several rows share the sort
+value, walking the pages can return one twice and skip another. Measured on
+PostgreSQL 16: 40 contacts with one `createdAt`, paged by 3, 7 or 10 —
+one duplicate and one missing each time. SQLite returned each exactly once.
+Ties are rare for `createdAt` (millisecond timestamps) and likely for the
+client-supplied `occurredAt` of activities. Every returned row is still
+scoped and read-checked; nothing outside the caller's access is exposed.
+Fix planned: keyset pagination on `(sortBy, id)` behind the same opaque
+cursor.
 
 ## 6. Filtering
 

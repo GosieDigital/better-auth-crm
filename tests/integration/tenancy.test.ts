@@ -159,6 +159,7 @@ describe.each(getTestAdapters())(
       const scope: CrmScopeOptions = {
         // Trusted server-side context only: the session's user. Headers are ignored.
         resolve: ({ session }) => membership.get(session.user.id) ?? null,
+        isUserInScope: ({ userId, scopeId }) => membership.get(userId) === scopeId,
       };
       /** Tenant staff may do everything in their tenant, but only with users of that tenant. */
       const authorize: CrmAuthorize = ({ scope: tenant, targetUserId }) =>

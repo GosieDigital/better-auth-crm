@@ -57,7 +57,7 @@ relationship operations. They need one predictable foundation.
 4. **Relationship writes re-check every newly referenced target inside the
    write transaction** after the authorized check outside it: CRM records with
    `assertCrmRecordInScope` (after `assertCrmReference`), Better Auth users
-   (owners, linked users) with `assertBetterAuthUser` on the transaction. The
+   (owners, linked users) with `assertBetterAuthUser` on the transaction (since [ADR 0026](0026-scope-membership-of-user-references.md): `assertCrmScopeUser`, which also requires scope membership). The
    policy is not re-run inside the transaction.
 5. **No new public endpoints.** The only relationship with an API today,
    contact → company, is managed through `crmCreateContact` /

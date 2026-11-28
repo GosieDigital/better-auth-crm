@@ -1,9 +1,9 @@
 import { APIError } from "better-auth/api";
 import type { DBTransactionAdapter, Where } from "better-auth/types";
 import {
-  assertBetterAuthUser,
   assertCrmRecordInScope,
   assertCrmReference,
+  assertCrmScopeUser,
   authorizeCrmAction,
   authorizeCrmList,
   type CrmAccess,
@@ -173,14 +173,16 @@ export async function createActivity(
     });
   }
   assertTaskFields(data.type, data);
-  if (data.ownerUserId !== undefined) await assertBetterAuthUser(access, data.ownerUserId);
+  if (data.ownerUserId !== undefined)
+    await assertCrmScopeUser(access, { userId: data.ownerUserId, reference: "owner" });
   await assertLinks(access, data);
 
   const isTask = data.type === "task";
   const status: CrmTaskStatus | null = isTask ? (data.status ?? "open") : null;
   const activity = await access.adapter.transaction(async (trx) => {
     // Re-check references inside the write (concurrent deletes).
-    if (data.ownerUserId !== undefined) await assertBetterAuthUser(access, data.ownerUserId, trx);
+    if (data.ownerUserId !== undefined)
+      await assertCrmScopeUser(access, { userId: data.ownerUserId, reference: "owner" }, trx);
     await recheckLinks(trx, access, data);
     return trx.create<Record<string, unknown>, CrmActivityRecord>({
       model: CRM_MODELS.activityRecord,
@@ -297,7 +299,8 @@ export async function updateActivity(
       entity: crmEntityRef("activity", current),
       targetUserId: data.ownerUserId ?? null,
     });
-    if (data.ownerUserId) await assertBetterAuthUser(access, data.ownerUserId);
+    if (data.ownerUserId)
+      await assertCrmScopeUser(access, { userId: data.ownerUserId, reference: "owner" });
     update.ownerUserId = data.ownerUserId;
   }
 
@@ -324,7 +327,7 @@ export async function updateActivity(
   const updated = await access.adapter.transaction(async (trx) => {
     // Re-check newly referenced records inside the write (concurrent deletes).
     if (ownerChanged && data.ownerUserId) {
-      await assertBetterAuthUser(access, data.ownerUserId, trx);
+      await assertCrmScopeUser(access, { userId: data.ownerUserId, reference: "owner" }, trx);
     }
     await recheckLinks(trx, access, newLinks);
     const written = await trx.update<CrmActivityRecord>({

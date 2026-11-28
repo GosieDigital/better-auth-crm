@@ -94,8 +94,10 @@ const contact = await authClient.crm.contact.create({
 
 1. Authorizes `contact:create` in the scope, then `contact:assign` /
    `contact:link` if an owner / linked user is given — **before** any read.
-2. `ownerUserId` / `linkedUserId` must be existing users
-   (`400 INVALID_REFERENCE`); a user already linked to a contact in this
+2. `ownerUserId` / `linkedUserId` must be existing users **of the scope**
+   ([scope membership](multi-tenancy.md#user-references-must-belong-to-the-scope));
+   unknown and out-of-scope users are the same `400 INVALID_REFERENCE`.
+   A user already linked to a contact in this
    scope is rejected with `409 USER_ALREADY_LINKED`.
 3. The stage must be configured. Creating directly in any stage is initial
    placement, not a transition.
@@ -247,20 +249,20 @@ their `actorUserId` is the authenticated operator — never the contact.
 
 ## Errors
 
-| Status | Code                             | When                                                                                                           |
-| ------ | -------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| 400    | Better Auth `VALIDATION_ERROR`   | invalid input, unknown stage, bad date/limit/email                                                             |
-| 400    | `CONTACT_NAME_OR_EMAIL_REQUIRED` | an update would leave no name and no email                                                                     |
-| 400    | `INVALID_REFERENCE`              | `ownerUserId` / `linkedUserId` / `userId` is not a user, or `companyId` is not a readable company of the scope |
-| 400    | `INVALID_TRANSITION`             | transition not allowed                                                                                         |
-| 400    | `INVALID_CURSOR`                 | tampered cursor                                                                                                |
-| 401    | `UNAUTHORIZED`                   | no session                                                                                                     |
-| 403    | `SCOPE_NOT_RESOLVED`             | the scope resolver returned no scope                                                                           |
-| 403    | `FORBIDDEN`                      | create / list / assign / link denied                                                                           |
-| 404    | `CONTACT_NOT_FOUND`              | contact missing, in another scope, **or** not accessible                                                       |
-| 409    | `USER_ALREADY_LINKED`            | the user is linked to another contact in this scope                                                            |
-| 409    | `CONTACT_ALREADY_LINKED`         | the contact is linked to a different user                                                                      |
-| 409    | `STAGE_CONFLICT`                 | the lifecycle stage changed concurrently; reload and retry                                                     |
+| Status | Code                             | When                                                                                                                        |
+| ------ | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| 400    | Better Auth `VALIDATION_ERROR`   | invalid input, unknown stage, bad date/limit/email                                                                          |
+| 400    | `CONTACT_NAME_OR_EMAIL_REQUIRED` | an update would leave no name and no email                                                                                  |
+| 400    | `INVALID_REFERENCE`              | `ownerUserId` / `linkedUserId` / `userId` is not a user of the scope, or `companyId` is not a readable company of the scope |
+| 400    | `INVALID_TRANSITION`             | transition not allowed                                                                                                      |
+| 400    | `INVALID_CURSOR`                 | tampered cursor                                                                                                             |
+| 401    | `UNAUTHORIZED`                   | no session                                                                                                                  |
+| 403    | `SCOPE_NOT_RESOLVED`             | the scope resolver returned no scope                                                                                        |
+| 403    | `FORBIDDEN`                      | create / list / assign / link denied                                                                                        |
+| 404    | `CONTACT_NOT_FOUND`              | contact missing, in another scope, **or** not accessible                                                                    |
+| 409    | `USER_ALREADY_LINKED`            | the user is linked to another contact in this scope                                                                         |
+| 409    | `CONTACT_ALREADY_LINKED`         | the contact is linked to a different user                                                                                   |
+| 409    | `STAGE_CONFLICT`                 | the lifecycle stage changed concurrently; reload and retry                                                                  |
 
 ## Tests
 

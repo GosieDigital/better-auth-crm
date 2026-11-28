@@ -76,7 +76,7 @@ one test helper. It was kept this small by these rules:
 | `metadata.SERVER_ONLY`                                                | supported          | `@deprecated` in typings           | `@deprecated`   | `@deprecated` | Still set by Better Auth's own `serverOnly`. It is used only for defense in depth.                                                                                          |
 | `BetterAuthPlugin.onPasswordReset`                                    | ❌                 | ❌                                 | ❌              | ✅            | Not used.                                                                                                                                                                   |
 | Runtime schema checks (`db/schema-check`)                             | ❌                 | ❌                                 | ❌              | ✅            | Transparent with migrated databases (tests pass). Not verified: whether a missing CRM table or column is reported at startup. Expect stricter feedback on stale migrations. |
-| `DBAdapter.transaction`                                               | ✅                 | ✅                                 | ✅              | ✅            | Used for deal writes and activity writes.                                                                                                                                   |
+| `DBAdapter.transaction`                                               | ✅                 | ✅                                 | ✅              | ✅            | Used for every multi-step write. A real database transaction only when the adapter has transactions enabled; see [Transactions](#transactions).                             |
 | `ctx.hasPlugin`                                                       | ✅                 | ✅                                 | ✅              | ✅            | Used.                                                                                                                                                                       |
 | `APIError.from`, `mergeSchema`, `createAccessControl`                 | ✅                 | ✅                                 | ✅              | ✅            | Used.                                                                                                                                                                       |
 | `getTestInstance` (`testWith`, `node:sqlite`)                         | ✅                 | ✅                                 | ✅              | ✅            | Used. On 1.6 its inferred type references an internal module, so the helper return type is written out explicitly (TS2883).                                                 |
@@ -106,13 +106,57 @@ or upgrade to 1.7.
 
 ## What each run verifies
 
-| Check                                                                                               | Where                                                                                                                   |
-| --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Plugin registration, `hasPlugin`, `$ERROR_CODES` merge, init-time dependency errors                 | `tests/integration/plugin.test.ts`                                                                                      |
-| Schema registration and migrations, adapter round-trips, uniqueness                                 | `tests/integration/schema.test.ts`                                                                                      |
-| Endpoint behavior through `auth.api` and `auth.handler` (contacts, companies, deals, relationships) | `tests/integration/*.test.ts`                                                                                           |
-| Type inference against that version's `.d.ts` (server plugin, `auth.api`, `$Infer`, client plugin)  | `tests/type-tests/*.test-d.ts` + `tsc` over `src`, `tests`, `examples`                                                  |
-| Database adapters                                                                                   | SQLite in the matrix. Postgres/MySQL/MongoDB are opt-in (`CRM_TEST_ADAPTERS`) and were **not** run in this environment. |
+| Check                                                                                               | Where                                                                                                                                                                                                                  |
+| --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Plugin registration, `hasPlugin`, `$ERROR_CODES` merge, init-time dependency errors                 | `tests/integration/plugin.test.ts`                                                                                                                                                                                     |
+| Schema registration and migrations, adapter round-trips, uniqueness                                 | `tests/integration/schema.test.ts`                                                                                                                                                                                     |
+| Endpoint behavior through `auth.api` and `auth.handler` (contacts, companies, deals, relationships) | `tests/integration/*.test.ts`                                                                                                                                                                                          |
+| Type inference against that version's `.d.ts` (server plugin, `auth.api`, `$Infer`, client plugin)  | `tests/type-tests/*.test-d.ts` + `tsc` over `src`, `tests`, `examples`                                                                                                                                                 |
+| Database adapters                                                                                   | SQLite in the matrix. The full suite also runs on PostgreSQL 16 in CI with the pinned Better Auth version ([testing.md](testing.md#postgresql)). MySQL/MongoDB are opt-in (`CRM_TEST_ADAPTERS`) and are not run in CI. |
+
+## Transactions
+
+CRM writes that touch several rows run in `adapter.transaction(cb)`: the
+in-transaction reference and membership re-checks, a record plus its timeline
+entries, and a delete plus its declared `onDelete` actions. Better Auth runs
+`cb` in a database transaction only when the adapter has transactions enabled.
+Otherwise it runs `cb` on the plain adapter, statement by statement.
+
+| Adapter configuration                                               | Real transaction                                |
+| ------------------------------------------------------------------- | ----------------------------------------------- |
+| Kysely from a `pg` Pool, `mysql2` pool or `node:sqlite` / SQLite db | yes (enabled automatically)                     |
+| Kysely given as `{ db, type }`                                      | only with `transaction: true`                   |
+| `drizzleAdapter`, `prismaAdapter`                                   | only with `transaction: true` (default `false`) |
+| `memoryAdapter`, Cloudflare D1                                      | no                                              |
+
+Without a real transaction:
+
+- the re-checks still run, immediately before the write, but nothing is rolled
+  back if a later statement of the same request fails;
+- a record and its timeline entries, or a delete and its `onDelete` actions,
+  are written as separate statements, so a failure can leave part of them;
+- compare-and-set updates (deal stages, lifecycle stages, task status) do not
+  depend on transactions: each is one conditional `UPDATE`.
+
+The PostgreSQL CI job runs with transactions enabled
+([testing.md](testing.md#postgresql)); the memory adapter suites cover the
+path without them.
+
+## Migrations on PostgreSQL and MySQL
+
+The CRM declares its tables so that each one comes after the CRM tables it
+references, so a first migration creates them in a valid order.
+
+**Known limitation: enabling a module later.** Better Auth's migration adds
+missing columns to existing tables before it creates new tables. When a
+database already has CRM tables and a newly enabled module adds a table plus a
+column on an existing table that references it (for example `companies: true`
+after contacts: `crmContact.companyId` → `crmCompany`), PostgreSQL rejects the
+`ALTER TABLE` with `relation "crmCompany" does not exist`, and re-running fails
+the same way. SQLite does not check the target and is not affected.
+Workaround: `npx @better-auth/cli generate` and run the `CREATE TABLE`
+statements before the `ALTER TABLE … ADD COLUMN` statements. Verified on
+PostgreSQL 16; a subsequent `migrate` then has nothing left to do.
 
 ## Running the matrix
 

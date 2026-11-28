@@ -10,15 +10,15 @@ relationship from the schema and enforces it the same way on every adapter.
 
 ## The relationship model
 
-| Relationship                               | Cardinality            | Stored as                                                                 | On delete of the target                                           | API today                                                                                                         |
-| ------------------------------------------ | ---------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Contact → Company                          | 0..1                   | `crmContact.companyId`                                                    | `set null` (contact kept)                                         | `crmCreateContact` / `crmUpdateContact` (`companyId`), `crmListContacts({ companyId })`                           |
-| Deal → Company                             | 0..1                   | `crmDeal.companyId`                                                       | `set null` (deal kept)                                            | `crmCreateDeal` / `crmUpdateDeal` (`companyId`), `crmListDeals({ companyId })`                                    |
-| Deal ↔ Contact                             | n..m                   | join table `crmDealContact` (unique pair, `role?`)                        | `cascade` (link removed)                                          | `crmLinkDealContact` / `crmUnlinkDealContact`, `crmListDealContacts`                                              |
-| Tag ↔ Contact / Company / Deal / Activity  | n..m                   | `crmContactTag` / `crmCompanyTag` / `crmDealTag` / `crmActivityRecordTag` | `cascade` (assignment removed; deleting the tag removes them too) | `crmAssignTag` / `crmUnassignTag`, `crmListRecordTags`, `crmListTaggedRecords` ([tags.md](tags.md))               |
-| Timeline entry / Note → subject            | 0..1 each              | `contactId` / `companyId` / `dealId` on the row                           | `cascade` (timeline entry removed)                                | — (Notes API)                                                                                                     |
-| Activity record → Contact / Company / Deal | 0..1 each, independent | `crmActivityRecord.contactId` / `companyId` / `dealId`                    | `set null` (activity kept)                                        | `crmCreateActivity` / `crmUpdateActivity`, `crmListActivities({ contactId, … })` ([activities.md](activities.md)) |
-| Record → Better Auth user                  | 0..1                   | `ownerUserId`, `linkedUserId`, `actorUserId`, `authorUserId`              | `set null` (record kept)                                          | owner/link fields of contacts, companies, deals and activities                                                    |
+| Relationship                               | Cardinality            | Stored as                                                                 | On delete of the target                                           | API today                                                                                                                                                    |
+| ------------------------------------------ | ---------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Contact → Company                          | 0..1                   | `crmContact.companyId`                                                    | `set null` (contact kept)                                         | `crmCreateContact` / `crmUpdateContact` (`companyId`), `crmListContacts({ companyId })`                                                                      |
+| Deal → Company                             | 0..1                   | `crmDeal.companyId`                                                       | `set null` (deal kept)                                            | `crmCreateDeal` / `crmUpdateDeal` (`companyId`), `crmListDeals({ companyId })`                                                                               |
+| Deal ↔ Contact                             | n..m                   | join table `crmDealContact` (unique pair, `role?`)                        | `cascade` (link removed)                                          | `crmLinkDealContact` / `crmUnlinkDealContact`, `crmListDealContacts`                                                                                         |
+| Tag ↔ Contact / Company / Deal / Activity  | n..m                   | `crmContactTag` / `crmCompanyTag` / `crmDealTag` / `crmActivityRecordTag` | `cascade` (assignment removed; deleting the tag removes them too) | `crmAssignTag` / `crmUnassignTag`, `crmListRecordTags`, `crmListTaggedRecords` ([tags.md](tags.md))                                                          |
+| Timeline entry / Note → subject            | 0..1 each              | `contactId` / `companyId` / `dealId` on the row                           | `cascade` (timeline entry removed)                                | — (Notes API)                                                                                                                                                |
+| Activity record → Contact / Company / Deal | 0..1 each, independent | `crmActivityRecord.contactId` / `companyId` / `dealId`                    | `set null` (activity kept)                                        | `crmCreateActivity` / `crmUpdateActivity`, `crmListActivities({ contactId, … })` ([activities.md](activities.md))                                            |
+| Record → Better Auth user                  | 0..1                   | `ownerUserId`, `linkedUserId`, `actorUserId`, `authorUserId`              | `set null` (record kept)                                          | owner/link fields of contacts, companies, deals and activities (target must be in the scope, [ADR 0026](../adr/0026-scope-membership-of-user-references.md)) |
 
 Fields and join tables exist only when both modules are enabled (for example
 `crmContact.companyId` needs `companies: true`).
@@ -64,8 +64,11 @@ Every relationship write follows the same rules (see
    guard on Better Auth ≥ 1.7.
 4. Inside the write transaction, re-check every newly referenced target —
    CRM records with `assertCrmRecordInScope`, Better Auth users (owners,
-   linked users) with `assertBetterAuthUser(access, id, trx)` — so a
-   concurrent delete cannot leave a dangling reference. The policy is not
+   linked users) with `assertCrmScopeUser(access, { userId, reference }, trx)`,
+   which also re-reads the user's scope membership — so a concurrent delete
+   cannot leave a dangling reference. A membership removal is caught only if
+   it committed before the re-check; it is not serialized with the write
+   except on SQLite ([ADR 0026](../adr/0026-scope-membership-of-user-references.md)). The policy is not
    re-run inside the transaction.
 5. Record the change on the timeline with ids only (e.g.
    `crm.contact.company_changed { from, to }`).
@@ -85,10 +88,12 @@ Every relationship write follows the same rules (see
 ## Concurrency and limits
 
 - Reference checks happen before the write and are repeated inside the write
-  transaction. On SQLite transactions serialize writes, so a concurrently
-  deleted target is detected (`400 INVALID_REFERENCE`). On Postgres/MySQL the
-  foreign key rejects a write that races a delete. The memory adapter has no
-  transaction isolation.
+  transaction. On SQLite with transactions enabled, transactions serialize
+  writes, so a concurrently deleted target is detected
+  (`400 INVALID_REFERENCE`). On Postgres/MySQL the foreign key rejects a
+  write that races a delete. The memory adapter has no transaction isolation.
+  Adapters without transactions enabled run the re-check immediately before
+  the write ([Transactions](better-auth-compatibility.md#transactions)).
 - Uniqueness that the database cannot express portably remains
   check-then-insert: join-table pairs on Better Auth 1.6 (the compound unique
   index exists on ≥ 1.7), and one linked contact per user per scope.

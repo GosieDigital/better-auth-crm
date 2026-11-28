@@ -50,5 +50,31 @@ export function buildCrmSchema(options: ResolvedCrmOptions): CrmSchema {
   for (const module of getEnabledModules(options)) {
     if (module.schema) Object.assign(schema, module.schema(options));
   }
-  return mergeSchema(schema, options.schema);
+  return mergeSchema(orderByReferences(schema), options.schema);
+}
+
+/**
+ * Orders tables so that every table comes after the CRM tables it references.
+ * Better Auth's migrations create plugin tables in schema key order, and
+ * databases that validate foreign keys at `CREATE TABLE` (PostgreSQL, MySQL)
+ * reject a reference to a table that does not exist yet — e.g. `crmContact`
+ * (contacts module) referencing `crmCompany` (companies module). References
+ * to tables outside the CRM schema (`user`) and self-references are ignored.
+ * Otherwise the declaration order is kept.
+ */
+export function orderByReferences(schema: CrmSchema): CrmSchema {
+  const ordered: CrmSchema = {};
+  const visiting = new Set<string>();
+  const visit = (table: string): void => {
+    if (table in ordered || visiting.has(table)) return;
+    visiting.add(table);
+    for (const field of Object.values(schema[table]?.fields ?? {})) {
+      const target = field.references?.model;
+      if (target && target !== table && target in schema) visit(target);
+    }
+    visiting.delete(table);
+    ordered[table] = schema[table] as CrmSchema[string];
+  };
+  for (const table of Object.keys(schema)) visit(table);
+  return ordered;
 }

@@ -39,7 +39,12 @@ export type { CrmPage } from "../core/listing";
 export type { CrmModuleId, CrmModuleStatus } from "../core/module";
 export type { CrmLifecycleOptions, CrmOptions, CrmSchemaOverrides } from "../core/options";
 export type { CrmModelName } from "../core/schema";
-export type { CrmScopeOptions, CrmScopeResolveContext } from "../core/scope";
+export type {
+  CrmScopeOptions,
+  CrmScopeResolveContext,
+  CrmScopeUserContext,
+  CrmUserReferenceKind,
+} from "../core/scope";
 export type {
   CreateActivityInput,
   CrmActivity,

@@ -97,12 +97,15 @@ crm({
       });
       return membership?.tenantId ?? null; // null → 403 SCOPE_NOT_RESOLVED
     },
+    // Who may be an owner or linked user in a tenant: the same membership data.
+    // Without it, only the caller can be assigned or linked (fail closed).
+    async isUserInScope({ userId, scopeId }) {
+      return (await db.tenantMember.count({ where: { userId, tenantId: scopeId } })) > 0;
+    },
   },
-  authorize: async ({ action, session, scope, targetUserId }) => {
+  authorize: async ({ action, session, scope }) => {
     const role = await getTenantRole(session.user.id, scope); // your access control
     if (!role) return false;
-    // Keep assignment and identity links inside the tenant.
-    if (targetUserId != null && !(await getTenantRole(targetUserId, scope))) return false;
     return role === "admin" || !action.endsWith(":delete");
   },
 });
@@ -125,6 +128,10 @@ Rules for resolvers:
 
 - Use **trusted server-side context**: the session's user, your membership
   data, a verified token or gateway header from your own infrastructure.
+- If records are assigned or linked to users other than the caller, also
+  implement `isUserInScope` with the same membership data
+  ([below](#user-references-must-belong-to-the-scope)); without it such
+  writes fail with `400 INVALID_REFERENCE`.
 - **Never return a client-supplied tenant id without verifying it.** The
   resolver receives `{ session, headers, getOrganizationMember }` — never the
   request body or query — but headers are client-controlled.
@@ -137,11 +144,8 @@ Rules for resolvers:
   "exists" — that is your resolver's job.
 
 The policy receives the resolved `scope`, so it can apply per-tenant roles.
-`assertBetterAuthUser` only checks that an owner / linked user _exists_; in a
-multi-tenant application the policy should also check that `targetUserId`
-belongs to the tenant (example above). Even without that check, a user of
-another tenant cannot read the record, because their requests resolve to
-their own scope.
+Owners and linked users are kept inside the tenant by `isUserInScope`, not by
+the policy (see [below](#user-references-must-belong-to-the-scope)).
 
 ## 3. Better Auth organizations (optional integration)
 
@@ -171,8 +175,78 @@ betterAuth({
   organization plugin is not installed (instead of denying every request).
 - The CRM schema is identical with or without it: organization ids are stored
   only as opaque `scopeId` values; no CRM table references `organization`.
+- Owners and linked users must be **members** of the active organization:
+  `isUserInScope` reads the target user's own `member` row for that
+  organization. Users of other organizations and unknown users get the same
+  `400 INVALID_REFERENCE`.
 - It is one resolver among others. A custom `{ resolve }` can use
   organizations differently (or not at all) even when the plugin is installed.
+  To link customers who are not members, wrap it:
+  `{ ...crmOrganizationScope(), isUserInScope: (ctx) => ctx.reference === "linkedUser" ? isCustomer(ctx) : crmOrganizationScope().isUserInScope!(ctx) }`.
+
+## User references must belong to the scope
+
+> Decision record: [ADR 0026](../adr/0026-scope-membership-of-user-references.md).
+
+A CRM write that **stores a Better Auth user** as an owner or a linked user
+checks that the user exists **and belongs to the request's scope**:
+
+| Reference                                 | Field                                                                             | Checked                                       |
+| ----------------------------------------- | --------------------------------------------------------------------------------- | --------------------------------------------- |
+| Assignment (`reference: "owner"`)         | `ownerUserId` of contacts, companies, deals and activity records (create, update) | yes                                           |
+| Identity link (`reference: "linkedUser"`) | contact `linkedUserId` (create, `crmLinkContactUser`)                             | yes                                           |
+| Attribution                               | timeline `actorUserId` (the caller), note `authorUserId`                          | no: written by the plugin, kept after leaving |
+| Clearing                                  | `ownerUserId: null`, `crmUnlinkContactUser`, user deletion cleanup                | no: always allowed                            |
+
+Who is "in the scope":
+
+| Scope configuration                   | In the scope                                                         |
+| ------------------------------------- | -------------------------------------------------------------------- |
+| no `scope` (single-tenant)            | every existing user (one shared CRM)                                 |
+| `scope.isUserInScope` provided        | users for which it returns exactly `true`                            |
+| `{ resolve }` without `isUserInScope` | **only the caller** (fail closed): assigning anyone else is rejected |
+| `crmOrganizationScope()`              | members of the active organization                                   |
+
+Implementing `isUserInScope` for a custom scope:
+
+```ts
+scope: {
+  resolve: ({ session }) => tenantOf(session.user.id),
+  async isUserInScope({ userId, scopeId, reference, adapter }) {
+    // reference: "owner" | "linkedUser" — admit customers as linked users only.
+    if (reference === "linkedUser" && (await isCustomerOf(userId, scopeId))) return true;
+    return isTenantStaff(userId, scopeId);
+  },
+},
+```
+
+- Use the same trusted membership data as `resolve`. Never read request
+  input. The function is never called with client-controlled values other
+  than the target user id.
+- Return exactly `true` to admit. Anything else rejects. A thrown error fails
+  the request (`500`).
+- `adapter` is the write's adapter, or its transaction when the check is
+  repeated inside the write. Read Better Auth models (`member`, …) through it
+  so the re-check sees membership removals that committed before it runs.
+- It is called only for users that exist, once before the write and once
+  inside its transaction.
+
+Public behavior:
+
+1. The policy is asked first (`<entity>:assign` / `contact:link` with
+   `targetUserId`). A denied caller gets `403 FORBIDDEN`, whatever the target.
+2. An unknown user and a user outside the scope get the same
+   `400 INVALID_REFERENCE` (same code and message), so responses do not
+   reveal whether a user exists in another scope.
+3. Nothing is written, recorded or emitted for a rejected write.
+4. Stored references are not re-validated on reads, lists or unrelated
+   updates. A user who leaves the scope stays owner until reassigned or
+   unassigned, which is always allowed.
+
+**Upgrading:** owner and linked-user references written before this check
+existed are not re-validated on upgrade. Installations with organization or
+custom scopes should audit existing assignments against their membership
+rules. The plugin performs no automatic migration or cleanup.
 
 ## Enforcement (all models)
 
@@ -201,6 +275,16 @@ betterAuth({
   trusted server code.
 - Uniqueness within a scope (one linked contact per user; tag slugs on Better
   Auth 1.6) is check-then-insert.
+- Scope membership of owners and linked users is checked at write time only.
+  The in-transaction re-check catches membership removals that committed
+  before it runs. It does not serialize removal with the CRM write on
+  adapters other than SQLite with transactions enabled (one writer at a
+  time; see [Transactions](better-auth-compatibility.md#transactions)). On PostgreSQL (default
+  READ COMMITTED), MySQL (non-locking REPEATABLE READ reads), MongoDB and the
+  memory adapter, a removal that commits after the re-check but before the
+  CRM write commits leaves the reference in place. No foreign key protects
+  Better Auth's `member` row. The result equals a removal immediately after
+  the write, an accepted stale-reference condition (ADR 0026).
 - Moving data between scopes is not supported by the API.
 
 ## Tests
@@ -216,3 +300,10 @@ assignment/linking policy, relationships, trusted calls and revocation; the
 organization integration including the missing-plugin check and membership
 revocation). Also `access.test.ts`, `contacts.test.ts` and
 `tests/unit/scope.test.ts`.
+
+`tests/integration/scope-membership.test.ts` covers user-reference membership
+on SQLite and the memory adapter: every write path with the real organization
+plugin (members, other organizations, unknown users, removed members,
+cleanup, actor attribution), custom scopes with and without `isUserInScope`,
+the write-boundary re-check, and single-tenant compatibility. Unit and type
+tests: `tests/unit/scope-membership.test.ts`, `tests/type-tests/foundation.test-d.ts`.

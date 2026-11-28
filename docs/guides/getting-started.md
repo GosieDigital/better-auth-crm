@@ -51,6 +51,14 @@ npx @better-auth/cli generate   # Prisma / Drizzle schema output
 npx @better-auth/cli migrate    # Kysely-based adapters
 ```
 
+> **Enabling a module later on PostgreSQL or MySQL.** If the database
+> already has CRM tables and the new module adds a table plus a column that
+> references it (for example `companies: true` after contacts), `migrate`
+> fails with `relation "crmCompany" does not exist`. Better Auth adds the
+> column before it creates the table. Generate the SQL instead and run the
+> `CREATE TABLE` statements first, then the `ALTER TABLE` statements. See
+> [Migrations](../architecture/better-auth-compatibility.md#migrations-on-postgresql-and-mysql).
+
 ## 3. Work with deals
 
 Every CRM endpoint is an HTTP endpoint with a session, a server-resolved CRM

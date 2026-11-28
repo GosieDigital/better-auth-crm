@@ -1,7 +1,7 @@
 import { APIError } from "better-auth/api";
 import type { DBTransactionAdapter, Where } from "better-auth/types";
 import {
-  assertBetterAuthUser,
+  assertCrmScopeUser,
   authorizeCrmAction,
   authorizeCrmList,
   type CrmAccess,
@@ -112,7 +112,7 @@ export async function createCompany(
       action: "company:assign",
       targetUserId: data.ownerUserId,
     });
-    await assertBetterAuthUser(access, data.ownerUserId);
+    await assertCrmScopeUser(access, { userId: data.ownerUserId, reference: "owner" });
   }
 
   const lifecycle = lifecycleOf(access);
@@ -121,7 +121,8 @@ export async function createCompany(
 
   const company = await access.adapter.transaction(async (trx) => {
     // Re-check the owner inside the write (concurrent user deletion).
-    if (data.ownerUserId !== undefined) await assertBetterAuthUser(access, data.ownerUserId, trx);
+    if (data.ownerUserId !== undefined)
+      await assertCrmScopeUser(access, { userId: data.ownerUserId, reference: "owner" }, trx);
     const created = await trx.create<Record<string, unknown>, StoredCompany>({
       model: CRM_MODELS.company,
       data: {
@@ -208,7 +209,8 @@ export async function updateCompany(
       entity: crmEntityRef("company", current),
       targetUserId: data.ownerUserId ?? null,
     });
-    if (data.ownerUserId) await assertBetterAuthUser(access, data.ownerUserId);
+    if (data.ownerUserId)
+      await assertCrmScopeUser(access, { userId: data.ownerUserId, reference: "owner" });
     update.ownerUserId = data.ownerUserId;
   }
 
@@ -238,7 +240,7 @@ export async function updateCompany(
   const updated = await access.adapter.transaction(async (trx) => {
     // Re-check a new owner inside the write (concurrent user deletion).
     if (ownerChanged && data.ownerUserId) {
-      await assertBetterAuthUser(access, data.ownerUserId, trx);
+      await assertCrmScopeUser(access, { userId: data.ownerUserId, reference: "owner" }, trx);
     }
     // A stage change is compare-and-set (see contacts/service.ts › updateContact).
     const company = await updateCrmRecordIf<StoredCompany>(trx, {

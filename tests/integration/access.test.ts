@@ -9,7 +9,11 @@ import {
 } from "../../src";
 import type { CrmAuthorize } from "../../src/permissions/authorize";
 import { crmAccessProbe } from "../helpers/access-probe";
-import { createCrmTestInstance, getTestAdapters } from "../helpers/test-instance";
+import {
+  createCrmTestInstance,
+  getDefaultTestAdapter,
+  getTestAdapters,
+} from "../helpers/test-instance";
 
 const STAFF_EMAIL = "staff@example.com";
 const SCOPE_HEADER = "x-crm-scope";
@@ -442,7 +446,7 @@ describe("CRM access without the organization plugin", () => {
   it("works in single-scope mode and reports no organization membership", async () => {
     const authorize = vi.fn<CrmAuthorize>(() => true);
     const crmOptions = { contacts: true, authorize };
-    const instance = await createCrmTestInstance("sqlite", {
+    const instance = await createCrmTestInstance(getDefaultTestAdapter(), {
       plugins: [crm(crmOptions), crmAccessProbe(crmOptions)],
     });
     const { headers } = await instance.signInWithTestUser();
