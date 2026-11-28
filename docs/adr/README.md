@@ -36,6 +36,7 @@ the old one.
 | [0027](0027-configuration-matches-runtime.md)                  | Configuration matches runtime: ineffective settings fail at crm()            | Accepted                                     |
 | [0028](0028-server-only-activity-tracking.md)                  | Server-only activity tracking (`crmTrackActivity`) on the timeline           | Accepted                                     |
 | [0029](0029-timeline-read-api.md)                              | Timeline read API: one list endpoint per subject, subject's read action      | Accepted                                     |
+| [0030](0030-notes-api.md)                                      | Notes API: one subject per note, authored by the caller, removed with it     | Accepted                                     |
 
 **Terminology:** ADRs before 0020 call the CRM business entity "account"; it
 is named **company** since [ADR 0020](0020-companies-api-and-contact-company-relationship.md).

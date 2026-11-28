@@ -4,6 +4,7 @@ import type { CrmActivityRecord } from "../modules/activities/types";
 import type { CrmCompanyBase } from "../modules/companies/types";
 import type { CrmContactBase } from "../modules/contacts/types";
 import type { CrmDealBase } from "../modules/deals/types";
+import type { CrmNote } from "../modules/notes/types";
 import type { CrmTag } from "../modules/tags/types";
 import {
   type CrmAuthorizeContext,
@@ -170,6 +171,7 @@ export interface CrmEntityRecords {
   company: CrmCompanyBase;
   deal: CrmDealBase & { pipeline: string; stage: string };
   activity: CrmActivityRecord;
+  note: CrmNote;
   tag: CrmTag;
 }
 
@@ -192,6 +194,7 @@ const ENTITY: {
     module: "activities",
     notFound: CRM_ERROR_CODES.ACTIVITY_NOT_FOUND,
   },
+  note: { model: CRM_MODELS.note, module: "notes", notFound: CRM_ERROR_CODES.NOTE_NOT_FOUND },
   tag: { model: CRM_MODELS.tag, module: "tags", notFound: CRM_ERROR_CODES.TAG_NOT_FOUND },
 };
 
@@ -459,9 +462,10 @@ export function crmEntityRef<T extends CrmEntityType>(
   type: T,
   record: CrmEntityRecords[T],
 ): NonNullable<CrmAuthorizeContext["entity"]> {
-  const { ownerUserId, linkedUserId } = record as {
+  const { ownerUserId, linkedUserId, authorUserId } = record as {
     ownerUserId?: string | null;
     linkedUserId?: string | null;
+    authorUserId?: string | null;
   };
   return {
     type,
@@ -469,6 +473,8 @@ export function crmEntityRef<T extends CrmEntityType>(
     scopeId: record.scopeId,
     ...(ownerUserId !== undefined ? { ownerUserId } : {}),
     ...(type === "contact" && linkedUserId !== undefined ? { linkedUserId } : {}),
+    // Notes have no owner; their author is what policies key off.
+    ...(type === "note" ? { authorUserId: authorUserId ?? null } : {}),
   };
 }
 

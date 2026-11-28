@@ -7,7 +7,7 @@ import type { CrmAction } from "./statements";
 type Awaitable<T> = T | Promise<T>;
 
 /** CRM entities that can be addressed by their own row id. */
-export type CrmEntityType = "contact" | "company" | "deal" | "activity" | "tag";
+export type CrmEntityType = "contact" | "company" | "deal" | "activity" | "note" | "tag";
 
 /**
  * A specific CRM record targeted by an action, as loaded from the database
@@ -25,6 +25,11 @@ export interface CrmEntityRef {
    * for self-service policies ("a user may read the contact linked to them").
    */
   linkedUserId?: string | null;
+  /**
+   * Notes only: Better Auth user who wrote the note (`null` once that user
+   * was deleted). Use it for "authors may edit their own notes" policies.
+   */
+  authorUserId?: string | null;
 }
 
 /** Membership row of Better Auth's `organization` plugin. */

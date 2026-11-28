@@ -78,9 +78,11 @@ no public endpoint yet.
   register handlers that could never run, now fail at startup with a message
   naming the missing module. The package is unpublished (`0.0.0`); the
   changeset calls the change out.
-- Open question: make `notes` `planned` until the notes API lands (breaking:
+- ~~Open question: make `notes` `planned` until the notes API lands (breaking:
   `notes: true` throws, no `crmNote` table), or keep schema-only. Decide
-  before 0.1.
+  before 0.1.~~ Resolved by [ADR 0030](0030-notes-api.md): the notes API
+  ships and `notes` stays `available`; `note.created`, `note.updated` and
+  `note.deleted` are emitted and declared in `CRM_EVENT_SOURCES`.
 - Follow-up when notes or tracking are implemented: add their events to
   `CrmEventMap` and `CRM_EVENT_SOURCES` in the same change; the integration
   test that drives every endpoint fails if an accepted event is never emitted.

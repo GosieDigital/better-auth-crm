@@ -91,7 +91,12 @@ export type {
   UnlinkDealContactInput,
   UpdateDealInput,
 } from "../modules/deals/types";
-export type { CrmNote } from "../modules/notes/types";
+export type {
+  CreateNoteInput,
+  CrmNote,
+  ListNotesInput,
+  UpdateNoteInput,
+} from "../modules/notes/types";
 export type {
   CrmSegment,
   CrmSegmentCondition,

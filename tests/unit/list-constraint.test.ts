@@ -80,6 +80,18 @@ describe("parseCrmListConstraint", () => {
     expect(parseCrmListConstraint("contact", all, answer)).toMatchObject({ kind: "invalid" });
   });
 
+  it("lets note lists be constrained by author and subject, not by content", () => {
+    expect(
+      parseCrmListConstraint("note", all, { where: { authorUserId: "u1", contactId: ["c1"] } }),
+    ).toMatchObject({ kind: "granted", matchesNothing: false });
+    expect(parseCrmListConstraint("note", all, { where: { content: "secret" } })).toMatchObject({
+      kind: "invalid",
+    });
+    expect(parseCrmListConstraint("note", contactsOnly, { where: { dealId: "d1" } })).toMatchObject(
+      { kind: "granted", matchesNothing: true },
+    );
+  });
+
   it("never allows scopeId or OR-like fields for any entity", () => {
     for (const fields of Object.values(CRM_LIST_CONSTRAINT_FIELDS)) {
       const names = fields.map((entry) => entry.field);

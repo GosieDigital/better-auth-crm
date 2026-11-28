@@ -6,7 +6,7 @@ import { createCrmTestInstance, getDefaultTestAdapter } from "../helpers/test-in
 /**
  * Audit F5: configuration and runtime agree.
  * - Every event `crm()` accepts a handler for is emitted by some endpoint
- *   (no reserved-but-silent events such as `note.created`).
+ *   (no reserved-but-silent events).
  * - `lifecycle.recordTransitions` controls the timeline at runtime.
  */
 
@@ -32,6 +32,7 @@ describe("event handlers", () => {
           deals: true,
           activities: true,
           tags: true,
+          notes: true,
           lifecycle,
           authorize: () => true,
           events,
@@ -83,6 +84,13 @@ describe("event handlers", () => {
     await api.crmUnassignTag({ body: assignment, headers });
     await api.crmDeleteTag({ body: { tagId: tag.id }, headers });
 
+    const note = await api.crmCreateNote({
+      body: { contactId: contact.id, content: "Prefers email" },
+      headers,
+    });
+    await api.crmUpdateNote({ body: { noteId: note.id, content: "Prefers phone" }, headers });
+    await api.crmDeleteNote({ body: { noteId: note.id }, headers });
+
     await api.crmDeleteDeal({ body: { dealId: lost.id }, headers });
     await api.crmDeleteCompany({ body: { companyId: company.id }, headers });
     await api.crmDeleteContact({ body: { contactId: contact.id }, headers });
@@ -111,6 +119,9 @@ describe("event handlers", () => {
       "activity.updated",
       "activity.deleted",
       "activity.tracked",
+      "note.created",
+      "note.updated",
+      "note.deleted",
       "tag.created",
       "tag.updated",
       "tag.deleted",

@@ -80,10 +80,11 @@ export interface CrmOptions<M = LifecycleModelsInput> {
    */
   activities?: boolean;
   /**
-   * Notes: **schema only for now.** Adds the `crmNote` table (removed with
-   * the contact, company or deal it belongs to) but no endpoints, events or
-   * service yet — the notes API is planned (README, Project status). Requires
-   * contacts, companies or deals. @default false
+   * Notes: free-form notes on contacts, companies and deals (`crmNote`,
+   * removed with the record they belong to) and the notes API
+   * (`crmCreateNote` …, ADR 0030). With a literal `true` the note endpoints
+   * appear in `auth.api`'s type. Requires contacts, companies or deals.
+   * @default false
    */
   notes?: boolean;
   /** Tags. Requires contacts, companies or deals. @default false */
