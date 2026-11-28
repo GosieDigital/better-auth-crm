@@ -45,7 +45,8 @@ type Role = "admin" | "author" | "subject-reader" | "note-lister" | "own-notes";
  *   read, update and delete only the notes it wrote (and lists only those,
  *   through a list constraint);
  * - subject-reader: may read contacts, companies and deals; nothing on notes;
- * - note-lister: may create, list and read notes; may read no record;
+ * - note-lister: every note action (create, list, read, update, delete);
+ *   may read no record;
  * - own-notes: like author, but lists without a constraint (a policy bug the
  *   list must fail closed on).
  */
@@ -73,7 +74,9 @@ function appTenancy() {
       case "subject-reader":
         return subjectReads.includes(action);
       case "note-lister":
-        return ["note:create", "note:list", "note:read"].includes(action);
+        return ["note:create", "note:list", "note:read", "note:update", "note:delete"].includes(
+          action,
+        );
       case "author":
       case "own-notes":
         if (subjectReads.includes(action) || action === "note:create") return true;
@@ -746,8 +749,10 @@ describe.each(getTestKinds())("notes API on %s", (kind) => {
       await expect(
         api.crmGetNote({ query: { noteId: mine.id }, headers: alice.as("a") }),
       ).resolves.toMatchObject({ id: mine.id });
+      // The note action on the stored note, then read access to its record.
       expect(tenancy.calls.map((call) => [call.action, call.entity])).toEqual([
         ["note:read", { type: "note", id: mine.id, scopeId: "a", authorUserId: alice.id }],
+        ["contact:read", expect.objectContaining({ type: "contact", id: contact.id })],
       ]);
 
       // Another author's note looks missing, for every operation.
@@ -802,6 +807,36 @@ describe.each(getTestKinds())("notes API on %s", (kind) => {
       await expect(
         rejection(api.crmListNotes({ query: { contactId: contact.id }, headers: alice.as("a") })),
       ).resolves.toEqual(forbidden);
+    });
+
+    it("hides notes on a record the caller cannot read, even with every note action", async () => {
+      const { api, headers, member, stored, subjects, events } = await setup();
+      const lister = await member("lister@example.com", { a: "note-lister" });
+      const { contact, deal } = await subjects();
+      const onContact = await api.crmCreateNote({
+        body: { contactId: contact.id, content: "About Ada" },
+        headers,
+      });
+      const onDeal = await api.crmCreateNote({
+        body: { dealId: deal.id, content: "About the deal" },
+        headers,
+      });
+      for (const note of [onContact, onDeal]) {
+        for (const attempt of [
+          () => api.crmGetNote({ query: { noteId: note.id }, headers: lister.as("a") }),
+          () =>
+            api.crmUpdateNote({
+              body: { noteId: note.id, content: "overwritten" },
+              headers: lister.as("a"),
+            }),
+          () => api.crmDeleteNote({ body: { noteId: note.id }, headers: lister.as("a") }),
+        ]) {
+          await expect(rejection(attempt())).resolves.toEqual(noteNotFound);
+        }
+        await expect(stored(note.id)).resolves.toMatchObject({ content: note.content });
+      }
+      expect(events["note.updated"]).toBeUndefined();
+      expect(events["note.deleted"]).toBeUndefined();
     });
 
     it("needs note:list and <entity>:read on the subject to list", async () => {

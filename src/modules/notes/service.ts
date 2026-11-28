@@ -32,7 +32,10 @@ import { NOTE_SUBJECT_FIELDS } from "./validation";
  *   `400 INVALID_REFERENCE`, re-checked inside the write transaction.
  * - `authorUserId` is the calling user, never client input.
  * - `note:read` / `note:update` / `note:delete` are checked against the
- *   stored note (`entity.authorUserId`); hidden notes are `404 NOTE_NOT_FOUND`.
+ *   stored note (`entity.authorUserId`), and the note's subject must be
+ *   readable (`<entity>:read`): a note is visible only where its record is.
+ *   Hidden notes — missing, other-scope, denied, or on a record the caller
+ *   cannot read — are all `404 NOTE_NOT_FOUND`.
  * - Listing needs `note:list` (with the policy's list constraint) and
  *   `<entity>:read` on the subject, and every listed note passes `note:read`
  *   (ADR 0025).
@@ -118,9 +121,40 @@ export async function createNote(access: CrmAccess, data: CreateNoteData): Promi
   return note;
 }
 
-/** By id within the scope. Missing, out-of-scope and denied → `NOTE_NOT_FOUND`. */
+/**
+ * Loads a note by id within the access's scope for `action`, and requires
+ * `<entity>:read` on its subject, as adding and listing notes do. A note
+ * whose record the caller cannot read (or whose subject module is disabled)
+ * is indistinguishable from a missing one: `404 NOTE_NOT_FOUND`. Without
+ * this, a policy granting `note:*` broadly would expose notes about records
+ * it hides, by id.
+ */
+async function findReadableNote(
+  access: CrmAccess,
+  noteId: string,
+  action: "note:read" | "note:update" | "note:delete",
+): Promise<CrmNote> {
+  const note = await findCrmRecord(access, { type: "note", id: noteId, action });
+  const field = NOTE_SUBJECT_FIELDS.find(
+    (f) => access.options.modules[SUBJECTS[f].module] && note[f] != null,
+  );
+  const subjectId = field ? note[field] : null;
+  if (!field || !subjectId) throw APIError.from("NOT_FOUND", CRM_ERROR_CODES.NOTE_NOT_FOUND);
+  const subject = SUBJECTS[field];
+  try {
+    await findCrmRecord(access, { type: subject.type, id: subjectId, action: subject.action });
+  } catch (error) {
+    if (error instanceof APIError && error.status === "NOT_FOUND") {
+      throw APIError.from("NOT_FOUND", CRM_ERROR_CODES.NOTE_NOT_FOUND);
+    }
+    throw error;
+  }
+  return note;
+}
+
+/** By id: `note:read` and `<entity>:read` on its subject, else `NOTE_NOT_FOUND`. */
 export async function getNote(access: CrmAccess, data: { noteId: string }): Promise<CrmNote> {
-  return findCrmRecord(access, { type: "note", id: data.noteId, action: "note:read" });
+  return findReadableNote(access, data.noteId, "note:read");
 }
 
 export interface ListNotesData extends SubjectInput {
@@ -155,7 +189,8 @@ export async function listNotes(access: CrmAccess, data: ListNotesData): Promise
 }
 
 /**
- * Replaces a note's content. Needs `note:update` on the stored note. The
+ * Replaces a note's content. Needs `note:update` on the stored note and
+ * `<entity>:read` on its subject. The
  * subject, author and scope never change. An unchanged content is a no-op
  * (no write, no event).
  */
@@ -163,11 +198,7 @@ export async function updateNote(
   access: CrmAccess,
   data: { noteId: string; content: string },
 ): Promise<CrmNote> {
-  const current = await findCrmRecord(access, {
-    type: "note",
-    id: data.noteId,
-    action: "note:update",
-  });
+  const current = await findReadableNote(access, data.noteId, "note:update");
   if (current.content === data.content) return current;
   const updated = await access.adapter.update<CrmNote>({
     model: CRM_MODELS.note,
@@ -184,7 +215,8 @@ export async function updateNote(
 }
 
 /**
- * Hard delete of one note. Needs `note:delete` on the stored note. Its
+ * Hard delete of one note. Needs `note:delete` on the stored note and
+ * `<entity>:read` on its subject. Its
  * subject is untouched. The note's own declared delete actions run first —
  * none today; the call keeps future references to notes correct
  * automatically.
@@ -193,11 +225,7 @@ export async function deleteNote(
   access: CrmAccess,
   data: { noteId: string },
 ): Promise<{ success: true }> {
-  const note = await findCrmRecord(access, {
-    type: "note",
-    id: data.noteId,
-    action: "note:delete",
-  });
+  const note = await findReadableNote(access, data.noteId, "note:delete");
   await access.adapter.transaction(async (trx: DBTransactionAdapter) => {
     await applyCrmDeleteActions(trx, access.options, {
       model: CRM_MODELS.note,

@@ -20,7 +20,8 @@ Notes API (ADR 0030). `notes: true` was schema-only; it now ships the API.
   otherwise); listing needs `note:list` (list constraints on `id`,
   `authorUserId`, `contactId`, `companyId`, `dealId`) and `<entity>:read` on
   the subject. `note:read` / `note:update` / `note:delete` receive the
-  stored note as `entity`, now with `authorUserId`.
+  stored note as `entity`, now with `authorUserId`, and also need
+  `<entity>:read` on the note's subject (`404 NOTE_NOT_FOUND` otherwise).
 - **Breaking for policies that switch exhaustively:** `CrmEntityType` and
   `CrmEntityRef["type"]` include `"note"`; `CrmEntityRef` has an optional
   `authorUserId`.

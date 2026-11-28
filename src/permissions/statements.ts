@@ -25,8 +25,9 @@ import { createAccessControl } from "better-auth/plugins/access";
  * to a contact, company or deal also needs `<entity>:read` on that record.
  * `note:*` governs notes (ADR 0030); `note:read`, `note:update` and
  * `note:delete` see the note's `authorUserId`. Adding a note also needs
- * `<entity>:read` on its contact, company or deal, and listing a record's
- * notes needs `note:list` and `<entity>:read` on that record.
+ * `<entity>:read` on its contact, company or deal — for every note
+ * operation, so notes are visible only where their record is — and listing
+ * a record's notes needs `note:list` and `<entity>:read` on that record.
  * `tag:*` governs the scope's shared tags; `tag:assign` (checked against the
  * tag) adds or removes a tag on a record, together with `<entity>:update` on
  * that record. Listing a record's tags needs `<entity>:read` and `tag:list`;

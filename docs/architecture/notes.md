@@ -67,12 +67,16 @@ await authClient.crm.note.create({ dealId: deal.id, content: "Call back on Monda
 
 ## Permissions
 
-| Operation       | Actions                                           |
-| --------------- | ------------------------------------------------- |
-| create          | `note:create`, and `<entity>:read` on the subject |
-| get             | `note:read` on the note                           |
-| list a record's | `note:list`, and `<entity>:read` on the record    |
-| update / delete | `note:update` / `note:delete` on the note         |
+| Operation       | Actions                                                                       |
+| --------------- | ----------------------------------------------------------------------------- |
+| create          | `note:create`, and `<entity>:read` on the subject                             |
+| get             | `note:read` on the note, and `<entity>:read` on its subject                   |
+| list a record's | `note:list`, and `<entity>:read` on the record                                |
+| update / delete | `note:update` / `note:delete` on the note, and `<entity>:read` on its subject |
+
+A note is visible only where its record is: every operation also needs read
+access to the note's contact, company or deal. A policy that grants
+`note:*` broadly therefore never exposes notes about records it hides.
 
 For id-addressed actions the policy receives the stored note as `entity`:
 `{ type: "note", id, scopeId, authorUserId }`. A policy can therefore let
@@ -95,12 +99,17 @@ note must also pass `note:read`; a page with an unreadable note fails closed
 with `403 FORBIDDEN` ([ADR 0025](../adr/0025-list-authorization.md)).
 Everything is denied without a policy.
 
+`"note"` is a `CrmEntityType`: a policy that switches exhaustively over
+`entity.type` (or over actions) must handle it and the new `note:list`
+action.
+
 ## Security
 
 - The scope always comes from the server. A note and its subject are in the
   same scope: the subject is loaded within the caller's scope and checked
   again inside the write transaction.
-- Missing, other-scope and denied notes are all `404 NOTE_NOT_FOUND`.
+- Missing, other-scope and denied notes, and notes on a record the caller
+  cannot read, are all `404 NOTE_NOT_FOUND`.
   Subjects are hidden the same way: `400 INVALID_REFERENCE` when adding a
   note, `404 <ENTITY>_NOT_FOUND` when listing a record's notes. A subject of
   a disabled module is treated as missing.
@@ -121,7 +130,7 @@ Everything is denied without a policy.
 
 | Code                   | Status | When                                                                     |
 | ---------------------- | ------ | ------------------------------------------------------------------------ |
-| `NOTE_NOT_FOUND`       | 404    | note missing, in another scope, or denied                                |
+| `NOTE_NOT_FOUND`       | 404    | note missing, in another scope, denied, or its record unreadable         |
 | `INVALID_REFERENCE`    | 400    | `crmCreateNote`: subject missing, in another scope, unreadable, disabled |
 | `<ENTITY>_NOT_FOUND`   | 404    | `crmListNotes`: subject missing, in another scope, unreadable, disabled  |
 | `FORBIDDEN`            | 403    | `note:create` or `note:list` denied; a listed note fails `note:read`     |

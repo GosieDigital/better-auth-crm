@@ -40,8 +40,12 @@ D1, D3 and D9) recommends shipping the API.
    - list: `note:list` (before any read, list constraint applied) and
      `<entity>:read` on the subject, else `404 <ENTITY>_NOT_FOUND`; every
      listed note passes `note:read`;
-   - get / update / delete: `note:<action>` against the stored note; hidden
-     notes are `404 NOTE_NOT_FOUND`;
+   - get / update / delete: `note:<action>` against the stored note **and**
+     `<entity>:read` on its subject; hidden notes (including notes on a
+     record the caller cannot read) are `404 NOTE_NOT_FOUND`. D9 named the
+     subject check for create and list; it applies to every operation
+     because the note's policy reference does not carry its subject, so a
+     policy could not otherwise keep notes about hidden records hidden;
    - `note` is a `CrmEntityType`; its policy reference carries
      `authorUserId`, and `note:list` constraints may use `id`,
      `authorUserId` and the subject columns.
@@ -66,6 +70,10 @@ D1, D3 and D9) recommends shipping the API.
   drops the table from existing schemas, for no gain once the API exists.
 - **Reuse `note:read` for lists.** Against ADR 0018, and it would leave no
   place for a list constraint.
+- **Subject check on create and list only** (D9 read literally). A policy
+  granting `note:read` broadly would then expose, by id, notes about records
+  it hides. Adding the subject ids to the policy reference instead would
+  leave that leak as the default.
 - **Write timeline entries for notes.** The note itself is the history; a
   `crm.note.created` entry would duplicate content-free noise and couple the
   notes module to activities.
