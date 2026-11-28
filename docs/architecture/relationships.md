@@ -66,7 +66,9 @@ Every relationship write follows the same rules (see
    CRM records with `assertCrmRecordInScope`, Better Auth users (owners,
    linked users) with `assertCrmScopeUser(access, { userId, reference }, trx)`,
    which also re-reads the user's scope membership — so a concurrent delete
-   (or membership removal) cannot leave a dangling or cross-scope reference. The policy is not
+   cannot leave a dangling reference. A membership removal is caught only if
+   it committed before the re-check; it is not serialized with the write
+   except on SQLite ([ADR 0026](../adr/0026-scope-membership-of-user-references.md)). The policy is not
    re-run inside the transaction.
 5. Record the change on the timeline with ids only (e.g.
    `crm.contact.company_changed { from, to }`).

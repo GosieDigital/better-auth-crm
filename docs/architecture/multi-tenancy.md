@@ -227,7 +227,7 @@ scope: {
   the request (`500`).
 - `adapter` is the write's adapter, or its transaction when the check is
   repeated inside the write. Read Better Auth models (`member`, …) through it
-  so the answer matches the state the write commits against.
+  so the re-check sees membership removals that committed before it runs.
 - It is called only for users that exist, once before the write and once
   inside its transaction.
 
@@ -242,6 +242,11 @@ Public behavior:
 4. Stored references are not re-validated on reads, lists or unrelated
    updates. A user who leaves the scope stays owner until reassigned or
    unassigned, which is always allowed.
+
+**Upgrading:** owner and linked-user references written before this check
+existed are not re-validated on upgrade. Installations with organization or
+custom scopes should audit existing assignments against their membership
+rules. The plugin performs no automatic migration or cleanup.
 
 ## Enforcement (all models)
 
@@ -270,9 +275,15 @@ Public behavior:
   trusted server code.
 - Uniqueness within a scope (one linked contact per user; tag slugs on Better
   Auth 1.6) is check-then-insert.
-- Scope membership of owners and linked users is checked at write time only;
-  on adapters without isolating transactions a membership removal racing a
-  write is not fully excluded (ADR 0026).
+- Scope membership of owners and linked users is checked at write time only.
+  The in-transaction re-check catches membership removals that committed
+  before it runs. It does not serialize removal with the CRM write on
+  adapters other than SQLite (one writer at a time). On PostgreSQL (default
+  READ COMMITTED), MySQL (non-locking REPEATABLE READ reads), MongoDB and the
+  memory adapter, a removal that commits after the re-check but before the
+  CRM write commits leaves the reference in place. No foreign key protects
+  Better Auth's `member` row. The result equals a removal immediately after
+  the write, an accepted stale-reference condition (ADR 0026).
 - Moving data between scopes is not supported by the API.
 
 ## Tests

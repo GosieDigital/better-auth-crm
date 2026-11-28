@@ -85,7 +85,9 @@ and company detachment reference CRM records only).
      `400 INVALID_REFERENCE`, the same status, code and message. The resolver
      is not called for unknown users.
    - The check runs before the write and again inside the write's
-     transaction, as for referenced CRM records (ADR 0021).
+     transaction, as for referenced CRM records (ADR 0021). The re-check
+     catches membership removals that committed before it runs; it does
+     not serialize removal with the write (see Consequences).
 
 5. **Out of scope of the check.**
    - Clearing a reference (`ownerUserId: null`, unlink, user deletion
@@ -120,11 +122,27 @@ and company detachment reference CRM records only).
   linked users must be organization members. Single-scope mode is unchanged.
 - Each write that sets a user reference performs one extra membership lookup,
   twice (before the write and inside its transaction). Reads are unaffected.
-- On adapters without isolating transactions (memory, MongoDB without a
-  replica set), the in-transaction re-check narrows the race with a
-  concurrent membership removal but cannot close it. A removal that commits
-  after the write is not undone. Revoking a member does not reassign their
-  records.
+- **Race with membership removal.** The in-transaction re-check catches
+  membership removals that committed before it runs. It does not guarantee
+  that membership is still valid when the CRM write commits:
+  - only SQLite, which allows one writer at a time, effectively serializes
+    the re-check and the write with a concurrent removal;
+  - on PostgreSQL (default READ COMMITTED), MySQL (non-locking REPEATABLE
+    READ reads), MongoDB and the memory adapter, the re-check is a plain
+    read, so a removal that commits after the re-check but before the CRM
+    write commits leaves the reference in place;
+  - no foreign key protects Better Auth's `member` row, so no adapter
+    closes this race. Transactions alone do not.
+
+  The result equals a membership removal immediately after the CRM write.
+  That is already an accepted stale-reference condition, because stored
+  references are not re-validated. The race needs the target to be a member
+  when the check runs, so it cannot admit a user who never was one.
+- Revoking a member does not reassign or clear their records.
+- **Existing data.** References written before this change are not
+  re-validated on upgrade. Installations with organization or custom scopes
+  should audit existing owner and linked-user assignments against their
+  membership rules. The plugin performs no automatic migration or cleanup.
 - Unknown and foreign users differ in the number of queries (the resolver is
   not called for unknown users), which may be measurable as timing. User ids
   are opaque, and the public response is identical.

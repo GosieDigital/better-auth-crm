@@ -23,3 +23,13 @@ assigned or linked.
   check runs after authorization and again inside the write transaction.
   Clearing a reference, user-deletion cleanup and actor attribution are not
   affected.
+
+**Upgrading:** owner and linked-user references written before this release
+are not re-validated. Installations with organization- or custom-scoped CRMs
+should audit existing assignments against their membership rules. There is no
+automatic migration or cleanup.
+
+The in-transaction re-check catches membership removals committed before it
+runs. Except on SQLite, a removal committing after the re-check but before the
+CRM write commits leaves the reference in place, the same as a removal right
+after the write (ADR 0026).

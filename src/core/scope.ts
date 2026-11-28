@@ -72,7 +72,9 @@ export interface CrmScopeUserContext {
   /**
    * Database adapter of the write — inside the write's transaction when the
    * check is repeated there. Read Better Auth models through it (e.g.
-   * `member`) so the answer reflects the state the write commits against.
+   * `member`) so the re-check sees removals committed before it runs. It does
+   * not lock the rows it reads: except on SQLite, a removal committing after
+   * the re-check is not excluded (ADR 0026).
    */
   adapter: Pick<DBAdapter, "findOne" | "findMany" | "count">;
 }

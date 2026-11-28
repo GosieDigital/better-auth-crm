@@ -568,8 +568,9 @@ export async function assertCrmRecordInScope(
  * `INVALID_REFERENCE`, so the answer never reveals that a user exists
  * elsewhere. Call it after the action was authorized (membership does not
  * replace the policy), and again with the write's transaction adapter to
- * re-check at the write boundary (concurrent user deletion or membership
- * removal). Not for attribution (`actorUserId`, `authorUserId`) and not for
+ * re-check at the write boundary. The re-check catches user deletions and
+ * membership removals committed before it runs; it does not serialize a
+ * membership removal with the write except on SQLite (ADR 0026). Not for attribution (`actorUserId`, `authorUserId`) and not for
  * clearing a reference: `null` is never checked.
  */
 export async function assertCrmScopeUser(
