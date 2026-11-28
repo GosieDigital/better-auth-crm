@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { auth, demo, tenantMembers } from "../../examples/basic/auth";
+import { auth, demo, tenantMembers, trackFeatureUsage } from "../../examples/basic/auth";
 import { CRM_ERROR_CODES } from "../../src";
 
 /**
@@ -41,6 +41,18 @@ describe("examples/basic", () => {
         scopeId: "tenant-a",
       }),
     ]);
+
+    const entry = await trackFeatureUsage("tenant-a", result.ada.id, "analytics");
+    expect(entry).toMatchObject({
+      scopeId: "tenant-a",
+      contactId: result.ada.id,
+      type: "feature_used",
+      properties: { feature: "analytics" },
+    });
+    // The contact belongs to tenant-a: tracking it under another tenant is refused.
+    await expect(trackFeatureUsage("tenant-b", result.ada.id, "analytics")).rejects.toMatchObject({
+      body: { code: CRM_ERROR_CODES.INVALID_REFERENCE.code },
+    });
   });
 
   it("rejects users of another tenant and unknown users identically", async () => {

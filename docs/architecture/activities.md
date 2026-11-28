@@ -10,10 +10,10 @@ contacts, companies and deals they concern.
 
 The `activities` module has two tables:
 
-| Table               | What it holds                                                               | Written by                            | Linked record deleted           |
-| ------------------- | --------------------------------------------------------------------------- | ------------------------------------- | ------------------------------- |
-| `crmActivityRecord` | **activity records** — calls, meetings, emails, tasks (this document)       | CRM users, through the Activities API | activity **kept**, link cleared |
-| `crmActivity`       | **timeline entries** — `crm.deal.won`, `crm.contact.updated`, … (immutable) | the CRM itself (`recordActivity`)     | entry removed with it           |
+| Table               | What it holds                                                               | Written by                                                                                                               | Linked record deleted           |
+| ------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------- |
+| `crmActivityRecord` | **activity records** — calls, meetings, emails, tasks (this document)       | CRM users, through the Activities API                                                                                    | activity **kept**, link cleared |
+| `crmActivity`       | **timeline entries** — `crm.deal.won`, `crm.contact.updated`, … (immutable) | the CRM itself (`recordActivity`) and trusted server code ([`crmTrackActivity`](#server-only-tracking-crmtrackactivity)) | entry removed with it           |
 
 "Activity" in the API (`crmCreateActivity`, `activity:*`) always means an
 activity record. The TypeScript type is `CrmActivityRecord`; `CrmActivity`
@@ -147,8 +147,11 @@ await auth.api.crmListActivities({
 - Sorting: `sortBy` `createdAt` (default) or `occurredAt` — both always set —
   and `sortDirection` `desc` (default) or `asc`. Nullable fields such as
   `dueAt` are not sortable, because adapters order `null` differently.
-- Pagination: the shared opaque cursor (`limit` 1–100, default 25;
-  [crm-api-foundation.md](crm-api-foundation.md#5-pagination)).
+- Pagination: the shared opaque keyset cursor (`limit` 1–100, default 25;
+  [crm-api-foundation.md](crm-api-foundation.md#5-pagination)). Activities
+  with the same sort timestamp are ordered by `id`, so every activity
+  appears exactly once across pages. A cursor is only valid for the
+  `sortBy` and `sortDirection` it was issued for.
 - `crmListActivities` is authorized with `activity:list` (a policy may
   return a list constraint, e.g. `{ where: { ownerUserId } }`) and returns
   only activities that also pass `activity:read`; a page containing an
@@ -233,6 +236,86 @@ runs between the check and the write) on SQLite and the memory adapter.
 (`changes` lists field names, never values) and
 `activity.deleted { activityId, scopeId }`, after the transaction commits.
 Activity writes add no timeline entries: the activity record is the history.
+`crmTrackActivity` emits `activity.tracked { activity }` (a timeline entry,
+`CrmActivity`) after its transaction commits.
+
+## Server-only tracking (`crmTrackActivity`)
+
+Decision record: [ADR 0028](../adr/0028-server-only-activity-tracking.md).
+
+`auth.api.crmTrackActivity` lets **your backend** record application events
+(`feature_used`, `billing.invoice_paid`, …) on the timeline of one contact,
+company or deal. It writes a **timeline entry** (`crmActivity`), through the
+same `recordActivity` path the CRM uses for its own entries, not an activity
+record.
+
+```ts
+// Server code only: a webhook handler, a job, a service method.
+const entry = await auth.api.crmTrackActivity({
+  body: {
+    scopeId: workspace.id, // required with a scope resolver; optional in single-scope mode
+    contactId: contact.id, // exactly one of contactId / companyId / dealId
+    type: "feature_used", // your event name; "crm." is reserved
+    properties: { feature: "analytics" }, // optional JSON object, ≤ 16 KiB
+    occurredAt: new Date(), // optional, default now
+    actorUserId: user.id, // optional: the Better Auth user who caused it
+  },
+});
+// entry: CrmActivity { id, scopeId, contactId, type, properties, occurredAt, actorUserId, createdAt }
+```
+
+|                 | `crmTrackActivity`                                                | Activity record endpoints (`crmCreateActivity` …)          |
+| --------------- | ----------------------------------------------------------------- | ---------------------------------------------------------- |
+| Surface         | **server-only**: `auth.api` only, no HTTP route, no client method | HTTP, `auth.api` with headers, `authClient.crm.activity.*` |
+| Caller          | trusted server code; no session; `authorize` not consulted        | session + `authorize` policy                               |
+| Scope           | `scopeId` in the body (`crmTrustedAccess`)                        | resolved from the session                                  |
+| Writes          | `crmActivity` (timeline entry, immutable)                         | `crmActivityRecord` (editable)                             |
+| Subjects        | exactly one contact, company or deal                              | optional, independent links                                |
+| Subject deleted | entry removed                                                     | record kept, link cleared                                  |
+| Event           | `activity.tracked { activity }`                                   | `activity.created` / `updated` / `deleted`                 |
+
+Rules:
+
+- Registered with `activities: true`. The subject's module must be enabled.
+- **Scope:** optional in single-scope mode (only `"default"` is accepted),
+  required with a scope resolver: `400 INVALID_SCOPE`. Headers are ignored.
+- **Subject:** must exist in the scope: otherwise `400 INVALID_REFERENCE`,
+  the same error for a missing id, an id of another scope or type, and a
+  disabled module. Checked again inside the write's transaction.
+- **`type`:** `activityTypeSchema` (1–100 characters,
+  `[a-zA-Z0-9][a-zA-Z0-9_.:-]*`), not starting with `crm.`.
+- **`properties`:** a plain object of JSON values, at most 16 KiB as UTF-8
+  JSON and 10 levels deep (`CRM_TRACK_PROPERTIES_LIMITS`). `undefined`,
+  `Date`, `NaN`, `bigint`, class instances, cycles, symbol keys and
+  `__proto__` keys are rejected, so the stored value always equals the
+  input. A detached copy is stored. Omitted → `{}`.
+- **`actorUserId`:** must be an existing user (`400 INVALID_REFERENCE`). It
+  is attribution: scope membership is not checked (ADR 0026). Deleting the
+  user clears it.
+- Invalid input → `400 VALIDATION_ERROR`; nothing is written and no event
+  fires.
+- Every call stores one entry and emits one `activity.tracked`, after the
+  transaction commits. There is no deduplication.
+
+Typed properties: augment `CrmActivityTypeRegistry` and check inputs with
+`TrackActivityInput<T>`:
+
+```ts
+declare module "better-auth-crm" {
+  interface CrmActivityTypeRegistry {
+    invoice_paid: { invoiceId: string; amount: number };
+  }
+}
+
+const input = {
+  companyId,
+  type: "invoice_paid",
+  properties: { invoiceId: "inv_1", amount: 49 },
+} satisfies TrackActivityInput<"invoice_paid">;
+await auth.api.crmTrackActivity({ body: input });
+```
+
+Tracked entries are read back with `crmListTimeline` ([Timeline](#timeline)).
 
 ## Timeline
 
@@ -263,15 +346,15 @@ await authClient.crm.timeline.list({
 });
 ```
 
-| Field                                | Notes                                                                              |
-| ------------------------------------ | ---------------------------------------------------------------------------------- |
-| `id`, `scopeId`                      | the entry and its subject's scope                                                  |
-| `contactId` / `companyId` / `dealId` | exactly one is set: the subject; the other columns are `null` or absent            |
-| `type`                               | `crm.*` for built-in entries; application-defined types once tracking (B-02) ships |
-| `properties`                         | JSON object or `null`; typed per built-in type in `CrmBuiltInActivityProperties`   |
-| `occurredAt`                         | when it happened; the sort field                                                   |
-| `actorUserId`                        | Better Auth user who caused it; `null` when unknown or the user was deleted        |
-| `createdAt`                          | when the entry was stored                                                          |
+| Field                                | Notes                                                                                 |
+| ------------------------------------ | ------------------------------------------------------------------------------------- |
+| `id`, `scopeId`                      | the entry and its subject's scope                                                     |
+| `contactId` / `companyId` / `dealId` | exactly one is set: the subject; the other columns are `null` or absent               |
+| `type`                               | `crm.*` for built-in entries; application-defined types written by `crmTrackActivity` |
+| `properties`                         | JSON object or `null`; typed per built-in type in `CrmBuiltInActivityProperties`      |
+| `occurredAt`                         | when it happened; the sort field                                                      |
+| `actorUserId`                        | Better Auth user who caused it; `null` when unknown or the user was deleted           |
+| `createdAt`                          | when the entry was stored                                                             |
 
 - **Subject.** Exactly one of `contactId`, `companyId`, `dealId`; none or
   several is `400 VALIDATION_ERROR`.
@@ -291,8 +374,8 @@ await authClient.crm.timeline.list({
   opaque cursor (`limit` 1–100, default 25;
   [crm-api-foundation.md](crm-api-foundation.md#5-pagination)). One write
   often records several entries in the same millisecond, so ties are
-  routine; their order follows the shared pagination's handling of equal
-  sort values described there.
+  routine: entries with the same `occurredAt` are ordered by `id`, and
+  walking the pages returns every entry exactly once.
 - **Limitation.** The policy cannot restrict a record's timeline separately
   from the record (ADR 0029); to be revisited with the post-0.1
   access-control work.
@@ -308,8 +391,6 @@ await authClient.crm.timeline.list({
 - One contact, one company and one deal per activity. Several contacts per
   meeting would need a join table (ADR 0023, alternatives).
 - No recurring tasks, reminders, calendar or email sync.
-- Offset cursors: rows with equal sort timestamps can shift between pages
-  under concurrent writes.
 - Edits other than status are last-write-wins.
 - On Better Auth 1.6's MySQL adapter (untested), two concurrent changes to
   the _same_ status may both succeed (see [deals.md](deals.md#api)).

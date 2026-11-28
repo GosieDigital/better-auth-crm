@@ -108,3 +108,109 @@ export const listTimelineInputSchema = paginationSchema
     (query) => TIMELINE_SUBJECT_FIELDS.filter((field) => query[field] !== undefined).length === 1,
     { message: "Exactly one of contactId, companyId or dealId is required" },
   );
+
+/** Bounds of `crmTrackActivity` `properties` (portable across adapters' JSON columns). */
+export const CRM_TRACK_PROPERTIES_LIMITS = {
+  /** Maximum size of `JSON.stringify(properties)` in UTF-8 bytes (16 KiB). */
+  maxBytes: 16 * 1024,
+  /** Maximum nesting depth of objects and arrays (the top-level object is depth 1). */
+  maxDepth: 10,
+} as const;
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+/**
+ * Why `value` is not a JSON value that round-trips unchanged through
+ * `JSON.stringify` / `JSON.parse` (strings, finite numbers, booleans, `null`,
+ * arrays and plain objects), or `null` when it is. `undefined`, `Date`,
+ * `bigint`, functions, symbols, `NaN` / `Infinity`, class instances and
+ * cycles (caught by the depth bound) are rejected rather than silently
+ * changed by serialization.
+ */
+function jsonValueProblem(value: unknown, depth: number): string | null {
+  if (value === null || typeof value === "string" || typeof value === "boolean") return null;
+  if (typeof value === "number") return Number.isFinite(value) ? null : "non-finite number";
+  if (depth >= CRM_TRACK_PROPERTIES_LIMITS.maxDepth) return "nested too deeply";
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const problem = jsonValueProblem(item, depth + 1);
+      if (problem) return problem;
+    }
+    return null;
+  }
+  if (isPlainObject(value)) {
+    // `__proto__` keys are dropped or turned into prototypes by object copies
+    // and merges; symbol keys are dropped by `JSON.stringify`.
+    if (Object.hasOwn(value, "__proto__")) return 'key "__proto__"';
+    if (Object.getOwnPropertySymbols(value).length > 0) return "symbol key";
+    for (const item of Object.values(value)) {
+      const problem = jsonValueProblem(item, depth + 1);
+      if (problem) return problem;
+    }
+    return null;
+  }
+  return value === undefined ? "undefined value" : `unsupported value (${typeof value})`;
+}
+
+/**
+ * `properties` of a tracked timeline entry: a plain object of JSON values,
+ * at most `CRM_TRACK_PROPERTIES_LIMITS.maxBytes` serialized and
+ * `maxDepth` levels deep. Validates the caller's object itself (`z.custom`
+ * does not copy it): a copying schema such as `z.record` would silently drop
+ * a top-level `__proto__` key before it could be checked. `__proto__` and
+ * symbol keys are rejected at every depth.
+ */
+export const trackPropertiesSchema = z
+  .custom<Record<string, unknown>>(isPlainObject, "properties must be a plain object")
+  .superRefine((value, ctx) => {
+    const problem = jsonValueProblem(value, 0);
+    if (problem) {
+      ctx.addIssue({ code: "custom", message: `properties must be JSON-serializable: ${problem}` });
+      return;
+    }
+    const bytes = new TextEncoder().encode(JSON.stringify(value)).byteLength;
+    if (bytes > CRM_TRACK_PROPERTIES_LIMITS.maxBytes) {
+      ctx.addIssue({
+        code: "custom",
+        message: `properties must be at most ${CRM_TRACK_PROPERTIES_LIMITS.maxBytes} bytes serialized`,
+      });
+    }
+  })
+  // A detached copy in exactly the form a JSON column stores (lossless for
+  // every value accepted above), so later changes to the caller's object never
+  // reach the stored row, the event payload or the result.
+  .transform((value) => JSON.parse(JSON.stringify(value)) as Record<string, unknown>);
+
+/**
+ * Input of the server-only `crmTrackActivity`. Exactly one subject
+ * (`contactId`, `companyId` or `dealId`); `type` follows the user-defined
+ * activity type rules (no `crm.` prefix). `scopeId` is validated by
+ * `crmTrustedAccess`. Unknown keys are stripped.
+ */
+export const trackActivityInputSchema = z
+  .object({
+    scopeId: idSchema.optional(),
+    contactId: idSchema.optional(),
+    companyId: idSchema.optional(),
+    dealId: idSchema.optional(),
+    type: activityTypeSchema,
+    properties: trackPropertiesSchema.optional(),
+    occurredAt: dateInputSchema.optional(),
+    actorUserId: idSchema.optional(),
+  })
+  .superRefine((input, ctx) => {
+    const subjects = [input.contactId, input.companyId, input.dealId].filter(
+      (id) => id !== undefined,
+    );
+    if (subjects.length !== 1) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Exactly one of contactId, companyId or dealId is required",
+        path: ["contactId"],
+      });
+    }
+  });

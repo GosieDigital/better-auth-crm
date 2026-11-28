@@ -198,7 +198,7 @@ export async function listTags(
   const grant = await authorizeCrmList(access, "tag");
   return findCrmScopedPage(access, grant, {
     filters: { slug: data.name === undefined ? undefined : crmTagSlug(data.name) },
-    sortBy: { field: "slug", direction: "asc" },
+    sortBy: { field: "slug", direction: "asc", type: "string" },
     limit: data.limit,
     cursor: data.cursor,
   });

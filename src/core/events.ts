@@ -1,4 +1,4 @@
-import type { CrmActivityRecord } from "../modules/activities/types";
+import type { CrmActivity, CrmActivityRecord } from "../modules/activities/types";
 import type { CrmCompany } from "../modules/companies/types";
 import type { CrmContact } from "../modules/contacts/types";
 import type { CrmDeal } from "../modules/deals/types";
@@ -38,11 +38,12 @@ export type LifecycleStageChangedEvent<M> = {
  * `contact.linked`, `contact.unlinked`, `company.created`, `company.updated`,
  * `company.deleted`, `deal.created`, `deal.updated`, `deal.deleted`,
  * `deal.contactLinked`, `deal.contactUnlinked`, `deal.won`, `deal.lost`,
- * `activity.created`, `activity.updated`, `activity.deleted`, `tag.created`,
+ * `activity.created`, `activity.updated`, `activity.deleted`,
+ * `activity.tracked`, `tag.created`,
  * `tag.updated`, `tag.deleted`, `tag.assigned`, `tag.unassigned` and
  * `lifecycle.stageChanged` (contacts, companies and deals) — every event in
- * this map is emitted by some endpoint. Events of planned capabilities (notes,
- * server-side tracking) are added together with the code that emits them, so a
+ * this map is emitted by some endpoint. Events of planned capabilities (notes)
+ * are added together with the code that emits them, so a
  * handler can never be registered for an event that cannot fire. Payloads stay
  * serializable so they can later be written to an outbox.
  */
@@ -83,6 +84,11 @@ export interface CrmEventMap<M = LifecycleModelsInput> {
   "activity.updated": { activity: CrmActivityRecord; changes: string[] };
   /** Only ids: the activity record no longer exists. */
   "activity.deleted": { activityId: string; scopeId: string };
+  /**
+   * A timeline entry was recorded by the server-only `crmTrackActivity`.
+   * Not emitted for the CRM's own (`crm.`) timeline entries.
+   */
+  "activity.tracked": { activity: CrmActivity };
   "tag.created": { tag: CrmTag };
   /** `changes` lists the names of the fields that changed, never their values. */
   "tag.updated": { tag: CrmTag; changes: string[] };
@@ -140,6 +146,7 @@ export const CRM_EVENT_SOURCES = {
   "activity.created": ["activities"],
   "activity.updated": ["activities"],
   "activity.deleted": ["activities"],
+  "activity.tracked": ["activities"],
   "tag.created": ["tags"],
   "tag.updated": ["tags"],
   "tag.deleted": ["tags"],

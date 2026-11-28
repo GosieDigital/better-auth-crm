@@ -1,4 +1,5 @@
 import type { DBAdapter } from "better-auth/types";
+import type { CrmActivity } from "../modules/activities/types";
 import type { ResolvedCrmOptions } from "./options";
 import { CRM_MODELS } from "./schema";
 
@@ -92,9 +93,12 @@ export interface ActivitySubject {
 }
 
 /**
- * Writes an activity row when the activities module is enabled; otherwise a
- * no-op. Shared by every module that records timeline entries, so modules do
- * not import the activities module's internals.
+ * Writes a timeline entry (`crmActivity` row) when the activities module is
+ * enabled and returns it; otherwise a no-op that returns `null`. Shared by
+ * every module that records timeline entries and by `crmTrackActivity`, so
+ * there is one write path for the timeline and modules do not import the
+ * activities module's internals. Callers validate the subject (exactly one,
+ * in `scopeId`) before calling.
  */
 export async function recordActivity<T extends string>(
   adapter: Pick<DBAdapter, "create">,
@@ -105,10 +109,10 @@ export async function recordActivity<T extends string>(
     actorUserId?: string | null;
     occurredAt?: Date;
   },
-): Promise<void> {
-  if (!options.modules.activities) return;
+): Promise<CrmActivity | null> {
+  if (!options.modules.activities) return null;
   const { type, properties, actorUserId, occurredAt, ...subject } = input;
-  await adapter.create({
+  return adapter.create<Record<string, unknown>, CrmActivity>({
     model: CRM_MODELS.activity,
     data: {
       ...subject,

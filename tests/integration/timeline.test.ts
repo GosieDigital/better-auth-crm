@@ -491,6 +491,38 @@ describe.each(getTestKinds())("timeline API on %s", (kind) => {
       ]);
       expect(await byType("never_happened")).toEqual([]);
     });
+
+    it("returns entries recorded with crmTrackActivity on the right subject", async () => {
+      const { api, headers, admin } = await setup();
+      const deal = await api.crmCreateDeal({ body: { name: "Tracked" }, headers });
+      const other = await api.crmCreateDeal({ body: { name: "Other" }, headers });
+      const occurredAt = new Date("2031-05-01T08:00:00.000Z");
+      const tracked = await api.crmTrackActivity({
+        body: {
+          scopeId: "a",
+          dealId: deal.id,
+          type: "invoice_paid",
+          properties: { invoiceId: "inv_1", amount: 49 },
+          occurredAt,
+          actorUserId: admin.id,
+        },
+      });
+      const page = await api.crmListTimeline({ query: { dealId: deal.id }, headers });
+      // Newest first: the tracked entry (2031) precedes the creation entry.
+      expect(page.items[0]).toMatchObject({
+        id: tracked.id,
+        scopeId: "a",
+        dealId: deal.id,
+        type: "invoice_paid",
+        properties: { invoiceId: "inv_1", amount: 49 },
+        actorUserId: admin.id,
+      });
+      expect(new Date(page.items[0]?.occurredAt ?? 0).getTime()).toBe(occurredAt.getTime());
+      const otherTypes = (
+        await api.crmListTimeline({ query: { dealId: other.id }, headers })
+      ).items.map((e) => e.type);
+      expect(otherTypes).not.toContain("invoice_paid");
+    });
   });
 
   describe("validation", () => {

@@ -128,4 +128,17 @@ export async function demo(headers: Headers, salesRepUserId: string) {
   return { manufacturers, ada, acmeContacts };
 }
 
+/**
+ * Server-side tracking: your backend records an application event on a
+ * contact's timeline. `crmTrackActivity` is server-only — no HTTP route, no
+ * client method, no session and no `authorize` check — so call it only from
+ * trusted code (here: after your own code has established the event and the
+ * tenant), never from a route that forwards client input.
+ */
+export async function trackFeatureUsage(tenantId: string, contactId: string, feature: string) {
+  return auth.api.crmTrackActivity({
+    body: { scopeId: tenantId, contactId, type: "feature_used", properties: { feature } },
+  });
+}
+
 export type ContactStage = (typeof auth.$Infer)["CrmLifecycleStages"]["contact"];

@@ -11,15 +11,19 @@
    - **Server-only endpoints** (path-less, `SERVER_ONLY_METADATA`) are
      trusted. They are reachable only through `auth.api.*` in server code.
      Operations such as `track` from a backend job or bulk imports belong
-     here. None exists today: every contact, company and deal operation is an
-     HTTP endpoint ([ADR 0022](../adr/0022-deals-http-api.md)).
+     here. Today that is `crmTrackActivity`
+     ([ADR 0028](../adr/0028-server-only-activity-tracking.md)): it skips the
+     policy, takes `scopeId` from trusted code and must never be wrapped in an
+     unauthenticated route by the application. Every other operation is an
+     HTTP endpoint.
 3. **Native vocabulary.** Actions are Better Auth access-control statements
    (`crmStatements`), so applications can reuse `createAccessControl` roles.
    A role-based policy can delegate to a Better Auth role (sketch):
    `authorize: ({ action }) => role.authorize(toRequest(action)).success`.
 4. **Validate everything at the boundary.** All endpoint input goes through
-   Zod schemas. Ids are opaque, bounded strings. JSON properties are bounded
-   objects ❓ (a size limit is to be defined with `track`).
+   Zod schemas. Ids are opaque, bounded strings. Tracked `properties` are
+   plain JSON objects of at most 16 KiB and 10 levels
+   (`CRM_TRACK_PROPERTIES_LIMITS`).
 5. **CRM data is not authentication data.** Contacts hold their own CRM
    fields (name, email, phone) because most contacts never have a login; no
    field is copied from Better Auth's `user`, and the optional `linkedUserId`
@@ -117,7 +121,7 @@ Then every record about to be returned is checked with `<type>:read` on the
 stored record, as `crmGet*` would. If one is denied, the whole request fails
 with `403 FORBIDDEN` and the server logs a warning: the policy allowed a list
 broader than its reads. Rows are never silently dropped, because shorter
-pages and cursor offsets would reveal that hidden records exist. Responses
+pages would reveal that hidden records exist. Responses
 carry no totals (`{ items, nextCursor }` only).
 
 **Writing an ownership policy safely**: give `list` the same rule as `read`,

@@ -40,8 +40,8 @@ Constraints from the existing design:
    is re-checked against scope and subject.
 4. **Pagination is the shared `findCrmPage`.** The timeline has no
    pagination code of its own; it inherits the ordering guarantees of every
-   other CRM list, including the keyset pagination of roadmap B-04 once that
-   lands.
+   other CRM list, including the keyset pagination of roadmap B-04
+   (`(occurredAt, id)` order, each entry exactly once).
 5. **`type` accepts built-in (`crm.`) and application-defined types**
    (same character rules as activity types; the reserved prefix is allowed
    for reading).
@@ -73,15 +73,15 @@ Constraints from the existing design:
 ## Consequences
 
 - The timeline is readable over HTTP, `auth.api` and the client; server-only
-  tracking (B-02) can be verified through it.
-- Whoever may read a record may read its whole timeline, including
-  application `properties` attached by future tracking. A policy cannot
+  tracking (`crmTrackActivity`, ADR 0028) is read back through it.
+- Whoever may read a record may read its whole timeline, including the
+  application `properties` that `crmTrackActivity` attaches. A policy cannot
   restrict the timeline separately from the record. Revisit with the
   post-0.1 access-control work if that distinction is needed.
 - A timeline read asks the policy exactly one question (`<entity>:read`),
   so there is no per-entry check: entries are not records with their own
   owners.
-- Ordering of entries with identical `occurredAt` (routine: one update can
-  write several entries in the same millisecond) is deterministic only
-  with keyset pagination (B-04, PR #17). Until then the timeline has the
-  same tie limitation as every other list (crm-api-foundation.md §5).
+- Entries with identical `occurredAt` are routine (one update can write
+  several entries in the same millisecond). The keyset pagination of B-04
+  orders them by `id`, so each is returned exactly once
+  (crm-api-foundation.md §5).

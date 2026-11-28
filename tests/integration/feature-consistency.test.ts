@@ -74,6 +74,7 @@ describe("event handlers", () => {
       headers,
     });
     await api.crmDeleteActivity({ body: { activityId: activity.id }, headers });
+    await api.crmTrackActivity({ body: { contactId: contact.id, type: "feature_used" } });
 
     const tag = await api.crmCreateTag({ body: { name: "VIP" }, headers });
     await api.crmUpdateTag({ body: { tagId: tag.id, name: "VIPs" }, headers });
@@ -109,6 +110,7 @@ describe("event handlers", () => {
       "activity.created",
       "activity.updated",
       "activity.deleted",
+      "activity.tracked",
       "tag.created",
       "tag.updated",
       "tag.deleted",
