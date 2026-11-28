@@ -319,12 +319,13 @@ Tracked entries are read back with `crmListTimeline` ([Timeline](#timeline)).
 
 ## Timeline
 
-The timeline (`crmActivity`) is the history the CRM writes itself: every
-contact, company and deal write records immutable entries such as
-`crm.contact.created`, `crm.contact.updated`, `crm.deal.won` or
-`crm.lifecycle.stage_changed` (`CRM_ACTIVITY_TYPES`, typed `properties` in
-`CrmBuiltInActivityProperties`). Each entry belongs to exactly one contact,
-company or deal and is removed with it. Built-in entries carry ids, stage ids
+The timeline (`crmActivity`) is a record's history: every contact, company
+and deal write records immutable entries such as `crm.contact.created`,
+`crm.contact.updated`, `crm.deal.won` or `crm.lifecycle.stage_changed`
+(`CRM_ACTIVITY_TYPES`, typed `properties` in `CrmBuiltInActivityProperties`),
+and trusted server code adds application events with
+[`crmTrackActivity`](#server-only-tracking-crmtrackactivity). Each entry
+belongs to exactly one contact, company or deal and is removed with it. Built-in entries carry ids, stage ids
 and field names, never field values. Design: [ADR 0029](../adr/0029-timeline-read-api.md).
 
 | Key               | Route                    | Input                                                                        | Authorization                         |

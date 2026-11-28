@@ -455,13 +455,18 @@ describe.each(getTestKinds())("timeline API on %s", (kind) => {
         { contactId: contact.id },
         Array.from({ length: 40 }, () => ({ type: "tie", occurredAt: same })),
       );
+      const sequences: string[][] = [];
       for (const limit of [1, 3, 7, 10, 40]) {
         const pages = await walk({ contactId: contact.id, type: "tie" }, limit);
         const ids = pages.flat().map((e) => e.id);
         expect(ids).toHaveLength(40);
         expect(new Set(ids)).toEqual(new Set(seeded));
         for (const page of pages.slice(0, -1)) expect(page).toHaveLength(limit);
+        sequences.push(ids);
       }
+      // One total order: every page size walks the tied entries in the same
+      // sequence, so page boundaries never reorder them.
+      for (const sequence of sequences) expect(sequence).toEqual(sequences[0]);
       // Reading the same page twice gives the same entries.
       const one = await api.crmListTimeline({
         query: { contactId: contact.id, limit: 7 },
@@ -508,7 +513,9 @@ describe.each(getTestKinds())("timeline API on %s", (kind) => {
         },
       });
       const page = await api.crmListTimeline({ query: { dealId: deal.id }, headers });
-      // Newest first: the tracked entry (2031) precedes the creation entry.
+      // Read back from storage exactly once, newest first: the tracked entry
+      // (2031) precedes the creation entry.
+      expect(page.items.filter((e) => e.id === tracked.id)).toHaveLength(1);
       expect(page.items[0]).toMatchObject({
         id: tracked.id,
         scopeId: "a",
@@ -518,10 +525,11 @@ describe.each(getTestKinds())("timeline API on %s", (kind) => {
         actorUserId: admin.id,
       });
       expect(new Date(page.items[0]?.occurredAt ?? 0).getTime()).toBe(occurredAt.getTime());
-      const otherTypes = (
-        await api.crmListTimeline({ query: { dealId: other.id }, headers })
-      ).items.map((e) => e.type);
-      expect(otherTypes).not.toContain("invoice_paid");
+      // Not on another deal's timeline, which holds only its own entry.
+      const otherItems = (await api.crmListTimeline({ query: { dealId: other.id }, headers }))
+        .items;
+      expect(otherItems.map((e) => e.id)).not.toContain(tracked.id);
+      expect(otherItems.map((e) => e.type)).toEqual([CRM_ACTIVITY_TYPES.dealCreated]);
     });
   });
 
