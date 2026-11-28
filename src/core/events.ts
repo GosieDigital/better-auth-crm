@@ -10,6 +10,7 @@ import type {
   LifecycleModelsInput,
   PipelineStagePair,
   StageOf,
+  StageOutcome,
 } from "./lifecycle/types";
 import type { CrmModuleId } from "./module";
 
@@ -100,14 +101,23 @@ export type CrmEventHandlers<M = LifecycleModelsInput> = {
 };
 
 /**
- * What must be configured for an event to be emitted at all: every listed
- * module enabled, or — for `"lifecycle"` — at least one lifecycle model.
+ * What must be configured for an event to be emitted at all:
+ * - a list of modules: every listed module enabled;
+ * - `"lifecycle"`: at least one lifecycle model (every model governs an
+ *   enabled entity, and records of that entity emit the event on create);
+ * - `{ modules, stageOutcome }`: the modules, and a deal pipeline with a
+ *   stage of that outcome (`deal.won` / `deal.lost` fire only on such stages).
  * `crm()` rejects a handler whose event cannot fire under the configuration
  * (`CrmConfigurationError`) instead of accepting a handler that never runs.
  *
  * Keyed by every `CrmEventName`, so adding an event to `CrmEventMap` without
  * declaring its source fails the build.
  */
+export type CrmEventSource =
+  | "lifecycle"
+  | readonly CrmModuleId[]
+  | { readonly modules: readonly CrmModuleId[]; readonly stageOutcome: StageOutcome };
+
 export const CRM_EVENT_SOURCES = {
   "lifecycle.stageChanged": "lifecycle",
   "contact.created": ["contacts"],
@@ -125,8 +135,8 @@ export const CRM_EVENT_SOURCES = {
   // only with contacts; without it the link endpoints always reject).
   "deal.contactLinked": ["deals", "contacts"],
   "deal.contactUnlinked": ["deals", "contacts"],
-  "deal.won": ["deals"],
-  "deal.lost": ["deals"],
+  "deal.won": { modules: ["deals"], stageOutcome: "won" },
+  "deal.lost": { modules: ["deals"], stageOutcome: "lost" },
   "activity.created": ["activities"],
   "activity.updated": ["activities"],
   "activity.deleted": ["activities"],
@@ -135,7 +145,7 @@ export const CRM_EVENT_SOURCES = {
   "tag.deleted": ["tags"],
   "tag.assigned": ["tags"],
   "tag.unassigned": ["tags"],
-} as const satisfies Record<CrmEventName, "lifecycle" | readonly CrmModuleId[]>;
+} as const satisfies Record<CrmEventName, CrmEventSource>;
 
 /**
  * Invokes the configured handler for `event`, if any.

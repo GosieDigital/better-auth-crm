@@ -86,8 +86,37 @@ describe("event handlers", () => {
     await api.crmDeleteCompany({ body: { companyId: company.id }, headers });
     await api.crmDeleteContact({ body: { contactId: contact.id }, headers });
 
-    const accepted = Object.keys(CRM_EVENT_SOURCES) as CrmEventName[];
-    expect([...seen].sort()).toEqual([...accepted].sort());
+    // Independent oracle: the events this scenario must emit, written out by
+    // hand. Both the runtime emissions and the accepted (declared) events must
+    // equal it, so neither can drift by validating against the other.
+    const expected: CrmEventName[] = [
+      "lifecycle.stageChanged",
+      "contact.created",
+      "contact.updated",
+      "contact.deleted",
+      "contact.linked",
+      "contact.unlinked",
+      "company.created",
+      "company.updated",
+      "company.deleted",
+      "deal.created",
+      "deal.updated",
+      "deal.deleted",
+      "deal.contactLinked",
+      "deal.contactUnlinked",
+      "deal.won",
+      "deal.lost",
+      "activity.created",
+      "activity.updated",
+      "activity.deleted",
+      "tag.created",
+      "tag.updated",
+      "tag.deleted",
+      "tag.assigned",
+      "tag.unassigned",
+    ];
+    expect([...seen].sort()).toEqual([...expected].sort());
+    expect(Object.keys(CRM_EVENT_SOURCES).sort()).toEqual([...expected].sort());
   });
 });
 

@@ -39,12 +39,19 @@ no public endpoint yet.
 - `CrmEventMap` contains only emitted events. `note.created` and
   `activity.tracked` are removed and return with the notes API and
   `crmTrackActivity`.
-- `CRM_EVENT_SOURCES` declares, for every event, the modules that must be
-  enabled for it to be emitted (`"lifecycle"` for `lifecycle.stageChanged`:
-  at least one lifecycle model). It is typed as a record over every event
-  name, so a new event cannot be added without declaring its source. `crm()`
-  rejects unknown event names, non-function handlers, and handlers whose
-  event cannot fire under the configuration. `undefined` entries are ignored.
+- `CRM_EVENT_SOURCES` declares, for every event, what must be configured for
+  it to be emitted: the modules that must be enabled; for
+  `lifecycle.stageChanged`, at least one lifecycle model (every model governs
+  an enabled entity whose records emit the event when created); for
+  `deal.won` / `deal.lost`, a deal pipeline with a stage of that `outcome`
+  (deal status comes only from stage outcomes). It is typed as a record over
+  every event name, so a new event cannot be added without declaring its
+  source. `crm()` rejects unknown event names, non-function handlers, and
+  handlers whose event cannot fire under the configuration. `undefined`
+  entries and `events: null` mean "no handler", as before.
+- Validation stops at "can this event fire at all". It does not check which
+  entity a `lifecycle.stageChanged` handler cares about: the payload is
+  discriminated by `model`, and filtering is the handler's job.
 - **Notes stay `available` as a schema-only module** for now. Their option
   documentation, the getting-started guide, the API design setup and the
   example say so explicitly. Making them `planned` until the API exists

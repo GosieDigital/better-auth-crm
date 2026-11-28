@@ -44,7 +44,8 @@ They always fail at startup with `CrmConfigurationError`. Examples:
 - `lifecycle.recordTransitions: true` without `activities: true` (the
   timeline it writes to belongs to the activities module).
 - An `events` handler that can never run: an unknown event name, or an event
-  of a disabled module (`"deal.won"` without `deals: true`).
+  of a disabled module (`"deal.won"` without `deals: true`), or `deal.won` /
+  `deal.lost` when no pipeline has a stage with that `outcome`.
 - A `defaultStage` or transition target that isn't a stage.
 - A planned module such as `customAttributes: true`.
 

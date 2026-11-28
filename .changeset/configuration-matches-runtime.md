@@ -14,9 +14,10 @@ Configuration now fails at `crm()` when a setting cannot take effect (audit F5, 
 - `events` handlers are validated: an unknown event name, a handler that is
   not a function, or an event whose module is disabled (for example
   `"deal.won"` without `deals: true`, `"deal.contactLinked"` without
-  contacts, `"lifecycle.stageChanged"` without lifecycle models) throws
-  instead of registering a handler that never runs. `undefined` entries are
-  ignored.
+  contacts, `"lifecycle.stageChanged"` without lifecycle models,
+  `"deal.won"` / `"deal.lost"` when no deal pipeline has a stage with that
+  `outcome`) throws instead of registering a handler that never runs.
+  `undefined` entries and `events: null` are still accepted as "no handler".
 - The never-emitted events `note.created` and `activity.tracked` are removed
   from `CrmEventMap`. They return with the notes API and `crmTrackActivity`.
 

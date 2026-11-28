@@ -11,7 +11,13 @@ import { resolveCrmOptions } from "../../src/core/options";
  */
 
 const contactModel = { contact: { stages: ["lead", "customer"] } } as const;
-const pipeline = { deal: { stages: ["open", "won", "lost"] } } as const;
+const pipeline = {
+  deal: {
+    stages: ["open", { id: "won", outcome: "won" }, { id: "lost", outcome: "lost" }],
+  },
+} as const;
+/** A pipeline whose deals never close as won or lost (status stays "open"). */
+const openOnlyPipeline = { support: { entity: "deal", stages: ["new", "done"] } } as const;
 
 /** Untyped entry point: these tests deliberately pass invalid configurations. */
 const resolve = (options: Record<string, unknown>) =>
@@ -71,6 +77,10 @@ describe("event handlers", () => {
     expect(() => resolve({ events: "contact.created" })).toThrow(/must be an object/);
   });
 
+  it("treats events: null like no handlers (accepted before validation existed)", () => {
+    expect(() => resolve({ events: null })).not.toThrow();
+  });
+
   it("ignores undefined entries (optional handlers)", () => {
     expect(() =>
       resolve({ events: { "contact.created": undefined, "deal.won": undefined } }),
@@ -118,9 +128,113 @@ describe("event handlers", () => {
     ).not.toThrow();
   });
 
+  it.each([
+    ["deal.won", "won"],
+    ["deal.lost", "lost"],
+  ])(
+    "rejects %s when no deal pipeline has a %s stage (the event cannot fire)",
+    (event, outcome) => {
+      const config = {
+        deals: true,
+        lifecycle: { models: openOnlyPipeline },
+        events: { [event]: noop },
+      };
+      expect(() => resolve(config)).toThrow(CrmConfigurationError);
+      expect(() => resolve(config)).toThrow(new RegExp(`outcome "${outcome}"`));
+    },
+  );
+
+  it("accepts deal.won / deal.lost when any pipeline has the outcome", () => {
+    const wonOnly = { sales: { entity: "deal", stages: ["open", { id: "won", outcome: "won" }] } };
+    const models = { ...openOnlyPipeline, ...wonOnly };
+    expect(() =>
+      resolve({ deals: true, lifecycle: { models }, events: { "deal.won": noop } }),
+    ).not.toThrow();
+    expect(() =>
+      resolve({ deals: true, lifecycle: { models }, events: { "deal.lost": noop } }),
+    ).toThrow(/outcome "lost"/);
+  });
+
+  it("declares the expected source of every event (independent oracle)", () => {
+    // Written from the emitters (src/modules/*/service.ts), not from the map:
+    // a wrong or loosened source changes this table's comparison.
+    expect(CRM_EVENT_SOURCES).toEqual({
+      "lifecycle.stageChanged": "lifecycle",
+      "contact.created": ["contacts"],
+      "contact.updated": ["contacts"],
+      "contact.deleted": ["contacts"],
+      "contact.linked": ["contacts"],
+      "contact.unlinked": ["contacts"],
+      "company.created": ["companies"],
+      "company.updated": ["companies"],
+      "company.deleted": ["companies"],
+      "deal.created": ["deals"],
+      "deal.updated": ["deals"],
+      "deal.deleted": ["deals"],
+      "deal.contactLinked": ["deals", "contacts"],
+      "deal.contactUnlinked": ["deals", "contacts"],
+      "deal.won": { modules: ["deals"], stageOutcome: "won" },
+      "deal.lost": { modules: ["deals"], stageOutcome: "lost" },
+      "activity.created": ["activities"],
+      "activity.updated": ["activities"],
+      "activity.deleted": ["activities"],
+      "tag.created": ["tags"],
+      "tag.updated": ["tags"],
+      "tag.deleted": ["tags"],
+      "tag.assigned": ["tags"],
+      "tag.unassigned": ["tags"],
+    });
+  });
+
   it("accepts lifecycle.stageChanged with any lifecycle model", () => {
     expect(() =>
       resolve({ lifecycle: { models: contactModel }, events: { "lifecycle.stageChanged": noop } }),
     ).not.toThrow();
+  });
+});
+
+describe("module combinations: schema, endpoints and events agree with the toggles", () => {
+  const toggles = ["contacts", "companies", "deals", "activities", "notes", "tags"] as const;
+  const subjects = ["contacts", "companies", "deals"] as const;
+  const table = {
+    contacts: "crmContact",
+    companies: "crmCompany",
+    deals: "crmDeal",
+    activities: "crmActivity",
+    notes: "crmNote",
+    tags: "crmTag",
+  } as const;
+  const endpoint = {
+    contacts: "crmCreateContact",
+    companies: "crmCreateCompany",
+    deals: "crmCreateDeal",
+    activities: "crmCreateActivity",
+    tags: "crmCreateTag",
+  } as const;
+
+  const combinations = Array.from({ length: 2 ** toggles.length }, (_, mask) =>
+    Object.fromEntries(toggles.map((id, bit) => [id, Boolean(mask & (1 << bit))])),
+  ).filter((modules) => subjects.some((id) => modules[id])) as Record<
+    (typeof toggles)[number],
+    boolean
+  >[];
+
+  it.each(combinations)("%o", (modules) => {
+    const base = { ...modules, lifecycle: modules.deals ? { models: pipeline } : {} };
+    const plugin = crm(base as Parameters<typeof crm>[0]);
+    const keys = Object.keys(plugin.endpoints);
+    for (const id of toggles) {
+      expect(table[id] in plugin.schema, `${id} table`).toBe(modules[id]);
+      if (id === "notes") expect(keys.some((key) => /Note/.test(key))).toBe(false);
+      else expect(keys.includes(endpoint[id]), `${id} endpoint`).toBe(modules[id]);
+    }
+    for (const [event, source] of Object.entries(CRM_EVENT_SOURCES)) {
+      const needed = source === "lifecycle" ? [] : "modules" in source ? source.modules : source;
+      const emittable =
+        needed.every((id) => modules[id]) && (source !== "lifecycle" || modules.deals);
+      const attempt = () => resolve({ ...base, events: { [event]: () => {} } });
+      if (emittable) expect(attempt, event).not.toThrow();
+      else expect(attempt, event).toThrow(CrmConfigurationError);
+    }
   });
 });

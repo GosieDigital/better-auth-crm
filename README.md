@@ -166,7 +166,12 @@ export const auth = betterAuth({
     crm({
       deals: true,
       activities: true,
-      lifecycle: { models: { deal: { stages: ["open", "won", "lost"] } } },
+      lifecycle: {
+        models: {
+          // `outcome` makes a stage close the deal: reaching it emits deal.won / deal.lost.
+          deal: { stages: ["open", { id: "won", outcome: "won" }, { id: "lost", outcome: "lost" }] },
+        },
+      },
       // No `scope`: a single-tenant CRM (see "Operating models" below).
       authorize: ({ session, action }) => isStaff(session.user), // your policy (HTTP endpoints)
       events: { "deal.won": ({ deal }) => notifySales(deal) },
