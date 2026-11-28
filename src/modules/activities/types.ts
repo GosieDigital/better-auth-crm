@@ -150,3 +150,19 @@ export type ListActivitiesInput = {
   sortBy?: "createdAt" | "occurredAt";
   sortDirection?: "asc" | "desc";
 };
+
+/**
+ * Query of `crmListTimeline`: exactly one subject (`contactId`, `companyId`
+ * or `dealId`), an optional `type` filter (built-in `crm.*` or
+ * application-defined) and the shared pagination fields. Entries are
+ * returned newest first (`occurredAt` descending).
+ */
+export type ListTimelineInput = {
+  limit?: number | string;
+  cursor?: string;
+  type?: string;
+} & (
+  | { contactId: string; companyId?: never; dealId?: never }
+  | { companyId: string; contactId?: never; dealId?: never }
+  | { dealId: string; contactId?: never; companyId?: never }
+);

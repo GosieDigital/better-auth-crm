@@ -1,7 +1,8 @@
 # Activities
 
-> **Status:** ✅ Activities API (`activities: true`). Decision record:
-> [ADR 0023](../adr/0023-activities-api.md).
+> **Status:** ✅ Activities API and timeline read API (`activities: true`).
+> Decision records: [ADR 0023](../adr/0023-activities-api.md),
+> [ADR 0029](../adr/0029-timeline-read-api.md).
 
 Activities are the CRM's interaction history: calls, meetings, emails and
 tasks that CRM users log, schedule, complete and delete, linked to the
@@ -16,7 +17,7 @@ The `activities` module has two tables:
 
 "Activity" in the API (`crmCreateActivity`, `activity:*`) always means an
 activity record. The TypeScript type is `CrmActivityRecord`; `CrmActivity`
-is a timeline entry.
+is a timeline entry, read with `crmListTimeline` ([Timeline](#timeline)).
 
 ## Model (`crmActivityRecord`)
 
@@ -167,7 +168,7 @@ await auth.api.crmListActivities({
 | `activity:update`                             | `crmUpdateActivity` (fields, links, task status; clearing a link)                    |
 | `activity:delete`                             | `crmDeleteActivity`                                                                  |
 | `activity:assign`                             | setting, changing or clearing `ownerUserId` (create and update), with `targetUserId` |
-| `contact:read` / `company:read` / `deal:read` | each **new** link, on the linked record                                              |
+| `contact:read` / `company:read` / `deal:read` | each **new** link, on the linked record; `crmListTimeline`, on the subject record    |
 
 The policy receives `entity: { type: "activity", id, scopeId, ownerUserId }`
 for get/update/delete/assign, so "reps may change the activities they own" is
@@ -314,8 +315,71 @@ const input = {
 await auth.api.crmTrackActivity({ body: input });
 ```
 
-Tracked entries are read back with the timeline read API (separate change);
-until then they are in the `crmActivity` table.
+Tracked entries are read back with `crmListTimeline` ([Timeline](#timeline)).
+
+## Timeline
+
+The timeline (`crmActivity`) is a record's history: every contact, company
+and deal write records immutable entries such as `crm.contact.created`,
+`crm.contact.updated`, `crm.deal.won` or `crm.lifecycle.stage_changed`
+(`CRM_ACTIVITY_TYPES`, typed `properties` in `CrmBuiltInActivityProperties`),
+and trusted server code adds application events with
+[`crmTrackActivity`](#server-only-tracking-crmtrackactivity). Each entry
+belongs to exactly one contact, company or deal and is removed with it. Built-in entries carry ids, stage ids
+and field names, never field values. Design: [ADR 0029](../adr/0029-timeline-read-api.md).
+
+| Key               | Route                    | Input                                                                        | Authorization                         |
+| ----------------- | ------------------------ | ---------------------------------------------------------------------------- | ------------------------------------- |
+| `crmListTimeline` | `GET /crm/timeline/list` | `{ contactId \| companyId \| dealId (exactly one), type?, limit?, cursor? }` | `<entity>:read` on the subject record |
+
+Returns `CrmPage<CrmActivity>`: `{ items, nextCursor }`, newest first.
+
+```ts
+// A deal's history, newest first
+const page = await auth.api.crmListTimeline({ query: { dealId: deal.id, limit: 20 }, headers });
+for (const entry of page.items) {
+  console.log(entry.occurredAt, entry.type, entry.properties, entry.actorUserId);
+}
+
+// Only stage changes of a contact, on the client
+await authClient.crm.timeline.list({
+  query: { contactId: contact.id, type: "crm.lifecycle.stage_changed" },
+});
+```
+
+| Field                                | Notes                                                                                 |
+| ------------------------------------ | ------------------------------------------------------------------------------------- |
+| `id`, `scopeId`                      | the entry and its subject's scope                                                     |
+| `contactId` / `companyId` / `dealId` | exactly one is set: the subject; the other columns are `null` or absent               |
+| `type`                               | `crm.*` for built-in entries; application-defined types written by `crmTrackActivity` |
+| `properties`                         | JSON object or `null`; typed per built-in type in `CrmBuiltInActivityProperties`      |
+| `occurredAt`                         | when it happened; the sort field                                                      |
+| `actorUserId`                        | Better Auth user who caused it; `null` when unknown or the user was deleted           |
+| `createdAt`                          | when the entry was stored                                                             |
+
+- **Subject.** Exactly one of `contactId`, `companyId`, `dealId`; none or
+  several is `400 VALIDATION_ERROR`.
+- **Authorization.** `contact:read`, `company:read` or `deal:read` on the
+  subject, checked against the stored record exactly as `crmGet<Entity>`
+  does. Missing, other-scope and denied subjects, and subjects of a disabled
+  module, are all `404 CONTACT_NOT_FOUND` / `COMPANY_NOT_FOUND` /
+  `DEAL_NOT_FOUND`. No other action is consulted: `<entity>:list` alone does
+  not grant a timeline, and a reader of the record sees its whole timeline.
+- **Isolation.** Entries are read with `scopeId = scope AND <subject>Id = id`
+  and re-checked, so entries of other records or scopes never appear. A
+  deal's entries (for example `crm.deal.contact_linked`) are on the deal's
+  timeline, not on the linked contact's.
+- **Filter.** `type` is an equality filter; built-in (`crm.`) and
+  application-defined types are both accepted.
+- **Ordering and pagination.** `occurredAt` descending, with the shared
+  opaque cursor (`limit` 1–100, default 25;
+  [crm-api-foundation.md](crm-api-foundation.md#5-pagination)). One write
+  often records several entries in the same millisecond, so ties are
+  routine: entries with the same `occurredAt` are ordered by `id`, and
+  walking the pages returns every entry exactly once.
+- **Limitation.** The policy cannot restrict a record's timeline separately
+  from the record (ADR 0029); to be revisited with the post-0.1
+  access-control work.
 
 ## Limits
 

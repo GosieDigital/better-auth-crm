@@ -75,6 +75,7 @@ The resulting conventions are:
 | `crmListActivities`    | http        | query `{ limit?, cursor?, type?, status?, ownerUserId?, contactId?, companyId?, dealId?, occurredAfter?, occurredBefore?, dueAfter?, dueBefore?, sortBy?, sortDirection? }` (`activity:list`)                                |
 | `crmUpdateActivity`    | http        | `{ activityId, …fields }` except type; `null` clears; status sets/clears `completedAt` (`activity:update`, `activity:assign` for owner changes)                                                                              |
 | `crmDeleteActivity`    | http        | `{ activityId }` (`activity:delete`); linked records untouched                                                                                                                                                               |
+| `crmListTimeline`      | http        | query `{ contactId \| companyId \| dealId (exactly one), type?, limit?, cursor? }`; timeline entries newest first (`<entity>:read` on the subject; [activities.md](../architecture/activities.md#timeline))                  |
 | `crmTrackActivity`     | server-only | `{ scopeId?, contactId \| companyId \| dealId, type, properties?, occurredAt?, actorUserId? }`; timeline entry; no route, no client method, no policy ([ADR 0028](../adr/0028-server-only-activity-tracking.md))             |
 
 HTTP endpoints never accept a scope: it is resolved server-side

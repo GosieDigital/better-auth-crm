@@ -3,6 +3,8 @@ import { RESERVED_ACTIVITY_PREFIX } from "../../core/activity-log";
 import { dateInputSchema, idSchema, paginationSchema } from "../../validation/primitives";
 import { CRM_ACTIVITY_RECORD_TYPES, CRM_TASK_STATUSES } from "./types";
 
+const ACTIVITY_TYPE_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_.:-]*$/;
+
 /**
  * User-defined activity type naming rule: starts with a letter or digit, then
  * letters, digits, `_`, `.`, `:` or `-`; max 100 chars. The `crm.` prefix is
@@ -13,7 +15,7 @@ export const activityTypeSchema = z
   .string()
   .min(1)
   .max(100)
-  .regex(/^[a-zA-Z0-9][a-zA-Z0-9_.:-]*$/, "Invalid activity type")
+  .regex(ACTIVITY_TYPE_PATTERN, "Invalid activity type")
   .refine((type) => !type.startsWith(RESERVED_ACTIVITY_PREFIX), {
     message: `Activity types starting with "${RESERVED_ACTIVITY_PREFIX}" are reserved`,
   });
@@ -74,6 +76,38 @@ export const listActivitiesInputSchema = paginationSchema.extend({
   sortBy: z.enum(["createdAt", "occurredAt"]).optional(),
   sortDirection: z.enum(["asc", "desc"]).optional(),
 });
+
+/**
+ * Timeline type filter: a built-in (`crm.`-prefixed) or user-defined type.
+ * Same character rules as `activityTypeSchema`, but the reserved prefix is
+ * allowed, because built-in entries are what the timeline mostly holds.
+ */
+export const timelineTypeFilterSchema = z
+  .string()
+  .min(1)
+  .max(100)
+  .regex(ACTIVITY_TYPE_PATTERN, "Invalid activity type");
+
+/** The subject fields of a timeline query; exactly one must be given. */
+export const TIMELINE_SUBJECT_FIELDS = ["contactId", "companyId", "dealId"] as const;
+
+/**
+ * Query of `crmListTimeline`: exactly one subject (`contactId`, `companyId`
+ * or `dealId`), an optional `type` equality filter and the shared
+ * pagination fields. The schema does not depend on configuration; a subject
+ * of a disabled module is rejected by the service like a missing record.
+ */
+export const listTimelineInputSchema = paginationSchema
+  .extend({
+    contactId: idSchema.optional(),
+    companyId: idSchema.optional(),
+    dealId: idSchema.optional(),
+    type: timelineTypeFilterSchema.optional(),
+  })
+  .refine(
+    (query) => TIMELINE_SUBJECT_FIELDS.filter((field) => query[field] !== undefined).length === 1,
+    { message: "Exactly one of contactId, companyId or dealId is required" },
+  );
 
 /** Bounds of `crmTrackActivity` `properties` (portable across adapters' JSON columns). */
 export const CRM_TRACK_PROPERTIES_LIMITS = {
