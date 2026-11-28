@@ -174,6 +174,10 @@ export const auth = betterAuth({
   ],
 });
 
+// Record-level rules ("reps see their own deals") also restrict lists: return a
+// list constraint for `<entity>:list`, e.g. `{ where: { ownerUserId: session.user.id } }`.
+// Lists never return a record the policy denies `read` for (docs/architecture/security.md#list-authorization).
+
 // HTTP endpoints (session + authorize), also callable server-side with headers.
 // Contacts are CRM records: no Better Auth user needed. Linking one is optional.
 const contact = await auth.api.crmCreateContact({

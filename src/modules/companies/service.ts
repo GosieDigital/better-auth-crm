@@ -3,6 +3,7 @@ import type { DBTransactionAdapter, Where } from "better-auth/types";
 import {
   assertBetterAuthUser,
   authorizeCrmAction,
+  authorizeCrmList,
   type CrmAccess,
   crmEntityRef,
   crmScopeWhere,
@@ -153,12 +154,15 @@ export async function getCompany(
   return findCrmRecord(access, { type: "company", id: data.companyId, action: "company:read" });
 }
 
-/** Lists the companies of the scope, authorized once with `company:list`. */
+/**
+ * Lists the companies of the scope: `company:list` (with the policy's list
+ * constraint) and `company:read` on every returned company (ADR 0025).
+ */
 export async function listCompanies(
   access: CrmAccess,
   data: ListCompaniesData,
 ): Promise<CrmPage<StoredCompany>> {
-  await authorizeCrmAction(access, { action: "company:list" });
+  const grant = await authorizeCrmList(access, "company");
   const ranges: Where[] = [];
   if (data.createdAfter) {
     ranges.push({ field: "createdAt", operator: "gte", value: data.createdAfter });
@@ -166,8 +170,7 @@ export async function listCompanies(
   if (data.createdBefore) {
     ranges.push({ field: "createdAt", operator: "lt", value: data.createdBefore });
   }
-  return findCrmScopedPage<StoredCompany>(access, {
-    model: CRM_MODELS.company,
+  return findCrmScopedPage<"company", StoredCompany>(access, grant, {
     filters: {
       ownerUserId: data.ownerUserId,
       domain: data.domain,

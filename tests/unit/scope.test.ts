@@ -1,7 +1,12 @@
 import type { DBAdapter, Session, User } from "better-auth/types";
 import { describe, expect, it, vi } from "vitest";
 import { CRM_DEFAULT_SCOPE_ID, CrmConfigurationError, crm, crmOrganizationScope } from "../../src";
-import { crmSessionAccess, crmTrustedAccess, findCrmScopedPage } from "../../src/core/access";
+import {
+  authorizeCrmList,
+  crmSessionAccess,
+  crmTrustedAccess,
+  findCrmScopedPage,
+} from "../../src/core/access";
 import { getRequiredPlugins } from "../../src/core/compose";
 import { crmListWhere } from "../../src/core/listing";
 import { resolveCrmOptions } from "../../src/core/options";
@@ -128,8 +133,7 @@ describe("findCrmScopedPage", () => {
 
   it("always prepends the scope and ANDs filters and extra clauses after it", async () => {
     const { findMany, access: a } = access([]);
-    await findCrmScopedPage(a, {
-      model: "crmContact",
+    await findCrmScopedPage(a, await authorizeCrmList(a, "contact"), {
       filters: { scopeId: "other", ownerUserId: undefined },
       where: [{ field: "createdAt", operator: "gte", value: new Date(0) }],
       sortBy: { field: "createdAt", direction: "desc" },
@@ -141,14 +145,26 @@ describe("findCrmScopedPage", () => {
 
   it("refuses OR clauses and rows of another scope", async () => {
     const { access: a } = access([{ id: "x", scopeId: "other" }]);
-    const query = {
-      model: "crmContact",
-      sortBy: { field: "createdAt", direction: "desc" as const },
-    };
+    const grant = await authorizeCrmList(a, "contact");
+    const query = { sortBy: { field: "createdAt", direction: "desc" as const } };
     await expect(
-      findCrmScopedPage(a, { ...query, where: [{ field: "id", value: "x", connector: "OR" }] }),
+      findCrmScopedPage(a, grant, {
+        ...query,
+        where: [{ field: "id", value: "x", connector: "OR" }],
+      }),
     ).rejects.toThrow(/OR/);
-    await expect(findCrmScopedPage(a, query)).rejects.toThrow(/outside the scope/);
+    await expect(findCrmScopedPage(a, grant, query)).rejects.toThrow(/outside the scope/);
+  });
+
+  it("refuses a grant that authorizeCrmList did not issue for this access", async () => {
+    const { findMany, access: a } = access([]);
+    const { access: b } = access([]);
+    const forged = { type: "contact" as const, where: [], matchesNothing: false };
+    const sortBy = { field: "createdAt", direction: "desc" as const };
+    await expect(findCrmScopedPage(a, forged, { sortBy })).rejects.toThrow(/list grant/);
+    const other = await authorizeCrmList(b, "contact");
+    await expect(findCrmScopedPage(a, other, { sortBy })).rejects.toThrow(/list grant/);
+    expect(findMany).not.toHaveBeenCalled();
   });
 });
 

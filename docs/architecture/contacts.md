@@ -124,7 +124,10 @@ const page = await authClient.crm.contact.list({
 // → { items: CrmContact[], nextCursor: string | null }
 ```
 
-- Authorized once with `contact:list` for the scope; returns only that scope.
+- Authorized with `contact:list` for the scope; returns only that scope. The
+  policy may return a list constraint (`{ where: { ownerUserId } }`); every
+  returned contact must pass `contact:read`, else `403 FORBIDDEN`
+  ([ADR 0025](../adr/0025-list-authorization.md), [security.md](security.md#list-authorization)).
 - Filters (optional, AND-ed with the scope, equality unless noted):
 
   | Filter             | Matches                                                |

@@ -6,10 +6,12 @@ import {
   assertCrmReference,
   assertCrmRelationshipAbsent,
   authorizeCrmAction,
+  authorizeCrmList,
   type CrmAccess,
   crmEntityRef,
   crmScopeWhere,
   findCrmRecord,
+  findCrmRelatedPage,
   findCrmScopedPage,
 } from "../../core/access";
 import { CRM_ACTIVITY_TYPES, recordActivity } from "../../core/activity-log";
@@ -17,7 +19,7 @@ import { CRM_ERROR_CODES } from "../../core/errors";
 import { emitCrmEvent } from "../../core/events";
 import { getStage, type ResolvedLifecycleModel } from "../../core/lifecycle/configuration";
 import { checkTransition } from "../../core/lifecycle/transitions";
-import { type CrmPage, findCrmPage } from "../../core/listing";
+import type { CrmPage } from "../../core/listing";
 import type { ResolvedCrmOptions } from "../../core/options";
 import { applyCrmDeleteActions } from "../../core/relationships";
 import { CRM_MODELS } from "../../core/schema";
@@ -197,9 +199,12 @@ export async function getDeal(access: CrmAccess, data: { dealId: string }): Prom
   })) as CrmDeal;
 }
 
-/** Lists the deals of the scope, authorized once with `deal:list`. */
+/**
+ * Lists the deals of the scope: `deal:list` (with the policy's list
+ * constraint) and `deal:read` on every returned deal (ADR 0025).
+ */
 export async function listDeals(access: CrmAccess, data: ListDealsData): Promise<CrmPage<CrmDeal>> {
-  await authorizeCrmAction(access, { action: "deal:list" });
+  const grant = await authorizeCrmList(access, "deal");
   // Without the companies module no deal has a company: the filter must match
   // nothing (dropping it would widen the result).
   if (data.companyId !== undefined && !access.options.modules.companies) {
@@ -212,8 +217,7 @@ export async function listDeals(access: CrmAccess, data: ListDealsData): Promise
   if (data.createdBefore) {
     ranges.push({ field: "createdAt", operator: "lt", value: data.createdBefore });
   }
-  return findCrmScopedPage<CrmDeal>(access, {
-    model: CRM_MODELS.deal,
+  return findCrmScopedPage<"deal", CrmDeal>(access, grant, {
     filters: {
       pipeline: data.pipeline,
       stage: data.stage,
@@ -532,21 +536,27 @@ export async function unlinkDealContact(
 
 /**
  * The contact links of one deal (`crmDealContact` rows: contact ids and
- * roles), oldest first. Needs `deal:read` on the deal. The join table has no
- * `scopeId`; scope safety comes from loading the deal in the access's scope
- * first and from links only ever being created between records of one scope.
+ * roles), oldest first. Listing a deal's contacts enumerates contacts, so it
+ * needs `contact:list` (authorized first, with the policy's list constraint
+ * applied to the linked contacts) and `deal:read` on the deal (else
+ * `DEAL_NOT_FOUND`); every listed contact must pass `contact:read`
+ * (ADR 0025). The join table has no `scopeId`: the deal and the contacts are
+ * loaded in the access's scope.
  */
 export async function listDealContacts(
   access: CrmAccess,
   data: { dealId: string; limit?: number | undefined; cursor?: string | undefined },
 ): Promise<CrmPage<CrmDealContact>> {
+  const contactsEnabled = access.options.modules.contacts;
+  const grant = contactsEnabled ? await authorizeCrmList(access, "contact") : null;
   const deal = await findCrmRecord(access, { type: "deal", id: data.dealId, action: "deal:read" });
-  if (!access.options.modules.contacts) return { items: [], nextCursor: null };
-  return findCrmPage<CrmDealContact>(access.adapter, {
+  if (!grant) return { items: [], nextCursor: null };
+  const page = await findCrmRelatedPage<"contact", CrmDealContact>(access, grant, {
     model: CRM_MODELS.dealContact,
     where: [{ field: "dealId", value: deal.id }],
-    sortBy: { field: "createdAt", direction: "asc" },
+    targetField: "contactId",
     limit: data.limit,
     cursor: data.cursor,
   });
+  return { items: page.items.map((item) => item.row), nextCursor: page.nextCursor };
 }

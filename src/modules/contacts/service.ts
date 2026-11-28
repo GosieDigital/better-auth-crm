@@ -5,6 +5,7 @@ import {
   assertCrmRecordInScope,
   assertCrmReference,
   authorizeCrmAction,
+  authorizeCrmList,
   type CrmAccess,
   crmEntityRef,
   crmScopeWhere,
@@ -264,14 +265,16 @@ export async function getContact(
 }
 
 /**
- * Lists the contacts of the access's scope, authorized once with
- * `contact:list`. Filters are AND-ed with the scope and can only narrow it.
+ * Lists the contacts of the access's scope. `contact:list` is authorized
+ * first; the policy's list constraint and the filters are AND-ed with the
+ * scope (they can only narrow it), and every returned contact must pass
+ * `contact:read` (ADR 0025).
  */
 export async function listContacts(
   access: CrmAccess,
   data: ListContactsData,
 ): Promise<CrmPage<StoredContact>> {
-  await authorizeCrmAction(access, { action: "contact:list" });
+  const grant = await authorizeCrmList(access, "contact");
   // Without the companies module no contact has a company: the filter matches
   // nothing (it must never be dropped, which would widen the result).
   if (data.companyId !== undefined && !access.options.modules.companies) {
@@ -301,8 +304,7 @@ export async function listContacts(
       connector: "AND",
     });
   }
-  return findCrmScopedPage<StoredContact>(access, {
-    model: CRM_MODELS.contact,
+  return findCrmScopedPage<"contact", StoredContact>(access, grant, {
     filters,
     where: ranges,
     sortBy: { field: "createdAt", direction: "desc" },

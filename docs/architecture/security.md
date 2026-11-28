@@ -2,7 +2,9 @@
 
 1. **Deny by default.** `assertCrmAuthorized` throws `FORBIDDEN` unless the
    configured `authorize` returns exactly `true`. If no policy is configured,
-   nothing is allowed over HTTP.
+   nothing is allowed over HTTP. The only other answer accepted is a list
+   constraint, and only for `<entity>:list` actions (see
+   [List authorization](#list-authorization)).
 2. **Two surfaces with different trust:**
    - **HTTP endpoints** (`/crm/*`) are untrusted. They require a session and
      the policy.
@@ -63,5 +65,82 @@
     ([companies.md](companies.md)). Every declared reference's `onDelete`
     action is applied explicitly on every adapter, and references to Better
     Auth users can only be `set null` ([relationships.md](relationships.md)).
+
+13. **Lists never expose what reads hide.** A list returns only records the
+    caller may `read`; restrict lists with a list constraint
+    ([List authorization](#list-authorization), [ADR 0025](../adr/0025-list-authorization.md)).
+
+## List authorization
+
+`list` and `read` are separate permissions: being allowed to read a record
+never implies enumerating records, and `<entity>:list` decides whether a
+caller may enumerate at all. But a list never returns a record the caller may
+not read. Every endpoint that returns records (or record ids) enforces both:
+
+| Endpoint               | Lists              | Also needs                    |
+| ---------------------- | ------------------ | ----------------------------- |
+| `crmListContacts`      | contacts           |                               |
+| `crmListCompanies`     | companies          |                               |
+| `crmListDeals`         | deals              |                               |
+| `crmListActivities`    | activity records   |                               |
+| `crmListTags`          | tags               |                               |
+| `crmListRecordTags`    | tags of a record   | `<entity>:read` on the record |
+| `crmListTaggedRecords` | records with a tag | `tag:read` on the tag         |
+| `crmListDealContacts`  | contacts of a deal | `deal:read` on the deal       |
+
+For the listed type, the policy is asked `<type>:list` once, before any
+database read:
+
+- `true`: the whole scope (subject to the client's filters);
+- a **list constraint**: `{ where: { field: value | value[] } }`. Equality
+  or membership on allow-listed fields (`CRM_LIST_CONSTRAINT_FIELDS`: `id`,
+  `ownerUserId`, and relationship columns such as `contactId`), AND-ed with
+  the scope and the client's filters. It can only narrow; it can never name
+  `scopeId`, and it is never taken from the request. An empty list
+  matches nothing. A malformed constraint fails closed with
+  `500 INVALID_LIST_CONSTRAINT` (and a server log line);
+- anything else: `403 FORBIDDEN`.
+
+Then every record about to be returned is checked with `<type>:read` on the
+stored record, as `crmGet*` would. If one is denied, the whole request fails
+with `403 FORBIDDEN` and the server logs a warning: the policy allowed a list
+broader than its reads. Rows are never silently dropped, because shorter
+pages and cursor offsets would reveal that hidden records exist. Responses
+carry no totals (`{ items, nextCursor }` only).
+
+**Writing an ownership policy safely**: give `list` the same rule as `read`,
+as a constraint:
+
+```ts
+const authorize: CrmAuthorize = ({ action, session, entity }) => {
+  const me = session.user.id;
+  if (isManager(session.user)) return true;
+  const [resource, verb] = action.split(":");
+  if (resource === "tag") return true; // tags are shared by the scope
+  if (verb === "list") return { where: { ownerUserId: me } };
+  if (verb === "read" || verb === "update") return entity?.ownerUserId === me;
+  return verb === "create";
+};
+```
+
+Notes and limits:
+
+- Constraints are AND-only. For "mine **or** unassigned", return an `id`
+  list computed by the policy (at most 1000 values), or keep reads and lists
+  unrestricted for that role.
+- Relationship lists (`crmListRecordTags`, `crmListTaggedRecords`,
+  `crmListDealContacts`) apply a constraint to the target records, which
+  the adapter cannot join: the parent's links are read (at most
+  `CRM_LIST_CONSTRAINT_MAX_ROWS` = 1000, else `403 LIST_CONSTRAINT_LIMIT`)
+  and filtered with one constrained query. Unrestricted lists have no such
+  limit.
+- The per-record check calls the policy once per returned record (in
+  process, at most the page size). Keep `read` checks cheap; membership
+  lookups through `getOrganizationMember` are cached per request.
+- A policy that denies `read` but allows an unconstrained `list` makes those
+  lists fail with `403` until it returns a matching constraint.
+- Constraints use only `eq` and `in` on indexed scalar columns, which every
+  Better Auth adapter supports; they are verified on SQLite and the memory
+  adapter.
 
 Please report vulnerabilities as described in [SECURITY.md](../../SECURITY.md).

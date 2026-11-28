@@ -804,11 +804,16 @@ describe.each(getTestAdapters())("deals API on %s", (adapter) => {
           headers: viewer.as("tenant-a"),
         }),
       ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.DEAL_NOT_FOUND.code } });
+      // Listing a deal's contacts enumerates contacts (ADR 0025): it needs
+      // contact:list, which the viewer (deals only) does not have.
       await expect(
         auth.api.crmListDealContacts({
           query: { dealId: deal.id },
           headers: viewer.as("tenant-a"),
         }),
+      ).rejects.toMatchObject({ status: "FORBIDDEN" });
+      await expect(
+        auth.api.crmListDealContacts({ query: { dealId: deal.id }, headers }),
       ).resolves.toMatchObject({ items: [{ contactId: local.id }] });
     });
 

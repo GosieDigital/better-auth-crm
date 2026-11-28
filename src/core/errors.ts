@@ -58,6 +58,8 @@ export const CRM_ERROR_CODES = defineCrmErrorCodes({
   DUPLICATE_TAG: "A tag with this name already exists in this scope",
   TASK_ONLY_FIELD: "Status and due date apply to task activities only",
   INVALID_REFERENCE: "A referenced CRM record does not exist or is not accessible",
+  INVALID_LIST_CONSTRAINT: "The CRM authorization policy returned an invalid list constraint",
+  LIST_CONSTRAINT_LIMIT: "This list has too many entries to apply the CRM list restriction",
   DUPLICATE_RELATIONSHIP: "This relationship already exists",
   PIPELINE_MISMATCH: "The deal is not in the given pipeline",
   PIPELINE_NOT_CONFIGURED: "The deal's pipeline is no longer configured",

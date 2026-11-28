@@ -4,7 +4,7 @@ import * as z from "zod";
 import {
   assertCrmReference,
   assertCrmRelationshipAbsent,
-  authorizeCrmAction,
+  authorizeCrmList,
   crmSessionAccess,
   crmTrustedAccess,
   findCrmRecord,
@@ -60,9 +60,8 @@ export function crmAccessProbe(crmOptions: CrmOptions) {
         async (ctx) => {
           const access = await crmSessionAccess(ctx, options);
           const { companyId, stage, limit, cursor } = ctx.query;
-          await authorizeCrmAction(access, { action: "deal:list" });
-          return findCrmScopedPage(access, {
-            model: CRM_MODELS.deal,
+          const grant = await authorizeCrmList(access, "deal");
+          return findCrmScopedPage(access, grant, {
             filters: { companyId, stage },
             sortBy: { field: "createdAt", direction: "asc" },
             limit,

@@ -3,7 +3,9 @@ import { describe, expectTypeOf, it } from "vitest";
 import type * as z from "zod";
 import {
   type CrmAction,
+  type CrmAuthorize,
   type CrmEntityRef,
+  type CrmListConstraint,
   type CrmOrganizationMember,
   type CrmPage,
   type CrmScopeOptions,
@@ -18,6 +20,20 @@ describe("CRM API foundation types", () => {
     expectTypeOf<"contact:list" | "company:list" | "deal:list">().toExtend<CrmAction>();
     // @ts-expect-error notes are listed through their subject, there is no note:list
     expectTypeOf<"note:list">().toExtend<CrmAction>();
+  });
+
+  it("lets policies return booleans or a list constraint", () => {
+    const policy: CrmAuthorize = ({ action, session }) =>
+      action === "deal:list" ? { where: { ownerUserId: session.user.id, id: ["a", "b"] } } : true;
+    crm({ authorize: policy });
+    crm({ authorize: async () => false });
+    expectTypeOf<{ where: { ownerUserId: string } }>().toExtend<CrmListConstraint>();
+    // @ts-expect-error constraint values are strings or string lists
+    const numeric: CrmListConstraint = { where: { ownerUserId: 1 } };
+    // @ts-expect-error a policy cannot answer with arbitrary objects
+    const arbitrary: CrmAuthorize = () => ({ allow: true });
+    void numeric;
+    void arbitrary;
   });
 
   it("gives policies the scope, record, target user and membership lookup", () => {

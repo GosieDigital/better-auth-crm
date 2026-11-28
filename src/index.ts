@@ -3,6 +3,8 @@
  *
  * Client code must import from `better-auth-crm/client` instead.
  */
+
+export { CRM_LIST_CONSTRAINT_MAX_ROWS } from "./core/access";
 export { CRM_ACTIVITY_TYPES, RESERVED_ACTIVITY_PREFIX } from "./core/activity-log";
 export { CRM_BASE_PATH, CRM_PLUGIN_ID } from "./core/constants";
 export type { CrmErrorCode, CrmRawError } from "./core/errors";
@@ -14,6 +16,10 @@ export {
   getStage,
   resolveLifecycleModel,
 } from "./core/lifecycle";
+export {
+  CRM_LIST_CONSTRAINT_FIELDS,
+  CRM_LIST_CONSTRAINT_MAX_VALUES,
+} from "./core/list-constraint";
 export { CRM_MODELS } from "./core/schema";
 export { CRM_DEFAULT_SCOPE_ID, crmOrganizationScope } from "./core/scope";
 export { CRM_ACTIVITY_RECORD_TYPES, CRM_TASK_STATUSES } from "./modules/activities/types";

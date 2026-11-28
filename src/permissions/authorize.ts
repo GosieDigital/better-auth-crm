@@ -1,6 +1,7 @@
 import { APIError } from "better-auth/api";
 import type { Session, User } from "better-auth/types";
 import { CRM_ERROR_CODES } from "../core/errors";
+import type { CrmListConstraint } from "../core/list-constraint";
 import type { CrmAction } from "./statements";
 
 type Awaitable<T> = T | Promise<T>;
@@ -62,18 +63,37 @@ export interface CrmAuthorizeContext {
 /**
  * Application-provided authorization policy for HTTP CRM endpoints.
  * Return `true` to allow. Anything else denies.
+ *
+ * For `<entity>:list` actions a policy may instead return a
+ * `CrmListConstraint` (`{ where: { ownerUserId: session.user.id } }`): the
+ * list is allowed but restricted to matching records. Lists never return a
+ * record whose `<entity>:read` the policy denies; a list whose page would
+ * contain one fails with `FORBIDDEN` (see docs/architecture/security.md,
+ * "List authorization"). For every other action a constraint denies.
  */
-export type CrmAuthorize = (context: CrmAuthorizeContext) => Awaitable<boolean>;
+export type CrmAuthorize = (context: CrmAuthorizeContext) => Awaitable<boolean | CrmListConstraint>;
+
+/**
+ * The policy's raw answer, or `false` without a policy (secure default).
+ * Callers decide how to interpret it; only list authorization accepts
+ * anything other than `true`.
+ */
+export async function evaluateCrmPolicy(
+  authorize: CrmAuthorize | undefined,
+  context: CrmAuthorizeContext,
+): Promise<unknown> {
+  return authorize ? await authorize(context) : false;
+}
 
 /**
  * `true` only when a policy is configured and returns exactly `true`.
- * Secure default: no policy → denied.
+ * Secure default: no policy → denied. A list constraint is not `true`.
  */
 export async function isCrmAuthorized(
   authorize: CrmAuthorize | undefined,
   context: CrmAuthorizeContext,
 ): Promise<boolean> {
-  return authorize ? (await authorize(context)) === true : false;
+  return (await evaluateCrmPolicy(authorize, context)) === true;
 }
 
 /**

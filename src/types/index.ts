@@ -34,6 +34,7 @@ export type {
   StageOutcome,
   StagesByModel,
 } from "../core/lifecycle/types";
+export type { CrmListConstraint } from "../core/list-constraint";
 export type { CrmPage } from "../core/listing";
 export type { CrmModuleId, CrmModuleStatus } from "../core/module";
 export type { CrmLifecycleOptions, CrmOptions, CrmSchemaOverrides } from "../core/options";

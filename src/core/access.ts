@@ -9,11 +9,13 @@ import {
   type CrmAuthorizeContext,
   type CrmEntityType,
   type CrmOrganizationMember,
+  evaluateCrmPolicy,
   isCrmAuthorized,
 } from "../permissions/authorize";
 import type { CrmAction } from "../permissions/statements";
 import { CRM_ERROR_CODES, type CrmRawError } from "./errors";
-import { type CrmPage, crmListWhere, findCrmPage } from "./listing";
+import { parseCrmListConstraint } from "./list-constraint";
+import { type CrmPage, crmListWhere, findCrmPage, paginateCrmItems } from "./listing";
 import type { CrmModuleId } from "./module";
 import type { ResolvedCrmOptions } from "./options";
 import { CRM_MODELS } from "./schema";
@@ -37,11 +39,20 @@ import { CRM_DEFAULT_SCOPE_ID, isValidScopeId } from "./scope";
  *   produce the same `<ENTITY>_NOT_FOUND` error, so ids cannot be probed.
  * - Collection and create actions are authorized against the scope **before**
  *   any database read (`FORBIDDEN`).
+ * - Lists never return a record the caller may not read (ADR 0025): the
+ *   policy's list constraint is applied in the query, and every returned
+ *   record is checked against `<entity>:read`; a page containing an
+ *   unreadable record fails closed (`FORBIDDEN`).
  */
 
 type SessionPair = { user: User; session: Session };
 
 export type CrmCaller = { kind: "trusted" } | { kind: "session"; session: SessionPair };
+
+/** Better Auth's logger, as far as the access layer uses it. */
+export interface CrmLogger {
+  warn: (message: string, ...args: unknown[]) => void;
+}
 
 export interface CrmAccess {
   adapter: DBAdapter;
@@ -51,6 +62,8 @@ export interface CrmAccess {
   scopeId: string;
   /** Cached `member` lookups of the caller (always `null` for trusted callers). */
   getOrganizationMember: (organizationId: string) => Promise<CrmOrganizationMember | null>;
+  /** Server-side diagnostics (policy misconfiguration); never sent to clients. */
+  logger?: CrmLogger | undefined;
 }
 
 /** The parts of a Better Auth endpoint context the access layer reads. */
@@ -60,6 +73,7 @@ export interface CrmEndpointContextLike {
     adapter: DBAdapter;
     session?: SessionPair | null;
     hasPlugin: (pluginId: string) => boolean;
+    logger?: CrmLogger;
   };
 }
 
@@ -111,6 +125,7 @@ export async function crmSessionAccess(
     caller: { kind: "session", session },
     scopeId,
     getOrganizationMember,
+    logger: ctx.context.logger,
   };
 }
 
@@ -138,6 +153,7 @@ export function crmTrustedAccess(
     caller: { kind: "trusted" },
     scopeId: scope,
     getOrganizationMember: memberLookup(ctx, null),
+    logger: ctx.context.logger,
   };
 }
 
@@ -193,32 +209,124 @@ export function crmScopeWhere(access: CrmAccess): Where[] {
 }
 
 /**
- * Reads one page of a CRM model **confined to the access's scope**: the scope
- * clause is always prepended and the explicit equality `filters` are AND-ed
- * after it, so no caller can forget or widen the scope. `where` holds extra
- * AND-only clauses (e.g. date ranges). Every list endpoint must use this
- * instead of calling `findCrmPage` directly.
+ * Proof that `<type>:list` was authorized for one access, with the policy's
+ * list constraint turned into AND-only clauses. Only `authorizeCrmList`
+ * issues grants; the list readers refuse any other object, so a list cannot
+ * be read without having been authorized.
  */
-export async function findCrmScopedPage<T>(
+export interface CrmListGrant<T extends CrmEntityType = CrmEntityType> {
+  readonly type: T;
+  /** Clauses of the policy's list constraint; empty when unrestricted. */
+  readonly where: readonly Where[];
+  /** The constraint can match no record (empty value list, disabled module). */
+  readonly matchesNothing: boolean;
+}
+
+const issuedGrants = new WeakMap<CrmListGrant, CrmAccess>();
+
+function assertGrant(access: CrmAccess, grant: CrmListGrant): void {
+  if (issuedGrants.get(grant) !== access) {
+    throw new Error("crm: list read without a list grant issued for this access");
+  }
+}
+
+/**
+ * Authorizes listing records of `type` within the access's scope, **before**
+ * any database read. The policy answers `<type>:list` with `true`
+ * (unrestricted), a `CrmListConstraint` (restricted), or anything else
+ * (`403 FORBIDDEN`). A malformed constraint is a policy bug and fails closed
+ * with `500 INVALID_LIST_CONSTRAINT`. Trusted callers are unrestricted.
+ */
+export async function authorizeCrmList<T extends CrmEntityType>(
   access: CrmAccess,
+  type: T,
+): Promise<CrmListGrant<T>> {
+  const action = `${type}:list` as CrmAction;
+  const answer =
+    access.caller.kind === "trusted"
+      ? true
+      : await evaluateCrmPolicy(access.options.authorize, {
+          action,
+          session: access.caller.session,
+          scope: access.scopeId,
+          getOrganizationMember: access.getOrganizationMember,
+        });
+  const parsed = parseCrmListConstraint(type, access.options.modules, answer);
+  if (parsed.kind === "denied") throw APIError.from("FORBIDDEN", CRM_ERROR_CODES.FORBIDDEN);
+  if (parsed.kind === "invalid") {
+    access.logger?.warn(`[crm] ${action}: invalid list constraint (${parsed.reason})`);
+    throw APIError.from("INTERNAL_SERVER_ERROR", CRM_ERROR_CODES.INVALID_LIST_CONSTRAINT);
+  }
+  const grant: CrmListGrant<T> = {
+    type,
+    where: parsed.where,
+    matchesNothing: parsed.matchesNothing,
+  };
+  issuedGrants.set(grant, access);
+  return grant;
+}
+
+/**
+ * Asserts that the caller may read **every** record about to be listed
+ * (`<type>:read` on each stored record, as `findCrmRecord` would check). A
+ * list must never be a way around record-level read rules; if one record is
+ * denied the whole response fails closed with `403 FORBIDDEN` — dropping it
+ * would shorten the page and reveal that hidden records exist. A policy that
+ * restricts reads must restrict lists accordingly with a list constraint.
+ * Records are checked in-process: no database query per record.
+ */
+export async function assertCrmRecordsReadable<T extends CrmEntityType>(
+  access: CrmAccess,
+  type: T,
+  records: readonly CrmEntityRecords[T][],
+): Promise<void> {
+  if (access.caller.kind === "trusted" || records.length === 0) return;
+  const action = `${type}:read` as CrmAction;
+  const verdicts = await Promise.all(
+    records.map((record) => isAllowed(access, { action, entity: crmEntityRef(type, record) })),
+  );
+  if (verdicts.every(Boolean)) return;
+  access.logger?.warn(
+    `[crm] ${type} list contained a record the policy denies "${action}" for; ` +
+      `return a list constraint for "${type}:list" that matches only readable records.`,
+  );
+  throw APIError.from("FORBIDDEN", CRM_ERROR_CODES.FORBIDDEN);
+}
+
+/**
+ * Reads one page of the records a list grant covers, **confined to the
+ * access's scope**: the scope clause, the explicit equality `filters`, the
+ * extra AND-only `where` clauses (e.g. date ranges) and the grant's
+ * constraint are all AND-ed, so neither the client nor the policy can widen
+ * the scope. Every returned record is then checked with
+ * `assertCrmRecordsReadable`. Every entity list endpoint must use this.
+ */
+export async function findCrmScopedPage<
+  T extends CrmEntityType,
+  R extends CrmEntityRecords[T] = CrmEntityRecords[T],
+>(
+  access: CrmAccess,
+  grant: CrmListGrant<T>,
   query: {
-    model: string;
     filters?: Parameters<typeof crmListWhere>[1];
     where?: Where[];
     sortBy: { field: string; direction: "asc" | "desc" };
     limit?: number | undefined;
     cursor?: string | undefined;
   },
-): Promise<CrmPage<T>> {
+): Promise<CrmPage<R>> {
+  assertGrant(access, grant);
+  if (grant.matchesNothing) return { items: [], nextCursor: null };
   const extra = query.where ?? [];
   if (extra.some((clause) => clause.connector === "OR")) {
     throw new Error("findCrmScopedPage: extra clauses must not use the OR connector");
   }
-  const page = await findCrmPage<T & { scopeId?: unknown }>(access.adapter, {
-    model: query.model,
+  const page = await findCrmPage<R>(access.adapter, {
+    model: ENTITY[grant.type].model,
     where: [
       ...crmListWhere(crmScopeWhere(access), query.filters),
       ...extra.map((clause) => ({ ...clause, connector: "AND" as const })),
+      ...grant.where,
     ],
     sortBy: query.sortBy,
     limit: query.limit,
@@ -228,7 +336,100 @@ export async function findCrmScopedPage<T>(
   if (page.items.some((item) => item.scopeId !== access.scopeId)) {
     throw new Error("findCrmScopedPage: adapter returned a row outside the scope");
   }
-  return page as CrmPage<T>;
+  await assertCrmRecordsReadable(access, grant.type, page.items);
+  return page;
+}
+
+/**
+ * Maximum number of relationship rows read to apply a list **constraint** to
+ * a relationship list (`findCrmRelatedPage`). Above it the list fails closed
+ * with `403 LIST_CONSTRAINT_LIMIT`. Unrestricted lists have no such limit.
+ */
+export const CRM_LIST_CONSTRAINT_MAX_ROWS = 1000;
+
+/**
+ * One page of a relationship list — rows of a join table (`model`, `where`)
+ * whose `targetField` references records of `grant.type` — exposing only
+ * records the caller may list and read. Oldest row first.
+ *
+ * - Unrestricted grant: the join table is paginated directly; the targets of
+ *   the page are loaded in one query (scoped) and checked with
+ *   `assertCrmRecordsReadable`.
+ * - Restricted grant: the constraint lives on the target table, which the
+ *   adapter cannot join, so the parent's rows (at most
+ *   `CRM_LIST_CONSTRAINT_MAX_ROWS`) are read, the visible targets resolved in
+ *   one scoped + constrained query, and the visible rows paginated in memory.
+ *   Cursors and page sizes therefore count visible rows only.
+ *
+ * Rows whose target no longer exists in the scope (deleted concurrently) are
+ * skipped.
+ */
+export async function findCrmRelatedPage<T extends CrmEntityType, Row extends { createdAt: Date }>(
+  access: CrmAccess,
+  grant: CrmListGrant<T>,
+  query: {
+    model: string;
+    where: Where[];
+    targetField: keyof Row & string;
+    limit?: number | undefined;
+    cursor?: string | undefined;
+  },
+): Promise<CrmPage<{ row: Row; record: CrmEntityRecords[T] }>> {
+  assertGrant(access, grant);
+  if (grant.matchesNothing) return { items: [], nextCursor: null };
+  const targetOf = (row: Row) => row[query.targetField] as unknown as string;
+  const loadTargets = async (rows: readonly Row[], where: readonly Where[]) => {
+    const ids = [...new Set(rows.map(targetOf))];
+    if (ids.length === 0) return new Map<string, CrmEntityRecords[T]>();
+    const records = await access.adapter.findMany<CrmEntityRecords[T]>({
+      model: ENTITY[grant.type].model,
+      where: [
+        { field: "id", operator: "in", value: ids, connector: "AND" },
+        ...crmScopeWhere(access),
+        ...where,
+      ],
+      limit: ids.length,
+    });
+    // Defense in depth: only records of the access's scope.
+    return new Map(
+      records
+        .filter((record) => record.scopeId === access.scopeId)
+        .map((record) => [record.id, record]),
+    );
+  };
+  const sortBy = { field: "createdAt", direction: "asc" } as const;
+
+  let page: CrmPage<Row>;
+  let targets: Map<string, CrmEntityRecords[T]>;
+  if (grant.where.length === 0) {
+    page = await findCrmPage<Row>(access.adapter, { ...query, sortBy });
+    targets = await loadTargets(page.items, []);
+  } else {
+    const rows = await access.adapter.findMany<Row>({
+      model: query.model,
+      where: query.where,
+      sortBy,
+      limit: CRM_LIST_CONSTRAINT_MAX_ROWS + 1,
+    });
+    if (rows.length > CRM_LIST_CONSTRAINT_MAX_ROWS) {
+      throw APIError.from("FORBIDDEN", CRM_ERROR_CODES.LIST_CONSTRAINT_LIMIT);
+    }
+    targets = await loadTargets(rows, grant.where);
+    page = paginateCrmItems(
+      rows.filter((row) => targets.has(targetOf(row))),
+      query,
+    );
+  }
+  const items = page.items.flatMap((row) => {
+    const record = targets.get(targetOf(row));
+    return record ? [{ row, record }] : [];
+  });
+  await assertCrmRecordsReadable(
+    access,
+    grant.type,
+    items.map((item) => item.record),
+  );
+  return { items, nextCursor: page.nextCursor };
 }
 
 /**

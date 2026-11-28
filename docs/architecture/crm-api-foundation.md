@@ -72,16 +72,19 @@ records by a Better Auth user or organization id from the input.
 
 Access helpers (`src/core/access.ts`):
 
-| Helper                                                           | Use for                                                                                                           | Not found / denied                                            |
-| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `authorizeCrmAction(access, { action, entity?, targetUserId? })` | Create and collection actions (before any read), and extra checks on a loaded record (`assign`, `link`).          | `403 FORBIDDEN`                                               |
-| `findCrmRecord(access, { type, id, action })`                    | Any id-addressed contact/company/deal/activity. Loads **within the scope**, authorizes against the stored record. | `404 <ENTITY>_NOT_FOUND` for missing, out-of-scope and denied |
-| `findCrmRecordWhere(access, { type, action, where })`            | Same, by another field unique within the scope (a contact's `linkedUserId`).                                      | as above                                                      |
-| `assertCrmReference(access, { type, id, action })`               | The _other_ side of a relationship in a write; must be in the same scope.                                         | `400 INVALID_REFERENCE` for every case                        |
-| `assertBetterAuthUser(access, userId, adapter?)`                 | An owner / linked-user reference. Reads only existence. Pass the transaction adapter to re-check inside a write.  | `400 INVALID_REFERENCE`                                       |
-| `crmScopeWhere(access)`                                          | The scope clause for list queries and scoped writes.                                                              | n/a                                                           |
-| `assertCrmRelationshipAbsent(adapter, { model, where })`         | Before inserting a relationship row.                                                                              | `409 DUPLICATE_RELATIONSHIP`                                  |
-| `assertCrmRecordInScope(trx, access, { type, id })`              | Inside a write transaction: re-check a reference validated with `assertCrmReference` (concurrent deletes).        | `400 INVALID_REFERENCE`                                       |
+| Helper                                                             | Use for                                                                                                               | Not found / denied                                            |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `authorizeCrmAction(access, { action, entity?, targetUserId? })`   | Create actions (before any read), and extra checks on a loaded record (`assign`, `link`).                             | `403 FORBIDDEN`                                               |
+| `authorizeCrmList(access, type)`                                   | List actions (before any read). Returns the `CrmListGrant` every list reader requires (with the policy's constraint). | `403 FORBIDDEN`; `500 INVALID_LIST_CONSTRAINT`                |
+| `findCrmScopedPage(access, grant, { filters, where, sortBy })`     | One page of an entity list: scope + filters + constraint, then `<entity>:read` on every row.                          | `403 FORBIDDEN` if a row is unreadable                        |
+| `findCrmRelatedPage(access, grant, { model, where, targetField })` | One page of a relationship list (join table → records of `grant.type`), same guarantees.                              | `403 FORBIDDEN`; `403 LIST_CONSTRAINT_LIMIT`                  |
+| `findCrmRecord(access, { type, id, action })`                      | Any id-addressed contact/company/deal/activity. Loads **within the scope**, authorizes against the stored record.     | `404 <ENTITY>_NOT_FOUND` for missing, out-of-scope and denied |
+| `findCrmRecordWhere(access, { type, action, where })`              | Same, by another field unique within the scope (a contact's `linkedUserId`).                                          | as above                                                      |
+| `assertCrmReference(access, { type, id, action })`                 | The _other_ side of a relationship in a write; must be in the same scope.                                             | `400 INVALID_REFERENCE` for every case                        |
+| `assertBetterAuthUser(access, userId, adapter?)`                   | An owner / linked-user reference. Reads only existence. Pass the transaction adapter to re-check inside a write.      | `400 INVALID_REFERENCE`                                       |
+| `crmScopeWhere(access)`                                            | The scope clause for list queries and scoped writes.                                                                  | n/a                                                           |
+| `assertCrmRelationshipAbsent(adapter, { model, where })`           | Before inserting a relationship row.                                                                                  | `409 DUPLICATE_RELATIONSHIP`                                  |
+| `assertCrmRecordInScope(trx, access, { type, id })`                | Inside a write transaction: re-check a reference validated with `assertCrmReference` (concurrent deletes).            | `400 INVALID_REFERENCE`                                       |
 
 Rules:
 
@@ -168,9 +171,10 @@ shift offsets: this is the accepted trade-off of the first version.
 - **Explicit filters per endpoint.** Each list endpoint declares its filters
   as optional fields in its own Zod schema (`paginationSchema.extend({ stage, status })`).
   There is no generic query language and no client-supplied `where`.
-- **Equality only for now.** `findCrmScopedPage(access, { filters, where })`
+- **Equality only for now.** `findCrmScopedPage(access, grant, { filters, where })`
   prepends the server-resolved **scope**, then AND-s the defined filters
-  (`eq`) and extra AND-only clauses, and refuses rows of another scope.
+  (`eq`), extra AND-only clauses and the policy's list constraint, and
+  refuses rows of another scope.
   `findCrmPage` is the scope-unaware primitive underneath; endpoints never
   call it directly. `undefined`
   filters are skipped. An `OR` in the scope is refused because it could
@@ -178,10 +182,14 @@ shift offsets: this is the accepted trade-off of the first version.
 - **Scope first, then filters.** The scope always comes from the access,
   never from a filter; a filter that names another scope's record simply
   matches nothing.
-- **One authorization per list.** Lists are authorized once with
-  `authorizeCrmAction(access, { action: "<entity>:list" })`, then the query
-  is constrained to the scope. Results are not filtered row by row by the
-  policy, which would break pagination.
+- **List authorization ([ADR 0025](../adr/0025-list-authorization.md)).**
+  `authorizeCrmList(access, type)` asks the policy `<entity>:list` before any
+  read. `true` lists the whole scope; a `CrmListConstraint`
+  (`{ where: { ownerUserId } }`) is AND-ed into the query, so restricted
+  pages stay full and cursors count only visible rows. Every returned record
+  is then checked with `<entity>:read`; if one is denied the request fails
+  with `403 FORBIDDEN` instead of dropping it (dropping would leak hidden
+  records through short pages). See [security.md](security.md#list-authorization).
 - Range or text filters are added per endpoint when a feature needs them,
   using only portable adapter operators.
 
@@ -192,6 +200,6 @@ shift offsets: this is the accepted trade-off of the first version.
 3. Validate input with Zod, built from the shared primitives.
 4. Address CRM records by id through `findCrmRecord` (or `findCrmRecordWhere` for a field unique within the scope); write `scopeId` only from `access.scopeId`.
 5. Validate every referenced record with `assertCrmReference` (and again inside the write transaction with `assertCrmRecordInScope`), and every new join-table row with `assertCrmRelationshipAbsent`. Declare new references in the schema; deletes apply them through `applyCrmDeleteActions` ([relationships.md](relationships.md)).
-6. Lists: `authorizeCrmAction(<entity>:list)`, then `findCrmScopedPage`, return `CrmPage<T>`.
+6. Lists: `authorizeCrmList(access, type)` first, then `findCrmScopedPage` (or `findCrmRelatedPage` for a join table) with that grant, return `CrmPage<T>`. Any endpoint that returns records (or ids) of a type authorizes that type's `list`.
 7. Lifecycle changes go through `checkTransition` (see [lifecycle.md](lifecycle.md)).
 8. Tests: authorized path, denied path, unresolved scope, cross-scope isolation (lookups, lists, relationships), not-found indistinguishable from denied, invalid input.

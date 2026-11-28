@@ -5,6 +5,7 @@ import {
   assertCrmRecordInScope,
   assertCrmReference,
   authorizeCrmAction,
+  authorizeCrmList,
   type CrmAccess,
   crmEntityRef,
   crmScopeWhere,
@@ -217,12 +218,16 @@ export async function getActivity(
   return findCrmRecord(access, { type: "activity", id: data.activityId, action: "activity:read" });
 }
 
-/** Lists the activity records of the scope, authorized once with `activity:list`. */
+/**
+ * Lists the activity records of the scope: `activity:list` (with the
+ * policy's list constraint) and `activity:read` on every returned record
+ * (ADR 0025).
+ */
 export async function listActivities(
   access: CrmAccess,
   data: ListActivitiesData,
 ): Promise<CrmPage<CrmActivityRecord>> {
-  await authorizeCrmAction(access, { action: "activity:list" });
+  const grant = await authorizeCrmList(access, "activity");
   // A link filter for a disabled module must match nothing (dropping it
   // would widen the result).
   for (const link of LINKS) {
@@ -244,8 +249,7 @@ export async function listActivities(
     // adapter's JavaScript comparison, unknown in SQL).
     ranges.push({ field: "dueAt", operator: "ne", value: null });
   }
-  return findCrmScopedPage<CrmActivityRecord>(access, {
-    model: CRM_MODELS.activityRecord,
+  return findCrmScopedPage<"activity">(access, grant, {
     filters: {
       type: data.type,
       status: data.status,
