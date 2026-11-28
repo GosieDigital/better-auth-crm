@@ -354,6 +354,8 @@ See [docs/architecture/testing.md](docs/architecture/testing.md).
 7. **0.1.0 release**: schema freeze, verify Better Auth 1.8.0 stable, npm publish.
 8. **Later**: webhooks/outbox, automations, import/export, integrations.
 
+Remaining MVP work, its priorities and the planned PR sequence: [docs/roadmap/mvp-completion-plan.md](docs/roadmap/mvp-completion-plan.md).
+
 ## Contributing
 
 Contributions are welcome once the foundation stabilizes. See [CONTRIBUTING.md](CONTRIBUTING.md).
