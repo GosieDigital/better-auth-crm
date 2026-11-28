@@ -162,9 +162,21 @@ Better Auth version and every adapter. The cursor currently encodes an offset
 (`base64url("o:<n>")`); because it is opaque, it can move to keyset
 pagination later without changing the public contract. A tampered cursor
 can only change the offset within the already-scoped query: it can never
-widen the result set. Every list must pass a deterministic `sortBy`
-(prefer `createdAt`). Rows inserted or deleted between page requests can
-shift offsets: this is the accepted trade-off of the first version.
+widen the result set. Every list must pass a `sortBy` (prefer `createdAt`).
+Rows inserted or deleted between page requests can shift offsets: this is
+the accepted trade-off of the first version.
+
+**Known limitation: ties.** The adapter sorts by one field, with no
+tiebreaker. PostgreSQL does not keep a stable order between rows with equal
+sort values (with `LIMIT`/`OFFSET`), so when several rows share the sort
+value, walking the pages can return one twice and skip another. Measured on
+PostgreSQL 16: 40 contacts with one `createdAt`, paged by 3, 7 or 10 —
+one duplicate and one missing each time. SQLite returned each exactly once.
+Ties are rare for `createdAt` (millisecond timestamps) and likely for the
+client-supplied `occurredAt` of activities. Every returned row is still
+scoped and read-checked; nothing outside the caller's access is exposed.
+Fix planned: keyset pagination on `(sortBy, id)` behind the same opaque
+cursor.
 
 ## 6. Filtering
 

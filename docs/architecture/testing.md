@@ -60,7 +60,9 @@ does too:
   one database.
 
 No suite names a database directly, so `CRM_TEST_ADAPTERS=postgres` moves every
-database-backed test to PostgreSQL. Without the variable, runs are unchanged:
+database-backed test to PostgreSQL. `tests/unit/adapter-selection.test.ts`
+fails if an integration suite pins one (a literal adapter in
+`createCrmTestInstance`, `describe.each` or `testWith`). Without the variable, runs are unchanged:
 SQLite plus the memory adapter.
 
 ```sh

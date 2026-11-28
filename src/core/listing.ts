@@ -99,8 +99,10 @@ export function paginateCrmItems<T>(
 }
 
 /**
- * Reads one page. `sortBy` is required so page boundaries are deterministic;
- * pick a field that rarely ties (e.g. `createdAt`). `limit` defaults to
+ * Reads one page. `sortBy` is required; pick a field that rarely ties (e.g.
+ * `createdAt`). There is no tiebreaker: databases without a stable order for
+ * equal values (PostgreSQL) can repeat or skip tied rows across pages — see
+ * docs/architecture/crm-api-foundation.md, "Known limitation: ties". `limit` defaults to
  * `CRM_PAGINATION.defaultLimit` and is assumed validated by
  * `paginationSchema`; it is re-checked here as defense in depth.
  */

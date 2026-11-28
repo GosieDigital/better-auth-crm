@@ -278,7 +278,8 @@ rules. The plugin performs no automatic migration or cleanup.
 - Scope membership of owners and linked users is checked at write time only.
   The in-transaction re-check catches membership removals that committed
   before it runs. It does not serialize removal with the CRM write on
-  adapters other than SQLite (one writer at a time). On PostgreSQL (default
+  adapters other than SQLite with transactions enabled (one writer at a
+  time; see [Transactions](better-auth-compatibility.md#transactions)). On PostgreSQL (default
   READ COMMITTED), MySQL (non-locking REPEATABLE READ reads), MongoDB and the
   memory adapter, a removal that commits after the re-check but before the
   CRM write commits leaves the reference in place. No foreign key protects

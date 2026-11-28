@@ -125,14 +125,19 @@ and company detachment reference CRM records only).
 - **Race with membership removal.** The in-transaction re-check catches
   membership removals that committed before it runs. It does not guarantee
   that membership is still valid when the CRM write commits:
-  - only SQLite, which allows one writer at a time, effectively serializes
-    the re-check and the write with a concurrent removal;
+  - only SQLite with transactions enabled, which allows one writer at a
+    time, effectively serializes the re-check and the write with a
+    concurrent removal;
   - on PostgreSQL (default READ COMMITTED), MySQL (non-locking REPEATABLE
     READ reads), MongoDB and the memory adapter, the re-check is a plain
     read, so a removal that commits after the re-check but before the CRM
     write commits leaves the reference in place;
   - no foreign key protects Better Auth's `member` row, so no adapter
     closes this race. Transactions alone do not.
+
+  Without a real database transaction (see
+  [Transactions](../architecture/better-auth-compatibility.md#transactions)),
+  the re-check still runs, immediately before the write, on every adapter.
 
   The result equals a membership removal immediately after the CRM write.
   That is already an accepted stale-reference condition, because stored
