@@ -90,15 +90,19 @@ Every relationship write follows the same rules (see
 - Reference checks happen before the write and are repeated inside the write
   transaction. On SQLite with transactions enabled, transactions serialize
   writes, so a concurrently deleted target is detected
-  (`400 INVALID_REFERENCE`). On Postgres/MySQL the foreign key rejects a
-  write that races a delete. The memory adapter has no transaction isolation.
+  (`400 INVALID_REFERENCE`). On Postgres the foreign key rejects a
+  write that races a delete. On MySQL, Better Auth's migration creates no
+  foreign keys (MySQL ignores inline `REFERENCES`), so it relies on the
+  in-transaction checks, like the memory adapter
+  ([compatibility › MySQL](better-auth-compatibility.md#mysql)). The memory adapter has no transaction isolation.
   Adapters without transactions enabled run the re-check immediately before
   the write ([Transactions](better-auth-compatibility.md#transactions)).
 - Uniqueness that the database cannot express portably remains
   check-then-insert: join-table pairs on Better Auth 1.6 (the compound unique
   index exists on ≥ 1.7), and one linked contact per user per scope.
-- Only SQLite (with foreign keys) and the memory adapter (without) are tested;
-  Postgres, MySQL and MongoDB are not verified.
+- SQLite (with foreign keys) and the memory adapter (without) are tested
+  locally; PostgreSQL 16 (with foreign keys) and MySQL 8.4 (without) in CI.
+  MongoDB is not verified.
 
 ## Tests
 

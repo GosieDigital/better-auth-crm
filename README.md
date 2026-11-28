@@ -320,6 +320,12 @@ for the first time adds a `lifecycleStage` column. Changing a default stage
 changes a SQL column default, which only matters for rows written outside
 Better Auth. Known limitations: [lifecycle.md › Known limitations](docs/architecture/lifecycle.md#known-limitations).
 
+Tested databases: the full test suite runs on SQLite, PostgreSQL 16 and
+MySQL 8.4 (with the pinned Better Auth version), and on Better Auth's memory
+adapter. MongoDB is not tested. Database-specific behavior (MySQL: no foreign
+keys, `timestamp` date range, case- and accent-insensitive collation) is in
+[Better Auth compatibility › MySQL](docs/architecture/better-auth-compatibility.md#mysql).
+
 ## Documentation
 
 - [Architecture overview](docs/architecture/overview.md)
@@ -363,7 +369,8 @@ touched.
 - `tests/type-tests`: `*.test-d.ts` checks of inference, including negative cases.
 
 Integration tests run on SQLite by default. Widen the adapter matrix with
-`CRM_TEST_ADAPTERS=sqlite,postgres,mysql,mongodb pnpm test` (needs drivers and servers).
+`CRM_TEST_ADAPTERS=sqlite,postgres,mysql,mongodb pnpm test` (needs drivers and servers;
+see [testing.md](docs/architecture/testing.md#adapter-matrix)).
 See [docs/architecture/testing.md](docs/architecture/testing.md).
 
 ## Roadmap

@@ -25,6 +25,38 @@ export const dateInputSchema = z.union([
   z.iso.datetime({ offset: true }).transform((value) => new Date(value)),
 ]);
 
+/**
+ * Dates the CRM stores from caller input must lie in this range (inclusive),
+ * so every supported database can store them. Better Auth creates `date`
+ * fields as `timestamp(3)` on MySQL, which holds only
+ * 1970-01-01T00:00:01.000Z … 2038-01-19T03:14:07.999Z in the session time
+ * zone; outside it MySQL rejects the write with a database error (a 500).
+ * `mysql2` sends dates in the Node process's local time by default, which
+ * shifts that window by up to ±14 hours, so the range keeps a day of margin
+ * at each end. Checking here returns a 400 on every adapter instead (ADR 0004:
+ * invariants the adapter cannot express are enforced in the validation
+ * layer). Filters are not limited: comparisons work with any date.
+ */
+export const CRM_STORED_DATE_RANGE = {
+  min: new Date("1970-01-02T00:00:00.000Z"),
+  max: new Date("2038-01-18T00:00:00.000Z"),
+} as const;
+
+/** Restricts a date schema to `CRM_STORED_DATE_RANGE`. The inferred types are unchanged. */
+export function storedDate<S extends z.ZodType<Date>>(schema: S): S {
+  return schema.refine(
+    (date) =>
+      date.getTime() >= CRM_STORED_DATE_RANGE.min.getTime() &&
+      date.getTime() <= CRM_STORED_DATE_RANGE.max.getTime(),
+    {
+      message: `Date must be between ${CRM_STORED_DATE_RANGE.min.toISOString()} and ${CRM_STORED_DATE_RANGE.max.toISOString()}`,
+    },
+  );
+}
+
+/** `dateInputSchema` for values that are stored (not filters). */
+export const storedDateInputSchema = storedDate(dateInputSchema);
+
 /** Arbitrary JSON object, e.g. activity properties. */
 export const jsonObjectSchema = z.record(z.string(), z.unknown());
 

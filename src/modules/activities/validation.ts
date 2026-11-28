@@ -1,6 +1,11 @@
 import * as z from "zod";
 import { RESERVED_ACTIVITY_PREFIX } from "../../core/activity-log";
-import { dateInputSchema, idSchema, paginationSchema } from "../../validation/primitives";
+import {
+  dateInputSchema,
+  idSchema,
+  paginationSchema,
+  storedDateInputSchema,
+} from "../../validation/primitives";
 import { CRM_ACTIVITY_RECORD_TYPES, CRM_TASK_STATUSES } from "./types";
 
 const ACTIVITY_TYPE_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_.:-]*$/;
@@ -36,9 +41,9 @@ export const createActivityInputSchema = z.object({
   type: activityRecordTypeSchema,
   title: activityTitleSchema,
   description: activityDescriptionSchema.optional(),
-  occurredAt: dateInputSchema.optional(),
+  occurredAt: storedDateInputSchema.optional(),
   status: taskStatusSchema.optional(),
-  dueAt: dateInputSchema.optional(),
+  dueAt: storedDateInputSchema.optional(),
   ownerUserId: idSchema.optional(),
   contactId: idSchema.optional(),
   companyId: idSchema.optional(),
@@ -49,9 +54,9 @@ export const updateActivityInputSchema = z.object({
   activityId: idSchema,
   title: activityTitleSchema.optional(),
   description: activityDescriptionSchema.nullable().optional(),
-  occurredAt: dateInputSchema.optional(),
+  occurredAt: storedDateInputSchema.optional(),
   status: taskStatusSchema.optional(),
-  dueAt: dateInputSchema.nullable().optional(),
+  dueAt: storedDateInputSchema.nullable().optional(),
   ownerUserId: idSchema.nullable().optional(),
   contactId: idSchema.nullable().optional(),
   companyId: idSchema.nullable().optional(),
@@ -199,7 +204,7 @@ export const trackActivityInputSchema = z
     dealId: idSchema.optional(),
     type: activityTypeSchema,
     properties: trackPropertiesSchema.optional(),
-    occurredAt: dateInputSchema.optional(),
+    occurredAt: storedDateInputSchema.optional(),
     actorUserId: idSchema.optional(),
   })
   .superRefine((input, ctx) => {

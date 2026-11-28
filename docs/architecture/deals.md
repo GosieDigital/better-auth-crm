@@ -195,7 +195,11 @@ networked database. On Better Auth 1.6's MySQL adapter (untested), `update`
 cannot report "no row matched", so the service recognizes a lost race by the
 returned row's stage: two concurrent moves to the _same_ target stage may then
 both report success (the stored state is still valid; the transition activity
-and events may be recorded twice). Tested on SQLite and the memory adapter only.
+and events may be recorded twice). The interleaving tests run on SQLite, the
+memory adapter, and PostgreSQL 16 and MySQL 8.4 (Better Auth 1.7) in CI.
+`expectedCloseDate` must lie between 1970-01-02 and 2038-01-18 (UTC), the
+range MySQL's `timestamp` columns can hold
+([compatibility › MySQL](better-auth-compatibility.md#mysql)).
 
 ## Extensibility
 

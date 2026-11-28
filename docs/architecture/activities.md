@@ -395,5 +395,9 @@ await authClient.crm.timeline.list({
 - Edits other than status are last-write-wins.
 - On Better Auth 1.6's MySQL adapter (untested), two concurrent changes to
   the _same_ status may both succeed (see [deals.md](deals.md#api)).
-- Tested on SQLite (foreign keys enforced) and the memory adapter; Postgres,
-  MySQL and MongoDB were not tested.
+- Stored dates (`occurredAt`, `dueAt`, and `occurredAt` of tracked entries)
+  must lie between 1970-01-02 and 2038-01-18 (UTC), the range MySQL's
+  `timestamp` columns can hold; others are rejected with `400`. Filters are
+  not limited ([compatibility › MySQL](better-auth-compatibility.md#mysql)).
+- Tested on SQLite (foreign keys enforced) and the memory adapter, and in CI
+  on PostgreSQL 16 and MySQL 8.4. MongoDB was not tested.
