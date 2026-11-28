@@ -97,7 +97,8 @@ type Fetch<T> = (query: { limit: number; cursor?: string }) => Promise<Page<T>>;
 async function walk<T>(fetch: Fetch<T>, limit: number): Promise<T[]> {
   const all: T[] = [];
   let cursor: string | undefined;
-  for (let request = 0; request < 1000; request++) {
+  // 100 rows at most per list and pages of at least 1: more requests mean a broken cursor.
+  for (let request = 0; request <= 100; request++) {
     const page = await fetch(cursor === undefined ? { limit } : { limit, cursor });
     all.push(...page.items);
     if (page.nextCursor === null) {
@@ -505,6 +506,52 @@ describe.each(getTestKinds())("deterministic pagination (%s)", (kind) => {
         expectEachOnce(
           page.map((assignment) => assignment.entityId),
           expected,
+        );
+      }
+    });
+
+    it("record tags with tied assignment times, each once", async () => {
+      const deal = await w.api.crmCreateDeal({
+        body: { name: "many tags" },
+        headers: admin.headers,
+      });
+      const tagIds: string[] = [];
+      for (let index = 0; index < 20; index++) {
+        const tag = await w.api.crmCreateTag({
+          body: { name: `rt ${index}` },
+          headers: admin.headers,
+        });
+        tagIds.push(tag.id);
+        await w.api.crmAssignTag({
+          body: { tagId: tag.id, entityType: "deal", entityId: deal.id },
+          headers: admin.headers,
+        });
+      }
+      const rows = await w.db.findMany<{ id: string }>({
+        model: CRM_MODELS.dealTag,
+        where: [{ field: "dealId", value: deal.id }],
+        limit: 100,
+      });
+      expect(rows).toHaveLength(20);
+      await setTimestamps(
+        w.db,
+        CRM_MODELS.dealTag,
+        "createdAt",
+        rows.map((row) => row.id),
+        ALL_TIED,
+      );
+      for (const limit of [1, 3, 7]) {
+        const page = await walk(
+          (query) =>
+            w.api.crmListRecordTags({
+              query: { ...query, entityType: "deal", entityId: deal.id },
+              headers: admin.headers,
+            }),
+          limit,
+        );
+        expectEachOnce(
+          page.map((tag) => tag.id),
+          tagIds,
         );
       }
     });

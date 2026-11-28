@@ -349,11 +349,14 @@ describe("paginateCrmItems", () => {
     const ordered = sortCrmItems(rows, sortBy);
     const seen: Row[] = [];
     let cursor: string | undefined;
-    do {
+    // Bounded: a broken cursor must fail the test, not loop forever.
+    for (let request = 0; request <= rows.length; request++) {
       const page = paginateCrmItems(ordered, { sortBy, limit: 3, cursor });
       seen.push(...page.items);
       cursor = page.nextCursor ?? undefined;
-    } while (cursor !== undefined);
+      if (cursor === undefined) break;
+    }
+    expect(cursor).toBeUndefined();
     expect(seen).toEqual(ordered);
   });
 });
