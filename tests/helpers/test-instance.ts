@@ -59,5 +59,12 @@ export function createCrmTestInstance<O extends Partial<BetterAuthOptions>>(
   adapter: TestAdapter,
   options: O,
 ): ReturnType<typeof getTestInstance<O, BetterAuthClientOptions>> {
-  return getTestInstance<O, BetterAuthClientOptions>(options, { testWith: adapter });
+  return getTestInstance<O, BetterAuthClientOptions>(options, {
+    testWith: adapter,
+    // Better Auth's test utilities pass a Kysely instance for Postgres and
+    // MySQL, and its Kysely adapter then runs `adapter.transaction()` without
+    // a database transaction unless told otherwise. Applications passing a
+    // `pg` Pool / `mysql2` pool get real transactions, so the tests do too.
+    ...(adapter === "postgres" || adapter === "mysql" ? { transaction: true } : {}),
+  });
 }

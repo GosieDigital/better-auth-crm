@@ -94,6 +94,11 @@ CRM_TEST_ADAPTERS=postgres pnpm test
   dropped when its file finishes. Better Auth 1.6.0's test utilities share the
   `public` schema instead, so the PostgreSQL job uses the pinned Better Auth
   devDependency, not the compatibility matrix.
+- **Transactions:** `createCrmTestInstance` enables Better Auth's
+  `transaction` option for Postgres and MySQL. Better Auth's test utilities
+  pass a Kysely instance, and without the option its adapter runs
+  `adapter.transaction()` without a database transaction. Applications that
+  pass a `pg` Pool get real transactions, so the tests do too.
 - **`max_connections`:** every instance opens its own connection pool, released
   when its file finishes. Parallel test files peak near PostgreSQL's default of
   100 connections, so the limit is raised.
