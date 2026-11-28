@@ -96,6 +96,17 @@ await authClient.crm.deal.list({ query: { status: "open" } });
 
 See [deals.md](../architecture/deals.md#api) for every endpoint.
 
+With `activities: true`, every contact, company and deal write is also
+recorded on that record's timeline. Read it, newest first, with
+`<entity>:read` on the record:
+
+```ts
+const history = await auth.api.crmListTimeline({ query: { dealId: deal.id }, headers });
+// [{ type: "crm.lifecycle.stage_changed", properties: { model: "deal", from: "discovery", to: "proposal" }, … }, …]
+```
+
+See [activities.md](../architecture/activities.md#timeline).
+
 ## 4. React to lifecycle events
 
 ```ts

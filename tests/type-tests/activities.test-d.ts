@@ -4,11 +4,13 @@ import { describe, expectTypeOf, it } from "vitest";
 import {
   CRM_ACTIVITY_RECORD_TYPES,
   CRM_TASK_STATUSES,
+  type CrmActivity,
   type CrmActivityRecord,
   type CrmActivityRecordType,
   type CrmPage,
   type CrmTaskStatus,
   crm,
+  type ListTimelineInput,
 } from "../../src";
 import { crmClient } from "../../src/client";
 
@@ -116,6 +118,8 @@ describe("activity endpoint types", () => {
     });
     expectTypeOf(client.crm.activity.create).toBeFunction();
     expectTypeOf(client.crm.activity.list).toBeFunction();
+    expectTypeOf(client.crm.timeline.list).toBeFunction();
+    client.crm.timeline.list({ query: { dealId: "d", type: "crm.deal.won", limit: 10 } });
     client.crm.activity.create({ type: "meeting", title: "Kick-off" });
     // @ts-expect-error unknown activity type
     client.crm.activity.create({ type: "lunch", title: "x" });
@@ -123,5 +127,40 @@ describe("activity endpoint types", () => {
     expectTypeOf<
       "activity" extends keyof typeof defaults.crm ? true : false
     >().toEqualTypeOf<false>();
+    expectTypeOf<
+      "timeline" extends keyof typeof defaults.crm ? true : false
+    >().toEqualTypeOf<false>();
+  });
+});
+
+describe("timeline endpoint types", () => {
+  it("exists only when activities are enabled with a literal `true`", () => {
+    const without = betterAuth({ plugins: [crm()] });
+    expectTypeOf<
+      "crmListTimeline" extends keyof typeof without.api ? true : false
+    >().toEqualTypeOf<false>();
+    expectTypeOf<
+      "crmListTimeline" extends keyof typeof auth.api ? true : false
+    >().toEqualTypeOf<true>();
+  });
+
+  it("types the query and returns pages of timeline entries", async () => {
+    const page = await auth.api.crmListTimeline({
+      query: { contactId: "c", type: "crm.contact.updated", limit: "10", cursor: "x" },
+      headers,
+    });
+    expectTypeOf(page).toEqualTypeOf<CrmPage<CrmActivity>>();
+    expectTypeOf(page.items[0]?.occurredAt).toEqualTypeOf<Date | undefined>();
+    // @ts-expect-error the scope is resolved server-side
+    auth.api.crmListTimeline({ query: { contactId: "c", scopeId: "s" }, headers });
+    // @ts-expect-error limit must be a number or a numeric string
+    auth.api.crmListTimeline({ query: { contactId: "c", limit: true }, headers });
+  });
+
+  it("documents exactly one subject in ListTimelineInput", () => {
+    expectTypeOf<{ contactId: "c" }>().toMatchTypeOf<ListTimelineInput>();
+    expectTypeOf<{ dealId: "d"; type: "x"; limit: 5 }>().toMatchTypeOf<ListTimelineInput>();
+    expectTypeOf<{ type: "x" }>().not.toMatchTypeOf<ListTimelineInput>();
+    expectTypeOf<{ contactId: "c"; dealId: "d" }>().not.toMatchTypeOf<ListTimelineInput>();
   });
 });

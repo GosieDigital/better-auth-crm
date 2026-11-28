@@ -52,6 +52,7 @@ export type {
   CrmActivityRecordType,
   CrmTaskStatus,
   ListActivitiesInput,
+  ListTimelineInput,
   UpdateActivityInput,
 } from "../modules/activities/types";
 export type {

@@ -22,6 +22,7 @@ export type {
   CrmActivityRecordType,
   CrmTaskStatus,
   ListActivitiesInput,
+  ListTimelineInput,
   UpdateActivityInput,
 } from "./types";
 export { CRM_ACTIVITY_RECORD_TYPES, CRM_TASK_STATUSES } from "./types";

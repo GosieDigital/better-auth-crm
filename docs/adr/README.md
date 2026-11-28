@@ -34,6 +34,7 @@ the old one.
 | [0025](0025-list-authorization.md)                             | List authorization: lists never expose records the caller cannot read        | Accepted                                     |
 | [0026](0026-scope-membership-of-user-references.md)            | Scope membership of user references (owners, linked users)                   | Accepted                                     |
 | [0027](0027-configuration-matches-runtime.md)                  | Configuration matches runtime: ineffective settings fail at crm()            | Accepted                                     |
+| [0028](0028-timeline-read-api.md)                              | Timeline read API: one list endpoint per subject, subject's read action      | Accepted                                     |
 
 **Terminology:** ADRs before 0020 call the CRM business entity "account"; it
 is named **company** since [ADR 0020](0020-companies-api-and-contact-company-relationship.md).

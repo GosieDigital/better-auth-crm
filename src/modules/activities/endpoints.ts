@@ -10,19 +10,22 @@ import {
   listActivities,
   updateActivity,
 } from "./service";
-import type { CrmActivityRecord } from "./types";
+import { listTimeline } from "./timeline";
+import type { CrmActivity, CrmActivityRecord } from "./types";
 import {
   createActivityInputSchema,
   deleteActivityInputSchema,
   getActivityInputSchema,
   listActivitiesInputSchema,
+  listTimelineInputSchema,
   updateActivityInputSchema,
 } from "./validation";
 
 /**
- * Activity record endpoints — **HTTP** (session + server-resolved CRM scope +
- * `authorize` policy), also callable from server code through `auth.api.*`
- * with the caller's `headers`. Registered only with `activities: true`.
+ * Activity record endpoints and the timeline read endpoint — **HTTP**
+ * (session + server-resolved CRM scope + `authorize` policy), also callable
+ * from server code through `auth.api.*` with the caller's `headers`.
+ * Registered only with `activities: true`.
  * Handlers are thin: validated input → `crmSessionAccess` → service. The
  * schemas do not depend on configuration, so no type assertions are needed.
  */
@@ -57,6 +60,13 @@ export function createActivityEndpoints(options: ResolvedCrmOptions) {
       { method: "POST", body: deleteActivityInputSchema, use: [sessionMiddleware] },
       async (ctx): Promise<{ success: true }> =>
         deleteActivity(await crmSessionAccess(ctx, options), ctx.body),
+    ),
+    // Timeline entries (`crmActivity`) of one contact, company or deal.
+    crmListTimeline: createAuthEndpoint(
+      crmPath("/timeline/list"),
+      { method: "GET", query: listTimelineInputSchema, use: [sessionMiddleware] },
+      async (ctx): Promise<CrmPage<CrmActivity>> =>
+        listTimeline(await crmSessionAccess(ctx, options), ctx.query),
     ),
   };
 }
