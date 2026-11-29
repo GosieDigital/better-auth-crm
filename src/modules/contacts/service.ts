@@ -16,7 +16,7 @@ import {
 import { CRM_ACTIVITY_TYPES, recordActivity } from "../../core/activity-log";
 import { updateCrmRecordIf } from "../../core/compare-and-set";
 import { CRM_ERROR_CODES } from "../../core/errors";
-import { type CrmEventMap, emitCrmEvent } from "../../core/events";
+import { type CrmEventMap, emitCrmAccessEvent } from "../../core/events";
 import type { ResolvedLifecycleModel } from "../../core/lifecycle/configuration";
 import { checkTransition } from "../../core/lifecycle/transitions";
 import type { CrmPage } from "../../core/listing";
@@ -147,7 +147,7 @@ async function emitStageChanged(
   from: string | null,
 ): Promise<void> {
   if (contact.lifecycleStage === undefined) return;
-  await emitCrmEvent(access.options.events, "lifecycle.stageChanged", {
+  await emitCrmAccessEvent(access, "lifecycle.stageChanged", {
     model: "contact",
     entity: "contact",
     recordId: contact.id,
@@ -246,11 +246,11 @@ export async function createContact(
     return created;
   });
 
-  await emitCrmEvent(access.options.events, "contact.created", {
+  await emitCrmAccessEvent(access, "contact.created", {
     contact: asEventContact(contact),
   });
   if (contact.linkedUserId) {
-    await emitCrmEvent(access.options.events, "contact.linked", {
+    await emitCrmAccessEvent(access, "contact.linked", {
       contact: asEventContact(contact),
       userId: contact.linkedUserId,
     });
@@ -442,7 +442,7 @@ export async function updateContact(
     return contact;
   });
 
-  await emitCrmEvent(access.options.events, "contact.updated", {
+  await emitCrmAccessEvent(access, "contact.updated", {
     contact: asEventContact(updated),
     changes,
   });
@@ -498,7 +498,7 @@ export async function linkContactUser(
     });
     return contact;
   });
-  await emitCrmEvent(access.options.events, "contact.linked", {
+  await emitCrmAccessEvent(access, "contact.linked", {
     contact: asEventContact(linked),
     userId: data.userId,
   });
@@ -541,7 +541,7 @@ export async function unlinkContactUser(
     });
     return contact;
   });
-  await emitCrmEvent(access.options.events, "contact.unlinked", {
+  await emitCrmAccessEvent(access, "contact.unlinked", {
     contact: asEventContact(unlinked),
     userId: previous,
   });
@@ -577,7 +577,7 @@ export async function deleteContact(
       where: [{ field: "id", value: contact.id }, ...crmScopeWhere(access)],
     });
   });
-  await emitCrmEvent(access.options.events, "contact.deleted", {
+  await emitCrmAccessEvent(access, "contact.deleted", {
     contactId: contact.id,
     scopeId: contact.scopeId,
   });

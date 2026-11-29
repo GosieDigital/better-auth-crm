@@ -60,6 +60,7 @@ export type CrmCaller = { kind: "trusted" } | { kind: "session"; session: Sessio
 /** Better Auth's logger, as far as the access layer uses it. */
 export interface CrmLogger {
   warn: (message: string, ...args: unknown[]) => void;
+  error?: (message: string, ...args: unknown[]) => void;
 }
 
 export interface CrmAccess {

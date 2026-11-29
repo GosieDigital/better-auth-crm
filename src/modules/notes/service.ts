@@ -11,7 +11,7 @@ import {
   findCrmScopedPage,
 } from "../../core/access";
 import { CRM_ERROR_CODES } from "../../core/errors";
-import { emitCrmEvent } from "../../core/events";
+import { emitCrmAccessEvent } from "../../core/events";
 import type { CrmPage } from "../../core/listing";
 import type { CrmModuleId } from "../../core/module";
 import { applyCrmDeleteActions } from "../../core/relationships";
@@ -117,7 +117,7 @@ export async function createNote(access: CrmAccess, data: CreateNoteData): Promi
     });
   });
 
-  await emitCrmEvent(access.options.events, "note.created", { note });
+  await emitCrmAccessEvent(access, "note.created", { note });
   return note;
 }
 
@@ -207,7 +207,7 @@ export async function updateNote(
   });
   // Deleted between the read and the write (alone or with its subject).
   if (!updated) throw APIError.from("NOT_FOUND", CRM_ERROR_CODES.NOTE_NOT_FOUND);
-  await emitCrmEvent(access.options.events, "note.updated", {
+  await emitCrmAccessEvent(access, "note.updated", {
     note: updated,
     changes: ["content"],
   });
@@ -237,7 +237,7 @@ export async function deleteNote(
       where: [{ field: "id", value: note.id }, ...crmScopeWhere(access)],
     });
   });
-  await emitCrmEvent(access.options.events, "note.deleted", {
+  await emitCrmAccessEvent(access, "note.deleted", {
     noteId: note.id,
     scopeId: note.scopeId,
   });

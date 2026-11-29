@@ -1,6 +1,6 @@
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CRM_ERROR_CODES, CRM_MODELS, CrmConfigurationError, crm } from "../../src";
 
 describe("crm plugin registration", () => {
@@ -24,6 +24,54 @@ describe("crm plugin registration", () => {
 
   it("still validates the configuration", () => {
     expect(() => crm({ customAttributes: true })).toThrow(CrmConfigurationError);
+  });
+});
+
+describe("event handler failures", () => {
+  it("never fail the write and are reported to Better Auth's logger", async () => {
+    const log = vi.fn();
+    const auth = betterAuth({
+      database: memoryAdapter({
+        user: [],
+        session: [],
+        account: [],
+        verification: [],
+        crmContact: [],
+        crmTag: [],
+        crmContactTag: [],
+      }),
+      emailAndPassword: { enabled: true },
+      logger: { log },
+      plugins: [
+        crm({
+          tags: true,
+          authorize: () => true,
+          events: {
+            "tag.created": () => {
+              throw new Error("handler broke");
+            },
+          },
+        }),
+      ],
+    });
+    const response = await auth.api.signUpEmail({
+      body: { email: "ops@example.com", password: "password1234", name: "Ops" },
+      asResponse: true,
+    });
+    const cookie = response.headers
+      .getSetCookie()
+      .map((value) => value.split(";")[0])
+      .join("; ");
+    const tag = await auth.api.crmCreateTag({
+      body: { name: "VIP" },
+      headers: new Headers({ cookie }),
+    });
+    expect(tag.name).toBe("VIP");
+    expect(log).toHaveBeenCalledWith(
+      "error",
+      '[crm] the "tag.created" event handler threw',
+      expect.objectContaining({ message: "handler broke" }),
+    );
   });
 });
 

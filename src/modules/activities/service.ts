@@ -13,7 +13,7 @@ import {
   findCrmScopedPage,
 } from "../../core/access";
 import { CRM_ERROR_CODES } from "../../core/errors";
-import { emitCrmEvent } from "../../core/events";
+import { emitCrmAccessEvent } from "../../core/events";
 import type { CrmPage } from "../../core/listing";
 import type { CrmModuleId } from "../../core/module";
 import { applyCrmDeleteActions } from "../../core/relationships";
@@ -208,7 +208,7 @@ export async function createActivity(
     });
   });
 
-  await emitCrmEvent(access.options.events, "activity.created", { activity });
+  await emitCrmAccessEvent(access, "activity.created", { activity });
   return activity;
 }
 
@@ -349,7 +349,7 @@ export async function updateActivity(
     throw APIError.from("CONFLICT", CRM_ERROR_CODES.STATUS_CONFLICT);
   });
 
-  await emitCrmEvent(access.options.events, "activity.updated", { activity: updated, changes });
+  await emitCrmAccessEvent(access, "activity.updated", { activity: updated, changes });
   return updated;
 }
 
@@ -379,7 +379,7 @@ export async function deleteActivity(
       where: [{ field: "id", value: activity.id }, ...crmScopeWhere(access)],
     });
   });
-  await emitCrmEvent(access.options.events, "activity.deleted", {
+  await emitCrmAccessEvent(access, "activity.deleted", {
     activityId: activity.id,
     scopeId: activity.scopeId,
   });

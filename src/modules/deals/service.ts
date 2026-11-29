@@ -16,7 +16,7 @@ import {
 } from "../../core/access";
 import { CRM_ACTIVITY_TYPES, recordActivity } from "../../core/activity-log";
 import { CRM_ERROR_CODES } from "../../core/errors";
-import { emitCrmEvent } from "../../core/events";
+import { emitCrmAccessEvent } from "../../core/events";
 import { getStage, type ResolvedLifecycleModel } from "../../core/lifecycle/configuration";
 import { checkTransition } from "../../core/lifecycle/transitions";
 import type { CrmPage } from "../../core/listing";
@@ -114,22 +114,21 @@ function sameValue(stored: unknown, input: unknown): boolean {
 }
 
 async function emitDealEvents(
-  options: ResolvedCrmOptions,
+  access: CrmAccess,
   deal: CrmDeal,
   from: string | null,
   created: boolean,
 ): Promise<void> {
-  const { events } = options;
-  if (created) await emitCrmEvent(events, "deal.created", { deal });
-  await emitCrmEvent(events, "lifecycle.stageChanged", {
+  if (created) await emitCrmAccessEvent(access, "deal.created", { deal });
+  await emitCrmAccessEvent(access, "lifecycle.stageChanged", {
     model: deal.pipeline,
     entity: "deal",
     recordId: deal.id,
     from,
     to: deal.stage,
   });
-  if (deal.status === "won") await emitCrmEvent(events, "deal.won", { deal });
-  if (deal.status === "lost") await emitCrmEvent(events, "deal.lost", { deal });
+  if (deal.status === "won") await emitCrmAccessEvent(access, "deal.won", { deal });
+  if (deal.status === "lost") await emitCrmAccessEvent(access, "deal.lost", { deal });
 }
 
 /**
@@ -188,7 +187,7 @@ export async function createDeal(access: CrmAccess, data: CreateDealData): Promi
     return created;
   });
 
-  await emitDealEvents(access.options, deal, null, true);
+  await emitDealEvents(access, deal, null, true);
   return deal;
 }
 
@@ -317,7 +316,7 @@ export async function updateDeal(access: CrmAccess, data: UpdateDealData): Promi
     return deal;
   });
 
-  await emitCrmEvent(access.options.events, "deal.updated", { deal: updated, changes });
+  await emitCrmAccessEvent(access, "deal.updated", { deal: updated, changes });
   return updated;
 }
 
@@ -400,7 +399,7 @@ export async function moveDealStage(access: CrmAccess, data: MoveDealStageData):
     return deal;
   });
 
-  await emitDealEvents(access.options, updated, from, false);
+  await emitDealEvents(access, updated, from, false);
   return updated;
 }
 
@@ -431,7 +430,7 @@ export async function deleteDeal(
       where: [{ field: "id", value: deal.id }, ...crmScopeWhere(access)],
     });
   });
-  await emitCrmEvent(access.options.events, "deal.deleted", {
+  await emitCrmAccessEvent(access, "deal.deleted", {
     dealId: deal.id,
     scopeId: deal.scopeId,
   });
@@ -498,7 +497,7 @@ export async function linkDealContact(
     });
     return created;
   });
-  await emitCrmEvent(access.options.events, "deal.contactLinked", {
+  await emitCrmAccessEvent(access, "deal.contactLinked", {
     dealId: deal.id,
     contactId: data.contactId,
   });
@@ -538,7 +537,7 @@ export async function unlinkDealContact(
     return true;
   });
   if (removed) {
-    await emitCrmEvent(access.options.events, "deal.contactUnlinked", {
+    await emitCrmAccessEvent(access, "deal.contactUnlinked", {
       dealId: deal.id,
       contactId: data.contactId,
     });

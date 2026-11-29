@@ -3,7 +3,7 @@ import type { DBAdapter } from "better-auth/types";
 import { assertCrmRecordInScope, assertCrmReference, type CrmAccess } from "../../core/access";
 import { recordActivity } from "../../core/activity-log";
 import { CRM_ERROR_CODES } from "../../core/errors";
-import { emitCrmEvent } from "../../core/events";
+import { emitCrmAccessEvent } from "../../core/events";
 import type { CrmActivity } from "./types";
 
 /**
@@ -99,6 +99,6 @@ export async function trackActivity(
   // when `recordActivity` writes.
   if (!activity) throw new Error("crmTrackActivity: the activities module is disabled");
 
-  await emitCrmEvent(access.options.events, "activity.tracked", { activity });
+  await emitCrmAccessEvent(access, "activity.tracked", { activity });
   return activity;
 }

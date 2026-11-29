@@ -24,8 +24,8 @@ Webhooks, automations and integrations are all **consumers of domain
 events**. The plan is therefore:
 
 1. **Now:** a typed, in-process event map. Handlers are configured in options
-   and run after the write. Handler failures are isolated through `onError`
-   and never fail the write.
+   and run after the write. A handler failure never fails the write; it is
+   reported to Better Auth's logger (`error` level).
 2. **Later (webhooks):** an outbox table (`crmOutbox`) written in the same
    adapter transaction as the change, plus a delivery worker. This gives
    at-least-once delivery without a message broker. It needs adapter

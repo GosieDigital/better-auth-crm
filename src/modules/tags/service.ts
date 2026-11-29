@@ -12,7 +12,7 @@ import {
   findCrmScopedPage,
 } from "../../core/access";
 import { CRM_ERROR_CODES } from "../../core/errors";
-import { emitCrmEvent } from "../../core/events";
+import { emitCrmAccessEvent } from "../../core/events";
 import type { CrmPage } from "../../core/listing";
 import type { CrmModuleId } from "../../core/module";
 import { applyCrmDeleteActions } from "../../core/relationships";
@@ -176,7 +176,7 @@ export async function createTag(
       return undefined;
     },
   );
-  await emitCrmEvent(access.options.events, "tag.created", { tag });
+  await emitCrmAccessEvent(access, "tag.created", { tag });
   return tag;
 }
 
@@ -249,7 +249,7 @@ export async function updateTag(
       return undefined;
     },
   );
-  await emitCrmEvent(access.options.events, "tag.updated", { tag: updated, changes });
+  await emitCrmAccessEvent(access, "tag.updated", { tag: updated, changes });
   return updated;
 }
 
@@ -274,7 +274,7 @@ export async function deleteTag(
       where: [{ field: "id", value: tag.id }, ...crmScopeWhere(access)],
     });
   });
-  await emitCrmEvent(access.options.events, "tag.deleted", {
+  await emitCrmAccessEvent(access, "tag.deleted", {
     tagId: tag.id,
     scopeId: tag.scopeId,
   });
@@ -339,7 +339,7 @@ export async function assignTag(
     },
   );
   if (result.created) {
-    await emitCrmEvent(access.options.events, "tag.assigned", {
+    await emitCrmAccessEvent(access, "tag.assigned", {
       tag,
       entityType: data.entityType,
       entityId: data.entityId,
@@ -366,7 +366,7 @@ export async function unassignTag(
     return true;
   });
   if (removed) {
-    await emitCrmEvent(access.options.events, "tag.unassigned", {
+    await emitCrmAccessEvent(access, "tag.unassigned", {
       tag,
       entityType: data.entityType,
       entityId: data.entityId,
