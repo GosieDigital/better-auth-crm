@@ -73,8 +73,13 @@ The workflow cannot check these. Confirm each before the first
 
 Then:
 
-1. Run `task=version` on `main`. It regenerates the "chore: version packages"
-   PR from the current changesets; never merge an older copy of that PR.
+1. Close any open "chore: version packages" PR that was generated before the
+   current `main` (its base is an older commit), then run `task=version` on
+   `main`. It force-pushes `changeset-release/main` from the current
+   changesets and opens a fresh version PR (it would otherwise update the
+   open one in place). Never merge a version PR generated from an older
+   `main`: it sets the version without consuming the current changesets, so
+   the next `task=version` would skip to the following minor.
 2. Review the PR: `package.json` is `0.1.0` and `CHANGELOG.md` describes the
    release. Merge it once CI is green.
 3. Run `task=publish` with `confirm=@gosiedigital/better-auth-crm` and approve the
