@@ -204,6 +204,10 @@ export function emitCrmAccessEvent<E extends CrmEventName>(
 ): Promise<void> {
   return emitCrmEvent(access.options.events, event, payload, (error, name) => {
     const log = access.logger?.error ?? access.logger?.warn;
-    log?.call(access.logger, `[crm] the "${name}" event handler threw`, error);
+    try {
+      log?.call(access.logger, `[crm] the "${name}" event handler threw`, error);
+    } catch {
+      // A failing logger must not turn a completed write into an error.
+    }
   });
 }

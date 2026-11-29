@@ -55,6 +55,7 @@ describe("resolveCrmOptions", () => {
       );
     }
     expect(resolveCrmOptions({ authorize: undefined }).authorize).toBeUndefined();
+    expect(resolveCrmOptions({ authorize: null as never }).authorize).toBeNull();
   });
 
   it("requires a pipeline when deals are enabled", () => {

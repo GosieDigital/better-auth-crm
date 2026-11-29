@@ -59,5 +59,13 @@ describe("emitCrmAccessEvent", () => {
     await emitCrmAccessEvent(access(logger), "tag.created", { tag });
     expect(logger.warn).toHaveBeenCalledTimes(1);
     await expect(emitCrmAccessEvent(access(), "tag.created", { tag })).resolves.toBeUndefined();
+    const broken = {
+      warn: () => {
+        throw new Error("logger down");
+      },
+    };
+    await expect(
+      emitCrmAccessEvent(access(broken), "tag.created", { tag }),
+    ).resolves.toBeUndefined();
   });
 });
