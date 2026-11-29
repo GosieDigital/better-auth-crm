@@ -1335,6 +1335,42 @@ describe("deal relationship writes under concurrent deletion", () => {
     ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.INVALID_REFERENCE.code } });
     await expect(db.count({ model: CRM_MODELS.dealContact })).resolves.toBe(0);
   });
+
+  // Regression: only the contact was re-checked, so a deal deleted after it
+  // was loaded got an orphaned link and timeline entry where foreign keys are
+  // not enforced (MySQL, memory) and a raw database error (500) elsewhere.
+  it("rejects a link to a deal deleted after it was loaded, writing nothing", async () => {
+    const race: { db?: DBAdapter; victim?: string } = {};
+    const authorize: CrmAuthorize = async ({ action }) => {
+      if (action === "contact:read" && race.victim && race.db) {
+        const victim = race.victim;
+        race.victim = undefined;
+        await race.db.delete({ model: CRM_MODELS.deal, where: [{ field: "id", value: victim }] });
+      }
+      return true;
+    };
+    const { auth, db, signInWithTestUser } = await createCrmTestInstance(getDefaultTestAdapter(), {
+      plugins: [crm({ deals: true, activities: true, lifecycle, authorize })],
+    });
+    race.db = db as unknown as DBAdapter;
+    const { headers } = await signInWithTestUser();
+    const deal = await auth.api.crmCreateDeal({
+      body: { name: "Doomed", pipeline: "deal" },
+      headers,
+    });
+    const contact = await auth.api.crmCreateContact({ body: { firstName: "C" }, headers });
+    race.victim = deal.id;
+    await expect(
+      auth.api.crmLinkDealContact({ body: { dealId: deal.id, contactId: contact.id }, headers }),
+    ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.DEAL_NOT_FOUND.code } });
+    await expect(db.count({ model: CRM_MODELS.dealContact })).resolves.toBe(0);
+    await expect(
+      db.count({
+        model: CRM_MODELS.activity,
+        where: [{ field: "type", value: CRM_ACTIVITY_TYPES.dealContactLinked }],
+      }),
+    ).resolves.toBe(0);
+  });
 });
 
 describe.each(getTestKinds())("concurrent deal stage moves on %s", (kind) => {

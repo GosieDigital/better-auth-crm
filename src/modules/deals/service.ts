@@ -449,7 +449,8 @@ function requireContactsModule(access: CrmAccess): void {
  * Links a contact to a deal (`crmDealContact`). Needs `deal:update` on the
  * deal (else `DEAL_NOT_FOUND`) and `contact:read` on a contact of the same
  * scope (else `INVALID_REFERENCE`). A second link of the same pair is
- * `409 DUPLICATE_RELATIONSHIP`.
+ * `409 DUPLICATE_RELATIONSHIP`. Both records are re-checked inside the write;
+ * a deal deleted meanwhile is `404 DEAL_NOT_FOUND`.
  */
 export async function linkDealContact(
   access: CrmAccess,
@@ -464,6 +465,14 @@ export async function linkDealContact(
   await assertCrmReference(access, { type: "contact", id: data.contactId, action: "contact:read" });
 
   const link = await access.adapter.transaction(async (trx) => {
+    // Both ends are re-checked inside the write (concurrent deletes): the
+    // deal too, or a deal deleted after it was loaded would get an orphaned
+    // link and timeline entry wherever foreign keys are not enforced.
+    const current = await trx.findOne<{ id: string }>({
+      model: CRM_MODELS.deal,
+      where: [{ field: "id", value: deal.id }, ...crmScopeWhere(access)],
+    });
+    if (!current) throw APIError.from("NOT_FOUND", CRM_ERROR_CODES.DEAL_NOT_FOUND);
     await assertCrmRecordInScope(trx, access, { type: "contact", id: data.contactId });
     await assertCrmRelationshipAbsent(trx, {
       model: CRM_MODELS.dealContact,
