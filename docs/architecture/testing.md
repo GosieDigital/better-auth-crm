@@ -59,6 +59,11 @@ does too:
 - `getDefaultTestAdapter()` (the first configured adapter) for tests that need
   one database.
 
+`tests/helpers/world.ts` builds the instance for such a kind:
+`createCrmWorld(kind, plugin)` returns `auth`, `db`, `signUp(email)` and
+`deleteUser(id)` on a database or on the memory adapter alike, and
+`rejection(promise)` reduces an expected failure to `{ status, code }`.
+
 No suite names a database directly, so `CRM_TEST_ADAPTERS=postgres` moves every
 database-backed test to PostgreSQL. `tests/unit/adapter-selection.test.ts`
 fails if an integration suite pins one (a literal adapter in
