@@ -2,7 +2,7 @@ import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import type { DBAdapter } from "better-auth/types";
 import { describe, expect, it } from "vitest";
-import { CRM_ERROR_CODES, CRM_MODELS, crm } from "../../src";
+import { CRM_DEAL_AMOUNT_MAX, CRM_ERROR_CODES, CRM_MODELS, crm } from "../../src";
 import { CRM_STORED_DATE_RANGE } from "../../src/validation/primitives";
 import { createCrmTestInstance, getTestKinds, type TestKind } from "../helpers/test-instance";
 
@@ -81,6 +81,29 @@ async function rejection(promise: Promise<unknown>) {
 
 const invalid = { status: "BAD_REQUEST", code: "VALIDATION_ERROR" };
 const duplicateTag = { status: "CONFLICT", code: CRM_ERROR_CODES.DUPLICATE_TAG.code };
+
+describe.each(getTestKinds())("deal amounts on %s", (kind) => {
+  // Regression: Better Auth creates `number` fields as 32-bit integer columns
+  // on PostgreSQL and MySQL; amounts up to Number.MAX_SAFE_INTEGER were
+  // accepted and failed there with a database error (500).
+  it("stores the largest amount exactly and rejects larger ones with 400", async () => {
+    const { api, headers } = await makeWorld(kind);
+    const deal = await api.crmCreateDeal({
+      body: { name: "Big", amount: CRM_DEAL_AMOUNT_MAX },
+      headers,
+    });
+    const stored = await api.crmGetDeal({ query: { dealId: deal.id }, headers });
+    expect(stored.amount).toBe(CRM_DEAL_AMOUNT_MAX);
+    for (const amount of [CRM_DEAL_AMOUNT_MAX + 1, 3_000_000_000]) {
+      await expect(
+        rejection(api.crmCreateDeal({ body: { name: "Big", amount }, headers })),
+      ).resolves.toEqual(invalid);
+      await expect(
+        rejection(api.crmUpdateDeal({ body: { dealId: deal.id, amount }, headers })),
+      ).resolves.toEqual(invalid);
+    }
+  });
+});
 
 const { min, max } = CRM_STORED_DATE_RANGE;
 const beforeMin = new Date(min.getTime() - 1);

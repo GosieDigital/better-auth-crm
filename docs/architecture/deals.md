@@ -22,22 +22,27 @@ contacts and companies, and are not attributes of either.
 
 ### Fields (`crmDeal`, ✅ in schema)
 
-| Field                 | Type                  | Notes                                                                                    |
-| --------------------- | --------------------- | ---------------------------------------------------------------------------------------- |
-| id                    | string                | Better Auth id                                                                           |
-| scopeId               | string                | required, indexed, immutable ([CRM scope](multi-tenancy.md)). Linked records share it.   |
-| name                  | string                | required                                                                                 |
-| pipeline              | string                | lifecycle model key, indexed                                                             |
-| stage                 | string                | stage id within `pipeline`, indexed                                                      |
-| status                | `open \| won \| lost` | derived from the stage's `outcome`, indexed                                              |
-| amount                | number?               | **integer minor units** (cents). Avoids floating-point money and works on every adapter. |
-| currency              | string?               | ISO 4217 (`EUR`)                                                                         |
-| expectedCloseDate     | date?                 |                                                                                          |
-| closedAt              | date?                 | set when entering a won/lost stage, cleared when reopened                                |
-| description           | string?               |                                                                                          |
-| ownerUserId           | string?               | → `user.id`, set null                                                                    |
-| companyId             | string?               | → `crmCompany.id`, set null. Only exists when companies are enabled.                     |
-| createdAt / updatedAt | date                  |                                                                                          |
+| Field                 | Type                  | Notes                                                                                  |
+| --------------------- | --------------------- | -------------------------------------------------------------------------------------- |
+| id                    | string                | Better Auth id                                                                         |
+| scopeId               | string                | required, indexed, immutable ([CRM scope](multi-tenancy.md)). Linked records share it. |
+| name                  | string                | required                                                                               |
+| pipeline              | string                | lifecycle model key, indexed                                                           |
+| stage                 | string                | stage id within `pipeline`, indexed                                                    |
+| status                | `open \| won \| lost` | derived from the stage's `outcome`, indexed                                            |
+| amount                | number?               | **integer minor units** (cents), `0`…`CRM_DEAL_AMOUNT_MAX`; no floating-point money    |
+| currency              | string?               | ISO 4217 (`EUR`)                                                                       |
+| expectedCloseDate     | date?                 |                                                                                        |
+| closedAt              | date?                 | set when entering a won/lost stage, cleared when reopened                              |
+| description           | string?               |                                                                                        |
+| ownerUserId           | string?               | → `user.id`, set null                                                                  |
+| companyId             | string?               | → `crmCompany.id`, set null. Only exists when companies are enabled.                   |
+| createdAt / updatedAt | date                  |                                                                                        |
+
+`CRM_DEAL_AMOUNT_MAX` is 2,147,483,647 (21,474,836.47 in a two-decimal
+currency): Better Auth creates `number` fields as 32-bit `integer` columns on
+PostgreSQL and MySQL, so larger amounts are rejected with `400` on every
+adapter instead of failing in the database.
 
 Custom attributes will attach to deals in the same way as to contacts and
 companies, once ADR 0008 is decided.

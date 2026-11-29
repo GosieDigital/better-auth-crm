@@ -9,8 +9,18 @@ import {
 } from "../../validation/primitives";
 
 export const dealNameSchema = z.string().trim().min(1).max(200);
+/**
+ * Largest storable deal `amount` (integer minor units): 2,147,483,647, e.g.
+ * 21,474,836.47 in a two-decimal currency. Better Auth creates `number`
+ * fields as 32-bit `integer` columns on PostgreSQL and MySQL, which reject
+ * larger values with a database error (a 500); SQLite would accept them, so
+ * the bound is enforced here for every adapter (a 400), like
+ * `CRM_STORED_DATE_RANGE` (ADR 0004).
+ */
+export const CRM_DEAL_AMOUNT_MAX = 2_147_483_647;
+
 /** Integer minor units; avoids floating-point money across adapters. */
-export const dealAmountSchema = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
+export const dealAmountSchema = z.number().int().min(0).max(CRM_DEAL_AMOUNT_MAX);
 export const currencySchema = z.string().regex(/^[A-Z]{3}$/, "Expected an ISO 4217 code");
 
 export const dealDescriptionSchema = z.string().max(10_000);
