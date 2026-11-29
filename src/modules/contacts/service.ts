@@ -223,6 +223,10 @@ export async function createContact(
       model: CRM_MODELS.contact,
       data: {
         ...fields,
+        // Stored explicitly, `null` when unlinked: linking compare-and-sets
+        // on `linkedUserId = null`, which some adapters (Better Auth 1.6's
+        // memory adapter) do not match against a missing field.
+        linkedUserId: data.linkedUserId ?? null,
         scopeId: access.scopeId,
         ...(stage !== undefined ? { lifecycleStage: stage } : {}),
       },
