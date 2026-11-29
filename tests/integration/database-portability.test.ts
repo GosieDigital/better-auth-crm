@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { CRM_DEAL_AMOUNT_MAX, CRM_ERROR_CODES, CRM_MODELS, crm } from "../../src";
 import { CRM_STORED_DATE_RANGE } from "../../src/validation/primitives";
 import { createCrmTestInstance, getTestKinds, type TestKind } from "../helpers/test-instance";
+import { rejection } from "../helpers/world";
 
 /**
  * Behavior that depends on how a database stores and compares values, found
@@ -65,18 +66,6 @@ async function makeWorld(kind: TestKind) {
     db: (await auth.$context).adapter as unknown as DBAdapter,
     headers: new Headers({ cookie }),
   };
-}
-
-async function rejection(promise: Promise<unknown>) {
-  const error = await promise.then(
-    () => {
-      throw new Error("expected a rejection");
-    },
-    (e: unknown) => e as { status: unknown; body: { code: string } },
-  );
-  // Better Auth reports schema validation failures with a numeric status.
-  const status = typeof error.status === "number" ? "BAD_REQUEST" : error.status;
-  return { status, code: error.body.code };
 }
 
 const invalid = { status: "BAD_REQUEST", code: "VALIDATION_ERROR" };

@@ -1,6 +1,4 @@
 import { betterAuth } from "better-auth";
-import { memoryAdapter } from "better-auth/adapters/memory";
-import type { DBAdapter } from "better-auth/types";
 import { describe, expect, it, vi } from "vitest";
 import {
   CRM_ERROR_CODES,
@@ -19,6 +17,7 @@ import {
   getTestKinds,
   type TestKind,
 } from "../helpers/test-instance";
+import { createCrmWorld, rejection } from "../helpers/world";
 
 /**
  * Activities API (ADR 0023): calls, meetings, emails and tasks stored in
@@ -28,7 +27,6 @@ import {
  */
 
 const TENANT_HEADER = "x-tenant-id";
-const PASSWORD = "password1234";
 const lifecycle = { models: { deal: { stages: ["open", "won"] } } } as const;
 
 type Role = "admin" | "rep" | "viewer";
@@ -91,65 +89,8 @@ const KINDS: Kind[] = getTestKinds();
  * One isolated Better Auth instance on `kind`, with a `signUp` helper that
  * returns the user id and session headers.
  */
-async function makeWorld(kind: Kind, options: CrmOptions) {
-  const plugin = crm(options as typeof baseOptions);
-  if (kind !== "memory") {
-    const instance = await createCrmTestInstance(kind, { plugins: [plugin] });
-    const auth = instance.auth as unknown as Auth;
-    return {
-      auth,
-      db: instance.db as unknown as DBAdapter,
-      deleteUser: async (id: string) => (await auth.$context).internalAdapter.deleteUser(id),
-      signUp: async (email: string) => {
-        await auth.api.signUpEmail({ body: { email, password: PASSWORD, name: email } });
-        const { headers, res } = await instance.signInWithUser(email, PASSWORD);
-        return { id: res.user.id, headers };
-      },
-    };
-  }
-  const tables: Record<string, unknown[]> = {
-    user: [],
-    session: [],
-    account: [],
-    verification: [],
-  };
-  for (const table of Object.keys(plugin.schema)) tables[table] = [];
-  const auth = betterAuth({
-    database: memoryAdapter(tables),
-    emailAndPassword: { enabled: true },
-    plugins: [plugin],
-  }) as unknown as Auth;
-  const ctx = await auth.$context;
-  return {
-    auth,
-    db: ctx.adapter as unknown as DBAdapter,
-    deleteUser: (id: string) => ctx.internalAdapter.deleteUser(id),
-    signUp: async (email: string) => {
-      const response = await auth.api.signUpEmail({
-        body: { email, password: PASSWORD, name: email },
-        asResponse: true,
-      });
-      const { user } = (await response.json()) as { user: { id: string } };
-      const cookie = response.headers
-        .getSetCookie()
-        .map((value) => value.split(";")[0])
-        .join("; ");
-      return { id: user.id, headers: new Headers({ cookie }) };
-    },
-  };
-}
-
-async function rejection(promise: Promise<unknown>) {
-  const error = await promise.then(
-    () => {
-      throw new Error("expected a rejection");
-    },
-    (e: unknown) =>
-      e as { status: unknown; statusCode: number; body: { code: string; message?: string } },
-  );
-  // Better Auth reports schema validation failures with a numeric status.
-  const status = typeof error.status === "number" ? "BAD_REQUEST" : error.status;
-  return { status, code: error.body.code };
+function makeWorld(kind: Kind, options: CrmOptions) {
+  return createCrmWorld<Auth>(kind, crm(options as typeof baseOptions));
 }
 
 const notFound = { status: "NOT_FOUND", code: CRM_ERROR_CODES.ACTIVITY_NOT_FOUND.code };
@@ -1118,30 +1059,13 @@ describe("activities with only some subject modules", () => {
       lifecycle,
       authorize: (() => true) as CrmAuthorize,
     } as const;
-    const plugin = crm(options);
-    const tables: Record<string, unknown[]> = {
-      user: [],
-      session: [],
-      account: [],
-      verification: [],
-    };
-    for (const table of Object.keys(plugin.schema)) tables[table] = [];
-    const auth = betterAuth({
-      database: memoryAdapter(tables),
-      emailAndPassword: { enabled: true },
-      plugins: [plugin],
-    });
-    const response = await auth.api.signUpEmail({
-      body: { email: "ops@example.com", password: PASSWORD, name: "Ops" },
-      asResponse: true,
-    });
-    const { user } = (await response.json()) as { user: { id: string } };
-    const headers = new Headers({
-      cookie: response.headers
-        .getSetCookie()
-        .map((value) => value.split(";")[0])
-        .join("; "),
-    });
+    const typed = () => betterAuth({ plugins: [crm(options)] }); // type carrier only
+    const { auth, db, signUp, deleteUser } = await createCrmWorld<ReturnType<typeof typed>>(
+      "memory",
+      crm(options),
+    );
+    const user = await signUp("ops@example.com");
+    const { headers } = user;
     const deal = await auth.api.crmCreateDeal({
       body: { name: "D", ownerUserId: user.id },
       headers,
@@ -1150,14 +1074,13 @@ describe("activities with only some subject modules", () => {
       body: { type: "call", title: "x", ownerUserId: user.id, dealId: deal.id },
       headers,
     });
-    const ctx = await auth.$context;
-    await ctx.internalAdapter.deleteUser(user.id);
-    const stored = await ctx.adapter.findOne<{ ownerUserId: string | null; dealId: string }>({
+    await deleteUser(user.id);
+    const stored = await db.findOne<{ ownerUserId: string | null; dealId: string }>({
       model: CRM_MODELS.activityRecord,
       where: [{ field: "id", value: activity.id }],
     });
     expect(stored).toMatchObject({ ownerUserId: null, dealId: deal.id });
-    const storedDeal = await ctx.adapter.findOne<{ ownerUserId: string | null }>({
+    const storedDeal = await db.findOne<{ ownerUserId: string | null }>({
       model: CRM_MODELS.deal,
       where: [{ field: "id", value: deal.id }],
     });
