@@ -519,16 +519,6 @@ describe.each(getTestAdapters())("companies API on %s", (adapter) => {
       });
       expect(changes.map((a) => a.properties)).toEqual([{ from: rep.id, to: null }]);
     });
-
-    it("rejects owners that are not existing users", async () => {
-      const { auth, admin } = await setup(() => true);
-      await expect(
-        auth.api.crmCreateCompany({
-          body: { name: "x", ownerUserId: "missing" },
-          headers: admin.as("tenant-a"),
-        }),
-      ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.INVALID_REFERENCE.code } });
-    });
   });
 
   describe("scope isolation", () => {

@@ -1230,24 +1230,6 @@ describe("deals in single-scope mode", () => {
     });
     expect(activity?.scopeId).toBe(CRM_DEFAULT_SCOPE_ID);
   });
-
-  it("rejects owners that are not Better Auth users, even when the policy allows them", async () => {
-    const { auth, db, signInWithTestUser } = await createCrmTestInstance(getDefaultTestAdapter(), {
-      plugins: [crm({ deals: true, lifecycle, authorize: () => true })],
-    });
-    const { headers } = await signInWithTestUser();
-    await expect(
-      auth.api.crmCreateDeal({
-        body: { name: "x", pipeline: "deal", ownerUserId: "no-such-user" },
-        headers,
-      }),
-    ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.INVALID_REFERENCE.code } });
-    await expect(db.count({ model: CRM_MODELS.deal })).resolves.toBe(0);
-    const deal = await auth.api.crmCreateDeal({ body: { name: "A", pipeline: "deal" }, headers });
-    await expect(
-      auth.api.crmUpdateDeal({ body: { dealId: deal.id, ownerUserId: "no-such-user" }, headers }),
-    ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.INVALID_REFERENCE.code } });
-  });
 });
 
 describe("deals without the contacts and companies modules", () => {

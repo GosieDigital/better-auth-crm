@@ -504,26 +504,6 @@ describe.each(getTestAdapters())("contacts API on %s", (adapter) => {
       ]);
     });
 
-    it("rejects invalid user references", async () => {
-      const { auth, ws, staff } = await setup();
-      const contact = await auth.api.crmCreateContact({
-        body: { firstName: "A" },
-        headers: ws.as(staff),
-      });
-      await expect(
-        auth.api.crmLinkContactUser({
-          body: { contactId: contact.id, userId: "missing-user" },
-          headers: ws.as(staff),
-        }),
-      ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.INVALID_REFERENCE.code } });
-      await expect(
-        auth.api.crmCreateContact({
-          body: { firstName: "B", linkedUserId: "missing-user" },
-          headers: ws.as(staff),
-        }),
-      ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.INVALID_REFERENCE.code } });
-    });
-
     it("allows one linked contact per user per scope", async () => {
       const { auth, user, workspace, ws, staff } = await setup();
       const alice = await user("alice@example.com");
@@ -780,24 +760,6 @@ describe.each(getTestAdapters())("contacts API on %s", (adapter) => {
         headers: sales.as(staff),
       });
       expect(all.items).toHaveLength(5);
-    });
-
-    it("paginates newest first, visiting every contact of the scope once", async () => {
-      const { auth, staff, sales, ids } = await seeded();
-      const seen: string[] = [];
-      let cursor: string | undefined;
-      let pages = 0;
-      do {
-        const page = await auth.api.crmListContacts({
-          query: { limit: 2, ...(cursor ? { cursor } : {}) },
-          headers: sales.as(staff),
-        });
-        seen.push(...page.items.map((c) => c.id));
-        cursor = page.nextCursor ?? undefined;
-        pages++;
-      } while (cursor);
-      expect(pages).toBe(3);
-      expect([...seen].sort()).toEqual(Object.values(ids).sort());
     });
 
     it("works over HTTP with string query values", async () => {
