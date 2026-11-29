@@ -2,11 +2,14 @@
 
 > A headless, framework-agnostic and database-agnostic CRM / customer relationship layer for [Better Auth](https://better-auth.com).
 
-> [!WARNING]
-> **Early development (`0.0.0`). Not usable in production yet.**
-> The architecture, schema, lifecycle system and tooling are in place, with
-> working HTTP APIs for contacts, companies, deals, activities, notes and
-> tags. See [Project status](#project-status).
+> [!NOTE]
+> **`0.x` release.** `0.1.0` is the first published version: HTTP APIs for
+> contacts, companies, deals, activities, notes and tags, the activity
+> timeline and server-side tracking. See [Project status](#project-status).
+> While the version is `0.x`, a minor release may contain breaking changes;
+> the changelog calls each one out. Before production use, review the
+> [security model](docs/architecture/security.md) and the known limitations
+> linked from each module document.
 
 ## Vision
 
@@ -56,7 +59,7 @@ compilation alone does not count. The peer range is
 | **Configurable lifecycle models** (stages, labels, metadata, defaults, order, outcomes)                                                                                               | ✅ Implemented                                                                          |
 | **Transition rules** (optional allow-lists, final stages), centralized checks                                                                                                         | ✅ Implemented                                                                          |
 | Type inference of configured stages (`$Infer`, endpoint inputs/results, events)                                                                                                       | ✅ Implemented                                                                          |
-| Schema / migrations: contacts, companies, **deals**, activities, notes, tags                                                                                                          | ✅ Implemented (draft schema, may change before 0.1)                                    |
+| Schema / migrations: contacts, companies, **deals**, activities, notes, tags                                                                                                          | ✅ Implemented (later schema changes are announced in the changelog)                    |
 | **Contacts API**: create, get, list (filters, pagination), update (lifecycle transitions), delete — HTTP + `auth.api`                                                                 | ✅ Implemented ([contacts.md](docs/architecture/contacts.md))                           |
 | **Companies API**: create, get, list (filters, pagination), update (owner assignment, lifecycle transitions), delete; contacts ↔ companies (0..1)                                     | ✅ Implemented ([companies.md](docs/architecture/companies.md))                         |
 | **Deals API**: create, get, list (filters, pagination), update (owner assignment), stage moves, delete; deal → company (0..1), deal ↔ contacts (n..m)                                 | ✅ Implemented ([deals.md](docs/architecture/deals.md#api))                             |
@@ -149,10 +152,10 @@ through `crmMoveDealStage`. See [docs/architecture/deals.md](docs/architecture/d
 
 ## Installation
 
-> Not published to npm yet.
+Requires Better Auth 1.6.x or 1.7.x ([compatibility](#better-auth-compatibility)).
 
 ```sh
-pnpm add better-auth-crm better-auth
+pnpm add @gosiedigital/better-auth-crm better-auth
 ```
 
 ## Usage
@@ -160,7 +163,7 @@ pnpm add better-auth-crm better-auth
 ```ts
 // auth.ts
 import { betterAuth } from "better-auth";
-import { crm } from "better-auth-crm";
+import { crm } from "@gosiedigital/better-auth-crm";
 
 export const auth = betterAuth({
   database: /* any Better Auth adapter */,
@@ -236,7 +239,7 @@ reference users of another tenant. Details and security rules:
 ```ts
 // auth-client.ts
 import { createAuthClient } from "better-auth/client";
-import { crmClient } from "better-auth-crm/client";
+import { crmClient } from "@gosiedigital/better-auth-crm/client";
 
 export const authClient = createAuthClient({ plugins: [crmClient()] });
 
@@ -324,7 +327,7 @@ const { items } = await auth.api.crmListNotes({ query: { contactId: ada.id }, he
 Details: [docs/architecture/notes.md](docs/architecture/notes.md).
 
 Generate or run migrations with the Better Auth CLI as usual (`npx @better-auth/cli generate` / `migrate`).
-The planned API is described in [docs/api/api-design.md](docs/api/api-design.md).
+Every endpoint is listed in the [API reference](docs/api/api-design.md).
 
 ## Database portability
 
@@ -349,12 +352,18 @@ keys, `timestamp` date range, case- and accent-insensitive collation) is in
 - [Architecture overview](docs/architecture/overview.md)
 - [Lifecycle architecture](docs/architecture/lifecycle.md)
 - [Contacts API](docs/architecture/contacts.md)
-- [Notes API](docs/architecture/notes.md)
+- [Companies API](docs/architecture/companies.md)
 - [Deal architecture](docs/architecture/deals.md)
+- [Activities, timeline and tracking](docs/architecture/activities.md)
+- [Notes API](docs/architecture/notes.md)
+- [Tags API](docs/architecture/tags.md)
+- [Relationships](docs/architecture/relationships.md)
+- [Multi-tenancy](docs/architecture/multi-tenancy.md)
+- [Security](docs/architecture/security.md)
 - [Better Auth compatibility](docs/architecture/better-auth-compatibility.md)
 - [Better Auth integration & database strategy](docs/architecture/better-auth-integration.md)
 - [Data model](docs/architecture/data-model.md)
-- [API design](docs/api/api-design.md)
+- [API reference](docs/api/api-design.md)
 - [Architecture Decision Records](docs/adr/README.md)
 - [Full docs index](docs/README.md)
 
@@ -384,7 +393,7 @@ touched.
 ### Testing
 
 - `tests/unit`: pure logic (lifecycle configuration, transitions, validation, schema composition).
-- `tests/integration`: real Better Auth instances. Migrations, adapter round-trips, and contact/deal endpoints called through `auth.api` and HTTP.
+- `tests/integration`: real Better Auth instances. Migrations, adapter round-trips, and every module's endpoints called through `auth.api` and HTTP (`auth.handler`).
 - `tests/type-tests`: `*.test-d.ts` checks of inference, including negative cases.
 
 Integration tests run on SQLite by default. Widen the adapter matrix with
@@ -395,15 +404,15 @@ See [docs/architecture/testing.md](docs/architecture/testing.md).
 ## Roadmap
 
 1. **Foundation**: architecture, schema, tooling, docs. ✅
-2. **Lifecycle & compatibility**: configurable lifecycles, transitions, deal scaffolding, Better Auth 1.6–1.8 matrix. ✅ (current)
+2. **Lifecycle & compatibility**: configurable lifecycles, transitions, deal scaffolding, Better Auth 1.6–1.8 matrix. ✅
 3. **CRM API foundation** (authorization, CRM scope, lists) ✅, **Contacts API** ✅ (independent of Better Auth users, [ADR 0019](docs/adr/0019-independent-crm-domain-and-scope.md)), **Companies API** ✅ (with contacts ↔ companies, [ADR 0020](docs/adr/0020-companies-api-and-contact-company-relationship.md)).
-4. **Deals, part 2**: get/list/update/delete, HTTP endpoints, contact/company linking.
+4. **Deals, part 2**: get/list/update/delete, HTTP endpoints, contact/company linking. ✅
 5. **Activities** API ✅, **Tags** API ✅, server-side `track` ✅, timeline listing ✅, **Notes** API ✅.
-6. **Custom attributes** (after ADR 0008), then **segments**.
-7. **0.1.0 release**: schema freeze, verify Better Auth 1.8.0 stable, npm publish.
+6. **0.1.0 release**: first npm release with the API and schema above ([ADR 0031](docs/adr/0031-0-1-0-release-baseline.md)). Better Auth 1.8.0 is admitted once it is released and tested.
+7. **Custom attributes** (after ADR 0008), then **segments**.
 8. **Later**: webhooks/outbox, automations, import/export, integrations.
 
-Remaining MVP work, its priorities and the planned PR sequence: [docs/roadmap/mvp-completion-plan.md](docs/roadmap/mvp-completion-plan.md).
+How the MVP was scoped and completed: [docs/roadmap/mvp-completion-plan.md](docs/roadmap/mvp-completion-plan.md) (historical).
 
 ## Contributing
 

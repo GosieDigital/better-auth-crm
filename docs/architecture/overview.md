@@ -8,7 +8,7 @@ provides all of those. The plugin contributes four things to a Better Auth
 instance:
 
 1. **Schema**: CRM tables, created by Better Auth's migration tooling.
-2. **Endpoints**: HTTP endpoints and server-only endpoints, exposed on `auth.api.*` and `auth.handler`. ⏳
+2. **Endpoints**: HTTP endpoints and server-only endpoints, exposed on `auth.api.*` and `auth.handler`. ✅
 3. **Lifecycle integration**: `init`, and later hooks and database hooks.
 4. **Types and client plugin**: inferred types, `$ERROR_CODES` and `crmClient()`.
 

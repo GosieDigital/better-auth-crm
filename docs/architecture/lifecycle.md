@@ -159,7 +159,7 @@ Conventions:
   `CrmActivityTypeRegistry`:
 
   ```ts
-  declare module "better-auth-crm" {
+  declare module "@gosiedigital/better-auth-crm" {
     interface CrmActivityTypeRegistry {
       feature_used: { feature: string };
     }

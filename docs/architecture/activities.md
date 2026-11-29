@@ -301,7 +301,7 @@ Typed properties: augment `CrmActivityTypeRegistry` and check inputs with
 `TrackActivityInput<T>`:
 
 ```ts
-declare module "better-auth-crm" {
+declare module "@gosiedigital/better-auth-crm" {
   interface CrmActivityTypeRegistry {
     invoice_paid: { invoiceId: string; amount: number };
   }

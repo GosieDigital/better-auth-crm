@@ -3,11 +3,11 @@
 All tests run with **Vitest**. Type tests use Vitest's built-in
 `expectTypeOf` typecheck mode.
 
-| Layer                | Location                       | Scope                                                                                                           | Database                  |
-| -------------------- | ------------------------------ | --------------------------------------------------------------------------------------------------------------- | ------------------------- |
-| Unit                 | `tests/unit/*.test.ts`         | Pure functions: option resolution, module selection, schema building, validation, authorization, events         | none                      |
-| Plugin / integration | `tests/integration/*.test.ts`  | Real `betterAuth()` instances: registration, init checks, migrations, adapter round-trips, ⏳ endpoint behavior | memory, sqlite (+ matrix) |
-| Type                 | `tests/type-tests/*.test-d.ts` | Inference, contract conformance, negative cases (`@ts-expect-error`)                                            | n/a                       |
+| Layer                | Location                       | Scope                                                                                                        | Database                  |
+| -------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------ | ------------------------- |
+| Unit                 | `tests/unit/*.test.ts`         | Pure functions: option resolution, module selection, schema building, validation, authorization, events      | none                      |
+| Plugin / integration | `tests/integration/*.test.ts`  | Real `betterAuth()` instances: registration, init checks, migrations, adapter round-trips, endpoint behavior | memory, sqlite (+ matrix) |
+| Type                 | `tests/type-tests/*.test-d.ts` | Inference, contract conformance, negative cases (`@ts-expect-error`)                                         | n/a                       |
 
 ## Coverage areas
 

@@ -21,10 +21,10 @@
 |              | [multi-tenancy.md](architecture/multi-tenancy.md)                         | Tenancy model and isolation rules                                                |
 |              | [security.md](architecture/security.md)                                   | Authorization and security principles                                            |
 |              | [testing.md](architecture/testing.md)                                     | Test layers, adapter matrix, conventions                                         |
-| API          | [api-design.md](api/api-design.md)                                        | Proposed API conventions and open questions                                      |
-| Guides       | [getting-started.md](guides/getting-started.md)                           | What can be used today                                                           |
+| API          | [api-design.md](api/api-design.md)                                        | API reference: every endpoint, conventions, open questions                       |
+| Guides       | [getting-started.md](guides/getting-started.md)                           | Walkthrough of the main modules                                                  |
 |              | [releasing.md](guides/releasing.md)                                       | Manual release process and one-time repository setup                             |
-| Roadmap      | [mvp-completion-plan.md](roadmap/mvp-completion-plan.md)                  | MVP gap analysis, prioritized backlog and PR sequence to 0.1.0                   |
+| Roadmap      | [mvp-completion-plan.md](roadmap/mvp-completion-plan.md)                  | MVP gap analysis and PR sequence to 0.1.0 (historical, completed)                |
 | Decisions    | [adr/](adr/README.md)                                                     | Architecture Decision Records                                                    |
 
 Status markers used throughout: ✅ implemented · 🧱 types/scaffold only · ⏳ planned · ❓ open question.

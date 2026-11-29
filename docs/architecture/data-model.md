@@ -48,7 +48,7 @@
   its contacts and deals ([companies.md](companies.md),
   [ADR 0020](../adr/0020-companies-api-and-contact-company-relationship.md)).
 
-## Current physical schema (draft; ✅ migrates on SQLite with Better Auth 1.6.0, 1.6.35, 1.7.0, 1.7.28, 1.8.0-beta.11)
+## Physical schema (`0.1.0`; ✅ migrated by the test suite on SQLite with every Better Auth version in CI, and on PostgreSQL 16 and MySQL 8.4)
 
 Logical names are shown. `id` is implicit. Fields that exist only when the
 related module or lifecycle model is enabled are marked †.

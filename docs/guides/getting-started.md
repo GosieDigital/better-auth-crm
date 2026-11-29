@@ -1,7 +1,8 @@
 # Getting started
 
-> What you can do **today** with the `0.0.0` foundation. See the
-> [README status table](../../README.md#project-status).
+> A walkthrough of the main modules. The full list of capabilities is in the
+> [README status table](../../README.md#project-status); every endpoint is in
+> the [API reference](../api/api-design.md).
 
 Supported Better Auth versions: 1.6.x, 1.7.x and 1.8 betas from
 `1.8.0-beta.11` ([compatibility](../architecture/better-auth-compatibility.md)).
@@ -10,7 +11,7 @@ Supported Better Auth versions: 1.6.x, 1.7.x and 1.8 betas from
 
 ```ts
 import { betterAuth } from "better-auth";
-import { crm } from "better-auth-crm";
+import { crm } from "@gosiedigital/better-auth-crm";
 
 export const auth = betterAuth({
   database: /* your adapter */,
@@ -160,7 +161,7 @@ crm({
 
 ```ts
 import { createAuthClient } from "better-auth/client";
-import { crmClient } from "better-auth-crm/client";
+import { crmClient } from "@gosiedigital/better-auth-crm/client";
 
 const authClient = createAuthClient({ plugins: [crmClient()] });
 // authClient.$ERROR_CODES includes the CRM error codes.

@@ -1,7 +1,7 @@
 /**
- * better-auth-crm — server entry.
+ * @gosiedigital/better-auth-crm — server entry.
  *
- * Client code must import from `better-auth-crm/client` instead.
+ * Client code must import from `@gosiedigital/better-auth-crm/client` instead.
  */
 
 export { CRM_LIST_CONSTRAINT_MAX_ROWS } from "./core/access";
