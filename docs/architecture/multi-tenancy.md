@@ -38,7 +38,7 @@ the same CRM.
 
 ```ts
 import { betterAuth } from "better-auth";
-import { crm } from "better-auth-crm";
+import { crm } from "@gosiedigital/better-auth-crm";
 
 const EMPLOYEE_DOMAIN = "@corp.example";
 
@@ -154,7 +154,7 @@ one possible scope source.**
 
 ```ts
 import { organization } from "better-auth/plugins";
-import { crm, crmOrganizationScope } from "better-auth-crm";
+import { crm, crmOrganizationScope } from "@gosiedigital/better-auth-crm";
 
 betterAuth({
   plugins: [

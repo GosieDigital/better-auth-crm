@@ -155,7 +155,7 @@ through `crmMoveDealStage`. See [docs/architecture/deals.md](docs/architecture/d
 Requires Better Auth 1.6.x or 1.7.x ([compatibility](#better-auth-compatibility)).
 
 ```sh
-pnpm add better-auth-crm better-auth
+pnpm add @gosiedigital/better-auth-crm better-auth
 ```
 
 ## Usage
@@ -163,7 +163,7 @@ pnpm add better-auth-crm better-auth
 ```ts
 // auth.ts
 import { betterAuth } from "better-auth";
-import { crm } from "better-auth-crm";
+import { crm } from "@gosiedigital/better-auth-crm";
 
 export const auth = betterAuth({
   database: /* any Better Auth adapter */,
@@ -239,7 +239,7 @@ reference users of another tenant. Details and security rules:
 ```ts
 // auth-client.ts
 import { createAuthClient } from "better-auth/client";
-import { crmClient } from "better-auth-crm/client";
+import { crmClient } from "@gosiedigital/better-auth-crm/client";
 
 export const authClient = createAuthClient({ plugins: [crmClient()] });
 

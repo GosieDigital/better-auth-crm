@@ -66,7 +66,7 @@ export interface CrmBuiltInActivityProperties {
  * `properties` for your own events:
  *
  * ```ts
- * declare module "better-auth-crm" {
+ * declare module "@gosiedigital/better-auth-crm" {
  *   interface CrmActivityTypeRegistry {
  *     feature_used: { feature: string };
  *   }

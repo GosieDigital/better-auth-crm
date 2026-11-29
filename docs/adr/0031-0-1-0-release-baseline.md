@@ -46,6 +46,12 @@ designs, "breaking" changes against unpublished states), not the release.
 6. **Tested databases** are what the README states: SQLite, PostgreSQL 16
    and MySQL 8.4 (full suite in CI) and Better Auth's memory adapter.
    MongoDB is not tested.
+7. **Package name `@gosiedigital/better-auth-crm`**, published with public
+   access. The scoped name ties the package to its publisher on npm; the
+   GitHub repository keeps its name. Imports are
+   `@gosiedigital/better-auth-crm` and `@gosiedigital/better-auth-crm/client`,
+   and module augmentation targets `"@gosiedigital/better-auth-crm"`. This
+   amends ADR 0006, which named the unscoped `better-auth-crm`.
 
 ## Alternatives considered
 
@@ -55,12 +61,17 @@ designs, "breaking" changes against unpublished states), not the release.
   on.
 - **Wait for Better Auth 1.8.0.** Rejected: its release date is unknown,
   and the supported range covers every current stable release.
+- **The unscoped name `better-auth-crm`.** It was free on npm, but an
+  unscoped name says nothing about its publisher, and the owner chose the
+  `@gosiedigital` scope.
 - **Start at 1.0.0.** Rejected: the API has not been used outside this
   repository yet; `0.x` signals that minor releases may still break.
 
 ## Consequences
 
 - Renaming an endpoint, error code or event is now a breaking change.
+- Publishing needs write access to the `@gosiedigital` npm scope and a public
+  source repository for provenance ([releasing.md](../guides/releasing.md#before-the-first-publish)).
 - Schema changes need migration notes in their changeset.
 - Deferred until after 0.1.0: the getting-started walkthrough and example
   app (roadmap B-06), the renamed-models integration suite (B-08), Better

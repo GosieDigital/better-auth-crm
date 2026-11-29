@@ -15,7 +15,7 @@
 
 ```ts
 import { betterAuth } from "better-auth";
-import { crm } from "better-auth-crm";
+import { crm } from "@gosiedigital/better-auth-crm";
 
 export const auth = betterAuth({
   plugins: [crm({ contacts: true, activities: true, notes: true, tags: true })],

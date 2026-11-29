@@ -18,7 +18,7 @@ full check, then turns the pending changesets into a
 (`package.json` version, `CHANGELOG.md`, changesets removed). Running it again
 updates that PR. Nothing is published. Review and merge it like any other PR.
 
-## 2. Publish — `task=publish`, `confirm=better-auth-crm`
+## 2. Publish — `task=publish`, `confirm=@gosiedigital/better-auth-crm`
 
 Publishes the version on `main` to npm (with provenance) and creates the git
 tag and GitHub release. It refuses to run:
@@ -54,16 +54,20 @@ merged Version Packages commit (or a reviewed commit after it).
 The workflow cannot check these. Confirm each before the first
 `task=publish`:
 
-1. **The repository is public.** `publishConfig.provenance` is `true`, and
-   npm does not accept provenance for packages built from private
-   repositories: the publish fails at the registry and nothing is published.
-   Make the repository public, or decide to publish without provenance
-   (remove `provenance` from `package.json`); that is a supply-chain
-   decision, not a workaround.
-2. **`repository.url` in `package.json` matches the repository's owner and
-   name exactly** (`GosieDigital/better-auth-crm`). Provenance verification
-   compares the two.
-3. **The one-time setup below is done:** `main` protection, the
+1. **The repository is public.** `publishConfig.provenance` is `true`.
+   npm requires "a public `repository` that matches (case-sensitive) where
+   you are publishing with provenance from"; packages built in a private
+   repository are rejected at the registry and nothing is published. Make
+   the repository public, or decide to publish without provenance (remove
+   `provenance` from `package.json` and `id-token: write` from the publish
+   job); that is a supply-chain decision, not a workaround.
+2. **`repository.url` in `package.json` matches the repository exactly,
+   including case** (`GosieDigital/better-auth-crm`). It does.
+3. **The npm scope `@gosiedigital` is yours.** The package is published as
+   `@gosiedigital/better-auth-crm` (public). The scope exists on npm; confirm that it is your npm user
+   or organization, and that the account behind `NPM_TOKEN` may publish new
+   packages to it. A scope cannot be published to by anyone else's token.
+4. **The one-time setup below is done:** `main` protection, the
    `npm-publish` environment with reviewers, `NPM_TOKEN` as an environment
    secret, and PR creation for `task=version`.
 
@@ -73,9 +77,9 @@ Then:
    PR from the current changesets; never merge an older copy of that PR.
 2. Review the PR: `package.json` is `0.1.0` and `CHANGELOG.md` describes the
    release. Merge it once CI is green.
-3. Run `task=publish` with `confirm=better-auth-crm` and approve the
+3. Run `task=publish` with `confirm=@gosiedigital/better-auth-crm` and approve the
    `npm-publish` deployment for the merged version commit.
-4. Check the result: `npm view better-auth-crm version` reports the new
+4. Check the result: `npm view @gosiedigital/better-auth-crm version` reports the new
    version with provenance on npmjs.com, and the git tag and GitHub release
    for it exist (Changesets tags a single-package repository `v0.1.0`).
 
@@ -114,7 +118,10 @@ Then:
 4. **npm credentials (required)** — add `NPM_TOKEN` as an `npm-publish`
    **environment** secret. Never as a repository or organization secret: those
    are readable by a workflow dispatched from any branch. Use a granular npm
-   token limited to this package, with an expiry.
+   token with read and write access and an expiry. A token cannot be limited
+   to a package that does not exist yet: for the first publish, limit it to
+   the `@gosiedigital` scope; afterwards, replace it with one limited to
+   `@gosiedigital/better-auth-crm`.
 
    npm trusted publishing (OIDC, no token) is not wired up or tested in this
    workflow: it needs a newer npm than Node 22 bundles and a trusted-publisher

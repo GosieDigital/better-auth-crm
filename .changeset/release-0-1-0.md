@@ -1,5 +1,5 @@
 ---
-"better-auth-crm": minor
+"@gosiedigital/better-auth-crm": minor
 ---
 
 First release: a headless, framework-agnostic and database-agnostic CRM

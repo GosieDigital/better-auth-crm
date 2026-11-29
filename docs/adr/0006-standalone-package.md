@@ -2,6 +2,8 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-27
+- **Amended by:** [0031](0031-0-1-0-release-baseline.md): the package is
+  published as `@gosiedigital/better-auth-crm`.
 
 ## Context
 

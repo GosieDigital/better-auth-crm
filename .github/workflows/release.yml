@@ -27,7 +27,7 @@ on:
         options: [version, publish]
         default: version
       confirm:
-        description: "For task=publish only: type the package name (better-auth-crm) to confirm."
+        description: "For task=publish only: type the package name (@gosiedigital/better-auth-crm) to confirm."
         type: string
         required: false
 
@@ -111,7 +111,7 @@ jobs:
           if [ "$GITHUB_REF" != "refs/heads/main" ]; then
             echo "::error::Publishing is only allowed from main (got $GITHUB_REF)."; exit 1
           fi
-          if [ "$CONFIRM" != "better-auth-crm" ]; then
+          if [ "$CONFIRM" != "@gosiedigital/better-auth-crm" ]; then
             echo "::error::Type the package name in 'confirm' to publish."; exit 1
           fi
       # Credentials persisted: changesets/action pushes the release git tags.
