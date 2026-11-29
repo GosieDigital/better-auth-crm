@@ -156,20 +156,26 @@ async function emitStageChanged(
   });
 }
 
-/** Loads a contact in the access's scope, re-checked inside a write. */
-async function updateInScope(
-  trx: Pick<DBTransactionAdapter, "update">,
+/**
+ * Sets a contact's `linkedUserId` to `to`, only while it still holds
+ * `expected` (the value the link or unlink was authorized against).
+ * Deleted meanwhile → `404 CONTACT_NOT_FOUND`; changed → `409 LINK_CONFLICT`.
+ */
+function setLinkedUserIf(
+  trx: Pick<DBTransactionAdapter, "update" | "findOne">,
   access: CrmAccess,
   contactId: string,
-  update: Record<string, unknown>,
+  expected: string | null,
+  to: string | null,
 ): Promise<StoredContact> {
-  const contact = await trx.update<StoredContact>({
+  return updateCrmRecordIf<StoredContact>(trx, {
     model: CRM_MODELS.contact,
     where: [{ field: "id", value: contactId }, ...crmScopeWhere(access)],
-    update,
+    update: { linkedUserId: to },
+    guard: { field: "linkedUserId", expected },
+    notFound: CRM_ERROR_CODES.CONTACT_NOT_FOUND,
+    conflict: CRM_ERROR_CODES.LINK_CONFLICT,
   });
-  if (!contact) throw APIError.from("NOT_FOUND", CRM_ERROR_CODES.CONTACT_NOT_FOUND);
-  return contact;
 }
 
 /**
@@ -451,6 +457,8 @@ export async function updateContact(
  * `INVALID_REFERENCE`). Only the contact row changes: the user's data is
  * read for existence only and never modified. Linking the same user again
  * is a no-op; re-linking to a different user requires unlinking first.
+ * Compare-and-set: a link made concurrently is never overwritten
+ * (`409 LINK_CONFLICT`); unlinking likewise only clears the link it read.
  */
 export async function linkContactUser(
   access: CrmAccess,
@@ -477,7 +485,10 @@ export async function linkContactUser(
   const linked = await access.adapter.transaction(async (trx) => {
     // Re-checked at the write: concurrent user deletion or membership removal.
     await assertCrmScopeUser(access, linkedUser, trx);
-    const contact = await updateInScope(trx, access, current.id, { linkedUserId: data.userId });
+    // Compare-and-set: the link was authorized against an unlinked contact,
+    // so it applies only while the contact is still unlinked — a concurrent
+    // link is never overwritten (409 LINK_CONFLICT).
+    const contact = await setLinkedUserIf(trx, access, current.id, null, data.userId);
     await recordActivity(trx, access.options, {
       scopeId: access.scopeId,
       contactId: contact.id,
@@ -517,7 +528,10 @@ export async function unlinkContactUser(
   if (!previous) return current;
 
   const unlinked = await access.adapter.transaction(async (trx) => {
-    const contact = await updateInScope(trx, access, current.id, { linkedUserId: null });
+    // Compare-and-set: unlinking was authorized against the link to
+    // `previous`; a link changed meanwhile (e.g. to another user) is never
+    // cleared by this request (409 LINK_CONFLICT).
+    const contact = await setLinkedUserIf(trx, access, current.id, previous, null);
     await recordActivity(trx, access.options, {
       scopeId: access.scopeId,
       contactId: contact.id,

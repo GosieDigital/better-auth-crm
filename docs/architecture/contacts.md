@@ -185,6 +185,12 @@ await authClient.crm.contact.unlinkUser({ contactId });
   linked to a **different** user returns `409 CONTACT_ALREADY_LINKED`: unlink
   first. Linking the same user again, or unlinking an unlinked contact, is a
   no-op.
+- Linking and unlinking are **compare-and-set**: the write applies only while
+  the contact still has the link it was authorized against (none for a link,
+  the previous user for an unlink). If the link changed concurrently, nothing
+  is written and the result is `409 LINK_CONFLICT` (reload and retry), so a
+  concurrent link is never overwritten and an unlink never clears a link to a
+  user the policy was not asked about.
 - Only the contact row changes; the user is read for existence only.
 
 ### Delete
@@ -263,6 +269,7 @@ their `actorUserId` is the authenticated operator — never the contact.
 | 404    | `CONTACT_NOT_FOUND`              | contact missing, in another scope, **or** not accessible                                                                    |
 | 409    | `USER_ALREADY_LINKED`            | the user is linked to another contact in this scope                                                                         |
 | 409    | `CONTACT_ALREADY_LINKED`         | the contact is linked to a different user                                                                                   |
+| 409    | `LINK_CONFLICT`                  | the contact's linked user changed concurrently; reload and retry                                                            |
 | 409    | `STAGE_CONFLICT`                 | the lifecycle stage changed concurrently; reload and retry                                                                  |
 
 ## Tests

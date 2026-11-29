@@ -139,6 +139,7 @@ other record data.
 | Tag name already used in the scope (case-insensitive)   | 409    | `DUPLICATE_TAG`                                                                                                          |
 | Lifecycle stage changed between the check and the write | 409    | `STAGE_CONFLICT`                                                                                                         |
 | Task status changed between the check and the write     | 409    | `STATUS_CONFLICT`                                                                                                        |
+| Contact link changed between the check and the write    | 409    | `LINK_CONFLICT`                                                                                                          |
 | `status` / `dueAt` on a non-task activity               | 400    | `TASK_ONLY_FIELD`                                                                                                        |
 | Unexpected failure                                      | 500    | none: not caught; Better Auth logs it and returns a generic error                                                        |
 
