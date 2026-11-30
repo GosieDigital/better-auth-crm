@@ -823,7 +823,7 @@ acceptance criteria and tests of its backlog item (§8). Every PR also:
 | ---- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | S-01 | Threat model of the plugin: trust boundaries, HTTP vs server-only surfaces, scope resolution, `authorize` contract, event handlers. |
 | S-02 | Comprehensive security review of all endpoints and the relationship engine.                                                         |
-| S-03 | Rate limiting through the plugin's `rateLimit` field (security.md §6).                                                              |
+| S-03 | ✅ 0.1.2: evaluated; Better Auth's limiter covers `/crm/*`, no CRM rules needed (security.md › Rate limiting).                      |
 | S-04 | Data-erasure workflow: activity record text outliving contacts (documented). Guidance for PII in tracking `properties` and notes.   |
 | S-05 | Professional penetration test of a reference deployment.                                                                            |
 | S-06 | Remediation of S-01–S-05 findings, then a re-test.                                                                                  |
