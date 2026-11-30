@@ -88,12 +88,16 @@ Every relationship write follows the same rules (see
 ## Concurrency and limits
 
 - Reference checks happen before the write and are repeated inside the write
-  transaction. On SQLite with transactions enabled, transactions serialize
-  writes, so a concurrently deleted target is detected
-  (`400 INVALID_REFERENCE`). On Postgres the foreign key rejects a
-  write that races a delete. On MySQL, Better Auth's migration creates no
-  foreign keys (MySQL ignores inline `REFERENCES`), so it relies on the
-  in-transaction checks, like the memory adapter
+  transaction, so a target deleted before the re-check is rejected and
+  nothing is written. The re-check is a plain read, not a lock: a delete
+  that commits **after** it and before the insert is still a race. On SQLite
+  with transactions enabled, transactions serialize writes, so it cannot
+  occur there. On Postgres the foreign key rejects such a write, but with a
+  raw database error (500), not a CRM error code. On MySQL, Better Auth's
+  migration creates no foreign keys (MySQL ignores inline `REFERENCES`), so
+  such a write **can commit an orphaned row** (for example a
+  `crmDealContact` link and its timeline entry for a deleted deal; reproduced
+  with concurrent requests, roadmap P-14)
   ([compatibility › MySQL](better-auth-compatibility.md#mysql)). The memory adapter has no transaction isolation.
   Adapters without transactions enabled run the re-check immediately before
   the write ([Transactions](better-auth-compatibility.md#transactions)).

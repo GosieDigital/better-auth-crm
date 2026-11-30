@@ -448,8 +448,10 @@ function requireContactsModule(access: CrmAccess): void {
  * Links a contact to a deal (`crmDealContact`). Needs `deal:update` on the
  * deal (else `DEAL_NOT_FOUND`) and `contact:read` on a contact of the same
  * scope (else `INVALID_REFERENCE`). A second link of the same pair is
- * `409 DUPLICATE_RELATIONSHIP`. Both records are re-checked inside the write;
- * a deal deleted meanwhile is `404 DEAL_NOT_FOUND`.
+ * `409 DUPLICATE_RELATIONSHIP`. Both records are re-checked inside the write:
+ * a deal already deleted at the re-check is `404 DEAL_NOT_FOUND` and nothing
+ * is written. A delete committing after the re-check remains a race (see
+ * `assertCrmRecordInScope`).
  */
 export async function linkDealContact(
   access: CrmAccess,
@@ -464,9 +466,11 @@ export async function linkDealContact(
   await assertCrmReference(access, { type: "contact", id: data.contactId, action: "contact:read" });
 
   const link = await access.adapter.transaction(async (trx) => {
-    // Both ends are re-checked inside the write (concurrent deletes): the
-    // deal too, or a deal deleted after it was loaded would get an orphaned
-    // link and timeline entry wherever foreign keys are not enforced.
+    // Both ends are re-checked inside the write: a deal (or contact) deleted
+    // before this point is rejected and nothing is written. These are plain
+    // reads, not locks; a delete committing between here and the insert can
+    // still leave an orphaned link and timeline entry on MySQL (no foreign
+    // keys) and fails with a raw foreign-key error on PostgreSQL.
     const current = await trx.findOne<{ id: string }>({
       model: CRM_MODELS.deal,
       where: [{ field: "id", value: deal.id }, ...crmScopeWhere(access)],

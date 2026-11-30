@@ -173,7 +173,9 @@ PostgreSQL in these ways:
   references are checked in the write transaction and declared `onDelete`
   actions run in code, the path the memory-adapter suites also cover
   ([relationships.md](relationships.md)). Rows written outside the CRM are not
-  checked by the database.
+  checked by the database. The in-transaction check is not a lock, so a
+  delete racing a write can still leave an orphaned reference on MySQL
+  ([relationships.md › Concurrency and limits](relationships.md#concurrency-and-limits)).
 - **Dates are `timestamp(3)`.** Milliseconds are kept, but only 1970 to
   2038-01-19 fits. The CRM rejects stored dates outside
   `1970-01-02T00:00:00.000Z … 2038-01-18T00:00:00.000Z` with `400` on every

@@ -10,12 +10,15 @@ no endpoints, at runtime and in `auth.api`'s type):
 
 - **Contacts** (default on): CRM records with their own identity; linking
   one to a Better Auth user is optional (`crmLinkContactUser`). Create, get
-  (by id or linked user), list with filters, update, delete.
+  (by id or linked user), list with filters, update, delete. Linking and
+  unlinking are compare-and-set: a link changed concurrently returns
+  `409 LINK_CONFLICT`.
 - **Companies** (`companies: true`): independent of Better Auth
   organizations. Contacts and deals belong to at most one company.
 - **Deals** (`deals: true` plus a pipeline in `lifecycle.models`): pipelines
-  and stages from your configuration, an amount in integer minor units with
-  a currency, expected close date, owner, company and any number of contacts
+  and stages from your configuration, an amount in integer minor units
+  (`0` to `CRM_DEAL_AMOUNT_MAX`, 2,147,483,647) with a currency, expected
+  close date, owner, company and any number of contacts
   (`crmLinkDealContact`, `crmListDealContacts`, `crmListContactDeals`).
   Stages change only through `crmMoveDealStage`; reaching an outcome stage
   sets `status` (`won` / `lost`) and `closedAt`.
@@ -65,6 +68,8 @@ migrate` or `generate`) after enabling modules. Known limitations are listed
 in each module document, notably: enabling `companies` or `deals` later on an
 existing PostgreSQL database needs the generated SQL reordered; dates stored
 from input must lie between 1970-01-02 and 2038-01-18 (MySQL `timestamp`);
+deal amounts above `CRM_DEAL_AMOUNT_MAX` are rejected with `400` on every
+database (PostgreSQL and MySQL store them in a 32-bit `integer` column);
 activity record text outlives a deleted contact. While the version is `0.x`,
 minor releases may contain breaking changes, each called out in this
 changelog (ADR 0031).

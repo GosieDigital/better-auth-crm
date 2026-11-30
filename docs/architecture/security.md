@@ -69,6 +69,10 @@
     ([companies.md](companies.md)). Every declared reference's `onDelete`
     action is applied explicitly on every adapter, and references to Better
     Auth users can only be `set null` ([relationships.md](relationships.md)).
+    Exception: a delete racing a concurrent write that references the deleted
+    record can still orphan that reference on MySQL, and fails with a raw
+    database error on PostgreSQL
+    ([relationships.md › Concurrency and limits](relationships.md#concurrency-and-limits)).
 
 13. **Lists never expose what reads hide.** A list returns only records the
     caller may `read`; restrict lists with a list constraint
