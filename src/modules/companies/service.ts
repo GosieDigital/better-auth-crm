@@ -13,7 +13,7 @@ import {
 import { CRM_ACTIVITY_TYPES, recordActivity } from "../../core/activity-log";
 import { updateCrmRecordIf } from "../../core/compare-and-set";
 import { CRM_ERROR_CODES } from "../../core/errors";
-import { type CrmEventMap, emitCrmEvent } from "../../core/events";
+import { type CrmEventMap, emitCrmAccessEvent } from "../../core/events";
 import type { ResolvedLifecycleModel } from "../../core/lifecycle/configuration";
 import { checkTransition } from "../../core/lifecycle/transitions";
 import type { CrmPage } from "../../core/listing";
@@ -88,7 +88,7 @@ async function emitStageChanged(
   from: string | null,
 ): Promise<void> {
   if (company.lifecycleStage === undefined) return;
-  await emitCrmEvent(access.options.events, "lifecycle.stageChanged", {
+  await emitCrmAccessEvent(access, "lifecycle.stageChanged", {
     model: "company",
     entity: "company",
     recordId: company.id,
@@ -141,7 +141,7 @@ export async function createCompany(
     return created;
   });
 
-  await emitCrmEvent(access.options.events, "company.created", {
+  await emitCrmAccessEvent(access, "company.created", {
     company: asEventCompany(company),
   });
   await emitStageChanged(access, company, null);
@@ -277,7 +277,7 @@ export async function updateCompany(
     return company;
   });
 
-  await emitCrmEvent(access.options.events, "company.updated", {
+  await emitCrmAccessEvent(access, "company.updated", {
     company: asEventCompany(updated),
     changes,
   });
@@ -318,7 +318,7 @@ export async function deleteCompany(
       where: [{ field: "id", value: company.id }, ...crmScopeWhere(access)],
     });
   });
-  await emitCrmEvent(access.options.events, "company.deleted", {
+  await emitCrmAccessEvent(access, "company.deleted", {
     companyId: company.id,
     scopeId: company.scopeId,
   });

@@ -18,8 +18,10 @@ const DATABASES = ["sqlite", "postgres", "mysql", "mongodb"];
 /** Ways a suite could pin a database instead of following CRM_TEST_ADAPTERS. */
 const PINNED: { pattern: RegExp; what: string }[] = [
   {
-    pattern: new RegExp(`createCrmTestInstance\\(\\s*["'\`](${DATABASES.join("|")})["'\`]`),
-    what: "createCrmTestInstance with a literal adapter",
+    pattern: new RegExp(
+      `(?:createCrmTestInstance|createCrmWorld)(?:<[^(]*>)?\\(\\s*["'\`](${DATABASES.join("|")})["'\`]`,
+    ),
+    what: "createCrmTestInstance / createCrmWorld with a literal adapter",
   },
   {
     pattern: new RegExp(
@@ -51,6 +53,8 @@ describe("integration suites follow CRM_TEST_ADAPTERS", () => {
   it("detects a pinned adapter", () => {
     const samples = [
       'await createCrmTestInstance("sqlite", { plugins })',
+      'await createCrmWorld<Auth>("mysql", plugin)',
+      'createCrmWorld<ReturnType<typeof typed>>(\n  "postgres",\n  plugin,\n)',
       'describe.each(["sqlite", "memory"] as const)("x on %s", () => {})',
       "getTestInstance(options, { testWith: 'postgres' })",
     ];
@@ -61,5 +65,9 @@ describe("integration suites follow CRM_TEST_ADAPTERS", () => {
       ).toBe(true);
     }
     expect(PINNED.some(({ pattern }) => pattern.test("createCrmTestInstance(kind, {"))).toBe(false);
+    // The memory adapter is not a database: suites may always add it.
+    expect(PINNED.some(({ pattern }) => pattern.test('createCrmWorld<Auth>("memory", p)'))).toBe(
+      false,
+    );
   });
 });

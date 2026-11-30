@@ -1,6 +1,4 @@
 import { betterAuth } from "better-auth";
-import { memoryAdapter } from "better-auth/adapters/memory";
-import type { DBAdapter } from "better-auth/types";
 import { describe, expect, it, vi } from "vitest";
 import {
   CRM_ERROR_CODES,
@@ -18,6 +16,7 @@ import {
   getTestKinds,
   type TestKind,
 } from "../helpers/test-instance";
+import { createCrmWorld, rejection } from "../helpers/world";
 
 /**
  * Tags API (ADR 0024): tags shared by a CRM scope and their assignments to
@@ -27,7 +26,6 @@ import {
  */
 
 const TENANT_HEADER = "x-tenant-id";
-const PASSWORD = "password1234";
 const lifecycle = { models: { deal: { stages: ["open", "won"] } } } as const;
 
 type Role = "admin" | "rep" | "viewer" | "reader";
@@ -82,63 +80,8 @@ type Auth = ReturnType<typeof typedAuth>;
 type Kind = TestKind;
 const KINDS: Kind[] = getTestKinds();
 
-async function makeWorld(kind: Kind, options: CrmOptions) {
-  const plugin = crm(options as typeof baseOptions);
-  if (kind !== "memory") {
-    const instance = await createCrmTestInstance(kind, { plugins: [plugin] });
-    const auth = instance.auth as unknown as Auth;
-    return {
-      auth,
-      db: instance.db as unknown as DBAdapter,
-      signUp: async (email: string) => {
-        await auth.api.signUpEmail({ body: { email, password: PASSWORD, name: email } });
-        const { headers, res } = await instance.signInWithUser(email, PASSWORD);
-        return { id: res.user.id, headers };
-      },
-    };
-  }
-  const tables: Record<string, unknown[]> = {
-    user: [],
-    session: [],
-    account: [],
-    verification: [],
-  };
-  for (const table of Object.keys(plugin.schema)) tables[table] = [];
-  const auth = betterAuth({
-    database: memoryAdapter(tables),
-    emailAndPassword: { enabled: true },
-    plugins: [plugin],
-  }) as unknown as Auth;
-  const ctx = await auth.$context;
-  return {
-    auth,
-    db: ctx.adapter as unknown as DBAdapter,
-    signUp: async (email: string) => {
-      const response = await auth.api.signUpEmail({
-        body: { email, password: PASSWORD, name: email },
-        asResponse: true,
-      });
-      const { user } = (await response.json()) as { user: { id: string } };
-      const cookie = response.headers
-        .getSetCookie()
-        .map((value) => value.split(";")[0])
-        .join("; ");
-      return { id: user.id, headers: new Headers({ cookie }) };
-    },
-  };
-}
-
-async function rejection(promise: Promise<unknown>) {
-  const error = await promise.then(
-    () => {
-      throw new Error("expected a rejection");
-    },
-    (e: unknown) =>
-      e as { status: unknown; statusCode: number; body: { code: string; message?: string } },
-  );
-  // Better Auth reports schema validation failures with a numeric status.
-  const status = typeof error.status === "number" ? "BAD_REQUEST" : error.status;
-  return { status, code: error.body.code };
+function makeWorld(kind: Kind, options: CrmOptions) {
+  return createCrmWorld<Auth>(kind, crm(options as typeof baseOptions));
 }
 
 const tagNotFound = { status: "NOT_FOUND", code: CRM_ERROR_CODES.TAG_NOT_FOUND.code };

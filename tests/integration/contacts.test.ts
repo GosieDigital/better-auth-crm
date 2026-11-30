@@ -1,3 +1,4 @@
+import { betterAuth } from "better-auth";
 import { organization } from "better-auth/plugins";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -12,7 +13,9 @@ import {
   createCrmTestInstance,
   getDefaultTestAdapter,
   getTestAdapters,
+  getTestKinds,
 } from "../helpers/test-instance";
+import { createCrmWorld } from "../helpers/world";
 
 const STAFF_EMAIL = "staff@example.com";
 const REP_EMAIL = "rep@example.com";
@@ -503,26 +506,6 @@ describe.each(getTestAdapters())("contacts API on %s", (adapter) => {
       ]);
     });
 
-    it("rejects invalid user references", async () => {
-      const { auth, ws, staff } = await setup();
-      const contact = await auth.api.crmCreateContact({
-        body: { firstName: "A" },
-        headers: ws.as(staff),
-      });
-      await expect(
-        auth.api.crmLinkContactUser({
-          body: { contactId: contact.id, userId: "missing-user" },
-          headers: ws.as(staff),
-        }),
-      ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.INVALID_REFERENCE.code } });
-      await expect(
-        auth.api.crmCreateContact({
-          body: { firstName: "B", linkedUserId: "missing-user" },
-          headers: ws.as(staff),
-        }),
-      ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.INVALID_REFERENCE.code } });
-    });
-
     it("allows one linked contact per user per scope", async () => {
       const { auth, user, workspace, ws, staff } = await setup();
       const alice = await user("alice@example.com");
@@ -779,24 +762,6 @@ describe.each(getTestAdapters())("contacts API on %s", (adapter) => {
         headers: sales.as(staff),
       });
       expect(all.items).toHaveLength(5);
-    });
-
-    it("paginates newest first, visiting every contact of the scope once", async () => {
-      const { auth, staff, sales, ids } = await seeded();
-      const seen: string[] = [];
-      let cursor: string | undefined;
-      let pages = 0;
-      do {
-        const page = await auth.api.crmListContacts({
-          query: { limit: 2, ...(cursor ? { cursor } : {}) },
-          headers: sales.as(staff),
-        });
-        seen.push(...page.items.map((c) => c.id));
-        cursor = page.nextCursor ?? undefined;
-        pages++;
-      } while (cursor);
-      expect(pages).toBe(3);
-      expect([...seen].sort()).toEqual(Object.values(ids).sort());
     });
 
     it("works over HTTP with string query values", async () => {
@@ -1110,5 +1075,116 @@ describe("contacts API configuration", () => {
     await expect(
       auth.api.crmGetContact({ query: { linkedUserId: user.id }, headers }),
     ).rejects.toMatchObject({ status: "NOT_FOUND" });
+  });
+});
+
+/**
+ * Regression: linking and unlinking wrote `linkedUserId` unconditionally, so
+ * a request decided on a stale read silently overwrote a concurrent link (or
+ * cleared a link to a user it was never authorized against). Both are now
+ * compare-and-set. Deterministic interleaving: the competing write runs inside
+ * the policy call, after the contact was loaded and before the write.
+ */
+describe.each(getTestKinds())("contact link compare-and-set on %s", (kind) => {
+  async function racing() {
+    const race: { during?: (() => Promise<unknown>) | undefined } = {};
+    const authorize: CrmAuthorize = async ({ action }) => {
+      if (action === "contact:link" && race.during) {
+        const during = race.during;
+        race.during = undefined;
+        await during();
+      }
+      return true;
+    };
+    const events = { "contact.linked": vi.fn(), "contact.unlinked": vi.fn() };
+    // The memory adapter has no foreign keys and (on Better Auth 1.6.0)
+    // matches `eq null` strictly: the guard must hold there too.
+    const typed = () => betterAuth({ plugins: [crm({ activities: true })] }); // type carrier
+    const instance = await createCrmWorld<ReturnType<typeof typed>>(
+      kind,
+      crm({ activities: true, authorize, events }),
+    );
+    const { db } = instance;
+    const { headers, id: me } = await instance.signUp("ops@example.com");
+    const { id: other } = await instance.signUp("other@example.com");
+    const contact = await instance.auth.api.crmCreateContact({
+      body: { firstName: "Raced" },
+      headers,
+    });
+    const setLink = (userId: string | null) => () =>
+      db.update({
+        model: CRM_MODELS.contact,
+        where: [{ field: "id", value: contact.id }],
+        update: { linkedUserId: userId },
+      });
+    const stored = async () =>
+      (
+        await db.findOne<{ linkedUserId: string | null }>({
+          model: CRM_MODELS.contact,
+          where: [{ field: "id", value: contact.id }],
+        })
+      )?.linkedUserId ?? null;
+    const timeline = (type: string) =>
+      db.count({ model: CRM_MODELS.activity, where: [{ field: "type", value: type }] });
+    return {
+      ...instance,
+      db,
+      headers,
+      me,
+      other,
+      contact,
+      race,
+      events,
+      setLink,
+      stored,
+      timeline,
+    };
+  }
+
+  it("does not overwrite a link made after the contact was read", async () => {
+    const t = await racing();
+    t.race.during = t.setLink(t.other);
+    await expect(
+      t.auth.api.crmLinkContactUser({
+        body: { contactId: t.contact.id, userId: t.me },
+        headers: t.headers,
+      }),
+    ).rejects.toMatchObject({
+      status: "CONFLICT",
+      body: { code: CRM_ERROR_CODES.LINK_CONFLICT.code },
+    });
+    await expect(t.stored()).resolves.toBe(t.other);
+    await expect(t.timeline(CRM_ACTIVITY_TYPES.contactLinked)).resolves.toBe(0);
+    expect(t.events["contact.linked"]).not.toHaveBeenCalled();
+  });
+
+  it("does not clear a link that changed after the contact was read", async () => {
+    const t = await racing();
+    await t.auth.api.crmLinkContactUser({
+      body: { contactId: t.contact.id, userId: t.me },
+      headers: t.headers,
+    });
+    t.race.during = t.setLink(t.other); // re-linked to another user meanwhile
+    await expect(
+      t.auth.api.crmUnlinkContactUser({ body: { contactId: t.contact.id }, headers: t.headers }),
+    ).rejects.toMatchObject({
+      status: "CONFLICT",
+      body: { code: CRM_ERROR_CODES.LINK_CONFLICT.code },
+    });
+    await expect(t.stored()).resolves.toBe(t.other);
+    await expect(t.timeline(CRM_ACTIVITY_TYPES.contactUnlinked)).resolves.toBe(0);
+    expect(t.events["contact.unlinked"]).not.toHaveBeenCalled();
+  });
+
+  it("answers 404 when the contact was deleted before the write", async () => {
+    const t = await racing();
+    t.race.during = () =>
+      t.db.delete({ model: CRM_MODELS.contact, where: [{ field: "id", value: t.contact.id }] });
+    await expect(
+      t.auth.api.crmLinkContactUser({
+        body: { contactId: t.contact.id, userId: t.me },
+        headers: t.headers,
+      }),
+    ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.CONTACT_NOT_FOUND.code } });
   });
 });

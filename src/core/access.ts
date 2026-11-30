@@ -60,6 +60,7 @@ export type CrmCaller = { kind: "trusted" } | { kind: "session"; session: Sessio
 /** Better Auth's logger, as far as the access layer uses it. */
 export interface CrmLogger {
   warn: (message: string, ...args: unknown[]) => void;
+  error?: (message: string, ...args: unknown[]) => void;
 }
 
 export interface CrmAccess {
@@ -549,11 +550,16 @@ export async function assertCrmReference<T extends CrmEntityType>(
 /**
  * Re-checks, **inside a write's transaction**, that a referenced CRM record
  * (already validated and authorized with `assertCrmReference`) still exists
- * in the access's scope. Closes the window in which a concurrent delete could
- * remove it between the check and the write, on adapters whose transactions
- * isolate writes (SQLite; on Postgres/MySQL the foreign key is the final
- * guard). Does not consult the policy: authorization already happened outside
- * the transaction. Throws `BAD_REQUEST` / `INVALID_REFERENCE`.
+ * in the access's scope. This rejects a record deleted before the re-check.
+ * It is a plain read, not a lock: a delete committing after the re-check and
+ * before the write is still a race. SQLite with transactions enabled
+ * serializes writes, so it cannot happen there. On PostgreSQL the foreign key
+ * rejects such a write with a raw database error (500); on MySQL, Better
+ * Auth's migration creates no foreign keys, so the write can commit a row
+ * referencing the deleted record (see docs/architecture/relationships.md ›
+ * Concurrency and limits).
+ * Does not consult the policy: authorization already happened outside the
+ * transaction. Throws `BAD_REQUEST` / `INVALID_REFERENCE`.
  */
 export async function assertCrmRecordInScope(
   adapter: Pick<DBAdapter, "findOne">,

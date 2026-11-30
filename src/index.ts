@@ -25,6 +25,7 @@ export { CRM_DEFAULT_SCOPE_ID, crmOrganizationScope } from "./core/scope";
 export { CRM_ACTIVITY_RECORD_TYPES, CRM_TASK_STATUSES } from "./modules/activities/types";
 export { CRM_TRACK_PROPERTIES_LIMITS } from "./modules/activities/validation";
 export { crmContactDisplayName } from "./modules/contacts/display";
+export { CRM_DEAL_AMOUNT_MAX } from "./modules/deals/validation";
 export { NOTE_MAX_LENGTH } from "./modules/notes/validation";
 export { CRM_TAGGABLE_TYPES } from "./modules/tags/types";
 export { crmTagSlug, normalizeCrmTagName } from "./modules/tags/validation";

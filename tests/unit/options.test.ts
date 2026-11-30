@@ -46,6 +46,18 @@ describe("resolveCrmOptions", () => {
     );
   });
 
+  // Regression: a non-function policy (e.g. `crmAccessControl` passed by
+  // mistake) was accepted and failed every request with a 500.
+  it("rejects an authorize option that is not a function", () => {
+    for (const authorize of [true, {}, "admin"]) {
+      expect(() => resolveCrmOptions({ authorize: authorize as never })).toThrow(
+        /authorize must be a function/,
+      );
+    }
+    expect(resolveCrmOptions({ authorize: undefined }).authorize).toBeUndefined();
+    expect(resolveCrmOptions({ authorize: null as never }).authorize).toBeNull();
+  });
+
   it("requires a pipeline when deals are enabled", () => {
     expect(() => resolveCrmOptions({ deals: true })).toThrow(CrmConfigurationError);
   });

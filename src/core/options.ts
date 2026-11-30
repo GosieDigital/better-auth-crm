@@ -179,6 +179,13 @@ export function resolveCrmOptions<M extends LifecycleModelsInput>(
     );
   }
   assertEmittableEventHandlers(options.events, modules, lifecycle);
+  // Otherwise every HTTP request would fail with a TypeError (500) at runtime.
+  // `null` stays accepted: like no policy, it denies everything.
+  if (options.authorize != null && typeof options.authorize !== "function") {
+    throw new CrmConfigurationError(
+      "authorize must be a function returning true to allow (or a list constraint for list actions).",
+    );
+  }
 
   return {
     modules,

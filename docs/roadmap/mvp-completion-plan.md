@@ -814,6 +814,8 @@ acceptance criteria and tests of its backlog item (§8). Every PR also:
 | P-11 | P3       | Contact auto-provisioning option. Dedicated "me" endpoint.                                                                                          | Possible today with an application hook. Open questions in data-model.md / api-design.md.          |
 | P-12 | P3       | Several contacts per activity. Secondary company affiliations. Team ownership.                                                                      | Documented alternatives in ADR 0020 / 0023.                                                        |
 | P-13 | P3       | Coverage reporting in CI.                                                                                                                           | Test count and behavior coverage are already strong. Not an MVP requirement.                       |
+| P-14 | P2       | Delete racing a reference write (e.g. deleting a deal while linking a contact): orphaned link on MySQL, raw FK error (500) on PostgreSQL.           | Existing limitation, not a regression: in-transaction re-checks are reads, not locks.              |
+| P-15 | P2       | One linked contact per user per scope is check-then-insert: concurrent links of one user to two contacts can both succeed on PostgreSQL and MySQL.  | Existing limitation, not a regression: no portable unique index. Needs a guarded write.            |
 
 ### 10.2 Security (deferred by owner decision)
 

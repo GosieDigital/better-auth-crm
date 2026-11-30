@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { emitCrmEvent } from "../../src/core/events";
+import { emitCrmAccessEvent, emitCrmEvent } from "../../src/core/events";
 
 const tag = {
   id: "t1",
@@ -28,5 +28,44 @@ describe("emitCrmEvent", () => {
       emitCrmEvent({ "tag.created": failing }, "tag.created", { tag }, onError),
     ).resolves.toBeUndefined();
     expect(onError).toHaveBeenCalledWith(expect.any(Error), "tag.created");
+  });
+});
+
+describe("emitCrmAccessEvent", () => {
+  const failing = () => {
+    throw new Error("boom");
+  };
+  const access = (logger?: { warn: () => void; error?: () => void }) => ({
+    options: { events: { "tag.created": failing } },
+    logger,
+  });
+
+  // Regression: endpoint code emitted with the no-op default `onError`, so a
+  // throwing handler failed silently.
+  it("reports a handler failure to the logger's error level", async () => {
+    const logger = { warn: vi.fn(), error: vi.fn() };
+    await expect(
+      emitCrmAccessEvent(access(logger), "tag.created", { tag }),
+    ).resolves.toBeUndefined();
+    expect(logger.error).toHaveBeenCalledWith(
+      '[crm] the "tag.created" event handler threw',
+      expect.objectContaining({ message: "boom" }),
+    );
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it("falls back to warn, and never throws without a logger", async () => {
+    const logger = { warn: vi.fn() };
+    await emitCrmAccessEvent(access(logger), "tag.created", { tag });
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    await expect(emitCrmAccessEvent(access(), "tag.created", { tag })).resolves.toBeUndefined();
+    const broken = {
+      warn: () => {
+        throw new Error("logger down");
+      },
+    };
+    await expect(
+      emitCrmAccessEvent(access(broken), "tag.created", { tag }),
+    ).resolves.toBeUndefined();
   });
 });

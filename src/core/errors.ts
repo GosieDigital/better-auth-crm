@@ -51,6 +51,7 @@ export const CRM_ERROR_CODES = defineCrmErrorCodes({
   CONTACT_NAME_OR_EMAIL_REQUIRED: "A contact needs a first name, last name or email",
   USER_ALREADY_LINKED: "This user is already linked to another contact in this scope",
   CONTACT_ALREADY_LINKED: "This contact is already linked to a user",
+  LINK_CONFLICT: "The contact's linked user changed concurrently; reload the contact and retry",
   COMPANY_NOT_FOUND: "Company not found",
   DEAL_NOT_FOUND: "Deal not found",
   ACTIVITY_NOT_FOUND: "Activity not found",

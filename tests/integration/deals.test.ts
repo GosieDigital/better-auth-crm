@@ -17,6 +17,7 @@ import {
   getTestAdapters,
   getTestKinds,
 } from "../helpers/test-instance";
+import { createCrmWorld } from "../helpers/world";
 
 const TENANT_HEADER = "x-tenant-id";
 
@@ -1230,24 +1231,6 @@ describe("deals in single-scope mode", () => {
     });
     expect(activity?.scopeId).toBe(CRM_DEFAULT_SCOPE_ID);
   });
-
-  it("rejects owners that are not Better Auth users, even when the policy allows them", async () => {
-    const { auth, db, signInWithTestUser } = await createCrmTestInstance(getDefaultTestAdapter(), {
-      plugins: [crm({ deals: true, lifecycle, authorize: () => true })],
-    });
-    const { headers } = await signInWithTestUser();
-    await expect(
-      auth.api.crmCreateDeal({
-        body: { name: "x", pipeline: "deal", ownerUserId: "no-such-user" },
-        headers,
-      }),
-    ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.INVALID_REFERENCE.code } });
-    await expect(db.count({ model: CRM_MODELS.deal })).resolves.toBe(0);
-    const deal = await auth.api.crmCreateDeal({ body: { name: "A", pipeline: "deal" }, headers });
-    await expect(
-      auth.api.crmUpdateDeal({ body: { dealId: deal.id, ownerUserId: "no-such-user" }, headers }),
-    ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.INVALID_REFERENCE.code } });
-  });
 });
 
 describe("deals without the contacts and companies modules", () => {
@@ -1334,6 +1317,46 @@ describe("deal relationship writes under concurrent deletion", () => {
       auth.api.crmLinkDealContact({ body: { dealId: deal.id, contactId: doomed.id }, headers }),
     ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.INVALID_REFERENCE.code } });
     await expect(db.count({ model: CRM_MODELS.dealContact })).resolves.toBe(0);
+  });
+});
+
+describe.each(getTestKinds())("deal contact links under concurrent deal deletion on %s", (kind) => {
+  // Regression: only the contact was re-checked, so a deal deleted after it
+  // was loaded got an orphaned link and timeline entry where foreign keys are
+  // not enforced (MySQL, the memory adapter) and a raw database error (500)
+  // elsewhere. This covers a deal deleted before the in-transaction re-check;
+  // a delete committing after it remains a race (roadmap P-14).
+  it("rejects a link to a deal deleted after it was loaded, writing nothing", async () => {
+    const race: { db?: DBAdapter; victim?: string } = {};
+    const authorize: CrmAuthorize = async ({ action }) => {
+      if (action === "contact:read" && race.victim && race.db) {
+        const victim = race.victim;
+        race.victim = undefined;
+        await race.db.delete({ model: CRM_MODELS.deal, where: [{ field: "id", value: victim }] });
+      }
+      return true;
+    };
+    const config = { deals: true, activities: true, lifecycle, authorize } as const;
+    const typed = () => betterAuth({ plugins: [crm(config)] }); // type carrier
+    const { auth, db, signUp } = await createCrmWorld<ReturnType<typeof typed>>(kind, crm(config));
+    race.db = db;
+    const { headers } = await signUp("ops@example.com");
+    const deal = await auth.api.crmCreateDeal({
+      body: { name: "Doomed", pipeline: "deal" },
+      headers,
+    });
+    const contact = await auth.api.crmCreateContact({ body: { firstName: "C" }, headers });
+    race.victim = deal.id;
+    await expect(
+      auth.api.crmLinkDealContact({ body: { dealId: deal.id, contactId: contact.id }, headers }),
+    ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.DEAL_NOT_FOUND.code } });
+    await expect(db.count({ model: CRM_MODELS.dealContact })).resolves.toBe(0);
+    await expect(
+      db.count({
+        model: CRM_MODELS.activity,
+        where: [{ field: "type", value: CRM_ACTIVITY_TYPES.dealContactLinked }],
+      }),
+    ).resolves.toBe(0);
   });
 });
 

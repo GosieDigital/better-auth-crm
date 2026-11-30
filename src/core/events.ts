@@ -4,6 +4,7 @@ import type { CrmContact } from "../modules/contacts/types";
 import type { CrmDeal } from "../modules/deals/types";
 import type { CrmNote } from "../modules/notes/types";
 import type { CrmTag, CrmTaggableType } from "../modules/tags/types";
+import type { CrmLogger } from "./access";
 import type {
   CompanyStageOf,
   ContactStageOf,
@@ -188,4 +189,25 @@ export async function emitCrmEvent<E extends CrmEventName>(
   } catch (error) {
     onError(error, event);
   }
+}
+
+/**
+ * `emitCrmEvent` for endpoint code: the access's configured handlers, with a
+ * handler failure reported to Better Auth's logger (`error`, else `warn`).
+ * The write has already happened, so the failure never reaches the caller —
+ * but it is never silent either.
+ */
+export function emitCrmAccessEvent<E extends CrmEventName>(
+  access: { options: { events: CrmEventHandlers }; logger?: CrmLogger | undefined },
+  event: E,
+  payload: CrmEventMap[E],
+): Promise<void> {
+  return emitCrmEvent(access.options.events, event, payload, (error, name) => {
+    const log = access.logger?.error ?? access.logger?.warn;
+    try {
+      log?.call(access.logger, `[crm] the "${name}" event handler threw`, error);
+    } catch {
+      // A failing logger must not turn a completed write into an error.
+    }
+  });
 }

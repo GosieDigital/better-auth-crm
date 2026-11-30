@@ -1,5 +1,4 @@
 import { betterAuth } from "better-auth";
-import { memoryAdapter } from "better-auth/adapters/memory";
 import type { DBAdapter } from "better-auth/types";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -13,7 +12,8 @@ import {
   crm,
   type TrackActivityInput,
 } from "../../src";
-import { createCrmTestInstance, getTestKinds, type TestKind } from "../helpers/test-instance";
+import { getTestKinds, type TestKind } from "../helpers/test-instance";
+import { createCrmWorld, rejection } from "../helpers/world";
 
 /**
  * Server-only activity tracking (`crmTrackActivity`, ADR 0028). Tracked
@@ -23,7 +23,6 @@ import { createCrmTestInstance, getTestKinds, type TestKind } from "../helpers/t
  * rows back from the database rather than trusting the endpoint's result.
  */
 
-const PASSWORD = "password1234";
 const TENANT_HEADER = "x-tenant-id";
 const lifecycle = { models: { deal: { stages: ["open", "won"] } } } as const;
 
@@ -40,64 +39,8 @@ function typedAuth() {
 }
 type Auth = ReturnType<typeof typedAuth>;
 
-async function makeWorld(kind: TestKind, options: CrmOptions) {
-  const plugin = crm(options as typeof baseOptions);
-  if (kind !== "memory") {
-    const instance = await createCrmTestInstance(kind, { plugins: [plugin] });
-    const auth = instance.auth as unknown as Auth;
-    return {
-      auth,
-      db: instance.db as unknown as DBAdapter,
-      deleteUser: async (id: string) => (await auth.$context).internalAdapter.deleteUser(id),
-      signUp: async (email: string) => {
-        await auth.api.signUpEmail({ body: { email, password: PASSWORD, name: email } });
-        const { headers, res } = await instance.signInWithUser(email, PASSWORD);
-        return { id: res.user.id, headers };
-      },
-    };
-  }
-  const tables: Record<string, unknown[]> = {
-    user: [],
-    session: [],
-    account: [],
-    verification: [],
-  };
-  for (const table of Object.keys(plugin.schema)) tables[table] = [];
-  const auth = betterAuth({
-    database: memoryAdapter(tables),
-    emailAndPassword: { enabled: true },
-    plugins: [plugin],
-  }) as unknown as Auth;
-  const ctx = await auth.$context;
-  return {
-    auth,
-    db: ctx.adapter as unknown as DBAdapter,
-    deleteUser: (id: string) => ctx.internalAdapter.deleteUser(id),
-    signUp: async (email: string) => {
-      const response = await auth.api.signUpEmail({
-        body: { email, password: PASSWORD, name: email },
-        asResponse: true,
-      });
-      const { user } = (await response.json()) as { user: { id: string } };
-      const cookie = response.headers
-        .getSetCookie()
-        .map((value) => value.split(";")[0])
-        .join("; ");
-      return { id: user.id, headers: new Headers({ cookie }) };
-    },
-  };
-}
-
-async function rejection(promise: Promise<unknown>) {
-  const error = await promise.then(
-    () => {
-      throw new Error("expected a rejection");
-    },
-    (e: unknown) => e as { status: unknown; body?: { code?: string } },
-  );
-  // Better Auth reports schema validation failures with a numeric status.
-  const status = typeof error.status === "number" ? "BAD_REQUEST" : error.status;
-  return { status, code: error.body?.code };
+function makeWorld(kind: TestKind, options: CrmOptions) {
+  return createCrmWorld<Auth>(kind, crm(options as typeof baseOptions));
 }
 
 const invalidReference = { status: "BAD_REQUEST", code: CRM_ERROR_CODES.INVALID_REFERENCE.code };
