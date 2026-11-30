@@ -5,7 +5,15 @@ import { crmPath } from "../../core/endpoints";
 import type { CompanyStageOf } from "../../core/lifecycle/types";
 import type { CrmPage } from "../../core/listing";
 import type { ResolvedCrmOptions } from "../../core/options";
-import { createCompany, deleteCompany, getCompany, listCompanies, updateCompany } from "./service";
+import { queryInputSchema } from "../../core/query/schema";
+import {
+  createCompany,
+  deleteCompany,
+  getCompany,
+  listCompanies,
+  queryCompanies,
+  updateCompany,
+} from "./service";
 import type {
   CreateCompanyInput,
   CrmCompany,
@@ -74,6 +82,15 @@ export function createCompanyEndpoints<M>(options: ResolvedCrmOptions) {
       { method: "GET", query: listQuery, use: [sessionMiddleware] },
       async (ctx): Promise<CrmPage<Company>> => {
         const page = await listCompanies(await crmSessionAccess(ctx, options), ctx.query);
+        return page as CrmPage<Company>;
+      },
+    ),
+    /** Query model (ADR 0033): a validated filter over fields and custom attributes. */
+    crmQueryCompanies: createAuthEndpoint(
+      crmPath("/company/query"),
+      { method: "POST", body: queryInputSchema, use: [sessionMiddleware] },
+      async (ctx): Promise<CrmPage<Company>> => {
+        const page = await queryCompanies(await crmSessionAccess(ctx, options), ctx.body);
         return page as CrmPage<Company>;
       },
     ),

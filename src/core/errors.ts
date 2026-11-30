@@ -65,6 +65,25 @@ export const CRM_ERROR_CODES = defineCrmErrorCodes({
   DUPLICATE_RELATIONSHIP: "This relationship already exists",
   PIPELINE_MISMATCH: "The deal is not in the given pipeline",
   PIPELINE_NOT_CONFIGURED: "The deal's pipeline is no longer configured",
+  ATTRIBUTE_NOT_FOUND: "Custom attribute not found",
+  DUPLICATE_ATTRIBUTE: "A custom attribute with this key already exists for this record type",
+  ATTRIBUTE_LIMIT_REACHED:
+    "The maximum number of custom attributes for this record type is reached",
+  ATTRIBUTE_OPTION_IN_USE: "An option that records still use cannot be removed",
+  ATTRIBUTE_OPTIONS_INVALID:
+    "Options are required for enum attributes and not allowed for other types",
+  UNKNOWN_ATTRIBUTE: "No custom attribute with this key exists for this record type",
+  INVALID_ATTRIBUTE_VALUE: "The value does not match the custom attribute's type or options",
+  ATTRIBUTES_DISABLED: "Custom attributes are not enabled for this record type",
+  ATTRIBUTE_CONFLICT: "The record's attributes changed concurrently; reload the record and retry",
+  INVALID_QUERY: "The query is invalid",
+  SEGMENT_NOT_FOUND: "Segment not found",
+  INVALID_SEGMENT: "Segments are not available for this record type",
+  SEGMENT_INVALID:
+    "The segment's saved filter no longer matches the record type's fields or custom attributes; update it",
+  SEGMENT_LIMIT_REACHED: "The maximum number of segments in this scope is reached",
+  QUERY_TOO_BROAD:
+    "The query matches too many records in one of its conditions; narrow it with more specific conditions",
 });
 
 export type CrmErrorCode = keyof typeof CRM_ERROR_CODES;

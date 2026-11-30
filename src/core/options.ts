@@ -89,9 +89,20 @@ export interface CrmOptions<M = LifecycleModelsInput> {
   notes?: boolean;
   /** Tags. Requires contacts, companies or deals. @default false */
   tags?: boolean;
-  /** **Planned — not yet available.** Enabling it throws. */
+  /**
+   * Custom attributes (ADR 0033): fields your CRM users define at runtime,
+   * per scope, on contacts, companies and deals, with no migration per field.
+   * Adds `crmCreateAttribute` … and `attributes` on those records. Pass a
+   * literal `true` so the endpoints appear in `auth.api`'s type. Requires
+   * contacts, companies or deals. @default false
+   */
   customAttributes?: boolean;
-  /** **Planned — not yet available.** Enabling it throws. */
+  /**
+   * Segments (ADR 0033): saved query-model filters over contacts, companies
+   * or deals (`crmCreateSegment` … and `crmListSegmentMembers`). Pass a
+   * literal `true` so the endpoints appear in `auth.api`'s type. Requires
+   * contacts, companies or deals. @default false
+   */
   segments?: boolean;
 
   lifecycle?: CrmLifecycleOptions<M>;

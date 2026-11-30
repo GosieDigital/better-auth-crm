@@ -33,6 +33,8 @@ describe("event handlers", () => {
           activities: true,
           tags: true,
           notes: true,
+          customAttributes: true,
+          segments: true,
           lifecycle,
           authorize: () => true,
           events,
@@ -91,6 +93,23 @@ describe("event handlers", () => {
     await api.crmUpdateNote({ body: { noteId: note.id, content: "Prefers phone" }, headers });
     await api.crmDeleteNote({ body: { noteId: note.id }, headers });
 
+    const attribute = await api.crmCreateAttribute({
+      body: { entityType: "contact", key: "plan", label: "Plan", type: "string" },
+      headers,
+    });
+    await api.crmUpdateAttribute({
+      body: { attributeId: attribute.id, label: "Plan tier" },
+      headers,
+    });
+    await api.crmDeleteAttribute({ body: { attributeId: attribute.id }, headers });
+
+    const segment = await api.crmCreateSegment({
+      body: { entityType: "contact", name: "Leads", filter: { field: "email", op: "isNull" } },
+      headers,
+    });
+    await api.crmUpdateSegment({ body: { segmentId: segment.id, name: "No email" }, headers });
+    await api.crmDeleteSegment({ body: { segmentId: segment.id }, headers });
+
     await api.crmDeleteDeal({ body: { dealId: lost.id }, headers });
     await api.crmDeleteCompany({ body: { companyId: company.id }, headers });
     await api.crmDeleteContact({ body: { contactId: contact.id }, headers });
@@ -118,6 +137,12 @@ describe("event handlers", () => {
       "activity.created",
       "activity.updated",
       "activity.deleted",
+      "attribute.created",
+      "attribute.updated",
+      "attribute.deleted",
+      "segment.created",
+      "segment.updated",
+      "segment.deleted",
       "activity.tracked",
       "note.created",
       "note.updated",

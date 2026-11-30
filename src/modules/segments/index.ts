@@ -1,16 +1,24 @@
 import { defineCrmModule } from "../../core/module";
 import { SUBJECT_MODULES } from "../../core/schema";
+import { segmentSchema } from "./schema";
 
-/** Segments — **planned**. Enabling the module throws. */
+/**
+ * Segments (ADR 0033): saved query-model filters over contacts, companies or
+ * deals, evaluated whenever their members are read (`crmListSegmentMembers`).
+ * Enabled with `segments: true`. See docs/architecture/segments.md.
+ */
 export const segmentsModule = defineCrmModule({
   id: "segments",
-  status: "planned",
+  status: "available",
   requiresAnyOf: SUBJECT_MODULES,
+  schema: segmentSchema,
 });
 
 export type {
+  CreateSegmentInput,
   CrmSegment,
-  CrmSegmentCondition,
-  CrmSegmentFilter,
-  CrmSegmentOperator,
+  CrmSegmentEntity,
+  ListSegmentMembersInput,
+  ListSegmentsInput,
+  UpdateSegmentInput,
 } from "./types";

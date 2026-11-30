@@ -20,10 +20,21 @@ import { type CrmEventMap, emitCrmAccessEvent } from "../../core/events";
 import type { ResolvedLifecycleModel } from "../../core/lifecycle/configuration";
 import { checkTransition } from "../../core/lifecycle/transitions";
 import type { CrmPage } from "../../core/listing";
+import { queryCrmRecords } from "../../core/query/engine";
+import type { CrmQueryInput } from "../../core/query/types";
 import { withExplicitNulls } from "../../core/record-shape";
 import { applyCrmDeleteActions } from "../../core/relationships";
 import { CRM_MODELS } from "../../core/schema";
 import type { CrmUserReferenceKind } from "../../core/scope";
+import {
+  attachAttributes,
+  attachRecordAttributes,
+  attributeConflict,
+  diffAttributeWrite,
+  isWriteConflict,
+  prepareAttributeWrite,
+  writeAttributes,
+} from "../custom-attributes/service";
 import type { CrmContactBase } from "./types";
 import { hasContactIdentifier } from "./validation";
 
@@ -54,6 +65,7 @@ interface ContactFields {
 }
 
 export interface CreateContactData extends ContactFields {
+  attributes?: Readonly<Record<string, unknown>> | undefined;
   ownerUserId?: string | undefined;
   linkedUserId?: string | undefined;
   companyId?: string | undefined;
@@ -65,6 +77,7 @@ export type UpdateContactData = {
   ownerUserId?: string | null | undefined;
   companyId?: string | null | undefined;
   lifecycleStage?: string | undefined;
+  attributes?: Readonly<Record<string, unknown>> | undefined;
 } & { [K in keyof ContactFields]?: string | null | undefined };
 
 export interface ListContactsData {
@@ -209,10 +222,11 @@ export async function createContact(
   for (const user of users) await assertCrmScopeUser(access, user);
   if (data.linkedUserId !== undefined) await assertUserNotLinked(access, data.linkedUserId);
   if (data.companyId !== undefined) await assertCompanyReference(access, data.companyId);
+  const attributes = await prepareAttributeWrite(access, "contact", data.attributes);
 
   const lifecycle = lifecycleOf(access);
   const stage = lifecycle ? (data.lifecycleStage ?? lifecycle.defaultStage) : undefined;
-  const { lifecycleStage: _ignored, ...fields } = data;
+  const { lifecycleStage: _ignored, attributes: _attributes, ...fields } = data;
 
   const contact = await access.adapter.transaction(async (trx) => {
     // Re-check every referenced record inside the write (concurrent deletes).
@@ -248,7 +262,9 @@ export async function createContact(
         actorUserId: actorOf(access),
       });
     }
-    return created;
+    // After the row: its creation is what serializes attribute writes.
+    await writeAttributes(trx, access, created.id, attributes);
+    return attachRecordAttributes(access, "contact", created, trx);
   });
 
   await emitCrmAccessEvent(access, "contact.created", {
@@ -274,16 +290,22 @@ export async function getContact(
   data: { contactId?: string | undefined; linkedUserId?: string | undefined },
 ): Promise<StoredContact> {
   if (data.contactId !== undefined) {
-    return findCrmRecord(access, { type: "contact", id: data.contactId, action: "contact:read" });
+    const contact = await findCrmRecord(access, {
+      type: "contact",
+      id: data.contactId,
+      action: "contact:read",
+    });
+    return attachRecordAttributes(access, "contact", contact);
   }
   if (data.linkedUserId === undefined) {
     throw APIError.from("NOT_FOUND", CRM_ERROR_CODES.CONTACT_NOT_FOUND);
   }
-  return findCrmRecordWhere(access, {
+  const contact = await findCrmRecordWhere(access, {
     type: "contact",
     action: "contact:read",
     where: [{ field: "linkedUserId", value: data.linkedUserId }],
   });
+  return attachRecordAttributes(access, "contact", contact);
 }
 
 /**
@@ -326,13 +348,14 @@ export async function listContacts(
       connector: "AND",
     });
   }
-  return findCrmScopedPage<"contact", StoredContact>(access, grant, {
+  const page = await findCrmScopedPage<"contact", StoredContact>(access, grant, {
     filters,
     where: ranges,
     sortBy: { field: "createdAt", direction: "desc" },
     limit: data.limit,
     cursor: data.cursor,
   });
+  return { ...page, items: await attachAttributes(access, "contact", page.items) };
 }
 
 export async function updateContact(
@@ -390,62 +413,79 @@ export async function updateContact(
     }
   }
 
-  const changes = Object.keys(update);
-  if (changes.length === 0) return current; // idempotent no-op
+  // Attributes: validated against the scope's definitions; only values that
+  // differ from the stored ones are written.
+  const prepared = await prepareAttributeWrite(access, "contact", data.attributes);
+  const stored = prepared
+    ? ((await attachRecordAttributes(access, "contact", current)).attributes ?? {})
+    : {};
+  const { write: attributeWrite, changes: attributeChanges } = diffAttributeWrite(prepared, stored);
+
+  const changes = [...Object.keys(update), ...attributeChanges];
+  if (changes.length === 0) return attachRecordAttributes(access, "contact", current); // no-op
+  // Attribute-only change: still write the row, which serializes concurrent
+  // attribute writes to this contact (see writeAttributes).
+  if (Object.keys(update).length === 0) update.updatedAt = new Date();
 
   const actorUserId = actorOf(access);
-  const updated = await access.adapter.transaction(async (trx) => {
-    // Re-check every newly referenced record inside the write (concurrent deletes).
-    if (ownerChanged && data.ownerUserId) {
-      await assertCrmScopeUser(access, { userId: data.ownerUserId, reference: "owner" }, trx);
-    }
-    if (companyChanged && data.companyId) {
-      await assertCrmRecordInScope(trx, access, { type: "company", id: data.companyId });
-    }
-    // A stage change is compare-and-set: the transition was validated against
-    // `from`, so the whole update applies only while the contact is still in
-    // `from` — a final stage reached by a concurrent request is never left,
-    // and nothing of this request is written (409 STAGE_CONFLICT).
-    const contact = await updateCrmRecordIf<StoredContact>(trx, {
-      model: CRM_MODELS.contact,
-      where: [{ field: "id", value: current.id }, ...crmScopeWhere(access)],
-      update,
-      guard: stageChanged ? { field: "lifecycleStage", expected: from } : undefined,
-      notFound: CRM_ERROR_CODES.CONTACT_NOT_FOUND,
-      conflict: CRM_ERROR_CODES.STAGE_CONFLICT,
+  const updated = await access.adapter
+    .transaction(async (trx) => {
+      // Re-check every newly referenced record inside the write (concurrent deletes).
+      if (ownerChanged && data.ownerUserId) {
+        await assertCrmScopeUser(access, { userId: data.ownerUserId, reference: "owner" }, trx);
+      }
+      if (companyChanged && data.companyId) {
+        await assertCrmRecordInScope(trx, access, { type: "company", id: data.companyId });
+      }
+      // A stage change is compare-and-set: the transition was validated against
+      // `from`, so the whole update applies only while the contact is still in
+      // `from` — a final stage reached by a concurrent request is never left,
+      // and nothing of this request is written (409 STAGE_CONFLICT).
+      const contact = await updateCrmRecordIf<StoredContact>(trx, {
+        model: CRM_MODELS.contact,
+        where: [{ field: "id", value: current.id }, ...crmScopeWhere(access)],
+        update,
+        guard: stageChanged ? { field: "lifecycleStage", expected: from } : undefined,
+        notFound: CRM_ERROR_CODES.CONTACT_NOT_FOUND,
+        conflict: CRM_ERROR_CODES.STAGE_CONFLICT,
+      });
+      const base = { scopeId: access.scopeId, contactId: contact.id, actorUserId };
+      const fields = changes.filter((field) => field !== "lifecycleStage");
+      if (fields.length > 0) {
+        await recordActivity(trx, access.options, {
+          ...base,
+          type: CRM_ACTIVITY_TYPES.contactUpdated,
+          properties: { fields },
+        });
+      }
+      if (ownerChanged) {
+        await recordActivity(trx, access.options, {
+          ...base,
+          type: CRM_ACTIVITY_TYPES.contactOwnerChanged,
+          properties: { from: ownerFrom, to: contact.ownerUserId ?? null },
+        });
+      }
+      if (companyChanged) {
+        await recordActivity(trx, access.options, {
+          ...base,
+          type: CRM_ACTIVITY_TYPES.contactCompanyChanged,
+          properties: { from: companyFrom, to: contact.companyId ?? null },
+        });
+      }
+      if (stageChanged && access.options.lifecycle.recordTransitions) {
+        await recordActivity(trx, access.options, {
+          ...base,
+          type: CRM_ACTIVITY_TYPES.lifecycleStageChanged,
+          properties: { model: "contact", from, to: data.lifecycleStage as string },
+        });
+      }
+      await writeAttributes(trx, access, contact.id, attributeWrite);
+      return attachRecordAttributes(access, "contact", contact, trx);
+    })
+    .catch((error: unknown) => {
+      if (attributeWrite && isWriteConflict(error)) throw attributeConflict();
+      throw error;
     });
-    const base = { scopeId: access.scopeId, contactId: contact.id, actorUserId };
-    const fields = changes.filter((field) => field !== "lifecycleStage");
-    if (fields.length > 0) {
-      await recordActivity(trx, access.options, {
-        ...base,
-        type: CRM_ACTIVITY_TYPES.contactUpdated,
-        properties: { fields },
-      });
-    }
-    if (ownerChanged) {
-      await recordActivity(trx, access.options, {
-        ...base,
-        type: CRM_ACTIVITY_TYPES.contactOwnerChanged,
-        properties: { from: ownerFrom, to: contact.ownerUserId ?? null },
-      });
-    }
-    if (companyChanged) {
-      await recordActivity(trx, access.options, {
-        ...base,
-        type: CRM_ACTIVITY_TYPES.contactCompanyChanged,
-        properties: { from: companyFrom, to: contact.companyId ?? null },
-      });
-    }
-    if (stageChanged && access.options.lifecycle.recordTransitions) {
-      await recordActivity(trx, access.options, {
-        ...base,
-        type: CRM_ACTIVITY_TYPES.lifecycleStageChanged,
-        properties: { model: "contact", from, to: data.lifecycleStage as string },
-      });
-    }
-    return contact;
-  });
 
   await emitCrmAccessEvent(access, "contact.updated", {
     contact: asEventContact(updated),
@@ -479,7 +519,9 @@ export async function linkContactUser(
     entity: crmEntityRef("contact", current),
     targetUserId: data.userId,
   });
-  if (current.linkedUserId === data.userId) return current;
+  if (current.linkedUserId === data.userId) {
+    return attachRecordAttributes(access, "contact", current);
+  }
   if (current.linkedUserId) {
     throw APIError.from("CONFLICT", CRM_ERROR_CODES.CONTACT_ALREADY_LINKED);
   }
@@ -501,7 +543,7 @@ export async function linkContactUser(
       properties: { userId: data.userId },
       actorUserId: actorOf(access),
     });
-    return contact;
+    return attachRecordAttributes(access, "contact", contact, trx);
   });
   await emitCrmAccessEvent(access, "contact.linked", {
     contact: asEventContact(linked),
@@ -530,7 +572,7 @@ export async function unlinkContactUser(
     targetUserId: null,
   });
   const previous = current.linkedUserId;
-  if (!previous) return current;
+  if (!previous) return attachRecordAttributes(access, "contact", current);
 
   const unlinked = await access.adapter.transaction(async (trx) => {
     // Compare-and-set: unlinking was authorized against the link to
@@ -544,7 +586,7 @@ export async function unlinkContactUser(
       properties: { userId: previous },
       actorUserId: actorOf(access),
     });
-    return contact;
+    return attachRecordAttributes(access, "contact", contact, trx);
   });
   await emitCrmAccessEvent(access, "contact.unlinked", {
     contact: asEventContact(unlinked),
@@ -587,4 +629,19 @@ export async function deleteContact(
     scopeId: contact.scopeId,
   });
   return { success: true };
+}
+
+/**
+ * Query model (ADR 0033): contacts matching a validated filter over standard
+ * fields and custom attributes, one page. Same authorization as
+ * `listContacts`: `contact:list` (with the policy's list constraint) and
+ * `contact:read` on every returned contact.
+ */
+export async function queryContacts(
+  access: CrmAccess,
+  input: CrmQueryInput,
+): Promise<CrmPage<StoredContact>> {
+  const page = await queryCrmRecords(access, "contact", input);
+  const items = page.items as StoredContact[];
+  return { ...page, items: await attachAttributes(access, "contact", items) };
 }

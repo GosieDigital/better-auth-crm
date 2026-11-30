@@ -1,3 +1,4 @@
+import type { CrmAttributesInput, CrmAttributesOf } from "../custom-attributes/types";
 /**
  * A CRM contact: a person the CRM tracks — a lead, customer, partner or any
  * other external person. A contact is **not** a Better Auth user: it needs
@@ -29,6 +30,8 @@ export interface CrmContactBase {
   linkedUserId?: string | null;
   /** CRM company the contact belongs to (0..1). Present when companies are enabled. */
   companyId?: string | null;
+  /** Custom attribute values (ADR 0033). Present when `customAttributes` is enabled. */
+  attributes?: CrmAttributesOf<"contact">;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -56,6 +59,8 @@ export type CreateContactInput<Stage extends string = never> = {
   ownerUserId?: string;
   linkedUserId?: string;
   companyId?: string;
+  /** Custom attribute values (`customAttributes: true`); `null` leaves one unset. */
+  attributes?: CrmAttributesInput<"contact">;
 } & StageField<Stage>;
 
 /**
@@ -73,6 +78,8 @@ export type UpdateContactInput<Stage extends string = never> = {
   ownerUserId?: string | null;
   /** Move to another company of the same scope, or `null` to detach. */
   companyId?: string | null;
+  /** Custom attribute values to set; `null` clears one. Keys not given are unchanged. */
+  attributes?: CrmAttributesInput<"contact">;
 } & StageField<Stage>;
 
 /** Query of `crmGetContact`: by CRM id or by the linked Better Auth user. */

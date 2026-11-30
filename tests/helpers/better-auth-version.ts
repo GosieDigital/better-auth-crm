@@ -34,4 +34,11 @@ const [major = 0, minor = 0] = installedBetterAuthVersion().split(".").map(Numbe
 export const betterAuthCapabilities = {
   /** Table-level (compound) indexes in plugin schemas: Better Auth ≥ 1.7. */
   tableIndexes: major > 1 || (major === 1 && minor >= 7),
+  /**
+   * Kysely-based adapters given a raw database handle (`node:sqlite`, a `pg`
+   * Pool, a `mysql2` pool) run `adapter.transaction()` in a real transaction
+   * automatically: Better Auth ≥ 1.7. On 1.6 only `{ db, type, transaction:
+   * true }` does (docs/architecture/better-auth-compatibility.md).
+   */
+  autoTransactions: major > 1 || (major === 1 && minor >= 7),
 };
