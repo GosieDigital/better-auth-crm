@@ -191,6 +191,14 @@ await authClient.crm.contact.unlinkUser({ contactId });
   is written and the result is `409 LINK_CONFLICT` (reload and retry), so a
   concurrent link is never overwritten and an unlink never clears a link to a
   user the policy was not asked about.
+- **One linked contact per user per scope holds under concurrency.** The
+  "not linked yet" check is repeated inside the write transaction and once
+  more after commit. A request that then finds another contact linked to the
+  same user undoes its own write (for `crmCreateContact`, the whole contact)
+  and returns `409 USER_ALREADY_LINKED`, with no event and no timeline entry.
+  Of two racing requests, the second to commit always backs off. Rarely both
+  do, and neither link remains: retry. Between commit and undo, a concurrent
+  reader can briefly see both links.
 - Only the contact row changes; the user is read for existence only.
 
 ### Delete

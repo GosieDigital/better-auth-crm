@@ -273,8 +273,10 @@ rules. The plugin performs no automatic migration or cleanup.
 
 - One scope per request. Cross-scope reporting needs one request per scope or
   trusted server code.
-- Uniqueness within a scope (one linked contact per user; tag slugs on Better
-  Auth 1.6) is check-then-insert.
+- Tag-slug uniqueness within a scope is check-then-insert on Better Auth 1.6
+  (a compound unique index enforces it on ≥ 1.7). One linked contact per user
+  per scope is also verified after commit, and the losing write is undone
+  ([contacts.md](contacts.md#link--unlink-a-better-auth-user)).
 - Scope membership of owners and linked users is checked at write time only.
   The in-transaction re-check catches membership removals that committed
   before it runs. It does not serialize removal with the CRM write on

@@ -25,6 +25,7 @@
 | Guides       | [getting-started.md](guides/getting-started.md)                           | Walkthrough of the main modules                                                  |
 |              | [releasing.md](guides/releasing.md)                                       | Manual release process and one-time repository setup                             |
 | Roadmap      | [mvp-completion-plan.md](roadmap/mvp-completion-plan.md)                  | MVP gap analysis and PR sequence to 0.1.0 (historical, completed)                |
+|              | [0.1.2-quality-plan.md](roadmap/0.1.2-quality-plan.md)                    | 0.1.2 audit findings, hypotheses and work packages                               |
 | Decisions    | [adr/](adr/README.md)                                                     | Architecture Decision Records                                                    |
 
 Status markers used throughout: ✅ implemented · 🧱 types/scaffold only · ⏳ planned · ❓ open question.
