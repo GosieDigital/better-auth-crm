@@ -185,13 +185,15 @@ jobs:
             sed 's/^/MongoDB: /' | tee -a "$GITHUB_STEP_SUMMARY"
       - run: pnpm test
       # Fails if the suite did not actually use the database (for example a
-      # lost CRM_TEST_ADAPTERS would silently fall back to SQLite).
+      # lost CRM_TEST_ADAPTERS would silently fall back to SQLite). A full run
+      # inserts about 9,000 documents and commits about 3,200 transactions.
       - name: Verify the suite ran on MongoDB with transactions
         run: |
-          inserts=$(docker exec crm-mongo mongosh --quiet --eval 'db.serverStatus().opcounters.insert')
-          commits=$(docker exec crm-mongo mongosh --quiet --eval 'db.serverStatus().transactions.totalCommitted')
+          # Number(): mongosh prints 64-bit counters as Long('…').
+          inserts=$(docker exec crm-mongo mongosh --quiet --eval 'Number(db.serverStatus().opcounters.insert)')
+          commits=$(docker exec crm-mongo mongosh --quiet --eval 'Number(db.serverStatus().transactions.totalCommitted)')
           echo "MongoDB inserts: $inserts, transactions committed: $commits" | tee -a "$GITHUB_STEP_SUMMARY"
-          [ "$inserts" -gt 10000 ] && [ "$commits" -gt 1000 ]
+          [ "$inserts" -gt 5000 ] && [ "$commits" -gt 1000 ]
       - name: MongoDB logs
         if: failure()
         run: docker logs crm-mongo 2>&1 | tail -100
