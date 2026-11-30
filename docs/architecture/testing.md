@@ -145,8 +145,8 @@ What the MySQL run found, and the MySQL behavior the CRM depends on, is in
 CI runs the full suite on **MongoDB 7** (official `mongo:7` image) in the job
 `MongoDB 7 (full test suite)`, as a single-node replica set: the CRM's writes
 use transactions, which a standalone `mongod` rejects. It fails unless the
-run inserted more than 10,000 documents and committed more than 1,000
-transactions.
+run inserted more than 5,000 documents and committed more than 1,000
+transactions (a full run: about 9,000 and 3,200).
 
 ```sh
 docker run --rm -d --name crm-mongo -p 27017:27017 mongo:7 --replSet rs0 --bind_ip_all \
