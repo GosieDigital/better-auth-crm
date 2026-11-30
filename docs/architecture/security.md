@@ -182,6 +182,9 @@ its rate limiter. Verified against Better Auth 1.7 and pinned by
 - **Server calls are not limited.** `auth.api.crm*()` called from your server
   code never passes the limiter. If you expose such calls through your own
   routes, rate-limit those routes yourself.
+- **Better Auth 1.6** checks the limit when a request arrives but counts it
+  when the response is sent, so requests in flight at the same time can
+  together exceed a limit. From 1.7 the decision is atomic per request.
 - **Storage.** The default `memory` store is per process. With several
   instances or serverless functions, use `rateLimit.storage: "database"` or
   `"secondary-storage"` so the limit is shared.

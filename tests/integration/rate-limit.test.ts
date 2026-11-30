@@ -44,10 +44,15 @@ async function setup(rateLimit: BetterAuthOptions["rateLimit"]) {
   return { ...instance, headers, request };
 }
 
-async function statuses(responses: Promise<Response>[]): Promise<number[]> {
+/**
+ * Sends the requests one after another, each after the previous response:
+ * Better Auth 1.6 counts a request when its response is sent, so requests in
+ * flight together are not limited by each other there (1.7 decides
+ * atomically when the request arrives).
+ */
+async function statuses(requests: (() => Promise<Response>)[]): Promise<number[]> {
   const settled: number[] = [];
-  // Sequential: each request must see the previous one counted.
-  for (const response of responses) settled.push((await response).status);
+  for (const request of requests) settled.push((await request()).status);
   return settled;
 }
 
@@ -57,7 +62,7 @@ describe("rate limiting of CRM endpoints", () => {
     const list = (ip: string) => t.request(ip, "/crm/contact/list");
 
     const ip = "203.0.113.10";
-    expect(await statuses([list(ip), list(ip), list(ip)])).toEqual([200, 200, 200]);
+    expect(await statuses([0, 1, 2].map(() => () => list(ip)))).toEqual([200, 200, 200]);
     const limited = await list(ip);
     expect(limited.status).toBe(429);
     expect(Number(limited.headers.get("X-Retry-After"))).toBeGreaterThan(0);
@@ -85,11 +90,11 @@ describe("rate limiting of CRM endpoints", () => {
       },
     });
     const ip = "203.0.113.20";
-    expect(await statuses([0, 1].map(() => t.request(ip, "/crm/contact/list")))).toEqual([
+    expect(await statuses([0, 1].map(() => () => t.request(ip, "/crm/contact/list")))).toEqual([
       200, 429,
     ]);
     // `false` exempts the path: 404 (no such contact), never 429.
-    const gets = [0, 1, 2].map(() => t.request(ip, "/crm/contact/get?contactId=missing"));
+    const gets = [0, 1, 2].map(() => () => t.request(ip, "/crm/contact/get?contactId=missing"));
     expect(await statuses(gets)).toEqual([404, 404, 404]);
   });
 
@@ -102,7 +107,7 @@ describe("rate limiting of CRM endpoints", () => {
     });
     const ip = "203.0.113.25";
     // `/crm/*` does not cover `/crm/contact/list`: the default (max 100) applies.
-    expect(await statuses([0, 1].map(() => t.request(ip, "/crm/contact/list")))).toEqual([
+    expect(await statuses([0, 1].map(() => () => t.request(ip, "/crm/contact/list")))).toEqual([
       200, 200,
     ]);
   });
@@ -119,7 +124,7 @@ describe("rate limiting of CRM endpoints", () => {
   it("is off unless enabled: Better Auth enables it by default in production only", async () => {
     const t = await setup({ window: 60, max: 1 });
     const ip = "203.0.113.30";
-    expect(await statuses([0, 1, 2].map(() => t.request(ip, "/crm/contact/list")))).toEqual([
+    expect(await statuses([0, 1, 2].map(() => () => t.request(ip, "/crm/contact/list")))).toEqual([
       200, 200, 200,
     ]);
   });
