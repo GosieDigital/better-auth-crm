@@ -145,16 +145,92 @@ describe("release workflow (.github/workflows/release.yml)", () => {
     const guard = publish.indexOf("run: node scripts/release-guard.mjs");
     expect(guard).toBeGreaterThan(-1);
     expect(guard).toBeLessThan(publish.indexOf("pnpm install"));
-    expect(guard).toBeLessThan(publish.indexOf("publish: pnpm release"));
+    expect(guard).toBeLessThan(publish.indexOf("publish-script: pnpm release"));
   });
 
-  it("exposes NPM_TOKEN and id-token only to the publish job", () => {
+  it("grants id-token only to the publish job, which alone has a publish script", () => {
     for (const name of ["check", "version"]) {
-      expect(job(name)).not.toContain("NPM_TOKEN");
       expect(job(name)).not.toContain("id-token");
-      expect(job(name)).not.toMatch(/\bpublish:/);
+      expect(job(name)).not.toMatch(/\bpublish(-script)?:/);
     }
-    expect(job("publish")).toContain("id-token: write");
+    expect(job("publish")).toMatch(
+      /\n {4}permissions:\n {6}contents: write[^\n]*\n {6}id-token: write[^\n]*\n {4}steps:/,
+    );
+  });
+
+  // npm trusted publishing (OIDC): no long-lived npm credential anywhere, so a
+  // missing trusted-publisher entry fails instead of falling back to a token.
+  it("uses no npm token: no NPM_TOKEN, NODE_AUTH_TOKEN or registry-url .npmrc", () => {
+    expect(workflow).not.toMatch(/NPM_TOKEN|NODE_AUTH_TOKEN|_authToken/);
+    expect(workflow).not.toMatch(/\n\s+registry-url:/);
+  });
+
+  it("installs an npm with trusted-publishing support (>= 11.5.1) before publishing", () => {
+    const publish = job("publish");
+    const install = publish.match(/npm install --global npm@(\d+)\.(\d+)\.(\d+)\n/);
+    expect(install, "pinned npm install").not.toBeNull();
+    const [major, minor, patch] = (install ?? []).slice(1).map(Number) as [number, number, number];
+    expect(major * 1e6 + minor * 1e3 + patch).toBeGreaterThanOrEqual(11 * 1e6 + 5 * 1e3 + 1);
+    expect(publish.indexOf("npm install --global npm@")).toBeLessThan(
+      publish.indexOf("publish-script: pnpm release"),
+    );
+  });
+
+  it("pins every action to a full commit SHA", () => {
+    const uses = [...workflow.matchAll(/uses: (\S+)/g)].map((m) => m[1]);
+    expect(uses.length).toBeGreaterThan(0);
+    for (const ref of uses) expect(ref).toMatch(/^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/);
+  });
+
+  // changesets/action v1 found published packages by parsing a "New tag:" line
+  // that Changesets CLI v3 no longer prints; 0.1.1 got no tag or release.
+  it("uses changesets/action v2 (CLI v3 output file), with v2 input names only", () => {
+    const v2 = "changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2";
+    expect(job("version")).toContain(`uses: ${v2}`);
+    expect(job("publish")).toContain(`uses: ${v2}`);
+    // Inputs of v2.1.2's action.yml; v1 names (publish, version, title, commit,
+    // createGithubReleases) make v2 fail, and a GITHUB_TOKEN env differing
+    // from `github-token` is rejected.
+    const v2Inputs = new Set([
+      "github-token",
+      "publish-script",
+      "version-script",
+      "commit-message",
+      "pr-title",
+      "pr-draft",
+      "pr-base-branch",
+      "create-github-releases",
+      "push-git-tags",
+      "push-with-git-cli",
+      "cwd",
+    ]);
+    for (const name of ["version", "publish"]) {
+      const block = job(name);
+      const step = block.slice(block.indexOf("changesets/action@"));
+      const withBlock = step.slice(step.indexOf("with:\n") + 6).split(/\n {6}(?:- |\S)/)[0] ?? "";
+      const keys = [...withBlock.matchAll(/^ {10}([\w-]+):/gm)].map((m) => m[1]);
+      expect(keys.length).toBeGreaterThan(0);
+      for (const key of keys) expect(v2Inputs, `${name}: ${key}`).toContain(key);
+      expect(step.split(/\n {6}- /)[0]).not.toMatch(/\n {8}env:/);
+    }
+    expect(job("publish")).toContain("create-github-releases: true");
+    expect(job("publish")).toContain("push-git-tags: true");
+  });
+
+  it("verifies (and repairs) npm version, tag and release after publishing", () => {
+    const publish = job("publish");
+    const verify = publish.indexOf("run: node scripts/release-verify.mjs --repair");
+    expect(verify).toBeGreaterThan(publish.indexOf("publish-script: pnpm release"));
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: GitHub expression, not JS
+    expect(publish).toContain("if: ${{ !cancelled() && steps.changesets.outcome != 'skipped' }}");
+    expect(publish).toContain("id: changesets");
+  });
+
+  it("persists no git credentials in any checkout", () => {
+    const checkouts = workflow.split("uses: actions/checkout@").slice(1);
+    expect(checkouts).toHaveLength(3);
+    for (const c of checkouts)
+      expect(c.split(/\n {6}- /)[0]).toContain("persist-credentials: false");
   });
 
   it("never interpolates workflow inputs directly into shell scripts", () => {

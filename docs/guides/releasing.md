@@ -1,14 +1,16 @@
 # Releasing
 
 > Nothing is released automatically: both steps below are started by a
-> maintainer. Before the **first** publish, complete
-> [Before the first publish](#before-the-first-publish).
+> maintainer. Some setup can only be done by the repository and npm package
+> owner — see [Owner setup](#owner-setup).
 
-Releases use [Changesets](https://github.com/changesets/changesets). Every PR
+Releases use [Changesets](https://github.com/changesets/changesets) (CLI v3)
+and [`changesets/action`](https://github.com/changesets/action) v2. Every PR
 that changes the published package adds a changeset (`pnpm changeset`). The
 **Release** workflow (`.github/workflows/release.yml`) has no push trigger;
 run it from **Actions → Release → Run workflow**, or with
-`gh workflow run release.yml -f task=<task>`.
+`gh workflow run release.yml -f task=<task>`. Background:
+[ADR 0032](../adr/0032-release-automation-and-trusted-publishing.md).
 
 ## 1. Version — `task=version`
 
@@ -16,137 +18,196 @@ Dispatch it from `main` (on any other branch the job is skipped). Runs the
 full check, then turns the pending changesets into a
 **"chore: version packages"** pull request from `changeset-release/main`
 (`package.json` version, `CHANGELOG.md`, changesets removed). Running it again
-updates that PR. Nothing is published. Review and merge it like any other PR.
+updates that PR. Nothing is published. Review it and merge it once the
+required CI checks pass.
+
+Never merge a version PR generated from an older `main`: it sets the version
+without consuming the current changesets. If `main` moved, run `task=version`
+again (the required "up to date" check enforces this).
 
 ## 2. Publish — `task=publish`, `confirm=@gosiedigital/better-auth-crm`
 
-Publishes the version on `main` to npm (with provenance) and creates the git
-tag and GitHub release. It refuses to run:
+Dispatch from `main` after the version PR is merged, and approve the
+`npm-publish` deployment for the merged version commit. The publish job:
 
-- from any branch other than `main` (the job is skipped);
-- without typing the package name in `confirm`;
-- while changesets are still pending — the version PR is not merged yet;
-- unless `package.json` has a valid SemVer `version` other than the
-  unversioned `0.0.0` (or a `0.0.0-…` prerelease).
+1. **Refuses** to run from any branch but `main`, without the package name in
+   `confirm`, while changesets are pending, or unless `package.json` has a
+   valid SemVer version other than `0.0.0` (`scripts/release-guard.mjs`,
+   tested in `tests/unit/release-guard.test.ts`).
+2. **Publishes to npm** with `pnpm release` (`pnpm build && changeset
+   publish`), authenticated by **npm trusted publishing** (OIDC — no npm token
+   exists in the workflow) and with provenance. A version already on npm is
+   skipped, never published twice.
+3. **Creates the git tag `v<version>` and the GitHub release** — the release
+   notes are the version's `CHANGELOG.md` section. `changesets/action` learns
+   what was published from the `CHANGESETS_OUTPUT` file Changesets CLI v3
+   writes (`tests/unit/changesets-contract.test.ts`).
+4. **Verifies the release** (`scripts/release-verify.mjs --repair`, tested in
+   `tests/unit/release-verify.test.ts`). The job fails unless npm serves the
+   version, its npm provenance names this repository's `release.yml` on
+   `main`, the tag points at the commit that provenance names, and a published
+   GitHub release exists for the tag. If the tag or release is missing it
+   creates it — at the provenance commit, never at the run's HEAD. It never
+   publishes, moves a tag, or edits an existing release.
 
-The last two checks are `scripts/release-guard.mjs`, which fails closed: a
-missing `.changeset/` directory, a missing or unreadable `package.json`, or any
-unexpected error also stops the publish. It runs before dependencies are
-installed and is covered by `tests/unit/release-guard.test.ts`.
+The `if:` and guard steps stop honest mistakes; a dispatch runs the workflow
+file of the selected branch, so a branch could drop them. The security
+boundary is the `npm-publish` environment (main only, required reviewers) plus
+the npm trusted-publisher entry, which only accepts `release.yml` in that
+environment. Environment reviewers approve a **run**, not a diff: check that
+the run's commit is the merged version commit.
 
-The job runs in the `npm-publish` environment and waits for a reviewer's
-approval there.
+## Verify a release
 
-These checks live in the workflow file, and a dispatch runs the workflow file
-**of the selected branch** — someone with write access could dispatch a branch
-whose copy drops them. They prevent mistakes; the **environment** is the
-security boundary. That is why the environment settings below are required,
-not optional.
+The publish job's summary lists each check. To check by hand:
 
-The environment only admits `main`, so it is only as strong as `main` itself:
-anyone who can push to `main` directly can get their commit published after
-one approval. Protect `main` (step 2 below). Environment reviewers approve a
-**run**, not a diff — before approving, check that the run's commit is the
-merged Version Packages commit (or a reviewed commit after it).
+```sh
+npm view @gosiedigital/better-auth-crm@<version> version dist.attestations.provenance
+git ls-remote --tags origin v<version>          # must be the released commit
+gh release view v<version>                      # notes = CHANGELOG.md section
+```
 
-## Before the first publish
+The read-only form of the workflow's check:
+`GITHUB_REPOSITORY=GosieDigital/better-auth-crm node scripts/release-verify.mjs`
+(run in a checkout at the release commit; no token needed).
 
-The workflow cannot check these. Confirm each before the first
-`task=publish`:
+## Recover from a partial release
 
-1. **The repository is public.** `publishConfig.provenance` is `true`.
-   npm requires "a public `repository` that matches (case-sensitive) where
-   you are publishing with provenance from"; packages built in a private
-   repository are rejected at the registry and nothing is published. Make
-   the repository public, or decide to publish without provenance (remove
-   `provenance` from `package.json` and `id-token: write` from the publish
-   job); that is a supply-chain decision, not a workaround.
-2. **`repository.url` in `package.json` matches the repository exactly,
-   including case** (`GosieDigital/better-auth-crm`). It does.
-3. **The npm scope `@gosiedigital` is yours.** The package is published as
-   `@gosiedigital/better-auth-crm` (public). The scope exists on npm; confirm that it is your npm user
-   or organization, and that the account behind `NPM_TOKEN` may publish new
-   packages to it. A scope cannot be published to by anyone else's token.
-4. **The one-time setup below is done:** `main` protection, the
-   `npm-publish` environment with reviewers, `NPM_TOKEN` as an environment
-   secret, and PR creation for `task=version`.
+**npm has the version, but the tag or GitHub release is missing** (the 0.1.1
+case): re-run `task=publish` from `main`. Changesets skips the already
+published version, and the verification step creates the missing tag and/or
+release at the commit npm's provenance names. This works even if `main` has
+moved on, as long as `package.json` on `main` still has that version and no
+changesets are pending (the release guard refuses otherwise).
 
-Then:
+**The npm publish failed:** nothing was released. Fix the cause (usually
+authentication — see below) and re-run `task=publish`.
 
-1. Close any open "chore: version packages" PR that was generated before the
-   current `main` (its base is an older commit), then run `task=version` on
-   `main`. It force-pushes `changeset-release/main` from the current
-   changesets and opens a fresh version PR (it would otherwise update the
-   open one in place). Never merge a version PR generated from an older
-   `main`: it sets the version without consuming the current changesets, so
-   the next `task=version` would skip to the following minor.
-2. Review the PR: `package.json` is `0.1.0` and `CHANGELOG.md` describes the
-   release. Merge it once CI is green.
-3. Run `task=publish` with `confirm=@gosiedigital/better-auth-crm` and approve the
-   `npm-publish` deployment for the merged version commit.
-4. Check the result: `npm view @gosiedigital/better-auth-crm version` reports the new
-   version with provenance on npmjs.com, and the git tag and GitHub release
-   for it exist (Changesets tags a single-package repository `v0.1.0`).
+**The job fails with "Tag v… points at …":** a tag exists at a different
+commit than the published package. The workflow never moves tags. Find out
+how the tag was created; only if it is wrong, delete it
+(`git push origin :refs/tags/v<version>`) and re-run `task=publish`.
 
-## One-time repository setup (admins)
+**A draft release exists for the tag:** publish or delete the draft, then
+re-run `task=publish`.
 
-1. **Pull request creation for `task=version`** — either:
-   - add a `RELEASE_PR_TOKEN` secret: a GitHub App installation token or a
-     fine-grained token with _Contents_ and _Pull requests_ read/write on this
-     repository (recommended: CI then also runs on the version PR, which it
-     does not for PRs opened with the workflow's own token); or
-   - enable _Settings → Actions → General → Allow GitHub Actions to create and
-     approve pull requests_ (organization policy may override it).
+**`package.json` on `main` is already at a newer version:** create the old
+release by hand at the provenance commit
+(`npm view …@<version> dist.attestations`, then
+`gh release create v<version> --target <commit> --notes-file <section>`).
 
-   Without either, `task=version` pushes `changeset-release/main` but fails to
-   open the PR — the failure seen on `main` before this workflow was changed.
+A published npm version can never be overwritten; a broken release is fixed
+by publishing a new patch version (`npm deprecate` the broken one if needed).
 
-   `RELEASE_PR_TOKEN` is a repository secret, so — unlike `NPM_TOKEN` — any
-   workflow on any branch can read it. Keep it to _Contents_ and _Pull
-   requests_ on this repository only, with an expiry, owned by an identity
-   that is **not** an admin and is not on any bypass list of the `main`
-   protection (otherwise it could push to `main` directly). It never grants
-   publishing.
+## Owner setup
 
-2. **Protect `main` (required)** — a branch protection rule or ruleset that
-   requires a pull request with at least one approving review, blocks force
-   pushes and deletion, and requires the CI status checks. Do not allow
-   bypass for the `RELEASE_PR_TOKEN` identity or for GitHub Actions.
-3. **Environment (required)** — create `npm-publish` (_Settings →
-   Environments_) with:
-   - _Required reviewers_, with _Prevent self-review_ enabled when at least
-     two maintainers can approve (otherwise the only maintainer cannot
-     release);
-   - _Allow administrators to bypass configured protection rules_ **off**;
-   - _Deployment branches and tags_ → _Selected branches and tags_ → the
-     branch `main` only (no tag rules, no wildcards).
-4. **npm credentials (required)** — add `NPM_TOKEN` as an `npm-publish`
-   **environment** secret. Never as a repository or organization secret: those
-   are readable by a workflow dispatched from any branch. Use a granular npm
-   token with read and write access and an expiry. A token cannot be limited
-   to a package that does not exist yet: for the first publish, limit it to
-   the `@gosiedigital` scope; afterwards, replace it with one limited to
-   `@gosiedigital/better-auth-crm`.
+These settings cannot be made or checked from the repository.
 
-   npm trusted publishing (OIDC, no token) is not wired up or tested in this
-   workflow: it needs a newer npm than Node 22 bundles and a trusted-publisher
-   entry on npmjs.com. Treat it as a follow-up change, not a drop-in
-   alternative.
+### npm trusted publishing (package owner, on npmjs.com)
+
+Trusted publishing replaces the npm token: npm accepts a short-lived OIDC
+token that GitHub issues to this workflow only. It needs npm ≥ 11.5.1 (the job
+installs it; pnpm hands the tarball to that npm), a GitHub-hosted runner, a
+public repository and `id-token: write` (the publish job has it).
+
+1. **npmjs.com → `@gosiedigital/better-auth-crm` → Settings → Trusted
+   publishing → GitHub Actions**, all fields case-sensitive:
+   - Organization or user: `GosieDigital`
+   - Repository: `better-auth-crm`
+   - Workflow filename: `release.yml`
+   - Environment name: `npm-publish`
+2. Publish the next release with `task=publish`. npm's documentation says a
+   new trusted-publisher entry expires unless it completes its first publish
+   within 2 days, so add it shortly before releasing. Until it exists, publishing fails with
+   `ENEEDAUTH`/`E404` and nothing is published.
+3. **After that publish succeeded**, and only then:
+   - delete the `NPM_TOKEN` secret from the `npm-publish` environment (the
+     workflow no longer reads it);
+   - revoke that token on npmjs.com (**Access Tokens**);
+   - set **Settings → Publishing access → Require two-factor authentication
+     and disallow tokens**. Trusted publishing keeps working; tokens can no
+     longer publish.
+
+**Emergency token fallback** (only if trusted publishing is unavailable):
+create a granular token on npmjs.com with _Read and write_ on **only**
+`@gosiedigital/better-auth-crm`, the shortest practical expiry, and _bypass
+2FA_ (required for non-interactive publishing). Store it only as the
+`npm-publish` **environment** secret `NPM_TOKEN`, and add `registry-url:
+https://registry.npmjs.org` to `setup-node` and
+`env: NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}` to the changesets step of the
+publish job, in a reviewed PR. Revert that PR and revoke the token afterwards.
+Rotate by creating the new token, replacing the secret, then revoking the old
+one.
+
+### `main` branch ruleset (repository admin)
+
+`main` is protected by the repository ruleset **`main`** (Settings → Rules →
+Rulesets; there is no classic branch protection). It requires a pull request
+with one approval, blocks force pushes and deletion, and has no bypass list.
+Its **Require status checks to pass** rule must list these checks, with
+_Require branches to be up to date before merging_ on and the source set to
+**GitHub Actions**:
+
+```text
+Lint, typecheck, test, build (Node 22)
+Lint, typecheck, test, build (Node 24)
+PostgreSQL 16 (full test suite)
+MySQL 8.4 (full test suite)
+Better Auth 1.6.0
+Better Auth release-1.6
+Better Auth 1.7.0
+Better Auth latest
+```
+
+These are the CI jobs that run on every pull request
+(`tests/unit/required-checks.test.ts` keeps this list in sync with `ci.yml`).
+`Better Auth beta` is informational (`continue-on-error`) and must **not** be
+required. The Release workflow pushes only tags and the
+`changeset-release/main` branch, so the ruleset does not block releasing.
+
+Keep the bypass list empty — in particular, no bypass for the
+`RELEASE_PR_TOKEN` identity or GitHub Actions. With a single maintainer, one
+required approval means nobody can merge (authors cannot approve their own
+PRs); lower it to 0 rather than adding a bypass, and keep the status checks.
+
+### `npm-publish` environment (repository admin)
+
+Settings → Environments → `npm-publish`:
+
+- _Required reviewers_, with _Prevent self-review_ when at least two
+  maintainers can approve;
+- _Allow administrators to bypass configured protection rules_ **off**;
+- _Deployment branches and tags_ → _Selected branches and tags_ → `main`
+  only.
+
+### Version PR creation (repository admin)
+
+Either add a `RELEASE_PR_TOKEN` repository secret — a GitHub App token or a
+fine-grained token with _Contents_ and _Pull requests_ read/write on this
+repository only, with an expiry (recommended: CI then runs on the version PR,
+which the required checks need) — or enable _Settings → Actions → General →
+Allow GitHub Actions to create and approve pull requests_. A PR opened with the
+workflow's own token gets no CI run, so it cannot satisfy the required checks
+until someone pushes to it. `RELEASE_PR_TOKEN` is readable by any workflow on
+any branch: give it to an identity that is not an admin and has no ruleset
+bypass. It never grants publishing.
 
 ## Permissions
 
-The workflow defaults to no token permissions and never runs on push, so
-merging to `main` (including the Version Packages PR) starts nothing. The
-check job is read-only;
-only the version job can push and open PRs, and only the publish job can push
-tags, create releases and request an OIDC token (`id-token: write`, for
-provenance). The version job has no `publish` command at all.
+The workflow defaults to no token permissions and never runs on push. The
+check job is read-only. Only the version job can push (the
+`changeset-release/main` branch) and open PRs; it has no publish script. Only
+the publish job can create tags and releases (`contents: write`) and request
+an OIDC token (`id-token: write`, for npm trusted publishing and provenance).
+No checkout persists git credentials; `changesets/action` and the
+verification step use the job token explicitly.
 
 ## Known limitations
 
-- Third-party actions (`changesets/action`, `pnpm/action-setup`, …) are
-  pinned to major-version tags, not commit SHAs. `changesets/action` runs with
-  `NPM_TOKEN` and `contents: write`; pinning it to a reviewed SHA is a
-  recommended follow-up.
-- None of the GitHub settings above can be verified from the repository; an
-  admin has to confirm them before the first `task=publish`.
+- Trusted publishing is configured in the workflow but proven only by the first
+  real publish after the owner adds the npm trusted-publisher entry.
+- Third-party actions are pinned to commit SHAs (with the version in a
+  comment) and are not updated automatically; bump them deliberately.
+- The 0.1.1 GitHub release was created by hand with GitHub's generated notes,
+  not the `CHANGELOG.md` entry; the verification step reports this as a
+  warning only.

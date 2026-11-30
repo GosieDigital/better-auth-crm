@@ -6,17 +6,24 @@ name: Release
 #   task=version  Opens or updates the "Version Packages" pull request from the
 #                 pending changesets (Changesets' standard flow). Nothing is
 #                 published. Merge that PR like any other after review.
-#   task=publish  Publishes the version on `main` to npm. Refuses while
+#   task=publish  Publishes the version on `main` to npm, then creates the git
+#                 tag and GitHub release and verifies all three. Refuses while
 #                 changesets are still pending (the version PR is not merged
 #                 yet), requires typing the package name, and runs in the
 #                 `npm-publish` environment — add required reviewers there.
+#                 Re-running it after a partial release completes the missing
+#                 tag/release without publishing anything again.
 #
 # See docs/guides/releasing.md for the one-time repository setup.
 #
 # The `if:` and guard steps below only stop honest mistakes: a dispatch runs
 # the workflow file of the selected branch, so a branch could drop them. The
 # security boundary for publishing is the `npm-publish` environment (main-only
-# deployment branches, required reviewers, NPM_TOKEN stored there only).
+# deployment branches, required reviewers) plus the npm trusted-publisher
+# entry, which only accepts this workflow file in that environment.
+#
+# Actions are pinned to commit SHAs (the publish job can mint an npm OIDC
+# token); the comment names the release each SHA belongs to.
 
 on:
   workflow_dispatch:
@@ -45,11 +52,11 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
@@ -67,31 +74,33 @@ jobs:
       contents: write # push the changeset-release/main branch
       pull-requests: write # open or update the PR
     steps:
-      # Credentials are persisted on purpose: changesets/action pushes the
-      # release branch with them. Using the same token as for the PR makes the
-      # push trigger CI too when RELEASE_PR_TOKEN is configured. This job runs
-      # no test code, only `changeset version`.
-      - uses: actions/checkout@v4
+      # No persisted credentials: changesets/action pushes the release branch
+      # with its `github-token` input. Using the same token as for the PR makes
+      # the push trigger CI too when RELEASE_PR_TOKEN is configured. This job
+      # runs no test code, only `changeset version`.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          token: ${{ secrets.RELEASE_PR_TOKEN || github.token }}
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # No `publish` input: this job can only version, never publish.
-      - uses: changesets/action@v1
+      # No `publish-script` input: this job can only version, never publish.
+      - uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:
-          version: pnpm version-packages
-          title: "chore: version packages"
-          commit: "chore: version packages"
-        env:
+          version-script: pnpm version-packages
+          pr-title: "chore: version packages"
+          commit-message: "chore: version packages"
+          # Git CLI push, as before v2 (the GitHub API push is v2's default).
+          push-with-git-cli: true
           # A GitHub App / fine-grained token lets the PR be created even when
           # "Allow GitHub Actions to create and approve pull requests" is off,
           # and makes CI run on the PR (PRs opened with GITHUB_TOKEN do not
-          # trigger workflows). Falls back to the workflow token.
-          GITHUB_TOKEN: ${{ secrets.RELEASE_PR_TOKEN || github.token }}
+          # trigger workflows). Falls back to the workflow token. v2 reads the
+          # token from this input only, never from a GITHUB_TOKEN variable.
+          github-token: ${{ secrets.RELEASE_PR_TOKEN || github.token }}
 
   publish:
     name: Publish to npm
@@ -102,7 +111,7 @@ jobs:
     environment: npm-publish
     permissions:
       contents: write # git tags and GitHub releases
-      id-token: write # npm provenance
+      id-token: write # npm trusted publishing (OIDC) and provenance
     steps:
       - name: Guard — main only, explicit confirmation
         env:
@@ -114,14 +123,26 @@ jobs:
           if [ "$CONFIRM" != "@gosiedigital/better-auth-crm" ]; then
             echo "::error::Type the package name in 'confirm' to publish."; exit 1
           fi
-      # Credentials persisted: changesets/action pushes the release git tags.
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      # No persisted credentials: changesets/action creates the tag and the
+      # release through the GitHub API with its `github-token` input.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      # No `registry-url`: npm authenticates with a short-lived OIDC token from
+      # the npm trusted publisher. No npm token exists in this workflow, so a
+      # missing or mismatched trusted-publisher entry fails the publish
+      # (ENEEDAUTH) instead of falling back to a long-lived credential.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
-          registry-url: https://registry.npmjs.org
+      # Trusted publishing needs npm >= 11.5.1; Node 22 bundles npm 10. pnpm
+      # hands the packed tarball to this npm for the actual publish.
+      - name: Install npm with trusted-publishing support
+        run: |
+          npm install --global npm@11.21.3
+          npm --version
       # Fails closed: refuses pending changesets, a missing .changeset/, and a
       # missing, invalid or 0.0.0 version. Node built-ins only, so it runs
       # before any dependency is installed. Tested in
@@ -129,11 +150,26 @@ jobs:
       - name: Guard — no pending changesets, valid non-0.0.0 version
         run: node scripts/release-guard.mjs
       - run: pnpm install --frozen-lockfile
-      - uses: changesets/action@v1
+      # changesets/action v2 reads the tags Changesets CLI v3 creates from the
+      # CHANGESETS_OUTPUT file (v1 parsed a "New tag:" line that CLI v3 no
+      # longer prints, so 0.1.1 got no tag or release). A version already on
+      # npm is skipped, never published twice.
+      - id: changesets
+        uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:
-          publish: pnpm release
-          createGithubReleases: true
+          publish-script: pnpm release
+          create-github-releases: true
+          push-git-tags: true
+          github-token: ${{ github.token }}
+      # The release is only done when npm, the tag and the GitHub release all
+      # agree. changesets/action merely warns when a tag push fails, and a
+      # re-run after a partial release creates nothing, so this step verifies
+      # and creates only what is missing — at the commit npm's provenance
+      # names, never moving a tag or publishing. Runs even when the publish
+      # step failed, to report (and complete) what did get released. Tested in
+      # tests/unit/release-verify.test.ts.
+      - name: Verify npm version, git tag and GitHub release
+        if: ${{ !cancelled() && steps.changesets.outcome != 'skipped' }}
+        run: node scripts/release-verify.mjs --repair
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
