@@ -45,14 +45,15 @@ function filterSchemaOfDepth(depth: number): z.ZodType<CrmQueryFilter> {
 
 export const queryFilterSchema = filterSchemaOfDepth(CRM_QUERY_LIMITS.maxDepth);
 
+/** `sortBy` of a query; which fields can sort is checked by the engine. */
+export const querySortSchema = z.object({
+  field: z.string().min(1).max(100),
+  direction: z.enum(["asc", "desc"]).optional(),
+});
+
 export const queryInputSchema = z.object({
   filter: queryFilterSchema.optional(),
-  sortBy: z
-    .object({
-      field: z.string().min(1).max(100),
-      direction: z.enum(["asc", "desc"]).optional(),
-    })
-    .optional(),
+  sortBy: querySortSchema.optional(),
   limit: paginationLimitSchema.optional(),
   cursor: z.string().min(1).max(CRM_PAGINATION.maxCursorLength).optional(),
 }) as unknown as z.ZodType<CrmQueryInput, CrmQueryInput>;

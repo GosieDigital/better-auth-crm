@@ -113,11 +113,14 @@ export type {
   ListNotesInput,
   UpdateNoteInput,
 } from "../modules/notes/types";
+export type { CrmSegmentMembersPage } from "../modules/segments/endpoints";
 export type {
+  CreateSegmentInput,
   CrmSegment,
-  CrmSegmentCondition,
-  CrmSegmentFilter,
-  CrmSegmentOperator,
+  CrmSegmentEntity,
+  ListSegmentMembersInput,
+  ListSegmentsInput,
+  UpdateSegmentInput,
 } from "../modules/segments/types";
 export type {
   CreateTagInput,

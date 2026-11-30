@@ -4,6 +4,7 @@ import type { CrmContact } from "../modules/contacts/types";
 import type { CrmAttributeDefinition } from "../modules/custom-attributes/types";
 import type { CrmDeal } from "../modules/deals/types";
 import type { CrmNote } from "../modules/notes/types";
+import type { CrmSegment } from "../modules/segments/types";
 import type { CrmTag, CrmTaggableType } from "../modules/tags/types";
 import type { CrmLogger } from "./access";
 import type {
@@ -45,7 +46,8 @@ export type LifecycleStageChangedEvent<M> = {
  * `activity.tracked`, `note.created`, `note.updated`, `note.deleted`,
  * `tag.created`, `tag.updated`, `tag.deleted`, `tag.assigned`,
  * `tag.unassigned`, `attribute.created`, `attribute.updated`,
- * `attribute.deleted` and `lifecycle.stageChanged` (contacts, companies and
+ * `attribute.deleted`, `segment.created`, `segment.updated`,
+ * `segment.deleted` and `lifecycle.stageChanged` (contacts, companies and
  * deals) — every event in this map is emitted by some endpoint. Events of
  * planned capabilities are added together with the code that emits them, so
  * a handler can never be registered for an event that cannot fire. Payloads stay
@@ -118,6 +120,12 @@ export interface CrmEventMap<M = LifecycleModelsInput> {
   "attribute.updated": { attribute: CrmAttributeDefinition; changes: string[] };
   /** Only ids: the definition and all its values no longer exist; records are untouched. */
   "attribute.deleted": { attributeId: string; scopeId: string };
+  /** A segment (saved filter) was created (ADR 0033). */
+  "segment.created": { segment: CrmSegment };
+  /** `changes` lists the changed fields (`name`, `description`, `filter`). */
+  "segment.updated": { segment: CrmSegment; changes: string[] };
+  /** Only ids: the segment no longer exists; records are untouched. */
+  "segment.deleted": { segmentId: string; scopeId: string };
 }
 
 export type CrmEventName = keyof CrmEventMap;
@@ -178,6 +186,9 @@ export const CRM_EVENT_SOURCES = {
   "attribute.created": ["customAttributes"],
   "attribute.updated": ["customAttributes"],
   "attribute.deleted": ["customAttributes"],
+  "segment.created": ["segments"],
+  "segment.updated": ["segments"],
+  "segment.deleted": ["segments"],
 } as const satisfies Record<CrmEventName, CrmEventSource>;
 
 /**

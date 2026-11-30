@@ -24,6 +24,7 @@ export const CRM_MODELS = {
   activityRecordTag: "crmActivityRecordTag",
   attributeDefinition: "crmAttributeDefinition",
   attributeValue: "crmAttributeValue",
+  segment: "crmSegment",
 } as const;
 
 export type CrmModelName = (typeof CRM_MODELS)[keyof typeof CRM_MODELS];

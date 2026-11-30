@@ -14,7 +14,8 @@ export type CrmEntityType =
   | "activity"
   | "note"
   | "tag"
-  | "attribute";
+  | "attribute"
+  | "segment";
 
 /**
  * A specific CRM record targeted by an action, as loaded from the database
