@@ -97,7 +97,12 @@ export interface CrmOptions<M = LifecycleModelsInput> {
    * contacts, companies or deals. @default false
    */
   customAttributes?: boolean;
-  /** **Planned — not yet available.** Enabling it throws. */
+  /**
+   * Segments (ADR 0033): saved query-model filters over contacts, companies
+   * or deals (`crmCreateSegment` … and `crmListSegmentMembers`). Pass a
+   * literal `true` so the endpoints appear in `auth.api`'s type. Requires
+   * contacts, companies or deals. @default false
+   */
   segments?: boolean;
 
   lifecycle?: CrmLifecycleOptions<M>;

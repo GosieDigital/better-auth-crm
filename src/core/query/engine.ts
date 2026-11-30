@@ -500,6 +500,25 @@ function usesAttributes(filter: CrmQueryFilter | undefined): boolean {
 }
 
 /**
+ * Validates a filter for `entity` against the configuration and the scope's
+ * custom attributes, as a query would, without running it. Throws
+ * `400 INVALID_QUERY`. Used to check stored filters (segments) on write.
+ */
+export async function validateCrmFilter(
+  access: CrmAccess,
+  entity: CrmQueryEntity,
+  filter: CrmQueryFilter,
+): Promise<void> {
+  const fields = crmQueryFields(access.options, entity);
+  let attributes: Map<string, CrmAttributeDefinition> | null = null;
+  if (usesAttributes(filter) && access.options.modules.customAttributes) {
+    const definitions = await loadAttributeDefinitions(access.adapter, access, entity);
+    attributes = new Map(definitions.map((definition) => [definition.key, definition]));
+  }
+  resolveFilter(filter, fields, attributes);
+}
+
+/**
  * Runs a query over the records of `entity` in the access's scope and returns
  * one page, newest first unless `sortBy` says otherwise. Authorization is that
  * of the entity's list endpoint; see the module comment for the rest.

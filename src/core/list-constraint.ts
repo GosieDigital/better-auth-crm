@@ -68,6 +68,7 @@ export const CRM_LIST_CONSTRAINT_FIELDS: {
   ],
   tag: [{ field: "id" }],
   attribute: [{ field: "id" }, { field: "entityType" }],
+  segment: [{ field: "id" }, { field: "entityType" }, { field: "createdByUserId" }],
 };
 
 /** Result of interpreting a policy's answer to a list action. */

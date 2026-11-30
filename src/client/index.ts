@@ -15,6 +15,7 @@ export interface CrmClientModules {
   tags?: boolean;
   notes?: boolean;
   customAttributes?: boolean;
+  segments?: boolean;
 }
 
 /**
@@ -33,7 +34,8 @@ export interface CrmClientModules {
  * `authClient.crm.company.*`, `{ activities: true }` exposes
  * `authClient.crm.activity.*`, `{ tags: true }` exposes `authClient.crm.tag.*`
  * `{ notes: true }` exposes `authClient.crm.note.*` and
- * `{ customAttributes: true }` exposes `authClient.crm.attribute.*`.
+ * `{ customAttributes: true }` exposes `authClient.crm.attribute.*` and
+ * `{ segments: true }` exposes `authClient.crm.segment.*`.
  */
 export const crmClient = <
   M extends LifecycleModelsInput = EmptyObject,
@@ -48,7 +50,8 @@ export const crmClient = <
       T["activities"] extends true ? true : false,
       T["tags"] extends true ? true : false,
       T["notes"] extends true ? true : false,
-      T["customAttributes"] extends true ? true : false
+      T["customAttributes"] extends true ? true : false,
+      T["segments"] extends true ? true : false
     >,
     $ERROR_CODES: CRM_ERROR_CODES,
   } satisfies BetterAuthClientPlugin;

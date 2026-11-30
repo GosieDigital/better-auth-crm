@@ -77,6 +77,11 @@ export const CRM_ERROR_CODES = defineCrmErrorCodes({
   ATTRIBUTES_DISABLED: "Custom attributes are not enabled for this record type",
   ATTRIBUTE_CONFLICT: "The record's attributes changed concurrently; reload the record and retry",
   INVALID_QUERY: "The query is invalid",
+  SEGMENT_NOT_FOUND: "Segment not found",
+  INVALID_SEGMENT: "Segments are not available for this record type",
+  SEGMENT_INVALID:
+    "The segment's saved filter no longer matches the record type's fields or custom attributes; update it",
+  SEGMENT_LIMIT_REACHED: "The maximum number of segments in this scope is reached",
   QUERY_TOO_BROAD:
     "The query matches too many records in one of its conditions; narrow it with more specific conditions",
 });

@@ -1,7 +1,7 @@
 # 0033. Custom attributes, query model and segments
 
-- **Status:** Accepted (custom attributes and the query model implemented in
-  0.1.2; segments follow in their own PR on this design)
+- **Status:** Accepted (custom attributes, the query model and segments
+  implemented in 0.1.2)
 - **Date:** 2026-11-30
 - **Supersedes:** the leaning of [ADR 0008](0008-custom-attribute-storage.md)
   (option C first). The options table of ADR 0008 remains the analysis.

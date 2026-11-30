@@ -1,41 +1,56 @@
+import type { CrmQueryFilter, CrmQuerySort } from "../../core/query/types";
+
 /**
- * DRAFT types for segmentation. A segment is a named, serializable filter over
- * contacts or companies. The filter AST mirrors Better Auth adapter `where`
- * clauses (same operators, AND/OR connector) so it compiles down to them
- * directly and only uses operators every adapter can express.
- * Not implemented — subject to change.
+ * Segments (ADR 0033): named, saved query-model filters over one record type,
+ * evaluated server-side whenever their members are read. Membership is never
+ * cached, so it always reflects the current records, attributes and policy.
  */
-export type CrmSegmentOperator =
-  | "eq"
-  | "ne"
-  | "lt"
-  | "lte"
-  | "gt"
-  | "gte"
-  | "in"
-  | "not_in"
-  | "contains"
-  | "starts_with"
-  | "ends_with";
 
-export interface CrmSegmentCondition {
-  field: string;
-  operator: CrmSegmentOperator;
-  value: string | number | boolean | Date | readonly (string | number)[];
-}
+/** Record types a segment can select. */
+export const CRM_SEGMENT_ENTITIES = ["contact", "company", "deal"] as const;
 
-export interface CrmSegmentFilter {
-  /** Logical combination of the conditions. Nested groups are out of scope for v1. */
-  connector: "AND" | "OR";
-  conditions: readonly CrmSegmentCondition[];
-}
+export type CrmSegmentEntity = (typeof CRM_SEGMENT_ENTITIES)[number];
 
+/** A stored segment. `entityType` never changes. */
 export interface CrmSegment {
   id: string;
+  scopeId: string;
+  entityType: CrmSegmentEntity;
   name: string;
-  slug: string;
-  entity: "contact" | "company";
-  filter: CrmSegmentFilter;
+  description: string | null;
+  /** The saved filter, in the query model's language (`crmQueryContacts` …). */
+  filter: CrmQueryFilter;
+  /** Better Auth user who created the segment; `null` once that user is deleted. */
+  createdByUserId: string | null;
   createdAt: Date;
   updatedAt: Date;
+}
+
+export interface CreateSegmentInput {
+  entityType: CrmSegmentEntity;
+  name: string;
+  description?: string;
+  filter: CrmQueryFilter;
+}
+
+export interface UpdateSegmentInput {
+  segmentId: string;
+  name?: string;
+  /** `null` clears the description. */
+  description?: string | null;
+  filter?: CrmQueryFilter;
+}
+
+export interface ListSegmentsInput {
+  entityType?: CrmSegmentEntity;
+  limit?: number | string;
+  cursor?: string;
+}
+
+/** Body of `crmListSegmentMembers`: the segment, and the query's sort and page. */
+export interface ListSegmentMembersInput {
+  segmentId: string;
+  sortBy?: CrmQuerySort;
+  limit?: number;
+  cursor?: string;
 }

@@ -33,6 +33,8 @@ export {
 } from "./modules/custom-attributes/validation";
 export { CRM_DEAL_AMOUNT_MAX } from "./modules/deals/validation";
 export { NOTE_MAX_LENGTH } from "./modules/notes/validation";
+export { CRM_SEGMENT_ENTITIES } from "./modules/segments/types";
+export { CRM_SEGMENT_LIMITS } from "./modules/segments/validation";
 export { CRM_TAGGABLE_TYPES } from "./modules/tags/types";
 export { crmTagSlug, normalizeCrmTagName } from "./modules/tags/validation";
 export { crmAccessControl, crmStatements } from "./permissions/statements";
