@@ -578,7 +578,9 @@ export async function writeAttributes(
 /**
  * Concurrent transactions writing the same record on MongoDB fail with a
  * write conflict instead of waiting for the row lock (see `writeAttributes`).
- * Callers turn it into `409 ATTRIBUTE_CONFLICT` (retry).
+ * The transaction is normally retried (observed with MongoDB 7: both writes
+ * succeed, one value remains); a conflict that survives the retries reaches
+ * the caller, which turns it into `409 ATTRIBUTE_CONFLICT` (retry).
  */
 export function isWriteConflict(error: unknown): boolean {
   if (typeof error !== "object" || error === null) return false;

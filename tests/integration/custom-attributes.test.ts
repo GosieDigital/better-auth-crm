@@ -631,8 +631,8 @@ describe.each(getTestKinds())("custom attributes on %s", (kind) => {
           }),
         ),
       );
-      // MongoDB fails the losing transaction with a write conflict (409);
-      // SQL databases serialize the two writes on the contact row.
+      // SQL databases serialize on the contact row; MongoDB retries the
+      // conflicting transaction. A conflict that survives retries is a 409.
       for (const result of results) {
         if (result.status === "rejected") {
           expect(result.reason).toMatchObject({

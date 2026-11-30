@@ -137,8 +137,11 @@ database, and the server validates every value against them.
   MySQL that row lock serializes concurrent writes to the same record. SQLite
   serializes writers anyway. Concurrent updates therefore never leave
   duplicate values. This is verified on SQLite, PostgreSQL 16 and MySQL 8.4.
-- On **MongoDB** the losing transaction fails with a write conflict, which
-  the CRM reports as `409 ATTRIBUTE_CONFLICT` (retry).
+- On **MongoDB** the two transactions conflict on the record document. In
+  the race test (MongoDB 7, replica set) both requests succeeded and exactly
+  one value remained, as the transaction was retried. If MongoDB still
+  reports the write conflict after its retries, the CRM answers
+  `409 ATTRIBUTE_CONFLICT` (retry); the tests did not observe that case.
 - The memory adapter has no transaction isolation; concurrent writes there
   can duplicate values.
 - **Uniqueness of keys** is checked in the write transaction, and enforced

@@ -96,8 +96,10 @@ the requirement. Runtime-defined attributes therefore use option B.
   same transaction (`updatedAt`). On PostgreSQL and MySQL that row lock
   serializes concurrent writes to one record's attributes, so the
   delete-then-insert of a value cannot duplicate rows. SQLite serializes
-  writers. On MongoDB the second transaction fails with a write conflict,
-  which is mapped to `409 ATTRIBUTE_CONFLICT` (retry).
+  writers. On MongoDB the two transactions conflict on the record document.
+  The transaction is retried; observed: both writes succeed, one value
+  remains. A write conflict that survives the retries is mapped to
+  `409 ATTRIBUTE_CONFLICT` (retry).
 - **Authorization:**
   - Values follow the record: `<entity>:update` to write them, and whoever
     may read the record sees them. There is no per-attribute access control
