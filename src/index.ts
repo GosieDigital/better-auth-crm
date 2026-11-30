@@ -20,6 +20,7 @@ export {
   CRM_LIST_CONSTRAINT_FIELDS,
   CRM_LIST_CONSTRAINT_MAX_VALUES,
 } from "./core/list-constraint";
+export { CRM_QUERY_LIMITS, CRM_QUERY_OPERATORS } from "./core/query/types";
 export { CRM_MODELS } from "./core/schema";
 export { CRM_DEFAULT_SCOPE_ID, crmOrganizationScope } from "./core/scope";
 export { CRM_ACTIVITY_RECORD_TYPES, CRM_TASK_STATUSES } from "./modules/activities/types";

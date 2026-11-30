@@ -70,6 +70,7 @@ compilation alone does not count. The peer range is
 | **Timeline read API**: a contact's, company's or deal's timeline entries, newest first, with type filter and pagination (`crmListTimeline`)                                           | ✅ Implemented ([activities.md](docs/architecture/activities.md#timeline))               |
 | **Notes API**: notes on a contact, company or deal (one subject, author = caller); create, get, list a record's notes (newest first), update content, delete; removed with the record | ✅ Implemented ([notes.md](docs/architecture/notes.md))                                  |
 | **Custom attributes**: fields defined at runtime per scope (string, number, boolean, date, enum, multi-enum) on contacts, companies and deals; no migration per field                 | ✅ Implemented in 0.1.2 ([custom-attributes.md](docs/architecture/custom-attributes.md)) |
+| **Query model**: one validated filter language (`and` / `or`, 13 operators) over standard fields and custom attributes of contacts, companies and deals (`crmQueryContacts` …)        | ✅ Implemented in 0.1.2 ([query.md](docs/architecture/query.md))                         |
 | Segmentation                                                                                                                                                                          | ⏳ Planned (filter types drafted)                                                        |
 | Webhooks, automations, integrations                                                                                                                                                   | 💭 Future, outside the MVP                                                               |
 
@@ -412,7 +413,7 @@ See [docs/architecture/testing.md](docs/architecture/testing.md).
 4. **Deals, part 2**: get/list/update/delete, HTTP endpoints, contact/company linking. ✅
 5. **Activities** API ✅, **Tags** API ✅, server-side `track` ✅, timeline listing ✅, **Notes** API ✅.
 6. **0.1.0 release**: first npm release with the API and schema above ([ADR 0031](docs/adr/0031-0-1-0-release-baseline.md)). Better Auth 1.8.0 is admitted once it is released and tested.
-7. **Custom attributes** ✅ (0.1.2, [ADR 0033](docs/adr/0033-custom-attributes-query-model-and-segments.md)), then the **query model** and **segments**.
+7. **Custom attributes** ✅ (0.1.2, [ADR 0033](docs/adr/0033-custom-attributes-query-model-and-segments.md)), the **query model** ✅ (0.1.2), then **segments**.
 8. **Later**: webhooks/outbox, automations, import/export, integrations.
 
 How the MVP was scoped and completed: [docs/roadmap/mvp-completion-plan.md](docs/roadmap/mvp-completion-plan.md) (historical).

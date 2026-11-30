@@ -5,12 +5,14 @@ import { crmPath } from "../../core/endpoints";
 import type { ContactStageOf } from "../../core/lifecycle/types";
 import type { CrmPage } from "../../core/listing";
 import type { ResolvedCrmOptions } from "../../core/options";
+import { queryInputSchema } from "../../core/query/schema";
 import {
   createContact,
   deleteContact,
   getContact,
   linkContactUser,
   listContacts,
+  queryContacts,
   unlinkContactUser,
   updateContact,
 } from "./service";
@@ -92,6 +94,15 @@ export function createContactEndpoints<M>(options: ResolvedCrmOptions) {
       { method: "GET", query: listQuery, use: [sessionMiddleware] },
       async (ctx): Promise<CrmPage<Contact>> => {
         const page = await listContacts(await crmSessionAccess(ctx, options), ctx.query);
+        return page as CrmPage<Contact>;
+      },
+    ),
+    /** Query model (ADR 0033): a validated filter over fields and custom attributes. */
+    crmQueryContacts: createAuthEndpoint(
+      crmPath("/contact/query"),
+      { method: "POST", body: queryInputSchema, use: [sessionMiddleware] },
+      async (ctx): Promise<CrmPage<Contact>> => {
+        const page = await queryContacts(await crmSessionAccess(ctx, options), ctx.body);
         return page as CrmPage<Contact>;
       },
     ),

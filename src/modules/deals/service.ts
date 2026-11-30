@@ -21,6 +21,8 @@ import { getStage, type ResolvedLifecycleModel } from "../../core/lifecycle/conf
 import { checkTransition } from "../../core/lifecycle/transitions";
 import type { CrmPage } from "../../core/listing";
 import type { ResolvedCrmOptions } from "../../core/options";
+import { queryCrmRecords } from "../../core/query/engine";
+import type { CrmQueryInput } from "../../core/query/types";
 import { withExplicitNulls } from "../../core/record-shape";
 import { applyCrmDeleteActions } from "../../core/relationships";
 import { CRM_MODELS } from "../../core/schema";
@@ -642,4 +644,19 @@ export async function listContactDeals(
     throw new Error("listContactDeals: adapter returned a link of another contact");
   }
   return { items: page.items.map((item) => item.row), nextCursor: page.nextCursor };
+}
+
+/**
+ * Query model (ADR 0033): deals matching a validated filter over standard
+ * fields and custom attributes, one page. Same authorization as
+ * `listDeals`: `deal:list` (with the policy's list constraint) and
+ * `deal:read` on every returned deal.
+ */
+export async function queryDeals(
+  access: CrmAccess,
+  input: CrmQueryInput,
+): Promise<CrmPage<CrmDeal>> {
+  const page = await queryCrmRecords(access, "deal", input);
+  const items = page.items as CrmDeal[];
+  return { ...page, items: await attachAttributes(access, "deal", items) };
 }

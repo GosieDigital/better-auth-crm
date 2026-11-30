@@ -76,6 +76,9 @@ export const CRM_ERROR_CODES = defineCrmErrorCodes({
   INVALID_ATTRIBUTE_VALUE: "The value does not match the custom attribute's type or options",
   ATTRIBUTES_DISABLED: "Custom attributes are not enabled for this record type",
   ATTRIBUTE_CONFLICT: "The record's attributes changed concurrently; reload the record and retry",
+  INVALID_QUERY: "The query is invalid",
+  QUERY_TOO_BROAD:
+    "The query matches too many records in one of its conditions; narrow it with more specific conditions",
 });
 
 export type CrmErrorCode = keyof typeof CRM_ERROR_CODES;
