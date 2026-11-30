@@ -17,6 +17,7 @@ import {
   getTestAdapters,
   getTestKinds,
 } from "../helpers/test-instance";
+import { createCrmWorld } from "../helpers/world";
 
 const TENANT_HEADER = "x-tenant-id";
 
@@ -1317,10 +1318,14 @@ describe("deal relationship writes under concurrent deletion", () => {
     ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.INVALID_REFERENCE.code } });
     await expect(db.count({ model: CRM_MODELS.dealContact })).resolves.toBe(0);
   });
+});
 
+describe.each(getTestKinds())("deal contact links under concurrent deal deletion on %s", (kind) => {
   // Regression: only the contact was re-checked, so a deal deleted after it
   // was loaded got an orphaned link and timeline entry where foreign keys are
-  // not enforced (MySQL, memory) and a raw database error (500) elsewhere.
+  // not enforced (MySQL, the memory adapter) and a raw database error (500)
+  // elsewhere. This covers a deal deleted before the in-transaction re-check;
+  // a delete committing after it remains a race (roadmap P-14).
   it("rejects a link to a deal deleted after it was loaded, writing nothing", async () => {
     const race: { db?: DBAdapter; victim?: string } = {};
     const authorize: CrmAuthorize = async ({ action }) => {
@@ -1331,11 +1336,11 @@ describe("deal relationship writes under concurrent deletion", () => {
       }
       return true;
     };
-    const { auth, db, signInWithTestUser } = await createCrmTestInstance(getDefaultTestAdapter(), {
-      plugins: [crm({ deals: true, activities: true, lifecycle, authorize })],
-    });
-    race.db = db as unknown as DBAdapter;
-    const { headers } = await signInWithTestUser();
+    const config = { deals: true, activities: true, lifecycle, authorize } as const;
+    const typed = () => betterAuth({ plugins: [crm(config)] }); // type carrier
+    const { auth, db, signUp } = await createCrmWorld<ReturnType<typeof typed>>(kind, crm(config));
+    race.db = db;
+    const { headers } = await signUp("ops@example.com");
     const deal = await auth.api.crmCreateDeal({
       body: { name: "Doomed", pipeline: "deal" },
       headers,

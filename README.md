@@ -143,7 +143,7 @@ for the full design and its known limitations.
 
 Deals are a first-class entity. A deal has a pipeline, a stage, a status
 derived from the stage outcome (`open`/`won`/`lost`), an amount in integer
-minor units with a currency, an expected close date, an owner and a
+minor units (at most `CRM_DEAL_AMOUNT_MAX`) with a currency, an expected close date, an owner and a
 description. A deal can optionally belong to one company and relate to any
 number of contacts. Notes, tags, timeline entries and activities attach to deals, as they do to
 contacts and companies. Every deal endpoint is an HTTP endpoint

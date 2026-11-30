@@ -1,5 +1,5 @@
+import { betterAuth } from "better-auth";
 import { organization } from "better-auth/plugins";
-import type { DBAdapter } from "better-auth/types";
 import { describe, expect, it, vi } from "vitest";
 import {
   CRM_ACTIVITY_TYPES,
@@ -13,7 +13,9 @@ import {
   createCrmTestInstance,
   getDefaultTestAdapter,
   getTestAdapters,
+  getTestKinds,
 } from "../helpers/test-instance";
+import { createCrmWorld } from "../helpers/world";
 
 const STAFF_EMAIL = "staff@example.com";
 const REP_EMAIL = "rep@example.com";
@@ -1083,7 +1085,7 @@ describe("contacts API configuration", () => {
  * compare-and-set. Deterministic interleaving: the competing write runs inside
  * the policy call, after the contact was loaded and before the write.
  */
-describe("contact link compare-and-set", () => {
+describe.each(getTestKinds())("contact link compare-and-set on %s", (kind) => {
   async function racing() {
     const race: { during?: (() => Promise<unknown>) | undefined } = {};
     const authorize: CrmAuthorize = async ({ action }) => {
@@ -1095,15 +1097,16 @@ describe("contact link compare-and-set", () => {
       return true;
     };
     const events = { "contact.linked": vi.fn(), "contact.unlinked": vi.fn() };
-    const instance = await createCrmTestInstance(getDefaultTestAdapter(), {
-      plugins: [crm({ activities: true, authorize, events })],
-    });
-    const db = instance.db as unknown as DBAdapter;
-    const { headers, user } = await instance.signInWithTestUser();
-    const other = await db.create<Record<string, unknown>, { id: string }>({
-      model: "user",
-      data: { name: "Other", email: "other@example.com", emailVerified: false },
-    });
+    // The memory adapter has no foreign keys and (on Better Auth 1.6.0)
+    // matches `eq null` strictly: the guard must hold there too.
+    const typed = () => betterAuth({ plugins: [crm({ activities: true })] }); // type carrier
+    const instance = await createCrmWorld<ReturnType<typeof typed>>(
+      kind,
+      crm({ activities: true, authorize, events }),
+    );
+    const { db } = instance;
+    const { headers, id: me } = await instance.signUp("ops@example.com");
+    const { id: other } = await instance.signUp("other@example.com");
     const contact = await instance.auth.api.crmCreateContact({
       body: { firstName: "Raced" },
       headers,
@@ -1127,8 +1130,8 @@ describe("contact link compare-and-set", () => {
       ...instance,
       db,
       headers,
-      me: user.id,
-      other: other.id,
+      me,
+      other,
       contact,
       race,
       events,
