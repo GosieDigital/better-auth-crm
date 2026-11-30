@@ -63,7 +63,7 @@ src/
 │   ├── notes/
 │   ├── tags/              tags (crmTag) + assignments to contacts, companies, deals, activities
 │   ├── custom-attributes/ Custom attribute definitions and values (ADR 0033)
-│   └── segments/          Planned: draft types only
+│   └── segments/          Saved query-model filters (ADR 0033)
 ├── permissions/           Access-control statements and authorize policy
 ├── validation/            Shared Zod primitives (ids, pagination)
 ├── types/index.ts         Public type barrel

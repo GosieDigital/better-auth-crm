@@ -20,6 +20,8 @@ import { type CrmEventMap, emitCrmAccessEvent } from "../../core/events";
 import type { ResolvedLifecycleModel } from "../../core/lifecycle/configuration";
 import { checkTransition } from "../../core/lifecycle/transitions";
 import type { CrmPage } from "../../core/listing";
+import { queryCrmRecords } from "../../core/query/engine";
+import type { CrmQueryInput } from "../../core/query/types";
 import { withExplicitNulls } from "../../core/record-shape";
 import { applyCrmDeleteActions } from "../../core/relationships";
 import { CRM_MODELS } from "../../core/schema";
@@ -627,4 +629,19 @@ export async function deleteContact(
     scopeId: contact.scopeId,
   });
   return { success: true };
+}
+
+/**
+ * Query model (ADR 0033): contacts matching a validated filter over standard
+ * fields and custom attributes, one page. Same authorization as
+ * `listContacts`: `contact:list` (with the policy's list constraint) and
+ * `contact:read` on every returned contact.
+ */
+export async function queryContacts(
+  access: CrmAccess,
+  input: CrmQueryInput,
+): Promise<CrmPage<StoredContact>> {
+  const page = await queryCrmRecords(access, "contact", input);
+  const items = page.items as StoredContact[];
+  return { ...page, items: await attachAttributes(access, "contact", items) };
 }

@@ -17,6 +17,8 @@ import { type CrmEventMap, emitCrmAccessEvent } from "../../core/events";
 import type { ResolvedLifecycleModel } from "../../core/lifecycle/configuration";
 import { checkTransition } from "../../core/lifecycle/transitions";
 import type { CrmPage } from "../../core/listing";
+import { queryCrmRecords } from "../../core/query/engine";
+import type { CrmQueryInput } from "../../core/query/types";
 import { withExplicitNulls } from "../../core/record-shape";
 import { applyCrmDeleteActions } from "../../core/relationships";
 import { CRM_MODELS } from "../../core/schema";
@@ -359,4 +361,19 @@ export async function deleteCompany(
     scopeId: company.scopeId,
   });
   return { success: true };
+}
+
+/**
+ * Query model (ADR 0033): companys matching a validated filter over standard
+ * fields and custom attributes, one page. Same authorization as
+ * `listCompanies`: `company:list` (with the policy's list constraint) and
+ * `company:read` on every returned company.
+ */
+export async function queryCompanies(
+  access: CrmAccess,
+  input: CrmQueryInput,
+): Promise<CrmPage<StoredCompany>> {
+  const page = await queryCrmRecords(access, "company", input);
+  const items = page.items as StoredCompany[];
+  return { ...page, items: await attachAttributes(access, "company", items) };
 }

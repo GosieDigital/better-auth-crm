@@ -12,6 +12,8 @@
 |              | [activities.md](architecture/activities.md)                               | Activities API: calls, meetings, emails, tasks; task status; history on delete   |
 |              | [notes.md](architecture/notes.md)                                         | Notes API: one subject per note, author, permissions, deletion                   |
 |              | [custom-attributes.md](architecture/custom-attributes.md)                 | Custom attributes: runtime-defined fields, values, limits, adapters              |
+|              | [query.md](architecture/query.md)                                         | Query model: filters, operators, null semantics, limits, execution               |
+|              | [segments.md](architecture/segments.md)                                   | Segments: saved filters, live membership, stale filters, authorization           |
 |              | [tags.md](architecture/tags.md)                                           | Tags API: scope-shared tags, name uniqueness, assignments, permissions           |
 |              | [better-auth-compatibility.md](architecture/better-auth-compatibility.md) | Supported and tested Better Auth versions, API differences, peer range           |
 |              | [data-model.md](architecture/data-model.md)                               | Conceptual and current physical model                                            |

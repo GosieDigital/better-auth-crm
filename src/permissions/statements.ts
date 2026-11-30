@@ -38,7 +38,8 @@ import { createAccessControl } from "better-auth/plugins/access";
  * `CrmListConstraint` for `<entity>:list` (ADR 0025).
  * `attribute:*` governs custom attribute **definitions** (ADR 0033); attribute
  * values follow their record (`<entity>:update` to write, readable wherever
- * the record is).
+ * the record is). `segment:*` governs saved filters (ADR 0033); reading a
+ * segment's members also needs the record type's `list` and `read`.
  */
 export const crmStatements = {
   contact: ["read", "list", "create", "update", "delete", "assign", "link"],
@@ -48,6 +49,7 @@ export const crmStatements = {
   note: ["read", "list", "create", "update", "delete"],
   tag: ["read", "list", "create", "update", "delete", "assign"],
   attribute: ["read", "list", "create", "update", "delete"],
+  segment: ["read", "list", "create", "update", "delete"],
 } as const;
 
 export type CrmStatements = typeof crmStatements;
