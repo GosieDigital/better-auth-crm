@@ -7,6 +7,7 @@ import {
   paginationSchema,
   storedDate,
 } from "../../validation/primitives";
+import { attributesInputSchema } from "../custom-attributes/validation";
 
 export const dealNameSchema = z.string().trim().min(1).max(200);
 /**
@@ -52,6 +53,7 @@ const dealFields = {
   description: dealDescriptionSchema.optional(),
   ownerUserId: idSchema.optional(),
   companyId: idSchema.optional(),
+  attributes: attributesInputSchema.optional(),
 };
 
 function requirePipelines(lifecycle: ResolvedLifecycle): [string, ...string[]] {
@@ -101,6 +103,7 @@ export const updateDealInputSchema = z.object({
   description: dealDescriptionSchema.nullable().optional(),
   ownerUserId: idSchema.nullable().optional(),
   companyId: idSchema.nullable().optional(),
+  attributes: attributesInputSchema.optional(),
 });
 
 export const getDealInputSchema = z.object({ dealId: idSchema });

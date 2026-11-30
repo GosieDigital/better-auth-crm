@@ -3,6 +3,7 @@ import type { DBAdapter, Session, User, Where } from "better-auth/types";
 import type { CrmActivityRecord } from "../modules/activities/types";
 import type { CrmCompanyBase } from "../modules/companies/types";
 import type { CrmContactBase } from "../modules/contacts/types";
+import type { CrmAttributeDefinition } from "../modules/custom-attributes/types";
 import type { CrmDealBase } from "../modules/deals/types";
 import type { CrmNote } from "../modules/notes/types";
 import type { CrmTag } from "../modules/tags/types";
@@ -174,6 +175,7 @@ export interface CrmEntityRecords {
   activity: CrmActivityRecord;
   note: CrmNote;
   tag: CrmTag;
+  attribute: CrmAttributeDefinition;
 }
 
 const ENTITY: {
@@ -197,6 +199,11 @@ const ENTITY: {
   },
   note: { model: CRM_MODELS.note, module: "notes", notFound: CRM_ERROR_CODES.NOTE_NOT_FOUND },
   tag: { model: CRM_MODELS.tag, module: "tags", notFound: CRM_ERROR_CODES.TAG_NOT_FOUND },
+  attribute: {
+    model: CRM_MODELS.attributeDefinition,
+    module: "customAttributes",
+    notFound: CRM_ERROR_CODES.ATTRIBUTE_NOT_FOUND,
+  },
 };
 
 type ActionTarget = Pick<CrmAuthorizeContext, "action" | "entity" | "targetUserId">;

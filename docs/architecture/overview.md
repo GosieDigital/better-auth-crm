@@ -62,7 +62,7 @@ src/
 │   ├── activities/        timeline (crmActivity) + activity records API (crmActivityRecord)
 │   ├── notes/
 │   ├── tags/              tags (crmTag) + assignments to contacts, companies, deals, activities
-│   ├── custom-attributes/ Planned: draft types only
+│   ├── custom-attributes/ Custom attribute definitions and values (ADR 0033)
 │   └── segments/          Planned: draft types only
 ├── permissions/           Access-control statements and authorize policy
 ├── validation/            Shared Zod primitives (ids, pagination)

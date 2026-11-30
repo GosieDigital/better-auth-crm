@@ -24,6 +24,15 @@ import type { ResolvedCrmOptions } from "../../core/options";
 import { withExplicitNulls } from "../../core/record-shape";
 import { applyCrmDeleteActions } from "../../core/relationships";
 import { CRM_MODELS } from "../../core/schema";
+import {
+  attachAttributes,
+  attachRecordAttributes,
+  attributeConflict,
+  diffAttributeWrite,
+  isWriteConflict,
+  prepareAttributeWrite,
+  writeAttributes,
+} from "../custom-attributes/service";
 import type { CrmDeal, CrmDealContact, DealStatus } from "./types";
 
 /**
@@ -54,6 +63,7 @@ export interface CreateDealData {
   description?: string;
   ownerUserId?: string;
   companyId?: string;
+  attributes?: Readonly<Record<string, unknown>> | undefined;
 }
 
 export interface MoveDealStageData {
@@ -71,6 +81,7 @@ export interface UpdateDealData {
   description?: string | null | undefined;
   ownerUserId?: string | null | undefined;
   companyId?: string | null | undefined;
+  attributes?: Readonly<Record<string, unknown>> | undefined;
 }
 
 export interface ListDealsData {
@@ -160,6 +171,9 @@ export async function createDeal(access: CrmAccess, data: CreateDealData): Promi
     });
   }
 
+  const attributes = await prepareAttributeWrite(access, "deal", data.attributes);
+  const { attributes: _attributes, ...fields } = data;
+
   const deal = await access.adapter.transaction(async (trx) => {
     // Re-check references inside the write (concurrent deletes).
     if (data.ownerUserId !== undefined)
@@ -170,7 +184,7 @@ export async function createDeal(access: CrmAccess, data: CreateDealData): Promi
     const created = await trx.create<Record<string, unknown>, CrmDeal>({
       model: CRM_MODELS.deal,
       data: withExplicitNulls(access.options, CRM_MODELS.deal, {
-        ...data,
+        ...fields,
         scopeId: access.scopeId,
         pipeline,
         stage,
@@ -185,7 +199,9 @@ export async function createDeal(access: CrmAccess, data: CreateDealData): Promi
       properties: { pipeline, stage },
       actorUserId: actorOf(access),
     });
-    return created;
+    // After the row: its creation is what serializes attribute writes.
+    await writeAttributes(trx, access, created.id, attributes);
+    return attachRecordAttributes(access, "deal", created, trx);
   });
 
   await emitDealEvents(access, deal, null, true);
@@ -194,11 +210,12 @@ export async function createDeal(access: CrmAccess, data: CreateDealData): Promi
 
 /** By id within the scope. Missing, out-of-scope and denied → `DEAL_NOT_FOUND`. */
 export async function getDeal(access: CrmAccess, data: { dealId: string }): Promise<CrmDeal> {
-  return (await findCrmRecord(access, {
+  const deal = (await findCrmRecord(access, {
     type: "deal",
     id: data.dealId,
     action: "deal:read",
   })) as CrmDeal;
+  return attachRecordAttributes(access, "deal", deal);
 }
 
 /**
@@ -219,7 +236,7 @@ export async function listDeals(access: CrmAccess, data: ListDealsData): Promise
   if (data.createdBefore) {
     ranges.push({ field: "createdAt", operator: "lt", value: data.createdBefore });
   }
-  return findCrmScopedPage<"deal", CrmDeal>(access, grant, {
+  const page = await findCrmScopedPage<"deal", CrmDeal>(access, grant, {
     filters: {
       pipeline: data.pipeline,
       stage: data.stage,
@@ -232,6 +249,7 @@ export async function listDeals(access: CrmAccess, data: ListDealsData): Promise
     limit: data.limit,
     cursor: data.cursor,
   });
+  return { ...page, items: await attachAttributes(access, "deal", page.items) };
 }
 
 /**
@@ -276,46 +294,60 @@ export async function updateDeal(access: CrmAccess, data: UpdateDealData): Promi
     update.companyId = data.companyId;
   }
 
-  const changes = Object.keys(update);
-  if (changes.length === 0) return current; // idempotent no-op
+  // Attributes (see contacts/service.ts › updateContact).
+  const prepared = await prepareAttributeWrite(access, "deal", data.attributes);
+  const stored = prepared
+    ? ((await attachRecordAttributes(access, "deal", current)).attributes ?? {})
+    : {};
+  const { write: attributeWrite, changes: attributeChanges } = diffAttributeWrite(prepared, stored);
+
+  const changes = [...Object.keys(update), ...attributeChanges];
+  if (changes.length === 0) return attachRecordAttributes(access, "deal", current); // no-op
+  if (Object.keys(update).length === 0) update.updatedAt = new Date(); // row lock
 
   const actorUserId = actorOf(access);
-  const updated = await access.adapter.transaction(async (trx) => {
-    // Re-check newly referenced records inside the write (concurrent deletes).
-    if (ownerChanged && data.ownerUserId) {
-      await assertCrmScopeUser(access, { userId: data.ownerUserId, reference: "owner" }, trx);
-    }
-    if (companyChanged && data.companyId) {
-      await assertCrmRecordInScope(trx, access, { type: "company", id: data.companyId });
-    }
-    const deal = await trx.update<CrmDeal>({
-      model: CRM_MODELS.deal,
-      where: [{ field: "id", value: current.id }, ...crmScopeWhere(access)],
-      update,
-    });
-    if (!deal) throw APIError.from("NOT_FOUND", CRM_ERROR_CODES.DEAL_NOT_FOUND);
-    const base = { scopeId: access.scopeId, dealId: deal.id, actorUserId };
-    await recordActivity(trx, access.options, {
-      ...base,
-      type: CRM_ACTIVITY_TYPES.dealUpdated,
-      properties: { fields: changes },
-    });
-    if (ownerChanged) {
+  const updated = await access.adapter
+    .transaction(async (trx) => {
+      // Re-check newly referenced records inside the write (concurrent deletes).
+      if (ownerChanged && data.ownerUserId) {
+        await assertCrmScopeUser(access, { userId: data.ownerUserId, reference: "owner" }, trx);
+      }
+      if (companyChanged && data.companyId) {
+        await assertCrmRecordInScope(trx, access, { type: "company", id: data.companyId });
+      }
+      const deal = await trx.update<CrmDeal>({
+        model: CRM_MODELS.deal,
+        where: [{ field: "id", value: current.id }, ...crmScopeWhere(access)],
+        update,
+      });
+      if (!deal) throw APIError.from("NOT_FOUND", CRM_ERROR_CODES.DEAL_NOT_FOUND);
+      const base = { scopeId: access.scopeId, dealId: deal.id, actorUserId };
       await recordActivity(trx, access.options, {
         ...base,
-        type: CRM_ACTIVITY_TYPES.dealOwnerChanged,
-        properties: { from: ownerFrom, to: deal.ownerUserId ?? null },
+        type: CRM_ACTIVITY_TYPES.dealUpdated,
+        properties: { fields: changes },
       });
-    }
-    if (companyChanged) {
-      await recordActivity(trx, access.options, {
-        ...base,
-        type: CRM_ACTIVITY_TYPES.dealCompanyChanged,
-        properties: { from: companyFrom, to: deal.companyId ?? null },
-      });
-    }
-    return deal;
-  });
+      if (ownerChanged) {
+        await recordActivity(trx, access.options, {
+          ...base,
+          type: CRM_ACTIVITY_TYPES.dealOwnerChanged,
+          properties: { from: ownerFrom, to: deal.ownerUserId ?? null },
+        });
+      }
+      if (companyChanged) {
+        await recordActivity(trx, access.options, {
+          ...base,
+          type: CRM_ACTIVITY_TYPES.dealCompanyChanged,
+          properties: { from: companyFrom, to: deal.companyId ?? null },
+        });
+      }
+      await writeAttributes(trx, access, deal.id, attributeWrite);
+      return attachRecordAttributes(access, "deal", deal, trx);
+    })
+    .catch((error: unknown) => {
+      if (attributeWrite && isWriteConflict(error)) throw attributeConflict();
+      throw error;
+    });
 
   await emitCrmAccessEvent(access, "deal.updated", { deal: updated, changes });
   return updated;
@@ -334,7 +366,7 @@ export async function moveDealStage(access: CrmAccess, data: MoveDealStageData):
 
   const check = checkTransition(model, current.stage, data.stage);
   if (!check.allowed) {
-    if (check.reason === "same_stage") return current; // idempotent no-op
+    if (check.reason === "same_stage") return attachRecordAttributes(access, "deal", current);
     if (check.reason === "unknown_stage") {
       throw APIError.from("BAD_REQUEST", CRM_ERROR_CODES.INVALID_STAGE);
     }
@@ -397,7 +429,7 @@ export async function moveDealStage(access: CrmAccess, data: MoveDealStageData):
         actorUserId: actorOf(access),
       });
     }
-    return deal;
+    return attachRecordAttributes(access, "deal", deal, trx);
   });
 
   await emitDealEvents(access, updated, from, false);

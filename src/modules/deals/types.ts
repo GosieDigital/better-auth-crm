@@ -5,6 +5,7 @@ import type {
   StageOf,
   UnionToIntersectionHelper,
 } from "../../core/lifecycle/types";
+import type { CrmAttributesInput, CrmAttributesOf } from "../custom-attributes/types";
 
 /** Derived from the current stage's `outcome`: no outcome → `open`. */
 export type DealStatus = "open" | "won" | "lost";
@@ -27,6 +28,8 @@ export interface CrmDealBase {
   ownerUserId?: string | null;
   /** Optional company; present only when the companies module is enabled. */
   companyId?: string | null;
+  /** Custom attribute values (ADR 0033). Present when `customAttributes` is enabled. */
+  attributes?: CrmAttributesOf<"deal">;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -62,6 +65,8 @@ type CreateDealFields = {
   ownerUserId?: string;
   /** Company of the same scope; needs `company:read`. Requires `companies: true`. */
   companyId?: string;
+  /** Custom attribute values (`customAttributes: true`); `null` leaves one unset. */
+  attributes?: CrmAttributesInput<"deal">;
 };
 
 type IsUnion<T> = [T] extends [UnionToIntersectionHelper<T>] ? false : true;
@@ -104,6 +109,8 @@ export type UpdateDealInput = {
   ownerUserId?: string | null;
   /** Move to another company of the same scope (`company:read`), or `null` to detach. */
   companyId?: string | null;
+  /** Custom attribute values to set; `null` clears one. Keys not given are unchanged. */
+  attributes?: CrmAttributesInput<"deal">;
 };
 
 /** Query of `crmListDeals`. Dates accept `Date` or ISO 8601 strings. */

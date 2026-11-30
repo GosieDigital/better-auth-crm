@@ -36,6 +36,9 @@ import { createAccessControl } from "better-auth/plugins/access";
  * contact's deals needs `contact:read` and `deal:list`. A list never returns
  * a record whose `<entity>:read` is denied: restrict lists by returning a
  * `CrmListConstraint` for `<entity>:list` (ADR 0025).
+ * `attribute:*` governs custom attribute **definitions** (ADR 0033); attribute
+ * values follow their record (`<entity>:update` to write, readable wherever
+ * the record is).
  */
 export const crmStatements = {
   contact: ["read", "list", "create", "update", "delete", "assign", "link"],
@@ -44,6 +47,7 @@ export const crmStatements = {
   activity: ["read", "list", "create", "update", "delete", "assign"],
   note: ["read", "list", "create", "update", "delete"],
   tag: ["read", "list", "create", "update", "delete", "assign"],
+  attribute: ["read", "list", "create", "update", "delete"],
 } as const;
 
 export type CrmStatements = typeof crmStatements;

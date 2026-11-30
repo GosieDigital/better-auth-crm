@@ -23,7 +23,7 @@ describe("crm plugin registration", () => {
   });
 
   it("still validates the configuration", () => {
-    expect(() => crm({ customAttributes: true })).toThrow(CrmConfigurationError);
+    expect(() => crm({ segments: true })).toThrow(CrmConfigurationError);
   });
 });
 

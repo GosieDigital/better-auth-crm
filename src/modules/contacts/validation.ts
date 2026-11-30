@@ -7,6 +7,7 @@ import {
   paginationSchema,
   phoneSchema,
 } from "../../validation/primitives";
+import { attributesInputSchema } from "../custom-attributes/validation";
 
 export { dateInputSchema };
 
@@ -51,6 +52,7 @@ export function createContactInputSchema(lifecycle: ResolvedLifecycleModel | und
       ownerUserId: idSchema.optional(),
       linkedUserId: idSchema.optional(),
       companyId: idSchema.optional(),
+      attributes: attributesInputSchema.optional(),
       ...stageField(lifecycle),
     })
     .refine(hasContactIdentifier, {
@@ -69,6 +71,7 @@ export function updateContactInputSchema(lifecycle: ResolvedLifecycleModel | und
     description: contactDescriptionSchema.nullable().optional(),
     ownerUserId: idSchema.nullable().optional(),
     companyId: idSchema.nullable().optional(),
+    attributes: attributesInputSchema.optional(),
     ...stageField(lifecycle),
   });
 }

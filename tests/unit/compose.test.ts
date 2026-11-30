@@ -11,7 +11,7 @@ const schemaFor = (options: CrmOptions) => buildCrmSchema(resolveCrmOptions(opti
 const pipeline = { lifecycle: { models: { deal: { stages: ["open", "won"] } } } } as const;
 
 describe("module selection", () => {
-  it.each(["customAttributes", "segments"] as const)("rejects the planned %s module", (id) => {
+  it.each(["segments"] as const)("rejects the planned %s module", (id) => {
     expect(() => assertValidModuleSelection(resolveCrmOptions({ [id]: true }))).toThrow(
       CrmConfigurationError,
     );

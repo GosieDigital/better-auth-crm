@@ -1,6 +1,7 @@
 import type { CrmActivity, CrmActivityRecord } from "../modules/activities/types";
 import type { CrmCompany } from "../modules/companies/types";
 import type { CrmContact } from "../modules/contacts/types";
+import type { CrmAttributeDefinition } from "../modules/custom-attributes/types";
 import type { CrmDeal } from "../modules/deals/types";
 import type { CrmNote } from "../modules/notes/types";
 import type { CrmTag, CrmTaggableType } from "../modules/tags/types";
@@ -43,7 +44,8 @@ export type LifecycleStageChangedEvent<M> = {
  * `activity.created`, `activity.updated`, `activity.deleted`,
  * `activity.tracked`, `note.created`, `note.updated`, `note.deleted`,
  * `tag.created`, `tag.updated`, `tag.deleted`, `tag.assigned`,
- * `tag.unassigned` and `lifecycle.stageChanged` (contacts, companies and
+ * `tag.unassigned`, `attribute.created`, `attribute.updated`,
+ * `attribute.deleted` and `lifecycle.stageChanged` (contacts, companies and
  * deals) — every event in this map is emitted by some endpoint. Events of
  * planned capabilities are added together with the code that emits them, so
  * a handler can never be registered for an event that cannot fire. Payloads stay
@@ -110,6 +112,12 @@ export interface CrmEventMap<M = LifecycleModelsInput> {
   "tag.assigned": { tag: CrmTag; entityType: CrmTaggableType; entityId: string };
   /** A tag was removed from a record. Not emitted when a delete removes assignments. */
   "tag.unassigned": { tag: CrmTag; entityType: CrmTaggableType; entityId: string };
+  /** A custom attribute definition was created (ADR 0033). */
+  "attribute.created": { attribute: CrmAttributeDefinition };
+  /** `changes` lists the changed definition fields (`label`, `options`). */
+  "attribute.updated": { attribute: CrmAttributeDefinition; changes: string[] };
+  /** Only ids: the definition and all its values no longer exist; records are untouched. */
+  "attribute.deleted": { attributeId: string; scopeId: string };
 }
 
 export type CrmEventName = keyof CrmEventMap;
@@ -167,6 +175,9 @@ export const CRM_EVENT_SOURCES = {
   "tag.deleted": ["tags"],
   "tag.assigned": ["tags"],
   "tag.unassigned": ["tags"],
+  "attribute.created": ["customAttributes"],
+  "attribute.updated": ["customAttributes"],
+  "attribute.deleted": ["customAttributes"],
 } as const satisfies Record<CrmEventName, CrmEventSource>;
 
 /**

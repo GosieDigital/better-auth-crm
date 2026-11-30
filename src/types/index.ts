@@ -74,9 +74,16 @@ export type {
   UpdateContactInput,
 } from "../modules/contacts/types";
 export type {
+  CreateAttributeInput,
   CrmAttributeDefinition,
   CrmAttributeEntity,
+  CrmAttributeRegistry,
+  CrmAttributesInput,
+  CrmAttributesOf,
   CrmAttributeType,
+  CrmAttributeValue,
+  ListAttributesInput,
+  UpdateAttributeInput,
 } from "../modules/custom-attributes/types";
 export type {
   CreateDealInput,

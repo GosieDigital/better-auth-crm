@@ -67,6 +67,7 @@ export const CRM_LIST_CONSTRAINT_FIELDS: {
     { field: "dealId", module: "deals" },
   ],
   tag: [{ field: "id" }],
+  attribute: [{ field: "id" }, { field: "entityType" }],
 };
 
 /** Result of interpreting a policy's answer to a list action. */
