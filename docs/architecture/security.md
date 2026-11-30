@@ -37,8 +37,8 @@
    and delete or edit them **before** deleting the contact. Tags are shared
    by everyone in the scope with `tag:read`; their names are labels, not a
    place for personal data. Deleting a record removes its tag assignments.
-6. **Rate limiting.** CRM endpoints will declare `rateLimit` rules through the
-   plugin's `rateLimit` field ⏳.
+6. **Rate limiting.** CRM endpoints use Better Auth's rate limiter. The CRM
+   declares no rules of its own; see [Rate limiting](#rate-limiting).
 7. **Error hygiene.** Errors use `APIError.from(status, CRM_ERROR_CODES.X)`
    and fixed messages without record data. Requests must not reveal whether
    a record exists: create and list actions are authorized before any read
@@ -163,5 +163,58 @@ Notes and limits:
 - Constraints use only `eq` and `in` on indexed scalar columns, which every
   Better Auth adapter supports; they are verified on SQLite and the memory
   adapter.
+
+## Rate limiting
+
+Every CRM HTTP request goes through Better Auth's handler, and therefore through
+its rate limiter. Verified against Better Auth 1.7 and pinned by
+`tests/integration/rate-limit.test.ts`:
+
+- **On in production only, by default.** Better Auth enables the limiter
+  when `NODE_ENV` is `production` (`rateLimit.enabled` overrides this).
+  Default rule: 100 requests per 10 seconds.
+- **Keyed by client IP and path.** Every CRM endpoint (`/crm/contact/list`,
+  `/crm/deal/create`, …) has its own budget per client IP. Better Auth reads
+  the IP from `x-forwarded-for` (a single address) unless you configure
+  `advanced.ipAddress` (`ipAddressHeaders`, `trustedProxies`). Behind a proxy
+  that sets neither, all clients share one bucket per path, and Better Auth
+  logs a warning.
+- **Server calls are not limited.** `auth.api.crm*()` called from your server
+  code never passes the limiter. If you expose such calls through your own
+  routes, rate-limit those routes yourself.
+- **Storage.** The default `memory` store is per process. With several
+  instances or serverless functions, use `rateLimit.storage: "database"` or
+  `"secondary-storage"` so the limit is shared.
+
+The CRM declares no `rateLimit` rules of its own. CRM callers are
+authenticated and authorized by your policy. Every request does bounded work:
+lists return at most 100 records, relationship lists with a policy constraint
+read at most 1000 join rows, and deletes run one bulk statement per declared
+reference. Workloads also differ widely: a CRM UI loading a dashboard issues
+many reads per second from one office IP. A fixed CRM default would therefore
+either be loose enough to be meaningless or throttle legitimate use. Tune CRM
+routes in your Better Auth configuration instead:
+
+```ts
+betterAuth({
+  rateLimit: {
+    // enabled: true,        // also outside production
+    // storage: "database",  // shared across instances
+    customRules: {
+      // The first matching key wins: put specific paths before "/crm/**".
+      "/crm/contact/create": { window: 60, max: 30 },
+      // `**` spans path segments; "/crm/*" would match only "/crm/<one segment>".
+      "/crm/**": { window: 10, max: 200 },
+    },
+  },
+  plugins: [
+    crm({
+      /* … */
+    }),
+  ],
+});
+```
+
+A rule set to `false` exempts a path from rate limiting.
 
 Please report vulnerabilities as described in [SECURITY.md](../../SECURITY.md).
