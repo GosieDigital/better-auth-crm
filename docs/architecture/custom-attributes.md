@@ -142,8 +142,12 @@ database, and the server validates every value against them.
   one value remained, as the transaction was retried. If MongoDB still
   reports the write conflict after its retries, the CRM answers
   `409 ATTRIBUTE_CONFLICT` (retry); the tests did not observe that case.
-- The memory adapter has no transaction isolation; concurrent writes there
-  can duplicate values.
+- **Without a real transaction** (the memory adapter, and Better Auth 1.6
+  unless the Kysely instance is passed with `transaction: true`, see
+  [Transactions](better-auth-compatibility.md#transactions)), concurrent
+  writes to one record's attributes can leave two values. A single-value
+  attribute then reads as one of them, and a `multiEnum` never repeats an
+  option.
 - **Uniqueness of keys** is checked in the write transaction, and enforced
   by a compound unique index on Better Auth ≥ 1.7. On 1.6 two concurrent
   creates of the same key can both succeed (as for tags).

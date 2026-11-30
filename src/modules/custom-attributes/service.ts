@@ -408,7 +408,9 @@ async function readAttributes(
     if (value === null) continue;
     if (definition.type === "multiEnum") {
       const list = (attributes[definition.key] as string[] | undefined) ?? [];
-      list.push(value as string);
+      // Duplicate rows can only exist without transaction isolation (Better
+      // Auth 1.6 without `transaction: true`); never return an option twice.
+      if (!list.includes(value as string)) list.push(value as string);
       attributes[definition.key] = list;
     } else {
       attributes[definition.key] = value;

@@ -10,6 +10,7 @@ import {
   type CrmScopeOptions,
   crm,
 } from "../../src";
+import { betterAuthCapabilities } from "../helpers/better-auth-version";
 import { getTestKinds } from "../helpers/test-instance";
 import { createCrmWorld, rejection } from "../helpers/world";
 
@@ -597,9 +598,10 @@ describe.each(getTestKinds())("custom attributes on %s", (kind) => {
     });
   });
 
-  // The memory adapter has no transaction isolation (relationships.md ›
-  // Concurrency and limits): interleaved writes can duplicate values there.
-  it.skipIf(kind === "memory")(
+  // Needs transaction isolation: none on the memory adapter (relationships.md
+  // › Concurrency and limits), and none for Better Auth 1.6's SQLite test
+  // instances, which do not enable transactions (custom-attributes.md).
+  it.skipIf(kind === "memory" || (kind === "sqlite" && !betterAuthCapabilities.autoTransactions))(
     "never duplicates a value when two writes to one record race",
     async () => {
       // Both requests pass every check before either writes (policy barrier).

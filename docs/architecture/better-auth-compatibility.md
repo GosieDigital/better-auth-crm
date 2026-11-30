@@ -122,12 +122,12 @@ entries, and a delete plus its declared `onDelete` actions. Better Auth runs
 `cb` in a database transaction only when the adapter has transactions enabled.
 Otherwise it runs `cb` on the plain adapter, statement by statement.
 
-| Adapter configuration                                               | Real transaction                                |
-| ------------------------------------------------------------------- | ----------------------------------------------- |
-| Kysely from a `pg` Pool, `mysql2` pool or `node:sqlite` / SQLite db | yes (enabled automatically)                     |
-| Kysely given as `{ db, type }`                                      | only with `transaction: true`                   |
-| `drizzleAdapter`, `prismaAdapter`                                   | only with `transaction: true` (default `false`) |
-| `memoryAdapter`, Cloudflare D1                                      | no                                              |
+| Adapter configuration                                               | Real transaction                                                                                            |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Kysely from a `pg` Pool, `mysql2` pool or `node:sqlite` / SQLite db | Better Auth ≥ 1.7: yes (enabled automatically). 1.6: **no**, pass `{ db: kysely, type, transaction: true }` |
+| Kysely given as `{ db, type }`                                      | only with `transaction: true`                                                                               |
+| `drizzleAdapter`, `prismaAdapter`                                   | only with `transaction: true` (default `false`)                                                             |
+| `memoryAdapter`, Cloudflare D1                                      | no                                                                                                          |
 
 Without a real transaction:
 
