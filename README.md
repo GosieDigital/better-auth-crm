@@ -341,11 +341,14 @@ for the first time adds a `lifecycleStage` column. Changing a default stage
 changes a SQL column default, which only matters for rows written outside
 Better Auth. Known limitations: [lifecycle.md › Known limitations](docs/architecture/lifecycle.md#known-limitations).
 
-Tested databases: the full test suite runs on SQLite, PostgreSQL 16 and
-MySQL 8.4 (with the pinned Better Auth version), and on Better Auth's memory
-adapter. MongoDB is not tested. Database-specific behavior (MySQL: no foreign
-keys, `timestamp` date range, case- and accent-insensitive collation) is in
-[Better Auth compatibility › MySQL](docs/architecture/better-auth-compatibility.md#mysql).
+Tested databases: the full test suite runs on SQLite, PostgreSQL 16, MySQL
+8.4 and MongoDB 7 (a replica set, with the pinned Better Auth version), and on
+Better Auth's memory adapter. Database-specific behavior is in
+[Better Auth compatibility](docs/architecture/better-auth-compatibility.md):
+[MySQL](docs/architecture/better-auth-compatibility.md#mysql) (no foreign
+keys, `timestamp` date range, case- and accent-insensitive collation) and
+[MongoDB](docs/architecture/better-auth-compatibility.md#mongodb) (replica set
+for transactions, index setup at startup).
 
 ## Documentation
 

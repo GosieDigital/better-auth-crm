@@ -106,13 +106,13 @@ or upgrade to 1.7.
 
 ## What each run verifies
 
-| Check                                                                                               | Where                                                                                                                                                                                                                                         |
-| --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Plugin registration, `hasPlugin`, `$ERROR_CODES` merge, init-time dependency errors                 | `tests/integration/plugin.test.ts`                                                                                                                                                                                                            |
-| Schema registration and migrations, adapter round-trips, uniqueness                                 | `tests/integration/schema.test.ts`                                                                                                                                                                                                            |
-| Endpoint behavior through `auth.api` and `auth.handler` (contacts, companies, deals, relationships) | `tests/integration/*.test.ts`                                                                                                                                                                                                                 |
-| Type inference against that version's `.d.ts` (server plugin, `auth.api`, `$Infer`, client plugin)  | `tests/type-tests/*.test-d.ts` + `tsc` over `src`, `tests`, `examples`                                                                                                                                                                        |
-| Database adapters                                                                                   | SQLite in the matrix. The full suite also runs on PostgreSQL 16 and MySQL 8.4 in CI with the pinned Better Auth version ([testing.md](testing.md#postgresql), [MySQL](#mysql)). MongoDB is opt-in (`CRM_TEST_ADAPTERS`) and is not run in CI. |
+| Check                                                                                               | Where                                                                                                                                                                                                           |
+| --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Plugin registration, `hasPlugin`, `$ERROR_CODES` merge, init-time dependency errors                 | `tests/integration/plugin.test.ts`                                                                                                                                                                              |
+| Schema registration and migrations, adapter round-trips, uniqueness                                 | `tests/integration/schema.test.ts`                                                                                                                                                                              |
+| Endpoint behavior through `auth.api` and `auth.handler` (contacts, companies, deals, relationships) | `tests/integration/*.test.ts`                                                                                                                                                                                   |
+| Type inference against that version's `.d.ts` (server plugin, `auth.api`, `$Infer`, client plugin)  | `tests/type-tests/*.test-d.ts` + `tsc` over `src`, `tests`, `examples`                                                                                                                                          |
+| Database adapters                                                                                   | SQLite in the matrix. The full suite also runs on PostgreSQL 16, MySQL 8.4 and MongoDB 7 in CI with the pinned Better Auth version ([testing.md](testing.md#postgresql), [MySQL](#mysql), [MongoDB](#mongodb)). |
 
 ## Transactions
 
@@ -211,6 +211,67 @@ isolated; a run of the compare-and-set suite alone on 1.6.35 timed out without
 a determined cause. The 1.6-specific handling (an `update` that re-selects by
 id) therefore remains untested, and so do the 1.6 + MySQL limits in
 [deals.md](deals.md#api) and [activities.md](activities.md).
+
+## MongoDB
+
+Verified on **MongoDB 7.0** (single-node replica set) with Better Auth 1.7.28
+(the pinned devDependency): the full suite passes, and CI runs it on every PR
+([testing.md](testing.md#mongodb)). Configure the adapter with the client, so
+the CRM's writes run in real transactions:
+
+```ts
+import { mongodbAdapter } from "better-auth/adapters/mongodb";
+
+betterAuth({
+  database: mongodbAdapter(db, { client }),
+  plugins: [
+    crm({
+      /* … */
+    }),
+  ],
+});
+```
+
+- **Transactions need a replica set.** With `client`, Better Auth's adapter
+  runs `adapter.transaction()` as a MongoDB transaction, and a standalone
+  `mongod` rejects those. Use a replica set (a single node is enough), or pass
+  `transaction: false` and accept the [non-transactional
+behavior](#transactions).
+- **No migrations, indexes from the schema.** Collections are created on
+  first write. Better Auth's adapter creates single-field indexes at startup
+  and the schema's compound indexes (also unique ones) on first use of a
+  model. On Better Auth ≥ 1.7 the CRM's compound unique indexes are therefore
+  enforced on MongoDB too: tag slugs, tag assignments, deal ↔ contact links,
+  attribute keys. Better Auth 1.6 creates no compound indexes.
+- **Index setup on a fresh database (fixed by the CRM).** On 1.7, the
+  adapter builds a model's compound indexes lazily and waits for them, and
+  it builds them outside the transaction's session. Inside a CRM write
+  transaction, that build needs a lock the open transaction holds. It waits
+  until MongoDB aborts the transaction, about 60 s by default, so on a fresh
+  database the first write to each CRM collection stalled for about a minute
+  (reproduced on MongoDB 7). Since 0.1.2, `crm()` builds them once when Better
+  Auth initializes: it runs one `updateMany` per CRM model that matches no
+  document, outside any transaction (`src/core/mongodb.ts`). If the database
+  user lacks `createIndex`, the CRM logs a warning and starts anyway. Create
+  the indexes yourself in that case.
+- **Record shape.** Fields a create leaves out are written as `null`, so CRM
+  records read the same as on SQL databases (`jobTitle: null`, not a missing
+  field). Before 0.1.2, MongoDB omitted them.
+- **No foreign keys.** As on MySQL, references are checked in the write
+  transaction and declared `onDelete` actions run in code
+  ([relationships.md](relationships.md)).
+- **Concurrency.** Two transactions that write the same document conflict:
+  MongoDB fails the later one with a write conflict instead of making it wait
+  as PostgreSQL and MySQL do. The CRM's compare-and-set updates decide
+  correctly; the deterministic race tests (deal stages, lifecycles, task
+  status, contact links) pass. A write conflict between truly simultaneous
+  requests aborts the losing transaction, so nothing of it is written. It is
+  not mapped to a CRM error code, and the race tests do not exercise it.
+- **Ids** are `ObjectId`s, exposed as 24-character hex strings. Cursors and
+  references treat them as opaque strings.
+
+**Not verified:** Better Auth 1.6 on MongoDB, MongoDB versions other than 7,
+sharded clusters, and the adapter without `client` (no transactions).
 
 ## Running the matrix
 

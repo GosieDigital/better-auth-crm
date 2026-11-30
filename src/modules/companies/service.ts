@@ -17,6 +17,7 @@ import { type CrmEventMap, emitCrmAccessEvent } from "../../core/events";
 import type { ResolvedLifecycleModel } from "../../core/lifecycle/configuration";
 import { checkTransition } from "../../core/lifecycle/transitions";
 import type { CrmPage } from "../../core/listing";
+import { withExplicitNulls } from "../../core/record-shape";
 import { applyCrmDeleteActions } from "../../core/relationships";
 import { CRM_MODELS } from "../../core/schema";
 import type { CrmCompanyBase } from "./types";
@@ -125,11 +126,11 @@ export async function createCompany(
       await assertCrmScopeUser(access, { userId: data.ownerUserId, reference: "owner" }, trx);
     const created = await trx.create<Record<string, unknown>, StoredCompany>({
       model: CRM_MODELS.company,
-      data: {
+      data: withExplicitNulls(access.options, CRM_MODELS.company, {
         ...fields,
         scopeId: access.scopeId,
         ...(stage !== undefined ? { lifecycleStage: stage } : {}),
-      },
+      }),
     });
     await recordActivity(trx, access.options, {
       scopeId: access.scopeId,

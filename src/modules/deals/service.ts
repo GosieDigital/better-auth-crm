@@ -21,6 +21,7 @@ import { getStage, type ResolvedLifecycleModel } from "../../core/lifecycle/conf
 import { checkTransition } from "../../core/lifecycle/transitions";
 import type { CrmPage } from "../../core/listing";
 import type { ResolvedCrmOptions } from "../../core/options";
+import { withExplicitNulls } from "../../core/record-shape";
 import { applyCrmDeleteActions } from "../../core/relationships";
 import { CRM_MODELS } from "../../core/schema";
 import type { CrmDeal, CrmDealContact, DealStatus } from "./types";
@@ -168,14 +169,14 @@ export async function createDeal(access: CrmAccess, data: CreateDealData): Promi
     }
     const created = await trx.create<Record<string, unknown>, CrmDeal>({
       model: CRM_MODELS.deal,
-      data: {
+      data: withExplicitNulls(access.options, CRM_MODELS.deal, {
         ...data,
         scopeId: access.scopeId,
         pipeline,
         stage,
         status,
         closedAt: status === "open" ? null : new Date(),
-      },
+      }),
     });
     await recordActivity(trx, access.options, {
       scopeId: access.scopeId,

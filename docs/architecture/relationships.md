@@ -105,8 +105,8 @@ Every relationship write follows the same rules (see
   check-then-insert: join-table pairs on Better Auth 1.6 (the compound unique
   index exists on ≥ 1.7), and one linked contact per user per scope.
 - SQLite (with foreign keys) and the memory adapter (without) are tested
-  locally; PostgreSQL 16 (with foreign keys) and MySQL 8.4 (without) in CI.
-  MongoDB is not verified.
+  locally; PostgreSQL 16 (with foreign keys), MySQL 8.4 and MongoDB 7
+  (without) in CI.
 
 ## Tests
 

@@ -13,6 +13,7 @@ import type {
   PipelineStagePair,
   StagesByModel,
 } from "./core/lifecycle/types";
+import { MONGODB_ADAPTER_ID, warmUpMongoIndexes } from "./core/mongodb";
 import { type CrmOptions, resolveCrmOptions } from "./core/options";
 import { crmReferences, crmReferencesTo } from "./core/relationships";
 import { clearDeletedUserReferences } from "./core/user-cleanup";
@@ -142,7 +143,7 @@ function createCrmPlugin(options: CrmOptions | undefined): CrmPlugin<LifecycleMo
   return {
     id: CRM_PLUGIN_ID,
     version: CRM_VERSION,
-    init(ctx) {
+    async init(ctx) {
       for (const pluginId of requiredPlugins) {
         if (!ctx.hasPlugin(pluginId)) {
           throw new CrmConfigurationError(
@@ -151,23 +152,30 @@ function createCrmPlugin(options: CrmOptions | undefined): CrmPlugin<LifecycleMo
           );
         }
       }
-      if (!referencesUsers) return;
       const { adapter } = ctx;
-      return {
-        options: {
-          databaseHooks: {
-            user: {
-              delete: {
-                // After the user row is gone (and its transaction committed):
-                // CRM records stay, their references to the user are cleared.
-                after: async (user: { id: string }) => {
-                  await clearDeletedUserReferences(adapter, resolved, user.id);
+      const result = referencesUsers
+        ? {
+            options: {
+              databaseHooks: {
+                user: {
+                  delete: {
+                    // After the user row is gone (and its transaction committed):
+                    // CRM records stay, their references to the user are cleared.
+                    after: async (user: { id: string }) => {
+                      await clearDeletedUserReferences(adapter, resolved, user.id);
+                    },
+                  },
                 },
               },
             },
-          },
-        },
-      };
+          }
+        : {};
+      // MongoDB only: build the CRM's compound indexes before the first
+      // transactional write needs them (core/mongodb.ts).
+      if (adapter.id === MONGODB_ADAPTER_ID) {
+        await warmUpMongoIndexes(adapter, resolved, ctx.logger);
+      }
+      return result;
     },
     schema: buildCrmSchema(resolved),
     endpoints,

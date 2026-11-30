@@ -1,6 +1,7 @@
 import type { BetterAuthOptions } from "better-auth";
 import type { BetterAuthClientOptions } from "better-auth/client";
 import { getTestInstance } from "better-auth/test";
+import { createCrmMongoTestInstance } from "./mongodb-instance";
 
 /**
  * Database adapters to run integration tests against.
@@ -59,6 +60,15 @@ export function createCrmTestInstance<O extends Partial<BetterAuthOptions>>(
   adapter: TestAdapter,
   options: O,
 ): ReturnType<typeof getTestInstance<O, BetterAuthClientOptions>> {
+  if (adapter === "mongodb") {
+    // Own instance (see mongodb-instance.ts): Better Auth's MongoDB test path
+    // shares one database between instances and runs without transactions.
+    // It provides only the members the suite uses (`auth`, `db`, `testUser`,
+    // `signInWithUser`, `signInWithTestUser`); the cast hides the rest.
+    return createCrmMongoTestInstance(options) as unknown as ReturnType<
+      typeof getTestInstance<O, BetterAuthClientOptions>
+    >;
+  }
   return getTestInstance<O, BetterAuthClientOptions>(options, {
     testWith: adapter,
     // Better Auth's test utilities pass a Kysely instance for Postgres and

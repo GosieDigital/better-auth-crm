@@ -20,6 +20,7 @@ import { type CrmEventMap, emitCrmAccessEvent } from "../../core/events";
 import type { ResolvedLifecycleModel } from "../../core/lifecycle/configuration";
 import { checkTransition } from "../../core/lifecycle/transitions";
 import type { CrmPage } from "../../core/listing";
+import { withExplicitNulls } from "../../core/record-shape";
 import { applyCrmDeleteActions } from "../../core/relationships";
 import { CRM_MODELS } from "../../core/schema";
 import type { CrmUserReferenceKind } from "../../core/scope";
@@ -221,7 +222,7 @@ export async function createContact(
     }
     const created = await trx.create<Record<string, unknown>, StoredContact>({
       model: CRM_MODELS.contact,
-      data: {
+      data: withExplicitNulls(access.options, CRM_MODELS.contact, {
         ...fields,
         // Stored explicitly, `null` when unlinked: linking compare-and-sets
         // on `linkedUserId = null`, which some adapters (Better Auth 1.6's
@@ -229,7 +230,7 @@ export async function createContact(
         linkedUserId: data.linkedUserId ?? null,
         scopeId: access.scopeId,
         ...(stage !== undefined ? { lifecycleStage: stage } : {}),
-      },
+      }),
     });
     await recordActivity(trx, access.options, {
       scopeId: access.scopeId,

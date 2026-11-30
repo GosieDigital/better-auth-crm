@@ -26,7 +26,7 @@ All tests run with **Vitest**. Type tests use Vitest's built-in
 | Tags API              | `tags.test.ts` on SQLite **and** the memory adapter (CRUD, name normalization and case-insensitive uniqueness, validation, HTTP, assignments on all four record types, idempotency, both list directions, deletion of tags and records, missing/other-scope/unauthorized references, default-deny, roles, protected tags, scope isolation, deterministic interleavings for deleted tags and records, duplicate assignments and duplicate names), `unit/tags.test.ts` (slugs, schemas, unique-index violations resolved through a stub adapter), `tags.test-d.ts`, generic integrity checks in `relationships.test.ts` | ✅                                                        |
 | Scope isolation       | Operating models: `tenancy.test.ts` (single-tenant, custom multi-tenant without organizations, organization resolver). Foundation: `access.test.ts`, `scope.test.ts` (resolver denial, client-selected scope, organization scope, cross-scope lookups/lists/relations). Per endpoint: `contacts.test.ts`, `companies.test.ts`, `deals.test.ts`, `activities.test.ts`, `tags.test.ts`; required with each new endpoint ([multi-tenancy.md](multi-tenancy.md))                                                                                                                                                          | ✅                                                        |
 | Scope membership      | User references (owners, linked users) must belong to the scope: `scope-membership.test.ts` on SQLite and memory — every write path with the real organization plugin, custom scopes with/without `isUserInScope`, write-boundary re-check, identical errors, cleanup, attribution, single-tenant compatibility; `unit/scope-membership.test.ts`; `foundation.test-d.ts` ([ADR 0026](../adr/0026-scope-membership-of-user-references.md))                                                                                                                                                                             | ✅                                                        |
-| Adapter compatibility | `CRM_TEST_ADAPTERS` matrix; full suite on PostgreSQL 16 and MySQL 8.4 in CI; `database-portability.test.ts` (stored date range, collation-dependent tag identity, tag paging) on every database and the memory adapter                                                                                                                                                                                                                                                                                                                                                                                                | ✅ SQLite; PostgreSQL 16, MySQL 8.4 in CI; MongoDB opt-in |
+| Adapter compatibility | `CRM_TEST_ADAPTERS` matrix; full suite on PostgreSQL 16, MySQL 8.4 and MongoDB 7 in CI; `database-portability.test.ts` (stored date range, collation-dependent tag identity, tag paging) on every database and the memory adapter                                                                                                                                                                                                                                                                                                                                                                                     | ✅ SQLite; PostgreSQL 16, MySQL 8.4 in CI; MongoDB opt-in |
 | Type inference        | `plugin.test-d.ts`, `lifecycle.test-d.ts` (stage unions, config errors, transitions, events), `deals.test-d.ts` (`auth.api` and client inputs/results, no endpoint leakage)                                                                                                                                                                                                                                                                                                                                                                                                                                           | ✅                                                        |
 | Better Auth versions  | `scripts/compat.sh`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | ✅ 1.6.0, 1.6.35, 1.7.0, 1.7.28, 1.8.0-beta.11            |
 
@@ -140,7 +140,39 @@ CRM_TEST_ADAPTERS=mysql pnpm test
 What the MySQL run found, and the MySQL behavior the CRM depends on, is in
 [better-auth-compatibility.md › MySQL](better-auth-compatibility.md#mysql).
 
-MongoDB is supported by the helper but is not run in CI.
+### MongoDB
+
+CI runs the full suite on **MongoDB 7** (official `mongo:7` image) in the job
+`MongoDB 7 (full test suite)`, as a single-node replica set: the CRM's writes
+use transactions, which a standalone `mongod` rejects. It fails unless the
+run inserted more than 10,000 documents and committed more than 1,000
+transactions.
+
+```sh
+docker run --rm -d --name crm-mongo -p 27017:27017 mongo:7 --replSet rs0 --bind_ip_all \
+  --wiredTigerEngineConfigString "file_manager=(close_idle_time=15,close_scan_interval=5,close_handle_minimum=250)"
+docker exec crm-mongo mongosh --quiet --eval \
+  'rs.initiate({ _id: "rs0", members: [{ _id: 0, host: "127.0.0.1:27017" }] })'
+CRM_TEST_ADAPTERS=mongodb pnpm test
+```
+
+- **Driver:** `mongodb` is a devDependency, like `pg` and `mysql2`.
+- **Own test instance** (`tests/helpers/mongodb-instance.ts`), not Better
+  Auth's test utilities. Those share one database between the instances of a
+  test file, so the second instance's seeded user already exists. They also
+  pass no `client` to `mongodbAdapter`, so transactions would silently not
+  run. Here every instance gets its own database, dropped when its test
+  finishes, and the adapter gets the client.
+- **Connection:** `CRM_TEST_MONGODB_URL`, default
+  `mongodb://127.0.0.1:27017/?replicaSet=rs0&directConnection=true`.
+- **File handles:** every test instance creates and drops a database. The
+  WiredTiger setting closes the handles of dropped collections quickly.
+  Without it, a server with a low open-files limit can abort ("Too many open
+  files"); this was reproduced with a limit of 20,000.
+- **Runtime:** about 2 minutes locally.
+
+What the MongoDB run found, and how the CRM behaves on MongoDB, is in
+[better-auth-compatibility.md › MongoDB](better-auth-compatibility.md#mongodb).
 
 ## Conventions
 
