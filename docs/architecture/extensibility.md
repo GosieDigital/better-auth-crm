@@ -15,6 +15,7 @@ external integrations.
 | **Custom activity types** | ✅ types   | Open strings outside the reserved `crm.` prefix, typed by augmenting `CrmActivityTypeRegistry`.                                                                                                                                                                                                                   |
 | **Schema customization**  | ✅         | `schema` option (Better Auth `mergeSchema` convention)                                                                                                                                                                                                                                                            |
 | **Authorization policy**  | 🧱         | `authorize` option + `crmStatements` / `crmAccessControl`                                                                                                                                                                                                                                                         |
+| **Lifecycle hooks**       | ✅         | `hooks` option: typed `before*` / `after*` hooks for create, update and delete of every CRM resource ([guide](../guides/hooks.md), ADR 0035)                                                                                                                                                                      |
 | **Better Auth hooks**     | ✅ partial | `databaseHooks` returned from `init`: `user.delete.after` clears contact references. Contact provisioning on user creation stays an application hook.                                                                                                                                                             |
 | **Custom attributes**     | ✅         | `customAttributes: true`: runtime-defined, typed fields on contacts, companies and deals; emits `attribute.created/updated/deleted` ([custom-attributes.md](custom-attributes.md), ADR 0033)                                                                                                                      |
 | **Segments**              | ✅         | `segments: true`: saved [query model](query.md) filters, members computed on every read; emits `segment.created/updated/deleted` ([segments.md](segments.md), ADR 0033)                                                                                                                                           |
@@ -97,31 +98,41 @@ Event payloads must stay serializable, so they can be stored in the outbox
 unchanged. A payload that cannot be serialized faithfully fails the write
 while webhooks are enabled.
 
-## Hooks: what exists and what does not
+## Lifecycle hooks
 
-0.1.3 evaluated adding lifecycle hooks (`before*` / `after*` per operation)
-and chose **not** to add them yet:
+Since 0.1.4 (unreleased), `crm({ hooks })` runs application code as part of
+the create, update and delete operations of contacts, companies, deals,
+activities, notes, tags, custom attribute definitions and segments.
+[ADR 0035](../adr/0035-lifecycle-hooks.md) records the decision, and the
+[hooks guide](../guides/hooks.md) shows usage.
 
-- **After-write reactions are covered** by events (in-process) and webhooks
-  (durable). A separate `after` hook layer would duplicate events with
-  different delivery semantics.
-- **Before-write hooks** (validate, veto or modify input) would need a
-  precise contract for every operation:
-  - Which input they see: raw or validated.
-  - Whether they run inside the transaction.
-  - What a thrown error maps to.
-  - How they interact with compare-and-set retries and the outbox.
-  - Whether they also run for server-only APIs such as `trackCrmActivity`.
+- **`before*` hooks** run after authorization and record loading, before the
+  write transaction. They can reject the operation by throwing, and nothing
+  is written. They can also return a replacement input, which is validated
+  again with the endpoint's schema and passes every service check.
+- **`after*` hooks** run after the commit and before the in-process `events`
+  handlers. Failures are logged and never fail the request.
+- **Hooks are not events.** They record no events of their own. The events
+  and webhooks of an operation are those of its final write.
 
-  A partial or ambiguous version would be hard to change later without a
-  breaking release. Today, use the `authorize` policy to veto operations, and
-  validation through custom attributes. Better Auth's `hooks.before` on CRM
-  paths remains available for request-level checks.
+Hooks, events and webhooks have separate roles:
+
+| Mechanism | Role                                                     | Delivery                               |
+| --------- | -------------------------------------------------------- | -------------------------------------- |
+| `hooks`   | Veto or rewrite input; react in-process to one operation | In the request, once                   |
+| `events`  | React in-process to any domain event                     | After commit, once, not retried        |
+| Webhooks  | Notify other systems                                     | Outbox, signed, retried, at least once |
+
+What remains outside hooks:
+
+- **Operations without hooks:** stage moves, links, tag assignments,
+  `trackCrmActivity` and cascaded deletes. They emit domain events; react to
+  those.
 - **Better Auth `databaseHooks` are not triggered by CRM writes.** The CRM
   writes through the adapter directly. Its only database hook is
   `user.delete.after`, which clears references to a deleted user.
-
-Before-write hooks remain a candidate for a later minor release, with an ADR.
+- **Better Auth `hooks.before`** on CRM paths still works for checks at the
+  request level.
 
 ## What is intentionally not extensible yet
 

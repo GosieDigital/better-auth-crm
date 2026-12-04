@@ -93,6 +93,7 @@ export const CRM_ERROR_CODES = defineCrmErrorCodes({
   WEBHOOK_DELIVERY_PENDING: "The delivery is still pending; it will be attempted again",
   WEBHOOK_OUTBOX_NOT_ATOMIC:
     "The database adapter does not run transactions, so webhook events cannot be recorded atomically",
+  INVALID_HOOK_RESULT: "A lifecycle hook returned invalid input",
 });
 
 export type CrmErrorCode = keyof typeof CRM_ERROR_CODES;

@@ -19,6 +19,16 @@ export type {
   CrmSerialized,
   LifecycleStageChangedEvent,
 } from "../core/events";
+export type {
+  CrmDeepReadonly,
+  CrmHookContext,
+  CrmHookList,
+  CrmHookName,
+  CrmHookOperation,
+  CrmHookResource,
+  CrmHooks,
+  CrmResourceHooks,
+} from "../core/hooks";
 export type { ResolvedLifecycleModel, ResolvedStage, TransitionCheck } from "../core/lifecycle";
 export type {
   AllowedTransitionOf,

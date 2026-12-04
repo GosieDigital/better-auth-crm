@@ -17,6 +17,13 @@ import {
 import { CRM_ACTIVITY_TYPES, recordActivity } from "../../core/activity-log";
 import { CRM_ERROR_CODES } from "../../core/errors";
 import { type CrmEventWriter, crmEventWriter } from "../../core/event-writer";
+import {
+  crmBeforeCreate,
+  crmBeforeDelete,
+  crmBeforeUpdate,
+  hasCrmHook,
+  runCrmAfterHooks,
+} from "../../core/hooks";
 import { getStage, type ResolvedLifecycleModel } from "../../core/lifecycle/configuration";
 import { checkTransition } from "../../core/lifecycle/transitions";
 import type { CrmPage } from "../../core/listing";
@@ -36,6 +43,7 @@ import {
   writeAttributes,
 } from "../custom-attributes/service";
 import type { CrmDeal, CrmDealContact, DealStatus } from "./types";
+import { createDealInputSchema, updateDealInputSchema } from "./validation";
 
 /**
  * Deal business logic. No HTTP concepts beyond `APIError` (Better Auth's
@@ -154,6 +162,9 @@ async function recordDealEvents(
 export async function createDeal(access: CrmAccess, data: CreateDealData): Promise<CrmDeal> {
   // Authorization before any read.
   await authorizeCrmAction(access, { action: "deal:create" });
+  data = await crmBeforeCreate(access, "deal", data, () =>
+    createDealInputSchema(access.options.lifecycle),
+  );
   if (data.ownerUserId !== undefined) {
     await authorizeCrmAction(access, { action: "deal:assign", targetUserId: data.ownerUserId });
   }
@@ -209,6 +220,7 @@ export async function createDeal(access: CrmAccess, data: CreateDealData): Promi
     await recordDealEvents(events, trx, deal, null, true);
     return deal;
   });
+  await runCrmAfterHooks(access, "deal", "afterCreate", { deal });
   await events.emit();
   return deal;
 }
@@ -268,6 +280,12 @@ export async function updateDeal(access: CrmAccess, data: UpdateDealData): Promi
     id: data.dealId,
     action: "deal:update",
   })) as CrmDeal;
+  // Hooks see the record with its custom attributes, loaded only for them.
+  const previous =
+    hasCrmHook(access, "deal", "beforeUpdate") || hasCrmHook(access, "deal", "afterUpdate")
+      ? await attachRecordAttributes(access, "deal", current)
+      : current;
+  data = await crmBeforeUpdate(access, "deal", previous, data, "dealId", updateDealInputSchema);
 
   const update: Record<string, unknown> = {};
   for (const field of PROFILE_FIELDS) {
@@ -356,6 +374,7 @@ export async function updateDeal(access: CrmAccess, data: UpdateDealData): Promi
       if (attributeWrite && isWriteConflict(error)) throw attributeConflict();
       throw error;
     });
+  await runCrmAfterHooks(access, "deal", "afterUpdate", { deal: updated, previous, changes });
   await events.emit();
   return updated;
 }
@@ -461,6 +480,12 @@ export async function deleteDeal(
     id: data.dealId,
     action: "deal:delete",
   });
+  // Loaded before the delete: the attribute values are deleted with it.
+  const deleted =
+    hasCrmHook(access, "deal", "beforeDelete") || hasCrmHook(access, "deal", "afterDelete")
+      ? await attachRecordAttributes(access, "deal", deal as CrmDeal)
+      : deal;
+  await crmBeforeDelete(access, "deal", deleted);
   const events = crmEventWriter(access);
   await events.transaction(async (trx: DBTransactionAdapter) => {
     await applyCrmDeleteActions(trx, access.options, {
@@ -474,6 +499,7 @@ export async function deleteDeal(
     });
     await events.record(trx, "deal.deleted", { dealId: deal.id, scopeId: deal.scopeId });
   });
+  await runCrmAfterHooks(access, "deal", "afterDelete", { deal: deleted });
   await events.emit();
   return { success: true };
 }

@@ -18,6 +18,13 @@ import { updateCrmRecordIf } from "../../core/compare-and-set";
 import { CRM_ERROR_CODES } from "../../core/errors";
 import { type CrmEventWriter, crmEventWriter } from "../../core/event-writer";
 import type { CrmEventMap } from "../../core/events";
+import {
+  crmBeforeCreate,
+  crmBeforeDelete,
+  crmBeforeUpdate,
+  hasCrmHook,
+  runCrmAfterHooks,
+} from "../../core/hooks";
 import type { ResolvedLifecycleModel } from "../../core/lifecycle/configuration";
 import { checkTransition } from "../../core/lifecycle/transitions";
 import type { CrmPage } from "../../core/listing";
@@ -37,7 +44,11 @@ import {
   writeAttributes,
 } from "../custom-attributes/service";
 import type { CrmContactBase } from "./types";
-import { hasContactIdentifier } from "./validation";
+import {
+  createContactInputSchema,
+  hasContactIdentifier,
+  updateContactInputSchema,
+} from "./validation";
 
 /**
  * Contact business logic. Every function takes a `CrmAccess` (built by the
@@ -246,6 +257,10 @@ export async function createContact(
   // Authorization before any read: nothing about users or contacts is
   // revealed unless the caller may create contacts in this scope.
   await authorizeCrmAction(access, { action: "contact:create" });
+  // Before the assign / link checks, so a hook's replacement is authorized.
+  data = await crmBeforeCreate(access, "contact", data, () =>
+    createContactInputSchema(lifecycleOf(access)),
+  );
   if (data.ownerUserId !== undefined) {
     await authorizeCrmAction(access, {
       action: "contact:assign",
@@ -342,6 +357,7 @@ export async function createContact(
     throw userAlreadyLinked();
   }
 
+  await runCrmAfterHooks(access, "contact", "afterCreate", { contact });
   await events.emit();
   return contact;
 }
@@ -433,6 +449,14 @@ export async function updateContact(
     id: data.contactId,
     action: "contact:update",
   });
+  // Hooks see the record with its custom attributes, loaded only for them.
+  const previous =
+    hasCrmHook(access, "contact", "beforeUpdate") || hasCrmHook(access, "contact", "afterUpdate")
+      ? await attachRecordAttributes(access, "contact", current)
+      : current;
+  data = await crmBeforeUpdate(access, "contact", previous, data, "contactId", () =>
+    updateContactInputSchema(lifecycleOf(access)),
+  );
 
   const update: Record<string, unknown> = {};
   for (const field of PROFILE_FIELDS) {
@@ -556,6 +580,11 @@ export async function updateContact(
       if (attributeWrite && isWriteConflict(error)) throw attributeConflict();
       throw error;
     });
+  await runCrmAfterHooks(access, "contact", "afterUpdate", {
+    contact: updated,
+    previous,
+    changes,
+  });
   await events.emit();
   return updated;
 }
@@ -718,6 +747,12 @@ export async function deleteContact(
     id: data.contactId,
     action: "contact:delete",
   });
+  // Loaded before the delete: the attribute values are deleted with it.
+  const deleted =
+    hasCrmHook(access, "contact", "beforeDelete") || hasCrmHook(access, "contact", "afterDelete")
+      ? await attachRecordAttributes(access, "contact", contact)
+      : contact;
+  await crmBeforeDelete(access, "contact", deleted);
   const events = crmEventWriter(access);
   await events.transaction(async (trx: DBTransactionAdapter) => {
     await applyCrmDeleteActions(trx, access.options, {
@@ -734,6 +769,7 @@ export async function deleteContact(
       scopeId: contact.scopeId,
     });
   });
+  await runCrmAfterHooks(access, "contact", "afterDelete", { contact: deleted });
   await events.emit();
   return { success: true };
 }

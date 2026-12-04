@@ -10,6 +10,12 @@ import {
 } from "../../core/access";
 import { CRM_ERROR_CODES } from "../../core/errors";
 import { crmEventWriter } from "../../core/event-writer";
+import {
+  crmBeforeCreate,
+  crmBeforeDelete,
+  crmBeforeUpdate,
+  runCrmAfterHooks,
+} from "../../core/hooks";
 import type { CrmPage } from "../../core/listing";
 import type { CrmModuleId } from "../../core/module";
 import type { ResolvedCrmOptions } from "../../core/options";
@@ -22,7 +28,11 @@ import type {
   CrmAttributeType,
   CrmAttributeValue,
 } from "./types";
-import { CRM_ATTRIBUTE_LIMITS } from "./validation";
+import {
+  CRM_ATTRIBUTE_LIMITS,
+  createAttributeInputSchema,
+  updateAttributeInputSchema,
+} from "./validation";
 
 /**
  * Custom attribute business logic (ADR 0033, docs/architecture/custom-attributes.md).
@@ -103,6 +113,7 @@ export async function createAttribute(
   },
 ): Promise<CrmAttributeDefinition> {
   await authorizeCrmAction(access, { action: "attribute:create" });
+  data = await crmBeforeCreate(access, "attribute", data, createAttributeInputSchema);
   if (!attributesEnabled(access.options, data.entityType)) {
     throw APIError.from("BAD_REQUEST", CRM_ERROR_CODES.ATTRIBUTES_DISABLED);
   }
@@ -153,6 +164,7 @@ export async function createAttribute(
     }
     throw error;
   }
+  await runCrmAfterHooks(access, "attribute", "afterCreate", { attribute });
   await events.emit();
   return attribute;
 }
@@ -221,6 +233,14 @@ export async function updateAttribute(
       action: "attribute:update",
     }),
   );
+  data = await crmBeforeUpdate(
+    access,
+    "attribute",
+    current,
+    data,
+    "attributeId",
+    updateAttributeInputSchema,
+  );
   const update: Record<string, unknown> = {};
   if (data.label !== undefined && data.label !== current.label) update.label = data.label;
   let removed: string[] = [];
@@ -258,6 +278,11 @@ export async function updateAttribute(
     await events.record(trx, "attribute.updated", { attribute, changes });
     return attribute;
   });
+  await runCrmAfterHooks(access, "attribute", "afterUpdate", {
+    attribute: updated,
+    previous: current,
+    changes,
+  });
   await events.emit();
   return updated;
 }
@@ -271,11 +296,14 @@ export async function deleteAttribute(
   access: CrmAccess,
   data: { attributeId: string },
 ): Promise<{ success: true }> {
-  const attribute = await findCrmRecord(access, {
-    type: "attribute",
-    id: data.attributeId,
-    action: "attribute:delete",
-  });
+  const attribute = normalizeDefinition(
+    await findCrmRecord(access, {
+      type: "attribute",
+      id: data.attributeId,
+      action: "attribute:delete",
+    }),
+  );
+  await crmBeforeDelete(access, "attribute", attribute);
   const events = crmEventWriter(access);
   await events.transaction(async (trx: DBTransactionAdapter) => {
     await applyCrmDeleteActions(trx, access.options, {
@@ -292,6 +320,7 @@ export async function deleteAttribute(
       scopeId: attribute.scopeId,
     });
   });
+  await runCrmAfterHooks(access, "attribute", "afterDelete", { attribute });
   await events.emit();
   return { success: true };
 }

@@ -3,6 +3,7 @@ import type { CrmWebhookOptions, ResolvedCrmWebhookOptions } from "../modules/we
 import type { CrmAuthorize } from "../permissions/authorize";
 import { CrmConfigurationError } from "./errors";
 import { CRM_EVENT_SOURCES, type CrmEventHandlers } from "./events";
+import { type CrmHooks, type ResolvedCrmHooks, resolveCrmHooks } from "./hooks";
 import { type ResolvedLifecycle, resolveLifecycle } from "./lifecycle/configuration";
 import type {
   LifecycleModelsInput,
@@ -141,6 +142,15 @@ export interface CrmOptions<M = LifecycleModelsInput> {
    * that `outcome` makes `crm()` throw `CrmConfigurationError`.
    */
   events?: CrmEventHandlers<M>;
+  /**
+   * Lifecycle hooks (docs/guides/hooks.md): application logic run as part
+   * of a CRM create, update or delete — `before*` hooks can reject or
+   * rewrite the input before anything is written, `after*` hooks run after
+   * the commit. Per resource (`contact`, `company`, `deal`, `activity`,
+   * `note`, `tag`, `attribute`, `segment`); a hook for a resource whose
+   * module is disabled makes `crm()` throw `CrmConfigurationError`.
+   */
+  hooks?: CrmHooks<M>;
 }
 
 /** Normalized options used internally by every module. */
@@ -154,6 +164,8 @@ export interface ResolvedCrmOptions {
   events: CrmEventHandlers;
   /** Webhook settings; `null` when the webhooks module is disabled. */
   webhooks: ResolvedCrmWebhookOptions | null;
+  /** Lifecycle hooks, normalized to lists; untyped internally like `events`. */
+  hooks: ResolvedCrmHooks;
 }
 
 /**
@@ -205,6 +217,7 @@ export function resolveCrmOptions<M extends LifecycleModelsInput>(
     );
   }
   assertEmittableEventHandlers(options.events, modules, lifecycle);
+  const hooks = resolveCrmHooks(options.hooks, modules);
   // Otherwise every HTTP request would fail with a TypeError (500) at runtime.
   // `null` stays accepted: like no policy, it denies everything.
   if (options.authorize != null && typeof options.authorize !== "function") {
@@ -223,6 +236,7 @@ export function resolveCrmOptions<M extends LifecycleModelsInput>(
     // payloads built from the same configuration, so widening is sound.
     events: (options.events ?? {}) as unknown as CrmEventHandlers,
     webhooks,
+    hooks,
   };
 }
 

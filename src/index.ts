@@ -14,6 +14,7 @@ export {
   CrmEventSerializationError,
   serializeCrmEventPayload,
 } from "./core/events";
+export { CRM_HOOK_NAMES, CRM_HOOK_RESOURCES } from "./core/hooks";
 export {
   checkTransition,
   compareStages,

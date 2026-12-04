@@ -152,6 +152,17 @@ so that the key's verb matches the path's action like every other endpoint
 actions) and `crmDispatchWebhooks` (server only). Inputs, validation and error
 codes: [webhooks.md](webhooks.md).
 
+### Lifecycle hooks (`hooks`, 0.1.4)
+
+Not endpoints: the `hooks` option of `crm()` runs application code inside the
+create, update and delete endpoints of contacts, companies, deals,
+activities, notes, tags, custom attribute definitions and segments. A
+`before*` hook can reject a request (its thrown `APIError` reaches the
+caller) or rewrite the input. A rewritten input that fails the endpoint's
+schema answers `500 INVALID_HOOK_RESULT`. Endpoint inputs, outputs and types
+do not change. Arguments, order and guarantees:
+[guides/hooks.md](../guides/hooks.md).
+
 ## Conventions
 
 1. **CRM records are addressed by CRM ids**, within the request's scope

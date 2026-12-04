@@ -10,6 +10,12 @@ import {
 } from "../../core/access";
 import { CRM_ERROR_CODES } from "../../core/errors";
 import { crmEventWriter } from "../../core/event-writer";
+import {
+  crmBeforeCreate,
+  crmBeforeDelete,
+  crmBeforeUpdate,
+  runCrmAfterHooks,
+} from "../../core/hooks";
 import type { CrmPage } from "../../core/listing";
 import type { CrmModuleId } from "../../core/module";
 import { queryCrmRecords, validateCrmFilter } from "../../core/query/engine";
@@ -18,7 +24,11 @@ import { applyCrmDeleteActions } from "../../core/relationships";
 import { CRM_MODELS } from "../../core/schema";
 import { attachAttributes } from "../custom-attributes/service";
 import type { CrmSegment, CrmSegmentEntity } from "./types";
-import { CRM_SEGMENT_LIMITS } from "./validation";
+import {
+  CRM_SEGMENT_LIMITS,
+  createSegmentInputSchema,
+  updateSegmentInputSchema,
+} from "./validation";
 
 /**
  * Segment business logic (ADR 0033, docs/architecture/segments.md).
@@ -83,6 +93,7 @@ export async function createSegment(
   },
 ): Promise<CrmSegment> {
   await authorizeCrmAction(access, { action: "segment:create" });
+  data = await crmBeforeCreate(access, "segment", data, createSegmentInputSchema);
   assertEntityEnabled(access, data.entityType);
   await validateCrmFilter(access, data.entityType, data.filter);
   const events = crmEventWriter(access);
@@ -106,6 +117,7 @@ export async function createSegment(
     await events.record(trx, "segment.created", { segment });
     return segment;
   });
+  await runCrmAfterHooks(access, "segment", "afterCreate", { segment });
   await events.emit();
   return segment;
 }
@@ -166,6 +178,14 @@ export async function updateSegment(
       action: "segment:update",
     })) as StoredSegment,
   );
+  data = await crmBeforeUpdate(
+    access,
+    "segment",
+    current,
+    data,
+    "segmentId",
+    updateSegmentInputSchema,
+  );
   const update: Record<string, unknown> = {};
   if (data.name !== undefined && data.name !== current.name) update.name = data.name;
   if (data.description !== undefined && data.description !== current.description) {
@@ -189,6 +209,11 @@ export async function updateSegment(
     await events.record(trx, "segment.updated", { segment, changes });
     return segment;
   });
+  await runCrmAfterHooks(access, "segment", "afterUpdate", {
+    segment,
+    previous: current,
+    changes,
+  });
   await events.emit();
   return segment;
 }
@@ -203,6 +228,8 @@ export async function deleteSegment(
     id: data.segmentId,
     action: "segment:delete",
   });
+  const deleted = toSegment(segment as StoredSegment);
+  await crmBeforeDelete(access, "segment", deleted);
   const events = crmEventWriter(access);
   await events.transaction(async (trx: DBTransactionAdapter) => {
     await applyCrmDeleteActions(trx, access.options, {
@@ -217,6 +244,7 @@ export async function deleteSegment(
       scopeId: segment.scopeId,
     });
   });
+  await runCrmAfterHooks(access, "segment", "afterDelete", { segment: deleted });
   await events.emit();
   return { success: true };
 }

@@ -14,12 +14,19 @@ import {
 } from "../../core/access";
 import { CRM_ERROR_CODES } from "../../core/errors";
 import { crmEventWriter } from "../../core/event-writer";
+import {
+  crmBeforeCreate,
+  crmBeforeDelete,
+  crmBeforeUpdate,
+  runCrmAfterHooks,
+} from "../../core/hooks";
 import type { CrmPage } from "../../core/listing";
 import type { CrmModuleId } from "../../core/module";
 import { applyCrmDeleteActions } from "../../core/relationships";
 import { CRM_MODELS } from "../../core/schema";
 import type { CrmEntityType } from "../../permissions/authorize";
 import type { CrmActivityRecord, CrmActivityRecordType, CrmTaskStatus } from "./types";
+import { createActivityInputSchema, updateActivityInputSchema } from "./validation";
 
 /**
  * Activity record business logic (calls, meetings, emails, tasks). Every
@@ -166,6 +173,7 @@ export async function createActivity(
 ): Promise<CrmActivityRecord> {
   // Authorization before any read.
   await authorizeCrmAction(access, { action: "activity:create" });
+  data = await crmBeforeCreate(access, "activity", data, createActivityInputSchema);
   if (data.ownerUserId !== undefined) {
     await authorizeCrmAction(access, {
       action: "activity:assign",
@@ -210,6 +218,7 @@ export async function createActivity(
     await events.record(trx, "activity.created", { activity });
     return activity;
   });
+  await runCrmAfterHooks(access, "activity", "afterCreate", { activity });
   await events.emit();
   return activity;
 }
@@ -285,6 +294,14 @@ export async function updateActivity(
     id: data.activityId,
     action: "activity:update",
   });
+  data = await crmBeforeUpdate(
+    access,
+    "activity",
+    current,
+    data,
+    "activityId",
+    updateActivityInputSchema,
+  );
   assertTaskFields(current.type, data);
 
   const update: Record<string, unknown> = {};
@@ -355,6 +372,11 @@ export async function updateActivity(
     throw APIError.from("CONFLICT", CRM_ERROR_CODES.STATUS_CONFLICT);
   });
 
+  await runCrmAfterHooks(access, "activity", "afterUpdate", {
+    activity: updated,
+    previous: current,
+    changes,
+  });
   await events.emit();
   return updated;
 }
@@ -374,6 +396,7 @@ export async function deleteActivity(
     id: data.activityId,
     action: "activity:delete",
   });
+  await crmBeforeDelete(access, "activity", activity);
   const events = crmEventWriter(access);
   await events.transaction(async (trx: DBTransactionAdapter) => {
     await applyCrmDeleteActions(trx, access.options, {
@@ -390,6 +413,7 @@ export async function deleteActivity(
       scopeId: activity.scopeId,
     });
   });
+  await runCrmAfterHooks(access, "activity", "afterDelete", { activity });
   await events.emit();
   return { success: true };
 }

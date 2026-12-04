@@ -13,13 +13,19 @@ import {
 } from "../../core/access";
 import { CRM_ERROR_CODES } from "../../core/errors";
 import { crmEventWriter } from "../../core/event-writer";
+import {
+  crmBeforeCreate,
+  crmBeforeDelete,
+  crmBeforeUpdate,
+  runCrmAfterHooks,
+} from "../../core/hooks";
 import type { CrmPage } from "../../core/listing";
 import type { CrmModuleId } from "../../core/module";
 import { applyCrmDeleteActions } from "../../core/relationships";
 import { CRM_MODELS } from "../../core/schema";
 import type { CrmAction } from "../../permissions/statements";
 import type { CrmTag, CrmTagAssignment, CrmTaggableType } from "./types";
-import { crmTagSlug } from "./validation";
+import { createTagInputSchema, crmTagSlug, updateTagInputSchema } from "./validation";
 
 /**
  * Tag business logic (ADR 0024, docs/architecture/tags.md). Every function
@@ -155,6 +161,7 @@ export async function createTag(
   data: { name: string; color?: string | undefined; description?: string | undefined },
 ): Promise<CrmTag> {
   await authorizeCrmAction(access, { action: "tag:create" });
+  data = await crmBeforeCreate(access, "tag", data, createTagInputSchema);
   const slug = crmTagSlug(data.name);
   const events = crmEventWriter(access);
   const tag = await guardDuplicate(
@@ -179,6 +186,7 @@ export async function createTag(
       return undefined;
     },
   );
+  await runCrmAfterHooks(access, "tag", "afterCreate", { tag });
   await events.emit();
   return tag;
 }
@@ -226,6 +234,7 @@ export async function updateTag(
     id: data.tagId,
     action: "tag:update",
   });
+  data = await crmBeforeUpdate(access, "tag", current, data, "tagId", updateTagInputSchema);
   const update: Record<string, unknown> = {};
   for (const field of ["name", "color", "description"] as const) {
     const value = data[field];
@@ -254,6 +263,11 @@ export async function updateTag(
       return undefined;
     },
   );
+  await runCrmAfterHooks(access, "tag", "afterUpdate", {
+    tag: updated,
+    previous: current,
+    changes,
+  });
   await events.emit();
   return updated;
 }
@@ -268,6 +282,7 @@ export async function deleteTag(
   data: { tagId: string },
 ): Promise<{ success: true }> {
   const tag = await findCrmRecord(access, { type: "tag", id: data.tagId, action: "tag:delete" });
+  await crmBeforeDelete(access, "tag", tag);
   const events = crmEventWriter(access);
   await events.transaction(async (trx: DBTransactionAdapter) => {
     await applyCrmDeleteActions(trx, access.options, {
@@ -281,6 +296,7 @@ export async function deleteTag(
     });
     await events.record(trx, "tag.deleted", { tagId: tag.id, scopeId: tag.scopeId });
   });
+  await runCrmAfterHooks(access, "tag", "afterDelete", { tag });
   await events.emit();
   return { success: true };
 }
