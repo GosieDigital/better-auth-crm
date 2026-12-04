@@ -245,3 +245,28 @@ describe.each([
     expect(result).toMatchObject({ ok: true, row: { jobTitle: "CTO", version: 1 } });
   });
 });
+
+describe("guarded writes to tables without a version", () => {
+  it("refuse an update with no scalar field, which a content check could not confirm", async () => {
+    const trx = fakeTrx([{ id: "w1", secret: "old", rotatedAt: null }], { reselectById: true });
+    await expect(
+      writeCrmRecordIf(trx, {
+        model: "crmWebhook",
+        where: [{ field: "id", value: "w1" }],
+        update: { rotatedAt: new Date() },
+        guard: { field: "secret", expected: "old" },
+      }),
+    ).rejects.toThrow("must set at least one scalar field");
+  });
+
+  it("detect a lost guard even when the adapter re-selects the row (Better Auth 1.6 MySQL)", async () => {
+    const trx = fakeTrx([{ id: "w1", secret: "new" }], { reselectById: true });
+    const result = await writeCrmRecordIf(trx, {
+      model: "crmWebhook",
+      where: [{ field: "id", value: "w1" }],
+      update: { secret: "mine", rotatedAt: new Date() },
+      guard: { field: "secret", expected: "old" },
+    });
+    expect(result).toMatchObject({ ok: false, reason: "guard" });
+  });
+});

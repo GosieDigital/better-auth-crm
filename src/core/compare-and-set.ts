@@ -104,6 +104,14 @@ export async function writeCrmRecordIf<T extends object>(
 
   if (!isCrmVersionedModel(model)) {
     // Tables without a version (webhooks, deliveries): a plain conditional write.
+    // Its result is checked by content, and `holdsAll` skips dates and JSON:
+    // a guarded write of only such fields would count as applied on Better
+    // Auth 1.6's MySQL adapter, which returns a row even when nothing matched.
+    if (guards.length > 0 && !Object.values(update).some(isScalar)) {
+      throw new Error(
+        `[crm] internal: a guarded write to "${model}" must set at least one scalar field`,
+      );
+    }
     const written = await trx.update<T>({ model, where: decided, update });
     if (written && (guards.length === 0 || holdsAll(written, update))) {
       return { ok: true, row: written };
@@ -265,6 +273,9 @@ export async function updateCrmRecordIf<T extends object>(
  * not compared (precision and serialization differ between databases); the
  * version, an integer, identifies the write.
  */
+/** A value `holdsAll` compares: not a date or JSON object. */
+const isScalar = (value: unknown) => value === null || typeof value !== "object";
+
 function holdsAll(row: object, update: Record<string, unknown>): boolean {
   const stored = row as Record<string, unknown>;
   return Object.entries(update).every(
