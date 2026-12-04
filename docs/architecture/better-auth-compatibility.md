@@ -173,6 +173,91 @@ columns without their default, can add it to existing tables. Rows created
 before 0.1.4 hold `NULL` until their first write; Better Auth 1.7 fills them
 with `0`. Both work.
 
+## Database adapters: evidence
+
+What each adapter is verified with, as of 0.1.4. "Suite" means the full test
+suite (every integration test, including the concurrency, webhook, prune and
+P-15 suites) through Better Auth's adapter for that database.
+
+| Adapter                                     | Evidence                                                                                                                                        | Status                       |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| Kysely + SQLite                             | Suite, every CI run and every compatibility run                                                                                                 | ✅ Supported                 |
+| Kysely + PostgreSQL 16                      | Suite in CI, transactions on                                                                                                                    | ✅ Supported                 |
+| Kysely + MySQL 8.4                          | Suite in CI, transactions on (0.1.4 also run locally on MySQL 8.0)                                                                             | ✅ Supported                 |
+| MongoDB 7 (replica set)                     | Suite in CI, transactions on                                                                                                                    | ✅ Supported                 |
+| `memoryAdapter`                             | Suite (every run), except the two cross-transaction concurrency tests (see below)                                                              | ✅ For tests and development |
+| `drizzleAdapter` + PostgreSQL               | Manual probe only, 0.1.4: `drizzle-orm` 0.45, Better Auth 1.7.28, `transaction: true`. Not in CI                                               | 🧪 Probed, not supported yet |
+| `prismaAdapter` + PostgreSQL                | Manual probe only, 0.1.4: Prisma 7.10.1 with `@prisma/adapter-pg`, Better Auth 1.7.28, `transaction: true`. Not in CI                         | 🧪 Probed, not supported yet |
+| Drizzle / Prisma on MySQL, SQLite, MongoDB  | None                                                                                                                                            | ❓ Untested                  |
+| Cloudflare D1 (any adapter)                 | None                                                                                                                                            | ❓ Untested                  |
+
+**The 0.1.4 probe** (Drizzle and Prisma on PostgreSQL) created the tables with
+Better Auth's migrations, generated the ORM schema from them (Drizzle:
+the adapter's schema generator with `camelCase: true`; Prisma: `prisma db
+pull`), and checked through `auth.api`, with the `companies` module and
+webhooks enabled:
+
+1. a create sets `version` to 0;
+2. a write that lands between a `beforeUpdate` hook and its write wins, and
+   the hooked write fails with `409 RECORD_CONFLICT` and writes nothing;
+3. five concurrent unhooked updates of one contact all succeed and leave
+   `version` 5;
+4. a contact created with `linkedUserId` has its held outbox events released
+   after the post-commit check, so the next dispatcher run delivers
+   `contact.created` and `contact.linked`;
+5. `crmPruneWebhookEvents({ olderThanSeconds: 0 })` deletes the delivered
+   rows and ends with `hasMore: false, cursor: null`.
+
+All checks passed on both. That is evidence that the conditional `update`
+semantics the CRM relies on hold there, not a substitute for the suite.
+
+**What the code relies on** (read from the 1.7.28 adapter sources):
+
+- Drizzle and Prisma run `adapter.transaction` in a database transaction only
+  with `transaction: true` (default `false`). The default `"transactional"`
+  outbox refuses to start without it.
+- Drizzle's `update` uses `UPDATE … RETURNING` on PostgreSQL and SQLite, so
+  a conditional update that matched nothing returns no row. On MySQL it
+  re-selects the row with the written values substituted into the `where`.
+  The CRM checks the row it gets back by its version and scalar values in
+  every case, as for Kysely on MySQL, but Drizzle on MySQL is untested.
+- Prisma's `update` with an `id` condition runs one `update` with the extra
+  conditions and maps "not found" (`P2025`) to no row. Without an `id` it
+  reads the first match and updates it by id, conditionally.
+- Neither adapter is tested on Better Auth 1.6, whose adapter code differs.
+
+**Missing before Drizzle or Prisma can be listed as supported:** a CI job per
+ORM and database that generates the ORM schema for the CRM tables and runs
+the suite. The test helpers create every instance through Better Auth's
+`getTestInstance` (Kysely or MongoDB), so this needs an instance factory per
+ORM and schema generation as part of the job, plus `drizzle-orm` or
+`prisma`/`@prisma/client` as dev dependencies.
+
+**Cloudflare D1** has no interactive transactions, so it runs with
+`webhooks.outbox: "best-effort"` and without the guarantees of
+[Transactions](#transactions). Expected, but untested:
+
+- A hooked write's version check is one conditional `UPDATE` and stays
+  atomic.
+- An unhooked write whose version moved after it was loaded is written, then
+  re-read and incremented with up to five conditional retries. Without the
+  row lock a transaction would hold, a burst of concurrent writes to one
+  record can exhaust them, and the write then fails with `409
+  RECORD_CONFLICT` instead of winning. The same holds for every adapter
+  without real transactions (the memory adapter of Better Auth 1.6, Kysely
+  on 1.6 without `transaction: true`).
+- The P-15 undo and the outbox events of a write are separate statements.
+
+Testing D1 needs a Workers runtime (`wrangler` / Miniflare) in CI.
+
+**Memory adapter concurrency.** Better Auth ≥ 1.7's memory adapter runs each
+transaction on a snapshot and merges it back at commit, last writer wins. A
+conditional write cannot see a concurrent transaction's uncommitted write,
+so concurrent writes of one record in separate transactions can both pass
+their version check. The two tests that need this to fail are skipped on
+the memory adapter (`tests/integration/version-counter.test.ts`). It is not
+a production adapter.
+
 ## Migrations on PostgreSQL and MySQL
 
 The CRM declares its tables so that each one comes after the CRM tables it
