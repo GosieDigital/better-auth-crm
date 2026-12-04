@@ -367,7 +367,14 @@ describe.each(getTestKinds())("webhooks on %s", (kind) => {
       const receiver = new Receiver();
       const world = await createCrmWorld<Auth>(
         kind,
-        crm({ tags: true, scope, webhooks: { transport: receiver.transport } }),
+        crm({
+          tags: true,
+          scope,
+          webhooks: {
+            transport: receiver.transport,
+            ...((await runsTransactions()) ? {} : { outbox: "best-effort" as const }),
+          },
+        }),
       );
       const { headers } = await world.signUp("u@example.com");
       expect(

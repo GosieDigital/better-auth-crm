@@ -145,7 +145,10 @@ refuses to start if `transaction(cb)` does not run in a database transaction
 `webhooks.outbox: "best-effort"` to accept adapters without transactions
 ([webhooks.md › Adapter guarantees](webhooks.md#adapter-guarantees)). The
 memory adapter of Better Auth 1.7 runs real transactions; the webhook suite
-also covers an adapter wrapped to run without them.
+also covers an adapter wrapped to run without them. On Better Auth 1.6,
+Kysely runs without transactions unless given `{ db, type, transaction: true }`
+(see the table above), so the default outbox mode needs that configuration;
+the 1.6 compatibility runs exercise the webhook suite in `"best-effort"` mode.
 
 The PostgreSQL CI job runs with transactions enabled
 ([testing.md](testing.md#postgresql)); the memory adapter suites cover the
