@@ -140,6 +140,7 @@ describe.each(getTestKinds())("segments on %s", (kind) => {
     });
     expect(t.events["segment.updated"]).toHaveBeenCalledWith(
       expect.objectContaining({ changes: ["name", "description"] }),
+      expect.objectContaining({ event: "segment.updated" }),
     );
 
     await t.api.crmDeleteSegment({ body: { segmentId: segment.id }, headers: t.headers });

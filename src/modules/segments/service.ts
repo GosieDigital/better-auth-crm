@@ -8,8 +8,16 @@ import {
   findCrmRecord,
   findCrmScopedPage,
 } from "../../core/access";
+import { assertCrmRecordUnchanged, updateCrmRecordIf } from "../../core/compare-and-set";
 import { CRM_ERROR_CODES } from "../../core/errors";
-import { emitCrmAccessEvent } from "../../core/events";
+import { crmEventWriter } from "../../core/event-writer";
+import {
+  crmBeforeCreate,
+  crmBeforeDelete,
+  crmBeforeUpdate,
+  crmHookGuard,
+  runCrmAfterHooks,
+} from "../../core/hooks";
 import type { CrmPage } from "../../core/listing";
 import type { CrmModuleId } from "../../core/module";
 import { queryCrmRecords, validateCrmFilter } from "../../core/query/engine";
@@ -18,7 +26,11 @@ import { applyCrmDeleteActions } from "../../core/relationships";
 import { CRM_MODELS } from "../../core/schema";
 import { attachAttributes } from "../custom-attributes/service";
 import type { CrmSegment, CrmSegmentEntity } from "./types";
-import { CRM_SEGMENT_LIMITS } from "./validation";
+import {
+  CRM_SEGMENT_LIMITS,
+  createSegmentInputSchema,
+  updateSegmentInputSchema,
+} from "./validation";
 
 /**
  * Segment business logic (ADR 0033, docs/architecture/segments.md).
@@ -83,14 +95,16 @@ export async function createSegment(
   },
 ): Promise<CrmSegment> {
   await authorizeCrmAction(access, { action: "segment:create" });
+  data = await crmBeforeCreate(access, "segment", data, createSegmentInputSchema);
   assertEntityEnabled(access, data.entityType);
   await validateCrmFilter(access, data.entityType, data.filter);
-  const row = await access.adapter.transaction(async (trx) => {
+  const events = crmEventWriter(access);
+  const segment = await events.transaction(async (trx) => {
     const count = await trx.count({ model: CRM_MODELS.segment, where: crmScopeWhere(access) });
     if (count >= CRM_SEGMENT_LIMITS.maxSegments) {
       throw APIError.from("BAD_REQUEST", CRM_ERROR_CODES.SEGMENT_LIMIT_REACHED);
     }
-    return trx.create<Record<string, unknown>, StoredSegment>({
+    const row = await trx.create<Record<string, unknown>, StoredSegment>({
       model: CRM_MODELS.segment,
       data: {
         scopeId: access.scopeId,
@@ -101,9 +115,12 @@ export async function createSegment(
         createdByUserId: actorOf(access),
       },
     });
+    const segment = toSegment(row);
+    await events.record(trx, "segment.created", { segment });
+    return segment;
   });
-  const segment = toSegment(row);
-  await emitCrmAccessEvent(access, "segment.created", { segment });
+  await runCrmAfterHooks(access, "segment", "afterCreate", { segment });
+  await events.emit();
   return segment;
 }
 
@@ -163,6 +180,14 @@ export async function updateSegment(
       action: "segment:update",
     })) as StoredSegment,
   );
+  data = await crmBeforeUpdate(
+    access,
+    "segment",
+    current,
+    data,
+    "segmentId",
+    updateSegmentInputSchema,
+  );
   const update: Record<string, unknown> = {};
   if (data.name !== undefined && data.name !== current.name) update.name = data.name;
   if (data.description !== undefined && data.description !== current.description) {
@@ -174,14 +199,26 @@ export async function updateSegment(
   }
   const changes = Object.keys(update);
   if (changes.length === 0) return current;
-  const row = await access.adapter.update<StoredSegment>({
-    model: CRM_MODELS.segment,
-    where: [{ field: "id", value: current.id }, ...crmScopeWhere(access)],
-    update,
+  const unchangedSince = crmHookGuard(access, "segment", "beforeUpdate", current);
+  const events = crmEventWriter(access);
+  const segment = await events.transaction(async (trx) => {
+    const row = await updateCrmRecordIf<StoredSegment>(trx, {
+      model: CRM_MODELS.segment,
+      where: [{ field: "id", value: current.id }, ...crmScopeWhere(access)],
+      update,
+      unchangedSince,
+      notFound: CRM_ERROR_CODES.SEGMENT_NOT_FOUND,
+    });
+    const segment = toSegment(row);
+    await events.record(trx, "segment.updated", { segment, changes });
+    return segment;
   });
-  if (!row) throw APIError.from("NOT_FOUND", CRM_ERROR_CODES.SEGMENT_NOT_FOUND);
-  const segment = toSegment(row);
-  await emitCrmAccessEvent(access, "segment.updated", { segment, changes });
+  await runCrmAfterHooks(access, "segment", "afterUpdate", {
+    segment,
+    previous: current,
+    changes,
+  });
+  await events.emit();
   return segment;
 }
 
@@ -195,7 +232,17 @@ export async function deleteSegment(
     id: data.segmentId,
     action: "segment:delete",
   });
-  await access.adapter.transaction(async (trx: DBTransactionAdapter) => {
+  const deleted = toSegment(segment as StoredSegment);
+  await crmBeforeDelete(access, "segment", deleted);
+  const unchangedSince = crmHookGuard(access, "segment", "beforeDelete", deleted);
+  const events = crmEventWriter(access);
+  await events.transaction(async (trx: DBTransactionAdapter) => {
+    await assertCrmRecordUnchanged(trx, {
+      model: CRM_MODELS.segment,
+      where: [{ field: "id", value: segment.id }, ...crmScopeWhere(access)],
+      unchangedSince,
+      notFound: CRM_ERROR_CODES.SEGMENT_NOT_FOUND,
+    });
     await applyCrmDeleteActions(trx, access.options, {
       model: CRM_MODELS.segment,
       id: segment.id,
@@ -203,11 +250,13 @@ export async function deleteSegment(
     });
     const where: Where[] = [{ field: "id", value: segment.id }, ...crmScopeWhere(access)];
     await trx.delete({ model: CRM_MODELS.segment, where });
+    await events.record(trx, "segment.deleted", {
+      segmentId: segment.id,
+      scopeId: segment.scopeId,
+    });
   });
-  await emitCrmAccessEvent(access, "segment.deleted", {
-    segmentId: segment.id,
-    scopeId: segment.scopeId,
-  });
+  await runCrmAfterHooks(access, "segment", "afterDelete", { segment: deleted });
+  await events.emit();
   return { success: true };
 }
 

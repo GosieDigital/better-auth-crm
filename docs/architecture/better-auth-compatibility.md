@@ -7,13 +7,18 @@ on SQLite and real endpoint calls) in an isolated copy of the repository.
 
 ## Summary
 
-| Series       | Status                            | Tested                | Not tested (admitted by the peer range) |
-| ------------ | --------------------------------- | --------------------- | --------------------------------------- |
-| 1.6.x        | ✅ Supported, with one limitation | **1.6.0**, **1.6.35** | 1.6.1 – 1.6.34                          |
-| 1.7.x        | ✅ Supported                      | **1.7.0**, **1.7.28** | 1.7.1 – 1.7.27                          |
-| 1.8.x beta   | 🧪 Beta-tested                    | **1.8.0-beta.11**     | later betas / RCs                       |
-| 1.8.0 stable | ⛔ Not admitted                   | — (not released)      | —                                       |
-| < 1.6, ≥ 1.9 | ⛔ Not admitted                   | —                     | —                                       |
+The 0.1.3 release (webhooks, lifecycle hooks, webhook maintenance) was
+verified with `scripts/compat.sh 1.6.0 1.6.35 1.7.0 1.7.29 1.8.0-beta.12`
+(typecheck and the full suite on SQLite and the memory adapter, per version)
+on the final code. Earlier rows of this table come from earlier releases.
+
+| Series       | Status                            | Tested                               | Not tested (admitted by the peer range) |
+| ------------ | --------------------------------- | ------------------------------------ | --------------------------------------- |
+| 1.6.x        | ✅ Supported, with one limitation | **1.6.0**, **1.6.35**                | 1.6.1 – 1.6.34                          |
+| 1.7.x        | ✅ Supported                      | **1.7.0**, **1.7.28**, **1.7.29**    | 1.7.1 – 1.7.27                          |
+| 1.8.x beta   | 🧪 Beta-tested                    | **1.8.0-beta.11**, **1.8.0-beta.12** | later betas / RCs                       |
+| 1.8.0 stable | ⛔ Not admitted                   | — (not released)                     | —                                       |
+| < 1.6, ≥ 1.9 | ⛔ Not admitted                   | —                                    | —                                       |
 
 Intermediate patch versions are covered by testing both ends of each series.
 That is a reasonable but unproven assumption, and the weekly CI run re-checks
@@ -138,9 +143,40 @@ Without a real transaction:
 - compare-and-set updates (deal stages, lifecycle stages, task status) do not
   depend on transactions: each is one conditional `UPDATE`.
 
+**Webhooks need real transactions.** With `webhooks` enabled in the default
+`"transactional"` outbox mode, `crm()` probes the adapter at startup and
+refuses to start if `transaction(cb)` does not run in a database transaction
+(Better Auth then passes the adapter itself as `trx`). Set
+`webhooks.outbox: "best-effort"` to accept adapters without transactions
+([webhooks.md › Adapter guarantees](webhooks.md#adapter-guarantees)). The
+memory adapter of Better Auth 1.7 runs real transactions; the webhook suite
+also covers an adapter wrapped to run without them. On Better Auth 1.6,
+Kysely runs without transactions unless given `{ db, type, transaction: true }`
+(see the table above), so the default outbox mode needs that configuration;
+the 1.6 compatibility runs exercise the webhook suite in `"best-effort"` mode.
+
 The PostgreSQL CI job runs with transactions enabled
 ([testing.md](testing.md#postgresql)); the memory adapter suites cover the
 path without them.
+
+## Timestamp precision and lifecycle hooks
+
+When an operation has a registered `before*` hook, its write is guarded by
+the record's `updatedAt` ([hooks guide › 6](../guides/hooks.md#6-transactions-and-after-commit)).
+The guard writes a new `updatedAt` and checks it, to the millisecond, in the
+returned row (`src/core/compare-and-set.ts`). The adapter and its schema
+must therefore store `updatedAt` with at least millisecond precision.
+
+Every tested setup does: SQLite, PostgreSQL, MySQL (Better Auth creates
+`timestamp(3)`), MongoDB and the memory adapter. A custom adapter or schema
+that stores whole seconds (for example a MySQL `timestamp` or `datetime`
+column without fractional seconds) makes every guarded write fail with
+`409 RECORD_CONFLICT`. This is a requirement for adapters used with
+lifecycle hooks, not for every CRM operation: without hooks, record writes do
+not check `updatedAt`. Two webhook writes check stored dates the same way and
+need the same precision: rotating a webhook secret
+(`409 WEBHOOK_SECRET_CONFLICT`) and retrying a delivery
+(`409 WEBHOOK_DELIVERY_PENDING`).
 
 ## Migrations on PostgreSQL and MySQL
 

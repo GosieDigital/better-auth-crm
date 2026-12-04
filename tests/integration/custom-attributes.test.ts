@@ -143,10 +143,13 @@ describe.each(getTestKinds())("custom attributes on %s", (kind) => {
       expect(renamed).toMatchObject({ label: "Plan tier", options: ["free", "pro", "team"] });
 
       await t.api.crmDeleteAttribute({ body: { attributeId: plan.id }, headers: t.headers });
-      expect(t.events["attribute.deleted"]).toHaveBeenCalledWith({
-        attributeId: plan.id,
-        scopeId: "a",
-      });
+      expect(t.events["attribute.deleted"]).toHaveBeenCalledWith(
+        {
+          attributeId: plan.id,
+          scopeId: "a",
+        },
+        expect.objectContaining({ event: "attribute.deleted" }),
+      );
       expect(
         await rejection(
           t.api.crmGetAttribute({ query: { attributeId: plan.id }, headers: t.headers }),
@@ -439,6 +442,7 @@ describe.each(getTestKinds())("custom attributes on %s", (kind) => {
       });
       expect(t.events["contact.updated"]).toHaveBeenCalledWith(
         expect.objectContaining({ changes: ["lastName", "attributes.plan"] }),
+        expect.objectContaining({ event: "contact.updated" }),
       );
       const timeline = await t.api.crmListTimeline({
         query: { contactId: contact.id, type: CRM_ACTIVITY_TYPES.contactUpdated },

@@ -10,14 +10,22 @@ import {
   findCrmRecord,
   findCrmScopedPage,
 } from "../../core/access";
+import { assertCrmRecordUnchanged, updateCrmRecordIf } from "../../core/compare-and-set";
 import { CRM_ERROR_CODES } from "../../core/errors";
-import { emitCrmAccessEvent } from "../../core/events";
+import { crmEventWriter } from "../../core/event-writer";
+import {
+  crmBeforeCreate,
+  crmBeforeDelete,
+  crmBeforeUpdate,
+  crmHookGuard,
+  runCrmAfterHooks,
+} from "../../core/hooks";
 import type { CrmPage } from "../../core/listing";
 import type { CrmModuleId } from "../../core/module";
 import { applyCrmDeleteActions } from "../../core/relationships";
 import { CRM_MODELS } from "../../core/schema";
 import type { CrmNote } from "./types";
-import { NOTE_SUBJECT_FIELDS } from "./validation";
+import { createNoteInputSchema, NOTE_SUBJECT_FIELDS, updateNoteInputSchema } from "./validation";
 
 /**
  * Notes business logic (ADR 0030). Every function takes a `CrmAccess`
@@ -92,14 +100,16 @@ export interface CreateNoteData extends SubjectInput {
  */
 export async function createNote(access: CrmAccess, data: CreateNoteData): Promise<CrmNote> {
   await authorizeCrmAction(access, { action: "note:create" });
+  data = await crmBeforeCreate(access, "note", data, createNoteInputSchema);
   const { field, id } = subjectOf(data, "createNote");
   const subject = SUBJECTS[field];
   await assertCrmReference(access, { type: subject.type, id, action: subject.action });
 
-  const note = await access.adapter.transaction(async (trx) => {
+  const events = crmEventWriter(access);
+  const note = await events.transaction(async (trx) => {
     // Re-check the subject inside the write (concurrent deletes).
     await assertCrmRecordInScope(trx, access, { type: subject.type, id });
-    return trx.create<Record<string, unknown>, CrmNote>({
+    const note = await trx.create<Record<string, unknown>, CrmNote>({
       model: CRM_MODELS.note,
       data: {
         scopeId: access.scopeId,
@@ -115,9 +125,11 @@ export async function createNote(access: CrmAccess, data: CreateNoteData): Promi
         content: data.content,
       },
     });
+    await events.record(trx, "note.created", { note });
+    return note;
   });
-
-  await emitCrmAccessEvent(access, "note.created", { note });
+  await runCrmAfterHooks(access, "note", "afterCreate", { note });
+  await events.emit();
   return note;
 }
 
@@ -199,18 +211,28 @@ export async function updateNote(
   data: { noteId: string; content: string },
 ): Promise<CrmNote> {
   const current = await findReadableNote(access, data.noteId, "note:update");
+  data = await crmBeforeUpdate(access, "note", current, data, "noteId", updateNoteInputSchema);
   if (current.content === data.content) return current;
-  const updated = await access.adapter.update<CrmNote>({
-    model: CRM_MODELS.note,
-    where: [{ field: "id", value: current.id }, ...crmScopeWhere(access)],
-    update: { content: data.content },
+  const unchangedSince = crmHookGuard(access, "note", "beforeUpdate", current);
+  const events = crmEventWriter(access);
+  const updated = await events.transaction(async (trx) => {
+    // Deleted between the read and the write (alone or with its subject) → 404.
+    const note = await updateCrmRecordIf<CrmNote>(trx, {
+      model: CRM_MODELS.note,
+      where: [{ field: "id", value: current.id }, ...crmScopeWhere(access)],
+      update: { content: data.content },
+      unchangedSince,
+      notFound: CRM_ERROR_CODES.NOTE_NOT_FOUND,
+    });
+    await events.record(trx, "note.updated", { note, changes: ["content"] });
+    return note;
   });
-  // Deleted between the read and the write (alone or with its subject).
-  if (!updated) throw APIError.from("NOT_FOUND", CRM_ERROR_CODES.NOTE_NOT_FOUND);
-  await emitCrmAccessEvent(access, "note.updated", {
+  await runCrmAfterHooks(access, "note", "afterUpdate", {
     note: updated,
+    previous: current,
     changes: ["content"],
   });
+  await events.emit();
   return updated;
 }
 
@@ -226,7 +248,16 @@ export async function deleteNote(
   data: { noteId: string },
 ): Promise<{ success: true }> {
   const note = await findReadableNote(access, data.noteId, "note:delete");
-  await access.adapter.transaction(async (trx: DBTransactionAdapter) => {
+  await crmBeforeDelete(access, "note", note);
+  const unchangedSince = crmHookGuard(access, "note", "beforeDelete", note);
+  const events = crmEventWriter(access);
+  await events.transaction(async (trx: DBTransactionAdapter) => {
+    await assertCrmRecordUnchanged(trx, {
+      model: CRM_MODELS.note,
+      where: [{ field: "id", value: note.id }, ...crmScopeWhere(access)],
+      unchangedSince,
+      notFound: CRM_ERROR_CODES.NOTE_NOT_FOUND,
+    });
     await applyCrmDeleteActions(trx, access.options, {
       model: CRM_MODELS.note,
       id: note.id,
@@ -236,10 +267,9 @@ export async function deleteNote(
       model: CRM_MODELS.note,
       where: [{ field: "id", value: note.id }, ...crmScopeWhere(access)],
     });
+    await events.record(trx, "note.deleted", { noteId: note.id, scopeId: note.scopeId });
   });
-  await emitCrmAccessEvent(access, "note.deleted", {
-    noteId: note.id,
-    scopeId: note.scopeId,
-  });
+  await runCrmAfterHooks(access, "note", "afterDelete", { note });
+  await events.emit();
   return { success: true };
 }

@@ -265,12 +265,16 @@ describe.each(getTestAdapters())("contacts API on %s", (adapter) => {
           scopeId: ws.scopeId,
         }),
       ]);
-      expect(events["contact.created"]).toHaveBeenCalledWith({
-        contact: expect.objectContaining({ id: contact.id }),
-      });
+      expect(events["contact.created"]).toHaveBeenCalledWith(
+        {
+          contact: expect.objectContaining({ id: contact.id }),
+        },
+        expect.objectContaining({ event: "contact.created" }),
+      );
       expect(events["contact.linked"]).not.toHaveBeenCalled();
       expect(events["lifecycle.stageChanged"]).toHaveBeenCalledWith(
         expect.objectContaining({ model: "contact", recordId: contact.id, from: null, to: "lead" }),
+        expect.objectContaining({ event: "lifecycle.stageChanged" }),
       );
     });
 
@@ -460,10 +464,13 @@ describe.each(getTestAdapters())("contacts API on %s", (adapter) => {
       expect(linked.linkedUserId).toBe(alice.id);
       // The contact keeps its own CRM email; nothing is copied from the user.
       expect(linked.email).toBe("alice.work@example.com");
-      expect(events["contact.linked"]).toHaveBeenCalledWith({
-        contact: expect.objectContaining({ id: contact.id }),
-        userId: alice.id,
-      });
+      expect(events["contact.linked"]).toHaveBeenCalledWith(
+        {
+          contact: expect.objectContaining({ id: contact.id }),
+          userId: alice.id,
+        },
+        expect.objectContaining({ event: "contact.linked" }),
+      );
       await expect(
         auth.api.crmGetContact({ query: { linkedUserId: alice.id }, headers: ws.as(staff) }),
       ).resolves.toMatchObject({ id: contact.id });
@@ -480,10 +487,13 @@ describe.each(getTestAdapters())("contacts API on %s", (adapter) => {
         headers: ws.as(staff),
       });
       expect(unlinked.linkedUserId).toBeNull();
-      expect(events["contact.unlinked"]).toHaveBeenCalledWith({
-        contact: expect.objectContaining({ id: contact.id }),
-        userId: alice.id,
-      });
+      expect(events["contact.unlinked"]).toHaveBeenCalledWith(
+        {
+          contact: expect.objectContaining({ id: contact.id }),
+          userId: alice.id,
+        },
+        expect.objectContaining({ event: "contact.unlinked" }),
+      );
       await expect(
         auth.api.crmUnlinkContactUser({ body: { contactId: contact.id }, headers: ws.as(staff) }),
       ).resolves.toMatchObject({ linkedUserId: null });
@@ -825,10 +835,13 @@ describe.each(getTestAdapters())("contacts API on %s", (adapter) => {
         headers,
       });
       expect(updated).toMatchObject({ jobTitle: "CEO", phone: "+1 555 0100" });
-      expect(events["contact.updated"]).toHaveBeenLastCalledWith({
-        contact: expect.objectContaining({ id: contact.id }),
-        changes: ["phone", "jobTitle"],
-      });
+      expect(events["contact.updated"]).toHaveBeenLastCalledWith(
+        {
+          contact: expect.objectContaining({ id: contact.id }),
+          changes: ["phone", "jobTitle"],
+        },
+        expect.objectContaining({ event: "contact.updated" }),
+      );
 
       const cleared = await auth.api.crmUpdateContact({
         body: { contactId: contact.id, phone: null, email: "secret.person@example.com" },
@@ -909,6 +922,7 @@ describe.each(getTestAdapters())("contacts API on %s", (adapter) => {
 
       expect(events["lifecycle.stageChanged"]).toHaveBeenCalledWith(
         expect.objectContaining({ model: "contact", from: "lead", to: "customer" }),
+        expect.objectContaining({ event: "lifecycle.stageChanged" }),
       );
       const transitions = await db.findMany<{ properties: unknown }>({
         model: CRM_MODELS.activity,
@@ -984,10 +998,13 @@ describe.each(getTestAdapters())("contacts API on %s", (adapter) => {
       await expect(
         auth.api.crmDeleteContact({ body: { contactId: contact.id }, headers: ws.as(staff) }),
       ).resolves.toEqual({ success: true });
-      expect(events["contact.deleted"]).toHaveBeenCalledWith({
-        contactId: contact.id,
-        scopeId: ws.scopeId,
-      });
+      expect(events["contact.deleted"]).toHaveBeenCalledWith(
+        {
+          contactId: contact.id,
+          scopeId: ws.scopeId,
+        },
+        expect.objectContaining({ event: "contact.deleted" }),
+      );
 
       for (const model of [
         CRM_MODELS.contact,

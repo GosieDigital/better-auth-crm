@@ -1,5 +1,54 @@
 # @gosiedigital/better-auth-crm
 
+## 0.1.3
+
+### Patch Changes
+
+- 8b93b5b: **Webhooks and event metadata (0.1.3).** Upgrading from 0.1.2 is backward compatible. Configurations, handlers and code written for 0.1.2 keep working. The changes:
+  
+  - **New optional `webhooks` module** (`crm({ webhooks: true })`). Webhooks send signed, retried HTTP deliveries of CRM events, per scope:
+    - **Data:** a transactional outbox (`crmOutbox`), webhooks (`crmWebhook`) and deliveries (`crmWebhookDelivery`).
+    - **Endpoints:** `crmCreateWebhook`, `crmGetWebhook`, `crmListWebhooks`, `crmUpdateWebhook`, `crmDeleteWebhook`, `crmRotateWebhookSecret`, `crmTestWebhook`, `crmListWebhookDeliveries`, `crmRetryWebhookDelivery`, plus the server-only `crmDispatchWebhooks`. Each one is authorized through new `webhook:*` policy actions, denied by default.
+    - **Signing:** HMAC-SHA256 signatures (`X-CRM-Signature`, `X-CRM-Timestamp`), with `verifyCrmWebhookSignature` for receivers. Secrets are encrypted at rest and can be rotated with a grace period.
+    - **Network safety:** SSRF protection, with DNS checked when the connection is made. Redirects are never followed.
+    - **Retries:** exponential backoff with jitter, a dead letter after the last attempt, and manual retry. Leases make concurrent dispatchers safe.
+    - Guide: `docs/guides/webhooks.md`. Design: `docs/architecture/webhooks.md`, ADR 0034.
+  - **Migration only if you enable webhooks.** Run Better Auth's migration after turning on `webhooks`. It adds `crmWebhook`, `crmWebhookDelivery` and `crmOutbox`. No existing table changes. MongoDB needs no migration.
+  - **Webhooks require database transactions by default.** With `webhooks` enabled, `crm()` refuses to start on an adapter that does not run real transactions. Two ways around it:
+    - Enable the adapter's transactions, for example `transaction: true`.
+    - Set `webhooks.outbox: "best-effort"`, and accept that a crash between a change and its event can lose the event.
+  - **Event metadata.** Every `events` handler now receives a second argument, `meta`: `{ id, event, version, createdAt, scopeId }`. `meta.id` (`evt_…`) is the same id that webhooks send as `X-CRM-Event-Id`. One-argument handlers are unaffected.
+    - **Tests:** if you assert handler calls with exact arguments, for example `toHaveBeenCalledWith(payload)`, add `expect.anything()` as the second argument.
+  - **Handler error logs changed.** The log line for a throwing handler now includes the event id: `[crm] the "X" event handler threw (event evt_…)`. The payload is still never logged.
+  - **New exports:**
+    - Event helpers: `CRM_EVENT_VERSION`, `serializeCrmEventPayload`, `CrmEventSerializationError`.
+    - Event types: `CrmEventMetadata`, `CrmEventHandler`, `CrmEventEnvelope`, `CrmSerialized`.
+    - Webhook values: `CRM_WEBHOOK_HEADERS`, `CRM_WEBHOOK_TEST_EVENT`, `CRM_WEBHOOK_DEFAULTS`, `CRM_WEBHOOK_LIMITS`, `CRM_WEBHOOK_DELIVERY_STATUSES`.
+    - Webhook functions: `signCrmWebhookPayload`, `verifyCrmWebhookSignature`, `crmWebhookRetryDelay`, `isBlockedIpAddress`, `crmNodeWebhookTransport`, `crmFetchWebhookTransport`.
+    - The webhook types.
+    - Client: `crmClient<M, { webhooks: true }>()` exposes `authClient.crm.webhook.*`.
+  - **Writes that were not transactional now run in one transaction:** `crmUpdateSegment` and `crmUpdateNote`. This is needed so that their events reach the outbox atomically. The behavior is otherwise unchanged.
+
+- **Lifecycle hooks (0.1.3).** A new, optional `hooks` option of `crm()` runs application code inside CRM operations. Without `hooks`, nothing changes, and no migration is needed. Guide: `docs/guides/hooks.md`; when to use hooks, events or webhooks, with examples: `docs/guides/integration.md`; decision: ADR 0035.
+
+  - **Record hooks on every resource** (contacts, companies, deals, activities, notes, tags, custom attribute definitions, segments): `beforeCreate`, `afterCreate`, `beforeUpdate`, `afterUpdate`, `beforeDelete`, `afterDelete`.
+  - **Operation hooks** for the operations that are not a create, update or delete:
+    - `deal`: `beforeMoveStage` / `afterMoveStage` (`{ deal, from, to }`, plus `previous` after the move), `beforeLinkContact` / `afterLinkContact`, `beforeUnlinkContact` / `afterUnlinkContact`;
+    - `contact`: `beforeLinkUser` / `afterLinkUser`, `beforeUnlinkUser` / `afterUnlinkUser`;
+    - `tag`: `beforeAssign` / `afterAssign`, `beforeUnassign` / `afterUnassign`;
+    - `activity`: `beforeTrack` / `afterTrack` for `crmTrackActivity` (no session: `ctx.userId` is `null`).
+  - **`before*` hooks** run after authorization and before the write transaction. A throw rejects the operation and nothing is written; a thrown `APIError` reaches the caller unchanged. `beforeCreate` / `beforeUpdate` may return a replacement input, which is validated again with the endpoint's schema and goes through every normal check, authorization included; an invalid one fails with `500 INVALID_HOOK_RESULT`. Operation hooks are veto-only.
+  - **`after*` hooks** run after the commit and before `events` handlers, and only when something was written. A failing after hook is logged (`[crm] the "<resource>.<hook>" hook threw`, never the record) and never fails the request.
+  - **Optimistic concurrency.** When a `before*` hook is registered, updates and deletes of every resource, stage moves and contact ↔ user links only write if the record's `updatedAt` is still the one the hook saw; otherwise they fail with the new error code `409 RECORD_CONFLICT` and nothing is written. Creates, deal ↔ contact links, tag assignments and tracking are not guarded. Without before-hooks, behavior is unchanged.
+  - Hooks receive deep-frozen copies and `ctx` (`{ resource, operation, scopeId, userId }`), with types inferred from the configuration, lifecycle stages included. Hooks record no events of their own.
+  - **New exports:** `CRM_HOOK_RESOURCES`, `CRM_HOOK_NAMES` (hook names per resource); types `CrmHooks`, `CrmResourceHooks`, `CrmContactLinkHooks`, `CrmDealOperationHooks`, `CrmTagAssignmentHooks`, `CrmActivityTrackHooks`, `CrmTrackHookInput`, `CrmHookContext`, `CrmHookResource`, `CrmHookName`, `CrmHookOperation`, `CrmHookList`, `CrmDeepReadonly`.
+
+- **Webhook monitoring and retention (0.1.3).** Two server-only endpoints, without HTTP routes, like `crmDispatchWebhooks`:
+
+  - `crmGetWebhookStats({ scopeId? })`: counts per status of outbox events and deliveries, retrying deliveries, the oldest pending event and delivery, the last fan-out, delivery and attempt, and the ten most recent failed deliveries with their sanitized errors.
+  - `crmPruneWebhookEvents({ olderThanSeconds?, includeFailed?, limit?, scopeId? })`: deletes, in bounded batches, `succeeded` deliveries (with `includeFailed`, also `failed` and `canceled` ones) and then `processed` outbox events (with `includeFailed`, also `failed` ones) older than the retention (default 30 days) that no delivery references. Pending rows, and the event of a kept delivery, are never deleted.
+  - **New exports:** `CRM_WEBHOOK_MAINTENANCE_DEFAULTS`; types `CrmWebhookStats`, `CrmWebhookStatsInput`, `CrmWebhookFailure`, `CrmWebhookPruneInput`, `CrmWebhookPruneResult`. `CRM_WEBHOOK_LIMITS` gains `maxPruneLimit` and `maxPruneAgeSeconds`.
+
 ## 0.1.2
 
 ### Patch Changes

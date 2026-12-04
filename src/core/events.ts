@@ -50,8 +50,10 @@ export type LifecycleStageChangedEvent<M> = {
  * `segment.deleted` and `lifecycle.stageChanged` (contacts, companies and
  * deals) — every event in this map is emitted by some endpoint. Events of
  * planned capabilities are added together with the code that emits them, so
- * a handler can never be registered for an event that cannot fire. Payloads stay
- * serializable so they can later be written to an outbox.
+ * a handler can never be registered for an event that cannot fire. Payloads
+ * stay JSON-serializable (`serializeCrmEventPayload`): with `webhooks`
+ * enabled they are written to the transactional outbox in the same
+ * transaction as the write that emits them.
  */
 export interface CrmEventMap<M = LifecycleModelsInput> {
   "lifecycle.stageChanged": LifecycleStageChangedEvent<M>;
@@ -130,9 +132,158 @@ export interface CrmEventMap<M = LifecycleModelsInput> {
 
 export type CrmEventName = keyof CrmEventMap;
 
+/**
+ * Version of the event contract (metadata and payload shapes). Bumped only on
+ * an incompatible change to an existing event's payload; adding an event or
+ * an optional payload field is not one. Webhook consumers receive it as
+ * `version`.
+ */
+export const CRM_EVENT_VERSION = 1;
+
+/**
+ * Metadata of one emitted event, passed to handlers as their second argument
+ * and sent to webhooks in the envelope.
+ *
+ * - `id` is stable: generated once when the write that emits the event runs,
+ *   stored with the event in the outbox (webhooks) and reused for every
+ *   delivery attempt, so consumers can deduplicate on it.
+ * - `createdAt` is when the event was recorded (inside the write).
+ * - `scopeId` is the CRM scope of the write; an event never crosses scopes.
+ */
+export interface CrmEventMetadata<E extends CrmEventName = CrmEventName> {
+  id: string;
+  event: E;
+  version: typeof CRM_EVENT_VERSION;
+  createdAt: Date;
+  scopeId: string;
+}
+
+/**
+ * A handler receives the payload and, since 0.1.3, the event's metadata.
+ * One-parameter handlers written for 0.1.2 keep working unchanged.
+ */
+export type CrmEventHandler<M, E extends CrmEventName> = (
+  payload: CrmEventMap<M>[E],
+  meta: CrmEventMetadata<E>,
+) => Awaitable<void>;
+
 export type CrmEventHandlers<M = LifecycleModelsInput> = {
-  [E in CrmEventName]?: (payload: CrmEventMap<M>[E]) => Awaitable<void>;
+  [E in CrmEventName]?: CrmEventHandler<M, E>;
 };
+
+/**
+ * The JSON form of a payload type: what `serializeCrmEventPayload` produces
+ * and what webhook consumers receive. `Date` becomes an ISO 8601 string.
+ */
+export type CrmSerialized<T> = T extends Date
+  ? string
+  : T extends readonly (infer U)[]
+    ? CrmSerialized<U>[]
+    : T extends object
+      ? { [K in keyof T]: CrmSerialized<T[K]> }
+      : T;
+
+/**
+ * The JSON body of a webhook request: the event's metadata and its
+ * serialized payload (`data`). Discriminated by `type`.
+ */
+export type CrmEventEnvelope<M = LifecycleModelsInput> = {
+  [E in CrmEventName]: {
+    /** Stable event id (`evt_…`): identical for every delivery attempt. */
+    id: string;
+    type: E;
+    version: typeof CRM_EVENT_VERSION;
+    /** ISO 8601 time the event was recorded. */
+    createdAt: string;
+    scopeId: string;
+    data: CrmSerialized<CrmEventMap<M>[E]>;
+  };
+}[CrmEventName];
+
+/** Thrown when a payload holds a value JSON cannot represent faithfully. */
+export class CrmEventSerializationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "CrmEventSerializationError";
+  }
+}
+
+/**
+ * Converts an event payload to plain JSON data, strictly: `Date` → ISO
+ * string (an invalid date throws), `undefined` object entries are dropped
+ * (as `JSON.stringify` does), and anything JSON cannot represent faithfully —
+ * non-finite numbers, `bigint`, functions, symbols, class instances other
+ * than `Date`, `undefined` array items, cycles — throws
+ * `CrmEventSerializationError` instead of being silently altered.
+ */
+export function serializeCrmEventPayload(value: unknown): unknown {
+  const ancestors = new Set<object>();
+  const visit = (current: unknown, path: string): unknown => {
+    if (current === null) return null;
+    switch (typeof current) {
+      case "string":
+      case "boolean":
+        return current;
+      case "number":
+        if (!Number.isFinite(current)) {
+          throw new CrmEventSerializationError(`${path}: non-finite number`);
+        }
+        return current;
+      case "object":
+        break;
+      default:
+        throw new CrmEventSerializationError(`${path}: ${typeof current} is not serializable`);
+    }
+    const object = current as object;
+    if (object instanceof Date) {
+      if (Number.isNaN(object.getTime())) {
+        throw new CrmEventSerializationError(`${path}: invalid date`);
+      }
+      return object.toISOString();
+    }
+    if (ancestors.has(object)) throw new CrmEventSerializationError(`${path}: circular reference`);
+    ancestors.add(object);
+    try {
+      if (Array.isArray(object)) {
+        return object.map((item: unknown, index) => {
+          if (item === undefined) {
+            throw new CrmEventSerializationError(`${path}[${index}]: undefined array item`);
+          }
+          return visit(item, `${path}[${index}]`);
+        });
+      }
+      const prototype = Object.getPrototypeOf(object);
+      if (prototype !== Object.prototype && prototype !== null) {
+        throw new CrmEventSerializationError(`${path}: only plain objects are serializable`);
+      }
+      const result: Record<string, unknown> = {};
+      for (const [key, entry] of Object.entries(object)) {
+        if (entry === undefined) continue;
+        result[key] = visit(entry, `${path}.${key}`);
+      }
+      return result;
+    } finally {
+      ancestors.delete(object);
+    }
+  };
+  return visit(value, "payload");
+}
+
+/** A new event id: `evt_` and 32 random hex characters (128 bits). */
+export function createCrmEventId(): string {
+  const bytes = new Uint8Array(16);
+  globalThis.crypto.getRandomValues(bytes);
+  return `evt_${Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
+}
+
+/** Metadata for an event emitted now in `scopeId`. */
+export function createCrmEventMetadata<E extends CrmEventName>(
+  event: E,
+  scopeId: string,
+  createdAt: Date = new Date(),
+): CrmEventMetadata<E> {
+  return { id: createCrmEventId(), event, version: CRM_EVENT_VERSION, createdAt, scopeId };
+}
 
 /**
  * What must be configured for an event to be emitted at all:
@@ -194,20 +345,25 @@ export const CRM_EVENT_SOURCES = {
 /**
  * Invokes the configured handler for `event`, if any.
  *
- * Handlers run after the triggering write. A failing handler must not undo or
- * fail that write, so errors go to `onError` instead of being thrown. Delivery
- * guarantees (retries, outbox) are out of scope until webhooks are designed.
+ * Handlers run after the triggering write has committed. A failing handler
+ * must not undo or fail that write, so errors go to `onError` instead of
+ * being thrown. In-process handlers run at most once and are not retried;
+ * durable, retried delivery is what the webhooks module's outbox adds.
+ * `meta` is passed as the handler's second argument when given.
  */
 export async function emitCrmEvent<E extends CrmEventName>(
   handlers: CrmEventHandlers,
   event: E,
   payload: CrmEventMap[E],
   onError: (error: unknown, event: CrmEventName) => void = () => {},
+  meta?: CrmEventMetadata<E>,
 ): Promise<void> {
-  const handler = handlers[event] as ((payload: CrmEventMap[E]) => Awaitable<void>) | undefined;
+  const handler = handlers[event] as
+    | ((payload: CrmEventMap[E], meta?: CrmEventMetadata<E>) => Awaitable<void>)
+    | undefined;
   if (!handler) return;
   try {
-    await handler(payload);
+    await (meta === undefined ? handler(payload) : handler(payload, meta));
   } catch (error) {
     onError(error, event);
   }
@@ -223,13 +379,25 @@ export function emitCrmAccessEvent<E extends CrmEventName>(
   access: { options: { events: CrmEventHandlers }; logger?: CrmLogger | undefined },
   event: E,
   payload: CrmEventMap[E],
+  meta?: CrmEventMetadata<E>,
 ): Promise<void> {
-  return emitCrmEvent(access.options.events, event, payload, (error, name) => {
-    const log = access.logger?.error ?? access.logger?.warn;
-    try {
-      log?.call(access.logger, `[crm] the "${name}" event handler threw`, error);
-    } catch {
-      // A failing logger must not turn a completed write into an error.
-    }
-  });
+  return emitCrmEvent(
+    access.options.events,
+    event,
+    payload,
+    (error, name) => {
+      const log = access.logger?.error ?? access.logger?.warn;
+      try {
+        // The event id helps correlate; the payload is never logged.
+        log?.call(
+          access.logger,
+          `[crm] the "${name}" event handler threw${meta ? ` (event ${meta.id})` : ""}`,
+          error,
+        );
+      } catch {
+        // A failing logger must not turn a completed write into an error.
+      }
+    },
+    meta,
+  );
 }

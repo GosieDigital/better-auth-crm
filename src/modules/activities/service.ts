@@ -12,14 +12,23 @@ import {
   findCrmRecord,
   findCrmScopedPage,
 } from "../../core/access";
+import { assertCrmRecordUnchanged, crmUnchangedSinceWhere } from "../../core/compare-and-set";
 import { CRM_ERROR_CODES } from "../../core/errors";
-import { emitCrmAccessEvent } from "../../core/events";
+import { crmEventWriter } from "../../core/event-writer";
+import {
+  crmBeforeCreate,
+  crmBeforeDelete,
+  crmBeforeUpdate,
+  crmHookGuard,
+  runCrmAfterHooks,
+} from "../../core/hooks";
 import type { CrmPage } from "../../core/listing";
 import type { CrmModuleId } from "../../core/module";
 import { applyCrmDeleteActions } from "../../core/relationships";
 import { CRM_MODELS } from "../../core/schema";
 import type { CrmEntityType } from "../../permissions/authorize";
 import type { CrmActivityRecord, CrmActivityRecordType, CrmTaskStatus } from "./types";
+import { createActivityInputSchema, updateActivityInputSchema } from "./validation";
 
 /**
  * Activity record business logic (calls, meetings, emails, tasks). Every
@@ -166,6 +175,7 @@ export async function createActivity(
 ): Promise<CrmActivityRecord> {
   // Authorization before any read.
   await authorizeCrmAction(access, { action: "activity:create" });
+  data = await crmBeforeCreate(access, "activity", data, createActivityInputSchema);
   if (data.ownerUserId !== undefined) {
     await authorizeCrmAction(access, {
       action: "activity:assign",
@@ -179,12 +189,13 @@ export async function createActivity(
 
   const isTask = data.type === "task";
   const status: CrmTaskStatus | null = isTask ? (data.status ?? "open") : null;
-  const activity = await access.adapter.transaction(async (trx) => {
+  const events = crmEventWriter(access);
+  const activity = await events.transaction(async (trx) => {
     // Re-check references inside the write (concurrent deletes).
     if (data.ownerUserId !== undefined)
       await assertCrmScopeUser(access, { userId: data.ownerUserId, reference: "owner" }, trx);
     await recheckLinks(trx, access, data);
-    return trx.create<Record<string, unknown>, CrmActivityRecord>({
+    const activity = await trx.create<Record<string, unknown>, CrmActivityRecord>({
       model: CRM_MODELS.activityRecord,
       data: {
         scopeId: access.scopeId,
@@ -206,9 +217,11 @@ export async function createActivity(
         ),
       },
     });
+    await events.record(trx, "activity.created", { activity });
+    return activity;
   });
-
-  await emitCrmAccessEvent(access, "activity.created", { activity });
+  await runCrmAfterHooks(access, "activity", "afterCreate", { activity });
+  await events.emit();
   return activity;
 }
 
@@ -283,6 +296,14 @@ export async function updateActivity(
     id: data.activityId,
     action: "activity:update",
   });
+  data = await crmBeforeUpdate(
+    access,
+    "activity",
+    current,
+    data,
+    "activityId",
+    updateActivityInputSchema,
+  );
   assertTaskFields(current.type, data);
 
   const update: Record<string, unknown> = {};
@@ -322,9 +343,12 @@ export async function updateActivity(
 
   const changes = Object.keys(update).filter((field) => field !== "completedAt");
   if (changes.length === 0) return current; // idempotent no-op
+  const unchangedSince = crmHookGuard(access, "activity", "beforeUpdate", current);
+  if (unchangedSince) update.updatedAt = new Date();
 
   const byId: Where[] = [{ field: "id", value: current.id }, ...crmScopeWhere(access)];
-  const updated = await access.adapter.transaction(async (trx) => {
+  const events = crmEventWriter(access);
+  const updated = await events.transaction(async (trx) => {
     // Re-check newly referenced records inside the write (concurrent deletes).
     if (ownerChanged && data.ownerUserId) {
       await assertCrmScopeUser(access, { userId: data.ownerUserId, reference: "owner" }, trx);
@@ -334,22 +358,41 @@ export async function updateActivity(
       model: CRM_MODELS.activityRecord,
       // A status change applies only while the task is still in the status
       // it was validated against (compare-and-set, as for deal stages).
-      where: statusChanged ? [...byId, { field: "status", value: statusFrom }] : byId,
+      where: [
+        ...(statusChanged ? [...byId, { field: "status", value: statusFrom }] : byId),
+        ...crmUnchangedSinceWhere(unchangedSince),
+      ],
       update,
     });
     // Checked by content, not only for null: Better Auth 1.6's MySQL adapter
     // re-selects the row by id even when the conditional update matched
     // nothing (see deals/service.ts › moveDealStage).
-    if (written && (!statusChanged || written.status === data.status)) return written;
-    const latest = await trx.findOne<{ id: string }>({
+    const applied =
+      written &&
+      (!statusChanged || written.status === data.status) &&
+      (!unchangedSince ||
+        new Date(written.updatedAt).getTime() === (update.updatedAt as Date).getTime());
+    if (written && applied) {
+      await events.record(trx, "activity.updated", { activity: written, changes });
+      return written;
+    }
+    const latest = await trx.findOne<{ id: string; status?: string | null }>({
       model: CRM_MODELS.activityRecord,
       where: byId,
     });
     if (!latest) throw APIError.from("NOT_FOUND", CRM_ERROR_CODES.ACTIVITY_NOT_FOUND);
+    if (unchangedSince && (!statusChanged || (latest.status ?? null) === statusFrom)) {
+      throw APIError.from("CONFLICT", CRM_ERROR_CODES.RECORD_CONFLICT);
+    }
     throw APIError.from("CONFLICT", CRM_ERROR_CODES.STATUS_CONFLICT);
   });
 
-  await emitCrmAccessEvent(access, "activity.updated", { activity: updated, changes });
+  await runCrmAfterHooks(access, "activity", "afterUpdate", {
+    activity: updated,
+    previous: current,
+    changes,
+  });
+  await events.emit();
   return updated;
 }
 
@@ -368,7 +411,16 @@ export async function deleteActivity(
     id: data.activityId,
     action: "activity:delete",
   });
-  await access.adapter.transaction(async (trx: DBTransactionAdapter) => {
+  await crmBeforeDelete(access, "activity", activity);
+  const unchangedSince = crmHookGuard(access, "activity", "beforeDelete", activity);
+  const events = crmEventWriter(access);
+  await events.transaction(async (trx: DBTransactionAdapter) => {
+    await assertCrmRecordUnchanged(trx, {
+      model: CRM_MODELS.activityRecord,
+      where: [{ field: "id", value: activity.id }, ...crmScopeWhere(access)],
+      unchangedSince,
+      notFound: CRM_ERROR_CODES.ACTIVITY_NOT_FOUND,
+    });
     await applyCrmDeleteActions(trx, access.options, {
       model: CRM_MODELS.activityRecord,
       id: activity.id,
@@ -378,10 +430,12 @@ export async function deleteActivity(
       model: CRM_MODELS.activityRecord,
       where: [{ field: "id", value: activity.id }, ...crmScopeWhere(access)],
     });
+    await events.record(trx, "activity.deleted", {
+      activityId: activity.id,
+      scopeId: activity.scopeId,
+    });
   });
-  await emitCrmAccessEvent(access, "activity.deleted", {
-    activityId: activity.id,
-    scopeId: activity.scopeId,
-  });
+  await runCrmAfterHooks(access, "activity", "afterDelete", { activity });
+  await events.emit();
   return { success: true };
 }

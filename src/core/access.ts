@@ -8,6 +8,7 @@ import type { CrmDealBase } from "../modules/deals/types";
 import type { CrmNote } from "../modules/notes/types";
 import type { CrmSegment } from "../modules/segments/types";
 import type { CrmTag } from "../modules/tags/types";
+import type { StoredWebhook } from "../modules/webhooks/records";
 import {
   type CrmAuthorizeContext,
   type CrmEntityType,
@@ -178,6 +179,7 @@ export interface CrmEntityRecords {
   tag: CrmTag;
   attribute: CrmAttributeDefinition;
   segment: CrmSegment;
+  webhook: StoredWebhook;
 }
 
 const ENTITY: {
@@ -210,6 +212,11 @@ const ENTITY: {
     model: CRM_MODELS.segment,
     module: "segments",
     notFound: CRM_ERROR_CODES.SEGMENT_NOT_FOUND,
+  },
+  webhook: {
+    model: CRM_MODELS.webhook,
+    module: "webhooks",
+    notFound: CRM_ERROR_CODES.WEBHOOK_NOT_FOUND,
   },
 };
 

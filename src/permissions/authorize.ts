@@ -15,7 +15,8 @@ export type CrmEntityType =
   | "note"
   | "tag"
   | "attribute"
-  | "segment";
+  | "segment"
+  | "webhook";
 
 /**
  * A specific CRM record targeted by an action, as loaded from the database

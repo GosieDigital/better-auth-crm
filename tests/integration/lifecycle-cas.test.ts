@@ -211,6 +211,7 @@ describe.each(getTestKinds())("lifecycle compare-and-set on %s", (kind) => {
       expect(events["lifecycle.stageChanged"]).toHaveBeenCalledTimes(1);
       expect(events["lifecycle.stageChanged"]).toHaveBeenCalledWith(
         expect.objectContaining({ from: c.from, to: c.final }),
+        expect.objectContaining({ event: "lifecycle.stageChanged" }),
       );
       expect(events[`${c.entity}.updated`]).toHaveBeenCalledTimes(1);
       await expect(activityTypes(record.id)).resolves.toEqual(

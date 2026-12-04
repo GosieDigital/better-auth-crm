@@ -141,6 +141,8 @@ other record data.
 | Task status changed between the check and the write     | 409    | `STATUS_CONFLICT`                                                                                                        |
 | Contact link changed between the check and the write    | 409    | `LINK_CONFLICT`                                                                                                          |
 | `status` / `dueAt` on a non-task activity               | 400    | `TASK_ONLY_FIELD`                                                                                                        |
+| A `before*` lifecycle hook returned invalid input       | 500    | `INVALID_HOOK_RESULT` (the log names the invalid fields only; [hooks guide](../guides/hooks.md))                         |
+| The record changed after a `before*` hook checked it    | 409    | `RECORD_CONFLICT` (reload and retry; [hooks guide](../guides/hooks.md#6-transactions-and-after-commit))                  |
 | Unexpected failure                                      | 500    | none: not caught; Better Auth logs it and returns a generic error                                                        |
 
 Add new codes to `core/errors.ts` in the PR that first throws them.

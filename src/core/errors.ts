@@ -47,6 +47,8 @@ export const CRM_ERROR_CODES = defineCrmErrorCodes({
   INVALID_TRANSITION: "This lifecycle transition is not allowed",
   STAGE_CONFLICT: "The stage changed concurrently; reload the record and retry",
   STATUS_CONFLICT: "The status changed concurrently; reload the record and retry",
+  RECORD_CONFLICT:
+    "The record changed after a lifecycle hook checked it; reload the record and retry",
   CONTACT_NOT_FOUND: "Contact not found",
   CONTACT_NAME_OR_EMAIL_REQUIRED: "A contact needs a first name, last name or email",
   USER_ALREADY_LINKED: "This user is already linked to another contact in this scope",
@@ -84,6 +86,16 @@ export const CRM_ERROR_CODES = defineCrmErrorCodes({
   SEGMENT_LIMIT_REACHED: "The maximum number of segments in this scope is reached",
   QUERY_TOO_BROAD:
     "The query matches too many records in one of its conditions; narrow it with more specific conditions",
+  WEBHOOK_NOT_FOUND: "Webhook not found",
+  INVALID_WEBHOOK_URL: "The webhook URL is not allowed",
+  INVALID_WEBHOOK_EVENT: "The webhook subscribes to an event this CRM configuration never emits",
+  WEBHOOK_LIMIT_REACHED: "The maximum number of webhooks in this scope is reached",
+  WEBHOOK_DELIVERY_NOT_FOUND: "Webhook delivery not found",
+  WEBHOOK_SECRET_CONFLICT: "The webhook's secret was rotated concurrently; reload the webhook",
+  WEBHOOK_DELIVERY_PENDING: "The delivery is still pending; it will be attempted again",
+  WEBHOOK_OUTBOX_NOT_ATOMIC:
+    "The database adapter does not run transactions, so webhook events cannot be recorded atomically",
+  INVALID_HOOK_RESULT: "A lifecycle hook returned invalid input",
 });
 
 export type CrmErrorCode = keyof typeof CRM_ERROR_CODES;

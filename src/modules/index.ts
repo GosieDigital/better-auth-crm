@@ -7,6 +7,7 @@ import { dealsModule } from "./deals";
 import { notesModule } from "./notes";
 import { segmentsModule } from "./segments";
 import { tagsModule } from "./tags";
+import { webhooksModule } from "./webhooks";
 
 /**
  * Static registry of all CRM modules. The mapped type guarantees that every
@@ -21,4 +22,5 @@ export const CRM_MODULES = {
   tags: tagsModule,
   customAttributes: customAttributesModule,
   segments: segmentsModule,
+  webhooks: webhooksModule,
 } as const satisfies { [K in CrmModuleId]: CrmModuleDefinition & { id: K } };

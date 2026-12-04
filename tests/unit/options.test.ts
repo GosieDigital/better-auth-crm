@@ -14,7 +14,9 @@ describe("resolveCrmOptions", () => {
       tags: false,
       customAttributes: false,
       segments: false,
+      webhooks: false,
     });
+    expect(resolved.webhooks).toBeNull();
     expect(resolved.lifecycle.models).toEqual({});
     expect(resolved.lifecycle.recordTransitions).toBe(true);
   });

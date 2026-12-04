@@ -144,6 +144,30 @@ The roadmap sketched the create key as `crmAddNote`; it is `crmCreateNote`
 so that the key's verb matches the path's action like every other endpoint
 ([ADR 0030](../adr/0030-notes-api.md)).
 
+### Webhooks (`webhooks: true`, 0.1.3)
+
+`crmCreateWebhook`, `crmGetWebhook`, `crmListWebhooks`, `crmUpdateWebhook`,
+`crmDeleteWebhook`, `crmRotateWebhookSecret`, `crmTestWebhook`,
+`crmListWebhookDeliveries`, `crmRetryWebhookDelivery` (http, `webhook:*`
+actions) and `crmDispatchWebhooks`, `crmPruneWebhookEvents` and
+`crmGetWebhookStats` (server only). Inputs, validation and error codes:
+[webhooks.md](webhooks.md).
+
+### Lifecycle hooks (`hooks`, 0.1.3)
+
+Not endpoints: the `hooks` option of `crm()` runs application code inside the
+create, update and delete endpoints of contacts, companies, deals,
+activities, notes, tags, custom attribute definitions and segments, and
+inside `crmMoveDealStage`, `crmLinkContactUser`, `crmUnlinkContactUser`,
+`crmLinkDealContact`, `crmUnlinkDealContact`, `crmAssignTag`,
+`crmUnassignTag` and `crmTrackActivity`. A `before*` hook can reject a
+request (its thrown `APIError` reaches the caller); `beforeCreate` and
+`beforeUpdate` can also rewrite the input. A rewritten input that fails the
+endpoint's schema answers `500 INVALID_HOOK_RESULT`. A record that changed
+between a `before*` hook and the write answers `409 RECORD_CONFLICT`.
+Endpoint inputs, outputs and types do not change. Arguments, order and guarantees:
+[guides/hooks.md](../guides/hooks.md).
+
 ## Conventions
 
 1. **CRM records are addressed by CRM ids**, within the request's scope

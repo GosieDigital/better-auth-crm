@@ -1,6 +1,9 @@
+import { resolveWebhookOptions } from "../modules/webhooks/options";
+import type { CrmWebhookOptions, ResolvedCrmWebhookOptions } from "../modules/webhooks/types";
 import type { CrmAuthorize } from "../permissions/authorize";
 import { CrmConfigurationError } from "./errors";
 import { CRM_EVENT_SOURCES, type CrmEventHandlers } from "./events";
+import { type CrmHooks, type ResolvedCrmHooks, resolveCrmHooks } from "./hooks";
 import { type ResolvedLifecycle, resolveLifecycle } from "./lifecycle/configuration";
 import type {
   LifecycleModelsInput,
@@ -104,6 +107,15 @@ export interface CrmOptions<M = LifecycleModelsInput> {
    * contacts, companies or deals. @default false
    */
   segments?: boolean;
+  /**
+   * Webhooks (docs/architecture/webhooks.md): signed HTTP delivery of the
+   * CRM's domain events, through a transactional outbox, with retries.
+   * Adds `crmCreateWebhook` … and the server-only `crmDispatchWebhooks`,
+   * which your background jobs call. `true` uses the defaults; pass an
+   * object to configure delivery. Pass a literal `true` (or an object) so
+   * the endpoints appear in `auth.api`'s type. @default false
+   */
+  webhooks?: boolean | CrmWebhookOptions;
 
   lifecycle?: CrmLifecycleOptions<M>;
   /**
@@ -130,6 +142,15 @@ export interface CrmOptions<M = LifecycleModelsInput> {
    * that `outcome` makes `crm()` throw `CrmConfigurationError`.
    */
   events?: CrmEventHandlers<M>;
+  /**
+   * Lifecycle hooks (docs/guides/hooks.md): application logic run as part
+   * of a CRM create, update or delete — `before*` hooks can reject or
+   * rewrite the input before anything is written, `after*` hooks run after
+   * the commit. Per resource (`contact`, `company`, `deal`, `activity`,
+   * `note`, `tag`, `attribute`, `segment`); a hook for a resource whose
+   * module is disabled makes `crm()` throw `CrmConfigurationError`.
+   */
+  hooks?: CrmHooks<M>;
 }
 
 /** Normalized options used internally by every module. */
@@ -141,6 +162,10 @@ export interface ResolvedCrmOptions {
   authorize: CrmAuthorize | undefined;
   /** Stored untyped internally; handlers are only invoked with matching payloads. */
   events: CrmEventHandlers;
+  /** Webhook settings; `null` when the webhooks module is disabled. */
+  webhooks: ResolvedCrmWebhookOptions | null;
+  /** Lifecycle hooks, normalized to lists; untyped internally like `events`. */
+  hooks: ResolvedCrmHooks;
 }
 
 /**
@@ -151,6 +176,7 @@ export function resolveCrmOptions<M extends LifecycleModelsInput>(
   options: CrmOptions<M> = {},
 ): ResolvedCrmOptions {
   const lifecycle = resolveLifecycle(options.lifecycle?.models);
+  const webhooks = resolveWebhookOptions(options.webhooks);
   const modules = {
     contacts: options.contacts ?? true,
     companies: options.companies ?? false,
@@ -160,6 +186,7 @@ export function resolveCrmOptions<M extends LifecycleModelsInput>(
     tags: options.tags ?? false,
     customAttributes: options.customAttributes ?? false,
     segments: options.segments ?? false,
+    webhooks: webhooks !== null,
   } satisfies Record<CrmModuleId, boolean>;
 
   // Lifecycle models must be bound to an enabled entity.
@@ -190,6 +217,7 @@ export function resolveCrmOptions<M extends LifecycleModelsInput>(
     );
   }
   assertEmittableEventHandlers(options.events, modules, lifecycle);
+  const hooks = resolveCrmHooks(options.hooks, modules);
   // Otherwise every HTTP request would fail with a TypeError (500) at runtime.
   // `null` stays accepted: like no policy, it denies everything.
   if (options.authorize != null && typeof options.authorize !== "function") {
@@ -207,6 +235,8 @@ export function resolveCrmOptions<M extends LifecycleModelsInput>(
     // Handlers are contravariant in M; internally they are only invoked with
     // payloads built from the same configuration, so widening is sound.
     events: (options.events ?? {}) as unknown as CrmEventHandlers,
+    webhooks,
+    hooks,
   };
 }
 
@@ -267,4 +297,18 @@ function hasStageOutcome(lifecycle: ResolvedLifecycle, outcome: StageOutcome): b
   return lifecycle.pipelines.some((key) =>
     lifecycle.models[key]?.stages.some((stage) => stage.outcome === outcome),
   );
+}
+
+/**
+ * Whether `event` can be emitted under the resolved configuration — the
+ * same rules `crm()` applies to event handlers (`CRM_EVENT_SOURCES`). Used
+ * to reject webhook subscriptions to events that can never fire.
+ */
+export function isEmittableCrmEvent(options: ResolvedCrmOptions, event: string): boolean {
+  if (!Object.hasOwn(CRM_EVENT_SOURCES, event)) return false;
+  const source = CRM_EVENT_SOURCES[event as keyof typeof CRM_EVENT_SOURCES];
+  if (source === "lifecycle") return Object.keys(options.lifecycle.models).length > 0;
+  const required = "modules" in source ? source.modules : source;
+  if (required.some((id) => !options.modules[id])) return false;
+  return !("stageOutcome" in source) || hasStageOutcome(options.lifecycle, source.stageOutcome);
 }

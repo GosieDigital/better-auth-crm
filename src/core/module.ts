@@ -16,6 +16,7 @@ export const CRM_MODULE_IDS = [
   "tags",
   "customAttributes",
   "segments",
+  "webhooks",
 ] as const;
 
 export type CrmModuleId = (typeof CRM_MODULE_IDS)[number];

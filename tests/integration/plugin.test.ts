@@ -69,7 +69,9 @@ describe("event handler failures", () => {
     expect(tag.name).toBe("VIP");
     expect(log).toHaveBeenCalledWith(
       "error",
-      '[crm] the "tag.created" event handler threw',
+      expect.stringMatching(
+        /^\[crm\] the "tag\.created" event handler threw \(event evt_[0-9a-f]{32}\)$/,
+      ),
       expect.objectContaining({ message: "handler broke" }),
     );
   });

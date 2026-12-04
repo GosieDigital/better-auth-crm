@@ -10,11 +10,30 @@ export type {
   CrmBuiltInActivityProperties,
 } from "../core/activity-log";
 export type {
+  CrmEventEnvelope,
+  CrmEventHandler,
   CrmEventHandlers,
   CrmEventMap,
+  CrmEventMetadata,
   CrmEventName,
+  CrmSerialized,
   LifecycleStageChangedEvent,
 } from "../core/events";
+export type {
+  CrmActivityTrackHooks,
+  CrmContactLinkHooks,
+  CrmDealOperationHooks,
+  CrmDeepReadonly,
+  CrmHookContext,
+  CrmHookList,
+  CrmHookName,
+  CrmHookOperation,
+  CrmHookResource,
+  CrmHooks,
+  CrmResourceHooks,
+  CrmTagAssignmentHooks,
+  CrmTrackHookInput,
+} from "../core/hooks";
 export type { ResolvedLifecycleModel, ResolvedStage, TransitionCheck } from "../core/lifecycle";
 export type {
   AllowedTransitionOf,
@@ -140,6 +159,35 @@ export type {
   TagAssignmentInput,
   UpdateTagInput,
 } from "../modules/tags/types";
+export type { CrmWebhookEndpoints } from "../modules/webhooks/endpoints";
+export type {
+  CrmWebhookFailure,
+  CrmWebhookPruneInput,
+  CrmWebhookPruneResult,
+  CrmWebhookStats,
+  CrmWebhookStatsInput,
+} from "../modules/webhooks/maintenance";
+export type {
+  CreateWebhookInput,
+  CrmWebhook,
+  CrmWebhookDelivery,
+  CrmWebhookDeliveryStatus,
+  CrmWebhookDispatchAttempt,
+  CrmWebhookDispatchResult,
+  CrmWebhookEventSelector,
+  CrmWebhookNetworkPolicy,
+  CrmWebhookOptions,
+  CrmWebhookRequest,
+  CrmWebhookResponse,
+  CrmWebhookRetryOptions,
+  CrmWebhookTestResult,
+  CrmWebhookTransport,
+  CrmWebhookWithSecret,
+  ListWebhookDeliveriesInput,
+  ListWebhooksInput,
+  RotateWebhookSecretInput,
+  UpdateWebhookInput,
+} from "../modules/webhooks/types";
 export type {
   CrmAuthorize,
   CrmAuthorizeContext,
@@ -148,4 +196,4 @@ export type {
   CrmOrganizationMember,
 } from "../permissions/authorize";
 export type { CrmAction, CrmResource, CrmStatements } from "../permissions/statements";
-export type { CrmEndpoints, CrmPlugin } from "../plugin";
+export type { CrmEndpoints, CrmPlugin, CrmWebhooksToggle } from "../plugin";

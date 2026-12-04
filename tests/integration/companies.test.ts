@@ -140,11 +140,15 @@ describe.each(getTestAdapters())("companies API on %s", (adapter) => {
         lifecycleStage: "prospect",
       });
       expect(created.ownerUserId ?? null).toBeNull();
-      expect(events["company.created"]).toHaveBeenCalledWith({
-        company: expect.objectContaining({ id: created.id }),
-      });
+      expect(events["company.created"]).toHaveBeenCalledWith(
+        {
+          company: expect.objectContaining({ id: created.id }),
+        },
+        expect.objectContaining({ event: "company.created" }),
+      );
       expect(events["lifecycle.stageChanged"]).toHaveBeenCalledWith(
         expect.objectContaining({ model: "company", recordId: created.id, from: null }),
+        expect.objectContaining({ event: "lifecycle.stageChanged" }),
       );
 
       await expect(
@@ -158,18 +162,24 @@ describe.each(getTestAdapters())("companies API on %s", (adapter) => {
         headers,
       });
       expect(updated).toMatchObject({ industry: "Space", phone: null, lifecycleStage: "customer" });
-      expect(events["company.updated"]).toHaveBeenLastCalledWith({
-        company: expect.objectContaining({ id: created.id }),
-        changes: ["industry", "phone", "lifecycleStage"],
-      });
+      expect(events["company.updated"]).toHaveBeenLastCalledWith(
+        {
+          company: expect.objectContaining({ id: created.id }),
+          changes: ["industry", "phone", "lifecycleStage"],
+        },
+        expect.objectContaining({ event: "company.updated" }),
+      );
 
       await expect(
         auth.api.crmDeleteCompany({ body: { companyId: created.id }, headers }),
       ).resolves.toEqual({ success: true });
-      expect(events["company.deleted"]).toHaveBeenCalledWith({
-        companyId: created.id,
-        scopeId: "tenant-a",
-      });
+      expect(events["company.deleted"]).toHaveBeenCalledWith(
+        {
+          companyId: created.id,
+          scopeId: "tenant-a",
+        },
+        expect.objectContaining({ event: "company.deleted" }),
+      );
       await expect(
         db.count({ model: CRM_MODELS.company, where: [{ field: "id", value: created.id }] }),
       ).resolves.toBe(0);
