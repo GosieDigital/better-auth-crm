@@ -54,3 +54,47 @@ export interface ListSegmentMembersInput {
   limit?: number;
   cursor?: string;
 }
+
+/*
+ * Compatibility exports (ADR 0033, "Compatibility with the 0.1.1 draft
+ * types"). 0.1.1 published these draft types although the module could not be
+ * enabled; they are kept verbatim so code that imports them still compiles.
+ * Nothing in the plugin reads or produces them.
+ */
+
+/**
+ * @deprecated Draft type retained for compatibility with 0.1.1; segments never
+ * used it. Use `CrmQueryOperator` (the query model's operators) instead.
+ */
+export type CrmSegmentOperator =
+  | "eq"
+  | "ne"
+  | "lt"
+  | "lte"
+  | "gt"
+  | "gte"
+  | "in"
+  | "not_in"
+  | "contains"
+  | "starts_with"
+  | "ends_with";
+
+/**
+ * @deprecated Draft type retained for compatibility with 0.1.1; segments never
+ * used it. Use `CrmQueryCondition` (the query model's conditions) instead.
+ */
+export interface CrmSegmentCondition {
+  field: string;
+  operator: CrmSegmentOperator;
+  value: string | number | boolean | Date | readonly (string | number)[];
+}
+
+/**
+ * @deprecated Draft type retained for compatibility with 0.1.1; segments never
+ * used it. A segment's `filter` is a `CrmQueryFilter`: use that instead.
+ */
+export interface CrmSegmentFilter {
+  /** Logical combination of the conditions. Nested groups are out of scope for v1. */
+  connector: "AND" | "OR";
+  conditions: readonly CrmSegmentCondition[];
+}

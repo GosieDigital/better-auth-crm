@@ -193,6 +193,30 @@ the requirement. Runtime-defined attributes therefore use option B.
 - **No membership cache:** results are always computed, so invalidation
   cannot go wrong.
 
+### 4. Compatibility with the 0.1.1 draft types
+
+The project follows semantic versioning with the 0.x rule of
+[ADR 0031](0031-0-1-0-release-baseline.md): a patch release keeps the public
+API it published, and this work ships as a patch (0.1.2).
+
+- 0.1.1 exported three draft types from the package root:
+  `CrmSegmentOperator`, `CrmSegmentCondition` and `CrmSegmentFilter`. They
+  described a module that could not be enabled in 0.1.1, but TypeScript
+  consumers could still import them. Removing them would break the
+  compilation of such code, which a patch must not do.
+- 0.1.2 therefore keeps all three, **unchanged** (copied from the 0.1.1
+  package) and marked `@deprecated`. Nothing in the plugin reads or produces
+  them. New code uses the query model's types: `CrmQueryFilter`,
+  `CrmQueryCondition` and `CrmQueryOperator`; a segment's `filter` is a
+  `CrmQueryFilter`.
+- `CrmSegment` and the `CrmAttribute*` draft types keep their names, which
+  ADR 0031 makes public, and now describe the implemented records. Their
+  0.1.1 drafts described records that no 0.1.1 installation could hold, and
+  the names cannot describe both.
+- No runtime behaviour or schema changes: these are type-only exports.
+- The deprecated types can be removed in a later minor release, marked
+  **Breaking** under ADR 0031.
+
 ## Consequences
 
 - Attribute values cost one extra indexed query per read (one per page for

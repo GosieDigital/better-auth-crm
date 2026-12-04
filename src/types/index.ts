@@ -117,7 +117,10 @@ export type { CrmSegmentMembersPage } from "../modules/segments/endpoints";
 export type {
   CreateSegmentInput,
   CrmSegment,
+  CrmSegmentCondition,
   CrmSegmentEntity,
+  CrmSegmentFilter,
+  CrmSegmentOperator,
   ListSegmentMembersInput,
   ListSegmentsInput,
   UpdateSegmentInput,
