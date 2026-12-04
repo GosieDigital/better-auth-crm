@@ -2,8 +2,9 @@
 
 > **Status:** ✅ Implemented in 0.1.2 (`customAttributes: true`). Design:
 > [ADR 0033](../adr/0033-custom-attributes-query-model-and-segments.md).
-> Filtering by attributes (query model) and segments are designed in the
-> same ADR and follow in separate releases' PRs.
+> Filtering by attributes ([query model](query.md)) and
+> [segments](segments.md) are designed in the same ADR and ship in the same
+> release.
 
 Custom attributes are fields that **your CRM users define at runtime**, per
 scope, on contacts, companies and deals: "Plan", "Seats", "Renewal date",

@@ -44,8 +44,9 @@ currency): Better Auth creates `number` fields as 32-bit `integer` columns on
 PostgreSQL and MySQL, so larger amounts are rejected with `400` on every
 adapter instead of failing in the database.
 
-Custom attributes will attach to deals in the same way as to contacts and
-companies, once ADR 0008 is decided.
+Custom attributes (`customAttributes: true`, 0.1.2) attach to deals in the
+same way as to contacts and companies; see
+[custom-attributes.md](custom-attributes.md).
 
 ## Relationship model
 
@@ -220,7 +221,8 @@ range MySQL's `timestamp` columns can hold
 ## Extensibility
 
 - **More pipelines** are additional lifecycle models. They need no migration.
-- **Custom fields** come through custom attributes (ADR 0008) or the user's
+- **Custom fields** come through custom attributes
+  ([custom-attributes.md](custom-attributes.md), ADR 0033) or the user's
   Better Auth `schema` overrides.
 - **Forecasting** is possible because `amount` and `meta.probability` are
   available to app code. The plugin does no aggregation, because aggregation
@@ -234,4 +236,4 @@ range MySQL's `timestamp` columns can hold
 2. ✅ HTTP API: read/list/update/delete with authorization and scope isolation.
 3. ✅ Company association (`companyId`) and contact links (`crmDealContact`).
 4. ⏳ Lifecycle guards (for example "amount required before `proposal`").
-5. ⏳ Custom attributes on deals.
+5. ✅ Custom attributes on deals (0.1.2).

@@ -2,14 +2,14 @@
 
 ## Ownership categories
 
-| Category                          | Entities                                                                                                        | Owner                                      | Notes                                                                                     |
-| --------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| **Better Auth-owned**             | `user`, `session`, `account` (auth accounts), `verification`; `organization`, `member`, … (organization plugin) | Better Auth                                | Never duplicated or altered by the CRM. Optionally referenced by id (nullable, set null). |
-| **CRM-owned**                     | `crmContact`, `crmCompany`, `crmDeal`, `crmActivity`, `crmActivityRecord`, `crmNote`, `crmTag`                  | this plugin                                | Prefixed with `crm` ([ADR 0010](../adr/0010-crm-model-naming-and-subject-references.md)). |
-| **Relationship**                  | `crmContactTag`, `crmCompanyTag`, `crmDealTag`, `crmActivityRecordTag`, `crmDealContact`                        | this plugin                                | Join tables with a compound unique index (Better Auth ≥ 1.7).                             |
-| **Configuration (not persisted)** | lifecycle models, stages, transitions                                                                           | your `crm()` options                       | Rows store stage ids only ([lifecycle.md](lifecycle.md)).                                 |
-| **Customizable fields**           | custom attributes                                                                                               | app-defined                                | ⏳ Storage undecided ([ADR 0008](../adr/0008-custom-attribute-storage.md)).               |
-| **Event data**                    | `crmActivity.properties`                                                                                        | app-defined, or built-in for `crm.*` types | Opaque JSON. Not queryable across adapters.                                               |
+| Category                          | Entities                                                                                                        | Owner                                      | Notes                                                                                                                                                |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Better Auth-owned**             | `user`, `session`, `account` (auth accounts), `verification`; `organization`, `member`, … (organization plugin) | Better Auth                                | Never duplicated or altered by the CRM. Optionally referenced by id (nullable, set null).                                                            |
+| **CRM-owned**                     | `crmContact`, `crmCompany`, `crmDeal`, `crmActivity`, `crmActivityRecord`, `crmNote`, `crmTag`, `crmSegment`    | this plugin                                | Prefixed with `crm` ([ADR 0010](../adr/0010-crm-model-naming-and-subject-references.md)).                                                            |
+| **Relationship**                  | `crmContactTag`, `crmCompanyTag`, `crmDealTag`, `crmActivityRecordTag`, `crmDealContact`                        | this plugin                                | Join tables with a compound unique index (Better Auth ≥ 1.7).                                                                                        |
+| **Configuration (not persisted)** | lifecycle models, stages, transitions                                                                           | your `crm()` options                       | Rows store stage ids only ([lifecycle.md](lifecycle.md)).                                                                                            |
+| **Customizable fields**           | custom attributes: `crmAttributeDefinition`, `crmAttributeValue`                                                | app-defined                                | Defined at runtime, per scope ([custom-attributes.md](custom-attributes.md), [ADR 0033](../adr/0033-custom-attributes-query-model-and-segments.md)). |
+| **Event data**                    | `crmActivity.properties`                                                                                        | app-defined, or built-in for `crm.*` types | Opaque JSON. Not queryable across adapters.                                                                                                          |
 
 ## Conceptual model
 
@@ -147,16 +147,41 @@ version). `crmContactTag` †, `crmCompanyTag` †, `crmDealTag` † and
 `crmActivityRecordTag` † each have a compound unique index and `cascade` on
 both sides. See [tags.md](tags.md).
 
+### Custom attributes (`customAttributes: true`, 0.1.2)
+
+`crmAttributeDefinition` (scopeId, entityType, key, label, type, options?,
+timestamps) with a compound unique index `(scopeId, entityType, key)`
+(enforced by the database on Better Auth ≥ 1.7 only; the service checks it on
+every version). `crmAttributeValue` (scopeId, definitionId, the record's
+`contactId` † / `companyId` † / `dealId` †, and one of `valueString`,
+`valueNumber`, `valueBoolean`, `valueDate`) references its definition and its
+record with `cascade`; `multiEnum` stores one row per selected option.
+Compound indexes `(definitionId, value…)` make attribute filters indexed
+queries. See [custom-attributes.md](custom-attributes.md).
+
+### Segments (`segments: true`, 0.1.2)
+
+`crmSegment` (scopeId, entityType, name, description?, filter, createdByUserId?,
+timestamps) with an index `(scopeId, entityType)`. `filter` is the saved
+[query model](query.md) filter as JSON; `createdByUserId` references the
+Better Auth user (`set null`). Members are computed on read and never stored.
+See [segments.md](segments.md).
+
 ## Planned, not in the schema
 
-| Entity                                                                    | Draft types                             | Blocking question                                                                                         |
-| ------------------------------------------------------------------------- | --------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Attribute definitions and values                                          | `CrmAttributeDefinition`                | JSON column vs typed EAV vs config-declared columns ([ADR 0008](../adr/0008-custom-attribute-storage.md)) |
-| Segment                                                                   | `CrmSegment`, `CrmSegmentFilter`        | Dynamic evaluation only, or also static membership?                                                       |
-| Custom lifecycle entities (projects, subscriptions with their own tables) | `LifecycleModelInput.entity` (reserved) | Generated schemas. Until then, use deal pipelines.                                                        |
+| Entity                                                                    | Draft types                             | Blocking question                                  |
+| ------------------------------------------------------------------------- | --------------------------------------- | -------------------------------------------------- |
+| Custom lifecycle entities (projects, subscriptions with their own tables) | `LifecycleModelInput.entity` (reserved) | Generated schemas. Until then, use deal pipelines. |
 
 ## Resolved since the foundation
 
+- **Custom attribute storage** is runtime definitions plus a typed value
+  table, one column per type ([ADR 0008](../adr/0008-custom-attribute-storage.md)
+  option B, decided in
+  [ADR 0033](../adr/0033-custom-attributes-query-model-and-segments.md)).
+  Shipped in 0.1.2.
+- **Segment membership** is computed on every read, never stored or cached
+  (ADR 0033). Shipped in 0.1.2.
 - **Lifecycle history** is stored as activities
   (`crm.lifecycle.stage_changed`), not in a dedicated table.
 - **Stage storage** is free strings validated against configuration. Removing
