@@ -34,6 +34,12 @@ export interface CrmContactBase {
   attributes?: CrmAttributesOf<"contact">;
   createdAt: Date;
   updatedAt: Date;
+  /**
+   * Concurrency counter: `0` when created, incremented by every CRM write
+   * of the record. `null` for records created before 0.1.4 that were not
+   * written since. Read-only.
+   */
+  version?: number | null;
 }
 
 export type CrmContact<Stage extends string = never> = CrmContactBase &

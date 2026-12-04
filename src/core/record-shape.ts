@@ -12,7 +12,10 @@ function optionalFields(options: ResolvedCrmOptions, model: string): readonly st
       byModel.set(
         name,
         Object.entries(table.fields)
-          .filter(([, attribute]) => attribute.required === false)
+          // A field with a default (the `version` counter) gets its default.
+          .filter(
+            ([, attribute]) => attribute.required === false && attribute.defaultValue === undefined,
+          )
           .map(([field]) => field),
       );
     }

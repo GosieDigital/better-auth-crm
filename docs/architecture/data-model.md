@@ -35,6 +35,12 @@
 - **Scope:** every CRM-owned record has a required, immutable `scopeId`
   (opaque string, not a foreign key). Join tables inherit the scope of both
   sides, which services keep identical ([multi-tenancy.md](multi-tenancy.md)).
+- **Version:** contacts, companies, deals, activity records, notes, tags,
+  attribute definitions and segments have a `version` column (`number`,
+  nullable, default `0`, since 0.1.4). Every CRM write of the record
+  increments it; guarded writes compare it
+  ([ADR 0037](../adr/0037-record-version-counter.md)). It is omitted from
+  the tables below.
 - **Deals stand alone.** They have an optional company and any number of
   contacts ([deals.md](deals.md)).
 - **Subjects** (contact, company, deal) receive activities, notes and tags

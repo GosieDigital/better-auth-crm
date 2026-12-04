@@ -159,24 +159,103 @@ The PostgreSQL CI job runs with transactions enabled
 ([testing.md](testing.md#postgresql)); the memory adapter suites cover the
 path without them.
 
-## Timestamp precision and lifecycle hooks
+## Record versions and timestamp precision
 
-When an operation has a registered `before*` hook, its write is guarded by
-the record's `updatedAt` ([hooks guide › 6](../guides/hooks.md#6-transactions-and-after-commit)).
-The guard writes a new `updatedAt` and checks it, to the millisecond, in the
-returned row (`src/core/compare-and-set.ts`). The adapter and its schema
-must therefore store `updatedAt` with at least millisecond precision.
+Since 0.1.4, conditional writes compare an integer `version` column instead
+of `updatedAt` ([ADR 0037](../adr/0037-record-version-counter.md)). Lifecycle
+hook guards, webhook secret rotation and delivery retry no longer compare
+stored dates, so they do not depend on the precision a database or a custom
+schema keeps for timestamps. (Better Auth's own schemas store milliseconds on
+every tested setup.)
 
-Every tested setup does: SQLite, PostgreSQL, MySQL (Better Auth creates
-`timestamp(3)`), MongoDB and the memory adapter. A custom adapter or schema
-that stores whole seconds (for example a MySQL `timestamp` or `datetime`
-column without fractional seconds) makes every guarded write fail with
-`409 RECORD_CONFLICT`. This is a requirement for adapters used with
-lifecycle hooks, not for every CRM operation: without hooks, record writes do
-not check `updatedAt`. Two webhook writes check stored dates the same way and
-need the same precision: rotating a webhook secret
-(`409 WEBHOOK_SECRET_CONFLICT`) and retrying a delivery
-(`409 WEBHOOK_DELIVERY_PENDING`).
+The `version` column is nullable so that Better Auth 1.6, which adds new
+columns without their default, can add it to existing tables. Rows created
+before 0.1.4 hold `NULL` until their first write; Better Auth 1.7 fills them
+with `0`. Both work.
+
+## Database adapters: evidence
+
+What each adapter is verified with, as of 0.1.4. "Suite" means the full test
+suite (every integration test, including the concurrency, webhook, prune and
+P-15 suites) through Better Auth's adapter for that database.
+
+| Adapter                                    | Evidence                                                                                                              | Status                       |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| Kysely + SQLite                            | Suite, every CI run and every compatibility run                                                                       | ✅ Supported                 |
+| Kysely + PostgreSQL 16                     | Suite in CI, transactions on                                                                                          | ✅ Supported                 |
+| Kysely + MySQL 8.4                         | Suite in CI, transactions on (0.1.4 also run locally on MySQL 8.0)                                                    | ✅ Supported                 |
+| MongoDB 7 (replica set)                    | Suite in CI, transactions on                                                                                          | ✅ Supported                 |
+| `memoryAdapter`                            | Suite (every run), except the two cross-transaction concurrency tests (see below)                                     | ✅ For tests and development |
+| `drizzleAdapter` + PostgreSQL              | Manual probe only, 0.1.4: `drizzle-orm` 0.45, Better Auth 1.7.28, `transaction: true`. Not in CI                      | 🧪 Probed, not supported yet |
+| `prismaAdapter` + PostgreSQL               | Manual probe only, 0.1.4: Prisma 7.10.1 with `@prisma/adapter-pg`, Better Auth 1.7.28, `transaction: true`. Not in CI | 🧪 Probed, not supported yet |
+| Drizzle / Prisma on MySQL, SQLite, MongoDB | None                                                                                                                  | ❓ Untested                  |
+| Cloudflare D1 (any adapter)                | None                                                                                                                  | ❓ Untested                  |
+
+**The 0.1.4 probe** (Drizzle and Prisma on PostgreSQL) created the tables with
+Better Auth's migrations, generated the ORM schema from them (Drizzle:
+the adapter's schema generator with `camelCase: true`; Prisma: `prisma db
+pull`), and checked through `auth.api`, with the `companies` module and
+webhooks enabled:
+
+1. a create sets `version` to 0;
+2. a write that lands between a `beforeUpdate` hook and its write wins, and
+   the hooked write fails with `409 RECORD_CONFLICT` and writes nothing;
+3. five concurrent unhooked updates of one contact all succeed and leave
+   `version` 5;
+4. a contact created with `linkedUserId` has its held outbox events released
+   after the post-commit check, so the next dispatcher run delivers
+   `contact.created` and `contact.linked`;
+5. `crmPruneWebhookEvents({ olderThanSeconds: 0 })` deletes the delivered
+   rows and ends with `hasMore: false, cursor: null`.
+
+All checks passed on both. That is evidence that the conditional `update`
+semantics the CRM relies on hold there, not a substitute for the suite.
+
+**What the code relies on** (read from the 1.7.28 adapter sources):
+
+- Drizzle and Prisma run `adapter.transaction` in a database transaction only
+  with `transaction: true` (default `false`). The default `"transactional"`
+  outbox refuses to start without it.
+- Drizzle's `update` uses `UPDATE … RETURNING` on PostgreSQL and SQLite, so
+  a conditional update that matched nothing returns no row. On MySQL it
+  re-selects the row with the written values substituted into the `where`.
+  The CRM checks the row it gets back by its version and scalar values in
+  every case, as for Kysely on MySQL, but Drizzle on MySQL is untested.
+- Prisma's `update` with an `id` condition runs one `update` with the extra
+  conditions and maps "not found" (`P2025`) to no row. Without an `id` it
+  reads the first match and updates it by id, conditionally.
+- Neither adapter is tested on Better Auth 1.6, whose adapter code differs.
+
+**Missing before Drizzle or Prisma can be listed as supported:** a CI job per
+ORM and database that generates the ORM schema for the CRM tables and runs
+the suite. The test helpers create every instance through Better Auth's
+`getTestInstance` (Kysely or MongoDB), so this needs an instance factory per
+ORM and schema generation as part of the job, plus `drizzle-orm` or
+`prisma`/`@prisma/client` as dev dependencies.
+
+**Cloudflare D1** has no interactive transactions, so it runs with
+`webhooks.outbox: "best-effort"` and without the guarantees of
+[Transactions](#transactions). Expected, but untested:
+
+- A hooked write's version check is one conditional `UPDATE` and stays
+  atomic.
+- Unhooked concurrent writes to one record all succeed, last write wins,
+  and each moves the version past what a guarded writer saw before it (see
+  ADR 0037 › 3). This is tested on every adapter by running the writes on
+  the adapter itself, as Better Auth does without transactions
+  (`tests/integration/version-counter.test.ts`), and on Better Auth 1.6,
+  where SQLite and the memory adapter run no transactions.
+- The P-15 undo and the outbox events of a write are separate statements.
+
+Testing D1 needs a Workers runtime (`wrangler` / Miniflare) in CI.
+
+**Memory adapter concurrency.** Better Auth ≥ 1.7's memory adapter runs each
+transaction on a snapshot and merges it back at commit, last writer wins. A
+conditional write cannot see a concurrent transaction's uncommitted write,
+so concurrent writes of one record in separate transactions can both pass
+their version check. The two tests that need this to fail are skipped on
+the memory adapter (`tests/integration/version-counter.test.ts`). It is not
+a production adapter.
 
 ## Migrations on PostgreSQL and MySQL
 

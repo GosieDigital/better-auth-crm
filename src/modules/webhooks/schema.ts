@@ -56,7 +56,8 @@ export function webhookSchema(): CrmSchema {
         lastError: { type: "string", required: false },
         ...timestampFields(),
       },
-      indexes: [{ fields: ["status", "availableAt"] }],
+      // Dispatcher: due events. Pruning: old finished events, oldest first.
+      indexes: [{ fields: ["status", "availableAt"] }, { fields: ["status", "updatedAt"] }],
     },
     [CRM_MODELS.webhookDelivery]: {
       fields: {
@@ -85,7 +86,9 @@ export function webhookSchema(): CrmSchema {
         ...timestampFields(),
       },
       indexes: [
+        // Dispatcher: due deliveries. Pruning: old finished deliveries.
         { fields: ["status", "nextAttemptAt"] },
+        { fields: ["status", "updatedAt"] },
         { fields: ["webhookId", "eventId"], unique: true },
       ],
     },

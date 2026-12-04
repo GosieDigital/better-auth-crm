@@ -1,6 +1,8 @@
 import type { DBAdapter, Where } from "better-auth/types";
 import type { CrmEventName } from "../../core/events";
+import { type CrmSortBy, findCrmPage } from "../../core/listing";
 import { CRM_MODELS } from "../../core/schema";
+import { CRM_PAGINATION } from "../../validation/primitives";
 import type { StoredDelivery, StoredOutboxEvent } from "./records";
 
 /**
@@ -29,10 +31,20 @@ export interface CrmWebhookPruneInput {
    * retried manually (`crmRetryWebhookDelivery`).
    */
   includeFailed?: boolean | undefined;
-  /** At most this many deliveries, and this many outbox events, per call. Default 500. */
+  /**
+   * At most this many deliveries, and this many outbox events, are deleted
+   * per call. With `cursor`, also at most this many outbox events are
+   * examined. Default 500.
+   */
   limit?: number | undefined;
   /** Restrict the call to one CRM scope. */
   scopeId?: string | undefined;
+  /**
+   * The previous call's `cursor`: continue the outbox scan after the events
+   * it examined, instead of from the oldest one. Pass it back to page
+   * through a large backlog in bounded steps.
+   */
+  cursor?: string | undefined;
 }
 
 /** Result of `crmPruneWebhookEvents`. */
@@ -42,11 +54,17 @@ export interface CrmWebhookPruneResult {
   /** Outbox events (with their payloads) deleted. */
   events: number;
   /**
-   * `true` when a batch was full and rows were deleted from it: call again
-   * to continue. A full batch that deleted nothing reports `false`, so a
-   * loop on `hasMore` always ends.
+   * `true` when calling again (with `cursor`) may delete more rows: a full
+   * batch of deliveries was deleted, or the outbox scan stopped before its
+   * end. A loop on `hasMore` always ends, with or without passing `cursor`
+   * (see `pruneCrmWebhookEvents`).
    */
   hasMore: boolean;
+  /**
+   * Where the outbox scan stopped: pass it as `cursor` to continue after the
+   * events this call examined. `null` when the scan reached the end.
+   */
+  cursor: string | null;
 }
 
 /** Input of `crmGetWebhookStats`. */
@@ -135,21 +153,72 @@ async function deleteCounted(
 const asDate = (value: unknown): Date | null =>
   value === null || value === undefined ? null : new Date(value as string | Date);
 
+/** Order of the outbox scan: oldest change first, ties by id (keyset, `findCrmPage`). */
+const EVENT_SCAN_ORDER: CrmSortBy = { field: "updatedAt", direction: "asc" };
+
+/**
+ * Upper bound of deliveries that reference one outbox event: one per
+ * webhook of its scope (unique `webhookId, eventId`), and a scope has at
+ * most 100 webhooks (`maxWebhooksPerScope`).
+ */
+const MAX_DELIVERIES_PER_EVENT = 100;
+
+/**
+ * The ids among `eventIds` that no delivery references, in one query.
+ * Conservative: if the result could be truncated, every id counts as
+ * referenced (nothing of this page is deleted).
+ */
+async function unreferencedEvents(adapter: DBAdapter, eventIds: string[]): Promise<string[]> {
+  if (eventIds.length === 0) return [];
+  const limit = eventIds.length * MAX_DELIVERIES_PER_EVENT;
+  const references = await adapter.findMany<Pick<StoredDelivery, "outboxId">>({
+    model: CRM_MODELS.webhookDelivery,
+    where: [{ field: "outboxId", operator: "in", value: eventIds }],
+    limit,
+  });
+  if (references.length >= limit) return [];
+  const referenced = new Set(references.map((row) => String(row.outboxId)));
+  return eventIds.filter((id) => !referenced.has(id));
+}
+
 /**
  * Deletes old, finished webhook rows, in bounded batches.
  *
  * 1. **Deliveries** that are `succeeded` (and, with `includeFailed`,
- *    `failed` or `canceled`) and unchanged for `olderThanSeconds`.
+ *    `failed` or `canceled`) and unchanged for `olderThanSeconds`: the
+ *    oldest `limit` of them. Every such delivery can be deleted.
  * 2. **Outbox events** that are `processed` (and, with `includeFailed`,
  *    `failed`), unchanged for `olderThanSeconds`, and referenced by no
  *    remaining delivery: an event whose delivery is kept stays, because a
- *    manual retry needs its payload.
+ *    manual retry needs its payload. Candidates are scanned oldest first
+ *    (`updatedAt`, then `id`), in pages; each page is checked for
+ *    references in one query, and its unreferenced events are deleted.
  *
- * Never deleted: `pending` rows of either table (queued, retrying or under
- * a dispatcher's lease), and anything changed within the retention period.
- * Each delete repeats the status and age conditions, so a row that a
- * concurrent manual retry re-queued between the read and the delete is
- * kept. Safe to run concurrently with dispatchers and with itself.
+ * Kept events (e.g. of `failed` deliveries without `includeFailed`) never
+ * block the events behind them:
+ * - **Without `cursor`**, the scan starts at the oldest candidate and goes
+ *   on past kept events until it has deleted `limit` events or reached the
+ *   end. `hasMore` is then `true` only when rows were deleted, so a loop on
+ *   `hasMore` always ends, and every eligible row is reached.
+ * - **With `cursor`** (the previous result's), the scan continues after the
+ *   events already examined and examines at most `limit` of them: bounded
+ *   work per call, even behind a long run of kept events. `cursor` is
+ *   `null` once the scan reached the end; `hasMore` is `true` while more
+ *   deliveries may follow or the scan has not reached its end, so a loop
+ *   that passes `cursor` back also always ends.
+ *
+ * A scan pass sees each candidate once. Events kept during a pass (their
+ * delivery still there) are reconsidered by the next pass, i.e. the next
+ * call without `cursor`.
+ *
+ * Never deleted: `pending` rows of either table (queued, retrying, held by
+ * a writer or under a dispatcher's lease), events with a remaining
+ * delivery, and anything changed within the retention period. Each delete
+ * repeats the status and age conditions, so a row that a concurrent manual
+ * retry re-queued between the read and the delete is kept. No delivery is
+ * ever created for a `processed` or `failed` event, so an event found
+ * unreferenced stays unreferenced. Safe to run concurrently with
+ * dispatchers and with itself.
  */
 export async function pruneCrmWebhookEvents(
   ctx: CrmWebhookMaintenanceContext,
@@ -190,31 +259,40 @@ export async function pruneCrmWebhookEvents(
     { field: "updatedAt", operator: "lte", value: cutoff },
     ...scope,
   ];
-  const events = await adapter.findMany<Pick<StoredOutboxEvent, "id">>({
-    model: CRM_MODELS.outbox,
-    where: eventWhere,
-    sortBy: { field: "updatedAt", direction: "asc" },
-    limit,
-  });
-  const unreferenced: string[] = [];
-  for (const event of events) {
-    const kept = await adapter.findOne<{ id: string }>({
-      model: CRM_MODELS.webhookDelivery,
-      where: [{ field: "outboxId", value: event.id }],
+  // Without a cursor the scan is bounded by deletions only (see above).
+  const examineAtMost = input.cursor === undefined ? Number.POSITIVE_INFINITY : limit;
+  let cursor: string | null = input.cursor ?? null;
+  let examined = 0;
+  let deletedEvents = 0;
+  let started = false;
+  while ((!started || cursor !== null) && deletedEvents < limit && examined < examineAtMost) {
+    started = true;
+    const page = await findCrmPage<Pick<StoredOutboxEvent, "id" | "updatedAt">>(adapter, {
+      model: CRM_MODELS.outbox,
+      where: eventWhere,
+      sortBy: EVENT_SCAN_ORDER,
+      limit: Math.min(CRM_PAGINATION.maxLimit, limit - deletedEvents, examineAtMost - examined),
+      ...(cursor === null ? {} : { cursor }),
     });
-    if (!kept) unreferenced.push(event.id);
+    examined += page.items.length;
+    cursor = page.nextCursor;
+    const unreferenced = await unreferencedEvents(
+      adapter,
+      page.items.map((row) => String(row.id)),
+    );
+    deletedEvents += await deleteCounted(adapter, CRM_MODELS.outbox, unreferenced, eventWhere);
+    if (page.items.length === 0) break;
   }
-  const deletedEvents = await deleteCounted(adapter, CRM_MODELS.outbox, unreferenced, eventWhere);
 
   return {
     deliveries: deletedDeliveries,
     events: deletedEvents,
-    // A full batch that deleted nothing (e.g. events all kept for their
-    // failed deliveries) is not "more": a caller looping on `hasMore` would
-    // re-read the same rows forever. Every `true` means rows were deleted.
-    hasMore:
-      (deliveries.length === limit && deletedDeliveries > 0) ||
-      (events.length === limit && deletedEvents > 0),
+    // A full batch of deliveries that deleted nothing is not "more" (its
+    // rows changed meanwhile); an unfinished scan is, because `cursor`
+    // advances. Without a cursor the scan only stops early after deleting
+    // `limit` events, so every `true` means rows were deleted.
+    hasMore: (deliveries.length === limit && deletedDeliveries > 0) || cursor !== null,
+    cursor,
   };
 }
 

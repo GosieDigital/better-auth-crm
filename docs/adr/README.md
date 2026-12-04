@@ -41,7 +41,8 @@ the old one.
 | [0032](0032-release-automation-and-trusted-publishing.md)      | Release automation v2, release verification, npm trusted publishing          | Accepted                                                                                         |
 | [0033](0033-custom-attributes-query-model-and-segments.md)     | Custom attributes, query model and segments (designed together)              | Accepted                                                                                         |
 | [0034](0034-webhooks-transactional-outbox.md)                  | Webhooks through a transactional outbox                                      | Accepted                                                                                         |
-| [0035](0035-lifecycle-hooks.md)                                | Type-safe lifecycle hooks in the service layer                               | Accepted                                                                                         |
+| [0035](0035-lifecycle-hooks.md)                                | Type-safe lifecycle hooks in the service layer                               | Accepted; decision 8 superseded by [0037](0037-record-version-counter.md)                        |
+| [0037](0037-record-version-counter.md)                         | An integer version counter for optimistic concurrency                        | Accepted                                                                                         |
 
 **Terminology:** ADRs before 0020 call the CRM business entity "account"; it
 is named **company** since [ADR 0020](0020-companies-api-and-contact-company-relationship.md).

@@ -213,7 +213,7 @@ export async function updateNote(
   const current = await findReadableNote(access, data.noteId, "note:update");
   data = await crmBeforeUpdate(access, "note", current, data, "noteId", updateNoteInputSchema);
   if (current.content === data.content) return current;
-  const unchangedSince = crmHookGuard(access, "note", "beforeUpdate", current);
+  const expected = crmHookGuard(access, "note", "beforeUpdate", current);
   const events = crmEventWriter(access);
   const updated = await events.transaction(async (trx) => {
     // Deleted between the read and the write (alone or with its subject) → 404.
@@ -221,7 +221,8 @@ export async function updateNote(
       model: CRM_MODELS.note,
       where: [{ field: "id", value: current.id }, ...crmScopeWhere(access)],
       update: { content: data.content },
-      unchangedSince,
+      expected,
+      loaded: current,
       notFound: CRM_ERROR_CODES.NOTE_NOT_FOUND,
     });
     await events.record(trx, "note.updated", { note, changes: ["content"] });
@@ -249,13 +250,13 @@ export async function deleteNote(
 ): Promise<{ success: true }> {
   const note = await findReadableNote(access, data.noteId, "note:delete");
   await crmBeforeDelete(access, "note", note);
-  const unchangedSince = crmHookGuard(access, "note", "beforeDelete", note);
+  const expected = crmHookGuard(access, "note", "beforeDelete", note);
   const events = crmEventWriter(access);
   await events.transaction(async (trx: DBTransactionAdapter) => {
     await assertCrmRecordUnchanged(trx, {
       model: CRM_MODELS.note,
       where: [{ field: "id", value: note.id }, ...crmScopeWhere(access)],
-      unchangedSince,
+      expected,
       notFound: CRM_ERROR_CODES.NOTE_NOT_FOUND,
     });
     await applyCrmDeleteActions(trx, access.options, {

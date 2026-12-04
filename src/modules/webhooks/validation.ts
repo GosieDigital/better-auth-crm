@@ -1,6 +1,6 @@
 import * as z from "zod";
 import { CRM_EVENT_SOURCES, type CrmEventName } from "../../core/events";
-import { idSchema, paginationSchema } from "../../validation/primitives";
+import { CRM_PAGINATION, idSchema, paginationSchema } from "../../validation/primitives";
 import { CRM_WEBHOOK_URL_MAX_LENGTH } from "./network";
 import { CRM_WEBHOOK_DELIVERY_STATUSES, type CrmWebhookEventSelector } from "./types";
 
@@ -106,6 +106,8 @@ export const pruneWebhookEventsInputSchema = z.object({
   limit: z.number().int().min(1).max(CRM_WEBHOOK_LIMITS.maxPruneLimit).optional(),
   /** Restrict the call to one CRM scope. */
   scopeId: z.string().min(1).max(255).optional(),
+  /** Resume the outbox scan where the previous call stopped (its `cursor`). */
+  cursor: z.string().min(1).max(CRM_PAGINATION.maxCursorLength).optional(),
 });
 
 export const webhookStatsInputSchema = z.object({

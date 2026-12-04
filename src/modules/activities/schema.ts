@@ -1,7 +1,13 @@
 import type { DBFieldAttribute } from "better-auth/db";
 import type { CrmSchema } from "../../core/compat";
 import type { ResolvedCrmOptions } from "../../core/options";
-import { CRM_MODELS, scopeField, subjectReferenceFields, timestampFields } from "../../core/schema";
+import {
+  CRM_MODELS,
+  scopeField,
+  subjectReferenceFields,
+  timestampFields,
+  versionField,
+} from "../../core/schema";
 
 /**
  * Optional links of an activity record to the enabled subject modules. Unlike
@@ -76,6 +82,7 @@ export function activitySchema(options: ResolvedCrmOptions): CrmSchema {
           references: { model: "user", field: "id", onDelete: "set null" },
         },
         ...activityRecordLinkFields(options),
+        ...versionField(),
         ...timestampFields(),
       },
       indexes: linkIndexes,

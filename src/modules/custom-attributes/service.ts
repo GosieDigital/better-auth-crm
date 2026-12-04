@@ -255,7 +255,7 @@ export async function updateAttribute(
   }
   const changes = Object.keys(update);
   if (changes.length === 0) return current;
-  const unchangedSince = crmHookGuard(access, "attribute", "beforeUpdate", current);
+  const expected = crmHookGuard(access, "attribute", "beforeUpdate", current);
 
   const byId: Where[] = [{ field: "id", value: current.id }, ...crmScopeWhere(access)];
   const events = crmEventWriter(access);
@@ -275,7 +275,8 @@ export async function updateAttribute(
       model: CRM_MODELS.attributeDefinition,
       where: byId,
       update,
-      unchangedSince,
+      expected,
+      loaded: current,
       notFound: CRM_ERROR_CODES.ATTRIBUTE_NOT_FOUND,
     });
     const attribute = normalizeDefinition(row);
@@ -308,13 +309,13 @@ export async function deleteAttribute(
     }),
   );
   await crmBeforeDelete(access, "attribute", attribute);
-  const unchangedSince = crmHookGuard(access, "attribute", "beforeDelete", attribute);
+  const expected = crmHookGuard(access, "attribute", "beforeDelete", attribute);
   const events = crmEventWriter(access);
   await events.transaction(async (trx: DBTransactionAdapter) => {
     await assertCrmRecordUnchanged(trx, {
       model: CRM_MODELS.attributeDefinition,
       where: [{ field: "id", value: attribute.id }, ...crmScopeWhere(access)],
-      unchangedSince,
+      expected,
       notFound: CRM_ERROR_CODES.ATTRIBUTE_NOT_FOUND,
     });
     await applyCrmDeleteActions(trx, access.options, {

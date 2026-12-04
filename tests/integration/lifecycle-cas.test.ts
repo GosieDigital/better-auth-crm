@@ -357,6 +357,11 @@ describe.each(getTestKinds())("lifecycle compare-and-set on %s", (kind) => {
           scopeId: "default",
           ...c.createBody,
           lifecycleStage: null,
+          // As a database column reads for a row from before 0.1.4. (A missing
+          // key does not match `version = null` on Better Auth 1.6's memory
+          // adapter, which compares with `===`; memory data never predates
+          // the column.)
+          version: null,
           createdAt: now,
           updatedAt: now,
         });

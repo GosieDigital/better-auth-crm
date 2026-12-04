@@ -114,7 +114,8 @@ contact links, tag assignments and server-side activity tracking.
   replacement input, which is validated again with the endpoint's schema and
   passes every service check.
 - **Concurrent writes** between a `before*` hook and the write of an
-  existing record are detected with an optimistic check on `updatedAt` and
+  existing record are detected with an optimistic check on the record's
+  `version` ([ADR 0037](../adr/0037-record-version-counter.md)) and
   answered with `409 RECORD_CONFLICT`
   ([details and limits](../guides/hooks.md#6-transactions-and-after-commit)).
 - **`after*` hooks** run after the commit and before the in-process `events`

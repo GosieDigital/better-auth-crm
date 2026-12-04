@@ -238,7 +238,7 @@ export async function updateTag(
     action: "tag:update",
   });
   data = await crmBeforeUpdate(access, "tag", current, data, "tagId", updateTagInputSchema);
-  const unchangedSince = crmHookGuard(access, "tag", "beforeUpdate", current);
+  const expected = crmHookGuard(access, "tag", "beforeUpdate", current);
   const update: Record<string, unknown> = {};
   for (const field of ["name", "color", "description"] as const) {
     const value = data[field];
@@ -259,7 +259,8 @@ export async function updateTag(
           model: CRM_MODELS.tag,
           where: byId,
           update,
-          unchangedSince,
+          expected,
+          loaded: current,
           notFound: CRM_ERROR_CODES.TAG_NOT_FOUND,
         });
         await events.record(trx, "tag.updated", { tag, changes });
@@ -292,13 +293,13 @@ export async function deleteTag(
 ): Promise<{ success: true }> {
   const tag = await findCrmRecord(access, { type: "tag", id: data.tagId, action: "tag:delete" });
   await crmBeforeDelete(access, "tag", tag);
-  const unchangedSince = crmHookGuard(access, "tag", "beforeDelete", tag);
+  const expected = crmHookGuard(access, "tag", "beforeDelete", tag);
   const events = crmEventWriter(access);
   await events.transaction(async (trx: DBTransactionAdapter) => {
     await assertCrmRecordUnchanged(trx, {
       model: CRM_MODELS.tag,
       where: [{ field: "id", value: tag.id }, ...crmScopeWhere(access)],
-      unchangedSince,
+      expected,
       notFound: CRM_ERROR_CODES.TAG_NOT_FOUND,
     });
     await applyCrmDeleteActions(trx, access.options, {

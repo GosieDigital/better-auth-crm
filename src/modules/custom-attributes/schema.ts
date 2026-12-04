@@ -1,6 +1,12 @@
 import type { CrmSchema } from "../../core/compat";
 import type { ResolvedCrmOptions } from "../../core/options";
-import { CRM_MODELS, scopeField, subjectReferenceFields, timestampFields } from "../../core/schema";
+import {
+  CRM_MODELS,
+  scopeField,
+  subjectReferenceFields,
+  timestampFields,
+  versionField,
+} from "../../core/schema";
 
 /**
  * Custom attribute tables (ADR 0033).
@@ -29,6 +35,7 @@ export function customAttributeSchema(options: ResolvedCrmOptions): CrmSchema {
         label: { type: "string", required: true },
         type: { type: "string", required: true },
         options: { type: "json", required: false },
+        ...versionField(),
         ...timestampFields(),
       },
       indexes: [{ fields: ["scopeId", "entityType", "key"], unique: true }],

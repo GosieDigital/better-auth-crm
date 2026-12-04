@@ -305,7 +305,8 @@ export async function updateCompany(
         where: [{ field: "id", value: current.id }, ...crmScopeWhere(access)],
         update,
         guard: stageChanged ? { field: "lifecycleStage", expected: from } : undefined,
-        unchangedSince: crmHookGuard(access, "company", "beforeUpdate", current),
+        expected: crmHookGuard(access, "company", "beforeUpdate", current),
+        loaded: current,
         notFound: CRM_ERROR_CODES.COMPANY_NOT_FOUND,
         conflict: CRM_ERROR_CODES.STAGE_CONFLICT,
       });
@@ -379,13 +380,13 @@ export async function deleteCompany(
       ? await attachRecordAttributes(access, "company", company)
       : company;
   await crmBeforeDelete(access, "company", deleted);
-  const unchangedSince = crmHookGuard(access, "company", "beforeDelete", company);
+  const expected = crmHookGuard(access, "company", "beforeDelete", company);
   const events = crmEventWriter(access);
   await events.transaction(async (trx: DBTransactionAdapter) => {
     await assertCrmRecordUnchanged(trx, {
       model: CRM_MODELS.company,
       where: [{ field: "id", value: company.id }, ...crmScopeWhere(access)],
-      unchangedSince,
+      expected,
       notFound: CRM_ERROR_CODES.COMPANY_NOT_FOUND,
     });
     await applyCrmDeleteActions(trx, access.options, {

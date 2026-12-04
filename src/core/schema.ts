@@ -32,6 +32,38 @@ export const CRM_MODELS = {
 
 export type CrmModelName = (typeof CRM_MODELS)[keyof typeof CRM_MODELS];
 
+/**
+ * The optimistic-concurrency counter of CRM records (ADR 0037,
+ * core/compare-and-set.ts): `0` when created, incremented by every CRM
+ * write of the record. Nullable, so that adding the column to an existing
+ * table works on every supported Better Auth version (1.6 adds new columns
+ * without their default): rows created before 0.1.4 hold `NULL` until their
+ * first write. Not an input; never set by callers.
+ */
+export const CRM_VERSION_FIELD = "version";
+
+export function versionField() {
+  return {
+    [CRM_VERSION_FIELD]: { type: "number", required: false, input: false, defaultValue: 0 },
+  } as const satisfies Record<string, DBFieldAttribute>;
+}
+
+/** Models with a `version` field: the records lifecycle hooks can see. */
+const VERSIONED_MODELS: ReadonlySet<string> = new Set([
+  CRM_MODELS.contact,
+  CRM_MODELS.company,
+  CRM_MODELS.deal,
+  CRM_MODELS.activityRecord,
+  CRM_MODELS.note,
+  CRM_MODELS.tag,
+  CRM_MODELS.attributeDefinition,
+  CRM_MODELS.segment,
+]);
+
+export function isCrmVersionedModel(model: string): boolean {
+  return VERSIONED_MODELS.has(model);
+}
+
 /** `createdAt` / `updatedAt`, matching Better Auth's own conventions. */
 export function timestampFields() {
   return {

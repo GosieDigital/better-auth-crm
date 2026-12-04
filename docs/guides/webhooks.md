@@ -362,7 +362,7 @@ crm({
   already counts in `retrying`, and `lastAttemptAt` can be the time of a
   claim whose outcome is not recorded yet.
 - **Clean up:** call the server-only `auth.api.crmPruneWebhookEvents({ body:
-  { olderThanSeconds?, includeFailed?, limit?, scopeId? } })` from a
+  { olderThanSeconds?, includeFailed?, limit?, scopeId?, cursor? } })` from a
   scheduled job. It deletes, in batches of at most `limit` (default 500, at
   most 1000) per table:
   - `succeeded` deliveries unchanged for `olderThanSeconds` (default 30
@@ -372,11 +372,11 @@ crm({
 
   Pending events and deliveries (queued, retrying or leased by a dispatcher)
   are never deleted, and neither is the event of a kept delivery, so manual
-  retry keeps working. Repeat while the result's `hasMore` is `true`; it is
-  `true` only when the call deleted rows from a full batch, so the loop ends.
-  Old events kept for failed deliveries are examined first: prune those
-  deliveries with `includeFailed` (or retry them) so that newer events are
-  reached. See the
+  retry keeps working. Kept events are skipped, so they do not hold newer
+  events back. Repeat while the result's `hasMore` is `true`, passing the
+  result's `cursor` back as `cursor` so each call does bounded work and
+  continues where the previous one stopped; the loop ends with or without
+  the cursor. See the
   [integration guide](integration.md#dispatch-pending-deliveries).
 
 ## Local development

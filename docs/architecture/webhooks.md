@@ -345,6 +345,9 @@ batches, through the adapter's ordinary `findMany` and conditional
    `includeFailed`) and `updatedAt` older than `olderThanSeconds`.
 2. Outbox events with `status` in `processed` (plus `failed` with
    `includeFailed`), equally old, that no remaining delivery references.
+   They are scanned with keyset pagination (`updatedAt`, then `id`; the
+   shared `findCrmPage`, pages of at most 100), and each page's references
+   are read with one `outboxId IN (…)` query instead of one query per event.
 
 Every delete repeats the status and age conditions, so a row that changed
 between the read and the delete (for example a delivery a manual retry put
@@ -354,11 +357,23 @@ depends on them. An event is kept while any delivery references it, because
 a retry reads the payload from it. Concurrent prune calls and dispatchers are
 safe: the worst case is a call that deletes fewer rows than it read.
 
-`hasMore` is `true` only when a full batch also deleted rows, so a caller
-that loops on it always stops. Candidates are read oldest first without a
-cursor: old events kept for failed deliveries (without `includeFailed`) are
-read again on every call and can hold newer events back until those
-deliveries are retried or pruned.
+Kept events are skipped, not counted against the batch, so they never hold
+newer events back (before 0.1.4, a first page made only of events kept for
+failed deliveries stopped every call there). Termination and bounds:
+
+- Without `cursor`, a call scans from the oldest candidate until it has
+  deleted `limit` events or reached the end. `hasMore` is `true` only when
+  the call deleted rows, so a loop on it always stops (the 0.1.3 contract).
+  The cost: such a call may read every kept event before reaching an
+  eligible one.
+- With `cursor` (opaque, from the previous result), a call examines at most
+  `limit` events after the previous position, so the work per call is
+  bounded. `hasMore` is `true` until the scan's end (`cursor: null`), and
+  every call advances the cursor, so this loop stops too.
+
+One pass sees each candidate once. An event kept during a pass is examined
+again by the next pass. The `(status, updatedAt)` indexes of both tables
+serve these scans; the scope condition is a filter on top.
 
 `crmGetWebhookStats` (server-only) reads counts per status, the oldest
 pending row of each table, the latest activity timestamps and the ten most
@@ -374,29 +389,35 @@ queries. It is a snapshot, not a consistent view across tables.
 - **Pruning is explicit.** Finished rows stay until
   `crmPruneWebhookEvents` deletes them (see [Retention](#retention)). Nothing
   is pruned automatically.
-- **A rare race can deliver an event for an undone contact write.** This
-  is a concurrency edge case, not normal webhook behavior. "One linked
-  contact per user per scope" has no portable unique index, so two
-  concurrent requests that link the same user (a contact create with
-  `linkedUserId`, or `crmLinkContactUser`) can both commit. Each commit
-  stores its `contact.created` or `contact.linked` event with the write, in
-  the same transaction, as usual. Right after its commit, each request
-  checks for such a duplicate. The losing request then undoes its write in a
-  **separate, later transaction**: it deletes the created contact, or clears
-  the link, and deletes its outbox rows (`src/modules/contacts/service.ts`,
-  `discard` in `src/core/event-writer.ts`). That undo is not part of the
-  original write transaction. If a dispatcher run fans out the event in the
-  few milliseconds between the two transactions:
-  - If the event was already delivered, the receiver has an event for a
-    contact or link that no longer exists. No compensating event is sent.
-  - If it was not yet delivered, its outbox row is gone. The delivery ends
-    `failed` with `event no longer available` and appears in
-    `recentFailures`, and a manual retry fails the same way.
+- **Events of a contact write that may be undone are held** (0.1.4,
+  roadmap P-15). "One linked contact per user per scope" has no portable
+  unique index, so two concurrent requests that link the same user (a
+  contact create with `linkedUserId`, or `crmLinkContactUser`) can both
+  commit. Right after its commit, each request checks for such a duplicate,
+  and the losing request undoes its write in a **separate, later
+  transaction**. Before 0.1.4 its `contact.created` / `contact.linked` events
+  were due as soon as the write committed, so a dispatcher run between the
+  two transactions could deliver them for a contact or link that the undo
+  then removed (reproduced deterministically in
+  `tests/integration/contact-link-outbox.test.ts`). Now these two operations
+  write their outbox rows **held**:
+  - `availableAt` is one lease (`webhooks.leaseMs`) after the event, and the
+    row holds the writer's lock token, like a dispatcher's claim. No
+    dispatcher fans it out while the request decides.
+  - When the check passes, the request releases the rows (`availableAt` back
+    to the event's time, lock token cleared) before it returns.
+  - When it has to undo, it deletes the rows in the undo transaction, while
+    they are still held. Nothing is delivered, then or later.
+  - If the request dies between the commit and the release, nothing is lost:
+    the hold expires like a lease and the events are delivered (at least
+    once). The write then also stands, so the event matches the data.
 
-  It needs two concurrent links of the same user (which needs `contact:link`)
-  and a dispatcher run inside that window. Receivers that must stay
-  consistent can re-read the contact through the API before acting on
-  `contact.created` or `contact.linked`.
+  What remains: if the undo itself starts only after the hold expired (an
+  undo more than `leaseMs` after the commit), a dispatcher may already have
+  delivered the event. The undo then still deletes the outbox row, and an
+  undelivered delivery of it ends `failed` with `event no longer available`.
+  In-process `events` handlers are not affected: they run only after the
+  check.
 - **No ordering guarantee and no exactly-once.** See above.
 - **`crmFetchWebhookTransport` has no DNS or connected-address
   validation.** See above. It does not prevent DNS rebinding.

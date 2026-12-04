@@ -15,11 +15,7 @@ import {
   findCrmScopedPage,
 } from "../../core/access";
 import { CRM_ACTIVITY_TYPES, recordActivity } from "../../core/activity-log";
-import {
-  assertCrmRecordUnchanged,
-  crmUnchangedSinceWhere,
-  updateCrmRecordIf,
-} from "../../core/compare-and-set";
+import { assertCrmRecordUnchanged, updateCrmRecordIf } from "../../core/compare-and-set";
 import { CRM_ERROR_CODES } from "../../core/errors";
 import { type CrmEventWriter, crmEventWriter } from "../../core/event-writer";
 import {
@@ -350,7 +346,8 @@ export async function updateDeal(access: CrmAccess, data: UpdateDealData): Promi
         model: CRM_MODELS.deal,
         where: [{ field: "id", value: current.id }, ...crmScopeWhere(access)],
         update,
-        unchangedSince: crmHookGuard(access, "deal", "beforeUpdate", current),
+        expected: crmHookGuard(access, "deal", "beforeUpdate", current),
+        loaded: current,
         notFound: CRM_ERROR_CODES.DEAL_NOT_FOUND,
       });
       const base = { scopeId: access.scopeId, dealId: deal.id, actorUserId };
@@ -417,58 +414,33 @@ export async function moveDealStage(access: CrmAccess, data: MoveDealStageData):
     from,
     to: data.stage,
   });
-  const unchangedSince = crmHookGuard(access, "deal", "beforeMoveStage", current);
-  const byId: Where[] = [{ field: "id", value: current.id }, ...crmScopeWhere(access)];
-  const stamp = new Date();
+  const expected = crmHookGuard(access, "deal", "beforeMoveStage", current);
   const events = crmEventWriter(access);
   const updated = await events.transaction(async (trx) => {
     // Compare-and-set: the transition was validated against `from`, so the
     // write applies only while the deal is still in `from` (and its
     // pipeline). One conditional UPDATE is atomic, so of two concurrent moves
     // from the same stage at most one is written — a final stage reached by
-    // one request cannot be left by the other.
-    //
-    // The result is checked by content, not only for null: `update` returns
-    // null when nothing matched on most adapters, but Better Auth 1.6's MySQL
-    // adapter re-selects the row by id regardless of the match. A returned
-    // row that is not in the requested stage therefore also means "not
-    // written". (`updateMany` counts are not portable either: 1.6.0 reports 0
-    // on SQLite and returns a record on the memory adapter.)
-    const written = await trx.update<CrmDeal>({
+    // one request cannot be left by the other (409 STAGE_CONFLICT). With a
+    // `beforeMoveStage` hook it also applies only while the deal is otherwise
+    // unchanged since the hook saw it (409 RECORD_CONFLICT).
+    const written = await updateCrmRecordIf<CrmDeal>(trx, {
       model: CRM_MODELS.deal,
-      where: [
-        ...byId,
-        { field: "pipeline", value: current.pipeline },
-        { field: "stage", value: from },
-        // With a `beforeMoveStage` hook: also unchanged since the hook saw it.
-        ...crmUnchangedSinceWhere(unchangedSince),
-      ],
+      where: [{ field: "id", value: current.id }, ...crmScopeWhere(access)],
       update: {
         stage: data.stage,
         status,
         closedAt: status === "open" ? null : new Date(),
-        ...(unchangedSince ? { updatedAt: stamp } : {}),
       },
+      guard: [
+        { field: "pipeline", expected: current.pipeline },
+        { field: "stage", expected: from },
+      ],
+      expected,
+      loaded: current,
+      notFound: CRM_ERROR_CODES.DEAL_NOT_FOUND,
+      conflict: CRM_ERROR_CODES.STAGE_CONFLICT,
     });
-    if (
-      !written ||
-      written.stage !== data.stage ||
-      written.pipeline !== current.pipeline ||
-      (unchangedSince && new Date(written.updatedAt).getTime() !== stamp.getTime())
-    ) {
-      // Deleted meanwhile → the usual concealed 404; otherwise the stage
-      // moved under us. The caller was authorized for `deal:update` on this
-      // in-scope deal, so neither answer reveals anything new.
-      const latest = await trx.findOne<{ id: string; stage: string; pipeline: string }>({
-        model: CRM_MODELS.deal,
-        where: byId,
-      });
-      if (!latest) throw APIError.from("NOT_FOUND", CRM_ERROR_CODES.DEAL_NOT_FOUND);
-      if (unchangedSince && latest.stage === from && latest.pipeline === current.pipeline) {
-        throw APIError.from("CONFLICT", CRM_ERROR_CODES.RECORD_CONFLICT);
-      }
-      throw APIError.from("CONFLICT", CRM_ERROR_CODES.STAGE_CONFLICT);
-    }
     const deal = written;
     if (access.options.lifecycle.recordTransitions) {
       await recordActivity(trx, access.options, {
@@ -524,13 +496,13 @@ export async function deleteDeal(
       ? await attachRecordAttributes(access, "deal", deal as CrmDeal)
       : deal;
   await crmBeforeDelete(access, "deal", deleted);
-  const unchangedSince = crmHookGuard(access, "deal", "beforeDelete", deal);
+  const expected = crmHookGuard(access, "deal", "beforeDelete", deal);
   const events = crmEventWriter(access);
   await events.transaction(async (trx: DBTransactionAdapter) => {
     await assertCrmRecordUnchanged(trx, {
       model: CRM_MODELS.deal,
       where: [{ field: "id", value: deal.id }, ...crmScopeWhere(access)],
-      unchangedSince,
+      expected,
       notFound: CRM_ERROR_CODES.DEAL_NOT_FOUND,
     });
     await applyCrmDeleteActions(trx, access.options, {
