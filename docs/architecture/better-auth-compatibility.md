@@ -179,17 +179,17 @@ What each adapter is verified with, as of 0.1.4. "Suite" means the full test
 suite (every integration test, including the concurrency, webhook, prune and
 P-15 suites) through Better Auth's adapter for that database.
 
-| Adapter                                     | Evidence                                                                                                                                        | Status                       |
-| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
-| Kysely + SQLite                             | Suite, every CI run and every compatibility run                                                                                                 | ✅ Supported                 |
-| Kysely + PostgreSQL 16                      | Suite in CI, transactions on                                                                                                                    | ✅ Supported                 |
-| Kysely + MySQL 8.4                          | Suite in CI, transactions on (0.1.4 also run locally on MySQL 8.0)                                                                             | ✅ Supported                 |
-| MongoDB 7 (replica set)                     | Suite in CI, transactions on                                                                                                                    | ✅ Supported                 |
-| `memoryAdapter`                             | Suite (every run), except the two cross-transaction concurrency tests (see below)                                                              | ✅ For tests and development |
-| `drizzleAdapter` + PostgreSQL               | Manual probe only, 0.1.4: `drizzle-orm` 0.45, Better Auth 1.7.28, `transaction: true`. Not in CI                                               | 🧪 Probed, not supported yet |
-| `prismaAdapter` + PostgreSQL                | Manual probe only, 0.1.4: Prisma 7.10.1 with `@prisma/adapter-pg`, Better Auth 1.7.28, `transaction: true`. Not in CI                         | 🧪 Probed, not supported yet |
-| Drizzle / Prisma on MySQL, SQLite, MongoDB  | None                                                                                                                                            | ❓ Untested                  |
-| Cloudflare D1 (any adapter)                 | None                                                                                                                                            | ❓ Untested                  |
+| Adapter                                    | Evidence                                                                                                              | Status                       |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| Kysely + SQLite                            | Suite, every CI run and every compatibility run                                                                       | ✅ Supported                 |
+| Kysely + PostgreSQL 16                     | Suite in CI, transactions on                                                                                          | ✅ Supported                 |
+| Kysely + MySQL 8.4                         | Suite in CI, transactions on (0.1.4 also run locally on MySQL 8.0)                                                    | ✅ Supported                 |
+| MongoDB 7 (replica set)                    | Suite in CI, transactions on                                                                                          | ✅ Supported                 |
+| `memoryAdapter`                            | Suite (every run), except the two cross-transaction concurrency tests (see below)                                     | ✅ For tests and development |
+| `drizzleAdapter` + PostgreSQL              | Manual probe only, 0.1.4: `drizzle-orm` 0.45, Better Auth 1.7.28, `transaction: true`. Not in CI                      | 🧪 Probed, not supported yet |
+| `prismaAdapter` + PostgreSQL               | Manual probe only, 0.1.4: Prisma 7.10.1 with `@prisma/adapter-pg`, Better Auth 1.7.28, `transaction: true`. Not in CI | 🧪 Probed, not supported yet |
+| Drizzle / Prisma on MySQL, SQLite, MongoDB | None                                                                                                                  | ❓ Untested                  |
+| Cloudflare D1 (any adapter)                | None                                                                                                                  | ❓ Untested                  |
 
 **The 0.1.4 probe** (Drizzle and Prisma on PostgreSQL) created the tables with
 Better Auth's migrations, generated the ORM schema from them (Drizzle:
