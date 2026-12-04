@@ -575,8 +575,11 @@ describe.each(getTestKinds())("lifecycle hooks on %s", (kind) => {
     });
 
     it("an invalid replacement is a 500 INVALID_HOOK_RESULT and nothing is written", async () => {
-      for (const result of [{ name: "" }, "VIP", [{ name: "VIP" }], { name: 42 }]) {
-        const t = await setup({ hooks: { tag: { beforeCreate: () => result } } });
+      // One instance for all cases: each instance is a new database on
+      // PostgreSQL and MySQL, which is slow on CI runners.
+      let result: unknown;
+      const t = await setup({ hooks: { tag: { beforeCreate: () => result } } });
+      for (result of [{ name: "" }, "VIP", [{ name: "VIP" }], { name: 42 }]) {
         expect(await rejection(t.create("tag", { name: "VIP" }))).toEqual({
           status: "INTERNAL_SERVER_ERROR",
           code: "INVALID_HOOK_RESULT",
