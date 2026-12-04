@@ -269,14 +269,14 @@ export async function updateCrmRecordIf<T extends object>(
   throw APIError.from("CONFLICT", CRM_ERROR_CODES.RECORD_CONFLICT);
 }
 
+/** A value `holdsAll` compares: not a date or JSON object. */
+const isScalar = (value: unknown) => value === null || typeof value !== "object";
+
 /**
  * Whether `row` holds the scalar values of `update`. Dates and JSON values are
  * not compared (precision and serialization differ between databases); the
  * version, an integer, identifies the write.
  */
-/** A value `holdsAll` compares: not a date or JSON object. */
-const isScalar = (value: unknown) => value === null || typeof value !== "object";
-
 function holdsAll(row: object, update: Record<string, unknown>): boolean {
   const stored = row as Record<string, unknown>;
   return Object.entries(update).every(
