@@ -108,6 +108,26 @@ function scopeClause(scopeId: string | undefined): Where[] {
   return scopeId === undefined ? [] : [{ field: "scopeId", value: scopeId }];
 }
 
+/**
+ * `deleteMany` of `ids` under `where`, returning the number of rows deleted.
+ * Better Auth 1.6.0's Kysely adapter deletes but reports `0`; when the
+ * adapter reports nothing, the count is the number of `ids` that are gone
+ * afterwards (a concurrent prune of the same rows may then count them too).
+ */
+async function deleteCounted(
+  adapter: DBAdapter,
+  model: string,
+  ids: string[],
+  where: Where[],
+): Promise<number> {
+  if (ids.length === 0) return 0;
+  const byIds: Where = { field: "id", operator: "in", value: ids };
+  const reported = await adapter.deleteMany({ model, where: [byIds, ...where] });
+  if (reported > 0) return reported;
+  const remaining = await adapter.count({ model, where: [byIds] });
+  return ids.length - remaining;
+}
+
 const asDate = (value: unknown): Date | null =>
   value === null || value === undefined ? null : new Date(value as string | Date);
 
@@ -153,16 +173,12 @@ export async function pruneCrmWebhookEvents(
     sortBy: { field: "updatedAt", direction: "asc" },
     limit,
   });
-  const deletedDeliveries =
-    deliveries.length === 0
-      ? 0
-      : await adapter.deleteMany({
-          model: CRM_MODELS.webhookDelivery,
-          where: [
-            { field: "id", operator: "in", value: deliveries.map((row) => row.id) },
-            ...deliveryWhere,
-          ],
-        });
+  const deletedDeliveries = await deleteCounted(
+    adapter,
+    CRM_MODELS.webhookDelivery,
+    deliveries.map((row) => row.id),
+    deliveryWhere,
+  );
 
   const eventStatuses = input.includeFailed ? ["processed", "failed"] : ["processed"];
   const eventWhere: Where[] = [
@@ -184,13 +200,7 @@ export async function pruneCrmWebhookEvents(
     });
     if (!kept) unreferenced.push(event.id);
   }
-  const deletedEvents =
-    unreferenced.length === 0
-      ? 0
-      : await adapter.deleteMany({
-          model: CRM_MODELS.outbox,
-          where: [{ field: "id", operator: "in", value: unreferenced }, ...eventWhere],
-        });
+  const deletedEvents = await deleteCounted(adapter, CRM_MODELS.outbox, unreferenced, eventWhere);
 
   return {
     deliveries: deletedDeliveries,
