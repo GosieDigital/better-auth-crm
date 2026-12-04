@@ -13,6 +13,7 @@ import type {
   PipelineStagePair,
   StagesByModel,
 } from "./core/lifecycle/types";
+import { MONGODB_ADAPTER_ID, warmUpMongoIndexes } from "./core/mongodb";
 import { type CrmOptions, resolveCrmOptions } from "./core/options";
 import { crmReferences, crmReferencesTo } from "./core/relationships";
 import { clearDeletedUserReferences } from "./core/user-cleanup";
@@ -23,6 +24,11 @@ import type { CrmCompany } from "./modules/companies/types";
 import { type CrmContactEndpoints, createContactEndpoints } from "./modules/contacts/endpoints";
 import type { CrmContact } from "./modules/contacts/types";
 import {
+  type CrmAttributeEndpoints,
+  createAttributeEndpoints,
+} from "./modules/custom-attributes/endpoints";
+import type { CrmAttributeDefinition } from "./modules/custom-attributes/types";
+import {
   type CrmContactDealEndpoints,
   type CrmDealEndpoints,
   createContactDealEndpoints,
@@ -31,6 +37,8 @@ import {
 import type { CrmDeal } from "./modules/deals/types";
 import { type CrmNoteEndpoints, createNoteEndpoints } from "./modules/notes/endpoints";
 import type { CrmNote } from "./modules/notes/types";
+import { type CrmSegmentEndpoints, createSegmentEndpoints } from "./modules/segments/endpoints";
+import type { CrmSegment } from "./modules/segments/types";
 import { type CrmTagEndpoints, createTagEndpoints } from "./modules/tags/endpoints";
 
 /**
@@ -42,7 +50,8 @@ import { type CrmTagEndpoints, createTagEndpoints } from "./modules/tags/endpoin
  * `resolveCrmOptions` requires whenever deals are enabled. The contact → deals
  * read (`crmListContactDeals`) needs both: contacts and a pipeline. Activity, tag and
  * note endpoints exist when their module is enabled with a literal `true`
- * (`A = true`, `T = true`, `N = true`).
+ * (`A = true`, `T = true`, `N = true`), and so do custom attribute
+ * definition endpoints (`CA = true`) and segment endpoints (`S = true`).
  */
 export type CrmEndpoints<
   M,
@@ -51,6 +60,8 @@ export type CrmEndpoints<
   A extends boolean = false,
   T extends boolean = false,
   N extends boolean = false,
+  CA extends boolean = false,
+  S extends boolean = false,
 > = (C extends false ? EmptyObject : CrmContactEndpoints<M>) &
   (Co extends true ? CrmCompanyEndpoints<M> : EmptyObject) &
   ([PipelineOf<M>] extends [never] ? EmptyObject : CrmDealEndpoints<M>) &
@@ -61,7 +72,9 @@ export type CrmEndpoints<
       : CrmContactDealEndpoints) &
   (A extends true ? CrmActivityEndpoints : EmptyObject) &
   (T extends true ? CrmTagEndpoints : EmptyObject) &
-  (N extends true ? CrmNoteEndpoints : EmptyObject);
+  (N extends true ? CrmNoteEndpoints : EmptyObject) &
+  (CA extends true ? CrmAttributeEndpoints : EmptyObject) &
+  (S extends true ? CrmSegmentEndpoints : EmptyObject);
 
 /**
  * The endpoint presence encoded by a toggle's inferred type `V`: `true` or
@@ -96,12 +109,14 @@ export interface CrmPlugin<
   A extends boolean = false,
   T extends boolean = false,
   N extends boolean = false,
+  CA extends boolean = false,
+  S extends boolean = false,
 > {
   id: typeof CRM_PLUGIN_ID;
   version: string;
   init: NonNullable<BetterAuthPlugin["init"]>;
   schema: CrmSchema;
-  endpoints: CrmEndpoints<KnownModels<M>, C, Co, A, T, N>;
+  endpoints: CrmEndpoints<KnownModels<M>, C, Co, A, T, N, CA, S>;
   $ERROR_CODES: typeof CRM_ERROR_CODES;
   options: CrmOptions<KnownModels<M>> | undefined;
   $Infer: {
@@ -110,6 +125,8 @@ export interface CrmPlugin<
     CrmDeal: CrmDeal<PipelineStagePair<KnownModels<M>>>;
     CrmActivityRecord: CrmActivityRecord;
     CrmNote: CrmNote;
+    CrmAttributeDefinition: CrmAttributeDefinition;
+    CrmSegment: CrmSegment;
     CrmLifecycleStages: StagesByModel<KnownModels<M>>;
   };
 }
@@ -134,6 +151,8 @@ function createCrmPlugin(options: CrmOptions | undefined): CrmPlugin<LifecycleMo
     ...(resolved.modules.activities ? createActivityEndpoints(resolved) : {}),
     ...(resolved.modules.tags ? createTagEndpoints(resolved) : {}),
     ...(resolved.modules.notes ? createNoteEndpoints(resolved) : {}),
+    ...(resolved.modules.customAttributes ? createAttributeEndpoints(resolved) : {}),
+    ...(resolved.modules.segments ? createSegmentEndpoints(resolved) : {}),
   } as CrmEndpoints<KnownModels<LifecycleModelsInput>>;
   // Any declared reference to a Better Auth user (owners, linked users,
   // actors, authors) must be cleared when that user is deleted.
@@ -142,7 +161,7 @@ function createCrmPlugin(options: CrmOptions | undefined): CrmPlugin<LifecycleMo
   return {
     id: CRM_PLUGIN_ID,
     version: CRM_VERSION,
-    init(ctx) {
+    async init(ctx) {
       for (const pluginId of requiredPlugins) {
         if (!ctx.hasPlugin(pluginId)) {
           throw new CrmConfigurationError(
@@ -151,23 +170,30 @@ function createCrmPlugin(options: CrmOptions | undefined): CrmPlugin<LifecycleMo
           );
         }
       }
-      if (!referencesUsers) return;
       const { adapter } = ctx;
-      return {
-        options: {
-          databaseHooks: {
-            user: {
-              delete: {
-                // After the user row is gone (and its transaction committed):
-                // CRM records stay, their references to the user are cleared.
-                after: async (user: { id: string }) => {
-                  await clearDeletedUserReferences(adapter, resolved, user.id);
+      const result = referencesUsers
+        ? {
+            options: {
+              databaseHooks: {
+                user: {
+                  delete: {
+                    // After the user row is gone (and its transaction committed):
+                    // CRM records stay, their references to the user are cleared.
+                    after: async (user: { id: string }) => {
+                      await clearDeletedUserReferences(adapter, resolved, user.id);
+                    },
+                  },
                 },
               },
             },
-          },
-        },
-      };
+          }
+        : {};
+      // MongoDB only: build the CRM's compound indexes before the first
+      // transactional write needs them (core/mongodb.ts).
+      if (adapter.id === MONGODB_ADAPTER_ID) {
+        await warmUpMongoIndexes(adapter, resolved, ctx.logger);
+      }
+      return result;
     },
     schema: buildCrmSchema(resolved),
     endpoints,
@@ -209,6 +235,8 @@ export function crm<
   const A extends boolean = false,
   const T extends boolean = false,
   const N extends boolean = false,
+  const CA extends boolean = false,
+  const S extends boolean = false,
 >(
   options?: CrmOptionsWithoutModels & {
     contacts?: C;
@@ -216,6 +244,8 @@ export function crm<
     activities?: A;
     tags?: T;
     notes?: N;
+    customAttributes?: CA;
+    segments?: S;
   },
 ): CrmPlugin<
   EmptyObject,
@@ -223,7 +253,9 @@ export function crm<
   CrmToggle<Co, false>,
   CrmToggle<A, false>,
   CrmToggle<T, false>,
-  CrmToggle<N, false>
+  CrmToggle<N, false>,
+  CrmToggle<CA, false>,
+  CrmToggle<S, false>
 >;
 export function crm<
   const M extends LifecycleModelsInput,
@@ -232,18 +264,30 @@ export function crm<
   const A extends boolean = false,
   const T extends boolean = false,
   const N extends boolean = false,
+  const CA extends boolean = false,
+  const S extends boolean = false,
 >(
-  options: CrmOptions<M> & { contacts?: C; companies?: Co; activities?: A; tags?: T; notes?: N },
+  options: CrmOptions<M> & {
+    contacts?: C;
+    companies?: Co;
+    activities?: A;
+    tags?: T;
+    notes?: N;
+    customAttributes?: CA;
+    segments?: S;
+  },
 ): CrmPlugin<
   M,
   CrmToggle<C, true>,
   CrmToggle<Co, false>,
   CrmToggle<A, false>,
   CrmToggle<T, false>,
-  CrmToggle<N, false>
+  CrmToggle<N, false>,
+  CrmToggle<CA, false>,
+  CrmToggle<S, false>
 >;
 export function crm(
   options?: CrmOptions,
-): CrmPlugin<LifecycleModelsInput, boolean, boolean, boolean, boolean, boolean> {
+): CrmPlugin<LifecycleModelsInput, boolean, boolean, boolean, boolean, boolean, boolean, boolean> {
   return createCrmPlugin(options);
 }

@@ -185,13 +185,14 @@ is enforced **by the database** only where the compound unique indexes
 exist: SQL databases migrated by Better Auth ≥ 1.7. Elsewhere it is the
 in-transaction check:
 
-| Database                | Duplicate names / assignments                                            |
-| ----------------------- | ------------------------------------------------------------------------ |
-| SQL, Better Auth ≥ 1.7  | prevented by the database (unique indexes); losers get 409 or the winner |
-| SQLite, Better Auth 1.6 | prevented: SQLite serializes write transactions                          |
-| Postgres / MySQL, 1.6   | best effort: two truly simultaneous requests can both insert             |
-| MongoDB (no migrations) | best effort, on every Better Auth version                                |
-| Memory adapter          | best effort (one process, no transaction isolation; for tests)           |
+| Database                   | Duplicate names / assignments                                            |
+| -------------------------- | ------------------------------------------------------------------------ |
+| SQL, Better Auth ≥ 1.7     | prevented by the database (unique indexes); losers get 409 or the winner |
+| SQLite, Better Auth 1.6    | prevented: SQLite serializes write transactions                          |
+| Postgres / MySQL, 1.6      | best effort: two truly simultaneous requests can both insert             |
+| MongoDB, Better Auth ≥ 1.7 | prevented: the adapter creates the unique indexes (tested on MongoDB 7)  |
+| MongoDB, Better Auth 1.6   | best effort: 1.6 creates no compound indexes                             |
+| Memory adapter             | best effort (one process, no transaction isolation; for tests)           |
 
 Tested on SQLite, the memory adapter, and in CI on PostgreSQL 16 and MySQL 8.4
 (Better Auth 1.7, unique indexes present).
@@ -248,4 +249,4 @@ Tag writes add no timeline entries.
   MySQL 8.4. Better Auth's migration does not set it.
   (`tests/integration/database-portability.test.ts`.)
 - Tested on SQLite (foreign keys enforced) and the memory adapter, and in CI
-  on PostgreSQL 16 and MySQL 8.4. MongoDB was not tested.
+  on PostgreSQL 16, MySQL 8.4 and MongoDB 7.

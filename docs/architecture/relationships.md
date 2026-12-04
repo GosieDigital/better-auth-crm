@@ -108,8 +108,8 @@ Every relationship write follows the same rules (see
   where a request that lost the race undoes its own write
   ([contacts.md › Linking](contacts.md#link--unlink-a-better-auth-user)).
 - SQLite (with foreign keys) and the memory adapter (without) are tested
-  locally; PostgreSQL 16 (with foreign keys) and MySQL 8.4 (without) in CI.
-  MongoDB is not verified.
+  locally; PostgreSQL 16 (with foreign keys), MySQL 8.4 and MongoDB 7
+  (without) in CI.
 
 ## Tests
 

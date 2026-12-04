@@ -4,17 +4,20 @@ import {
   buildCrmSchema,
   orderByReferences,
 } from "../../src/core/compose";
-import { CrmConfigurationError } from "../../src/core/errors";
 import { type CrmOptions, resolveCrmOptions } from "../../src/core/options";
+import { CRM_MODULES } from "../../src/modules";
 
 const schemaFor = (options: CrmOptions) => buildCrmSchema(resolveCrmOptions(options));
 const pipeline = { lifecycle: { models: { deal: { stages: ["open", "won"] } } } } as const;
 
 describe("module selection", () => {
-  it.each(["customAttributes", "segments"] as const)("rejects the planned %s module", (id) => {
-    expect(() => assertValidModuleSelection(resolveCrmOptions({ [id]: true }))).toThrow(
-      CrmConfigurationError,
+  it("has no planned modules left: every module can be enabled (0.1.2)", () => {
+    expect(Object.values(CRM_MODULES).filter((module) => module.status !== "available")).toEqual(
+      [],
     );
+    for (const id of ["customAttributes", "segments"] as const) {
+      expect(() => assertValidModuleSelection(resolveCrmOptions({ [id]: true }))).not.toThrow();
+    }
   });
 
   it("requires a subject module for dependent modules", () => {

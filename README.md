@@ -52,26 +52,27 @@ compilation alone does not count. The peer range is
 
 ## Project status
 
-| Capability                                                                                                                                                                            | Status                                                                                  |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| Plugin registration (`crm()`, `crmClient()`)                                                                                                                                          | ✅ Implemented                                                                          |
-| Configuration validation and module dependencies                                                                                                                                      | ✅ Implemented                                                                          |
-| **Configurable lifecycle models** (stages, labels, metadata, defaults, order, outcomes)                                                                                               | ✅ Implemented                                                                          |
-| **Transition rules** (optional allow-lists, final stages), centralized checks                                                                                                         | ✅ Implemented                                                                          |
-| Type inference of configured stages (`$Infer`, endpoint inputs/results, events)                                                                                                       | ✅ Implemented                                                                          |
-| Schema / migrations: contacts, companies, **deals**, activities, notes, tags                                                                                                          | ✅ Implemented (later schema changes are announced in the changelog)                    |
-| **Contacts API**: create, get, list (filters, pagination), update (lifecycle transitions), delete — HTTP + `auth.api`                                                                 | ✅ Implemented ([contacts.md](docs/architecture/contacts.md))                           |
-| **Companies API**: create, get, list (filters, pagination), update (owner assignment, lifecycle transitions), delete; contacts ↔ companies (0..1)                                     | ✅ Implemented ([companies.md](docs/architecture/companies.md))                         |
-| **Deals API**: create, get, list (filters, pagination), update (owner assignment), stage moves, delete; deal → company (0..1), deal ↔ contacts (n..m)                                 | ✅ Implemented ([deals.md](docs/architecture/deals.md#api))                             |
-| **Activities API**: calls, meetings, emails, tasks (status, due date, completion); optional links to a contact, company and deal; kept when those are deleted                         | ✅ Implemented ([activities.md](docs/architecture/activities.md))                       |
-| Lifecycle activities (`crm.lifecycle.stage_changed`, `crm.deal.*`, `crm.contact.*`, `crm.company.*`) and events (`contact.*`, `company.*`, `deal.*`, `lifecycle.stageChanged`)        | ✅ Emitted by the contact, company and deal endpoints                                   |
-| **Tags API**: tags shared per scope (case-insensitive unique names) on contacts, companies, deals and activities; assign/unassign, list a record's tags or a tag's records            | ✅ Implemented ([tags.md](docs/architecture/tags.md))                                   |
-| **Server-side tracking** (`auth.api.crmTrackActivity`): application events on a contact's, company's or deal's timeline; server-only, no HTTP route; `activity.tracked` event         | ✅ Implemented ([activities.md](docs/architecture/activities.md))                       |
-| **Timeline read API**: a contact's, company's or deal's timeline entries, newest first, with type filter and pagination (`crmListTimeline`)                                           | ✅ Implemented ([activities.md](docs/architecture/activities.md#timeline))              |
-| **Notes API**: notes on a contact, company or deal (one subject, author = caller); create, get, list a record's notes (newest first), update content, delete; removed with the record | ✅ Implemented ([notes.md](docs/architecture/notes.md))                                 |
-| Custom attributes                                                                                                                                                                     | ⏳ Planned, storage design open ([ADR 0008](docs/adr/0008-custom-attribute-storage.md)) |
-| Segmentation                                                                                                                                                                          | ⏳ Planned (filter types drafted)                                                       |
-| Webhooks, automations, integrations                                                                                                                                                   | 💭 Future, outside the MVP                                                              |
+| Capability                                                                                                                                                                            | Status                                                                                   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Plugin registration (`crm()`, `crmClient()`)                                                                                                                                          | ✅ Implemented                                                                           |
+| Configuration validation and module dependencies                                                                                                                                      | ✅ Implemented                                                                           |
+| **Configurable lifecycle models** (stages, labels, metadata, defaults, order, outcomes)                                                                                               | ✅ Implemented                                                                           |
+| **Transition rules** (optional allow-lists, final stages), centralized checks                                                                                                         | ✅ Implemented                                                                           |
+| Type inference of configured stages (`$Infer`, endpoint inputs/results, events)                                                                                                       | ✅ Implemented                                                                           |
+| Schema / migrations: contacts, companies, **deals**, activities, notes, tags                                                                                                          | ✅ Implemented (later schema changes are announced in the changelog)                     |
+| **Contacts API**: create, get, list (filters, pagination), update (lifecycle transitions), delete — HTTP + `auth.api`                                                                 | ✅ Implemented ([contacts.md](docs/architecture/contacts.md))                            |
+| **Companies API**: create, get, list (filters, pagination), update (owner assignment, lifecycle transitions), delete; contacts ↔ companies (0..1)                                     | ✅ Implemented ([companies.md](docs/architecture/companies.md))                          |
+| **Deals API**: create, get, list (filters, pagination), update (owner assignment), stage moves, delete; deal → company (0..1), deal ↔ contacts (n..m)                                 | ✅ Implemented ([deals.md](docs/architecture/deals.md#api))                              |
+| **Activities API**: calls, meetings, emails, tasks (status, due date, completion); optional links to a contact, company and deal; kept when those are deleted                         | ✅ Implemented ([activities.md](docs/architecture/activities.md))                        |
+| Lifecycle activities (`crm.lifecycle.stage_changed`, `crm.deal.*`, `crm.contact.*`, `crm.company.*`) and events (`contact.*`, `company.*`, `deal.*`, `lifecycle.stageChanged`)        | ✅ Emitted by the contact, company and deal endpoints                                    |
+| **Tags API**: tags shared per scope (case-insensitive unique names) on contacts, companies, deals and activities; assign/unassign, list a record's tags or a tag's records            | ✅ Implemented ([tags.md](docs/architecture/tags.md))                                    |
+| **Server-side tracking** (`auth.api.crmTrackActivity`): application events on a contact's, company's or deal's timeline; server-only, no HTTP route; `activity.tracked` event         | ✅ Implemented ([activities.md](docs/architecture/activities.md))                        |
+| **Timeline read API**: a contact's, company's or deal's timeline entries, newest first, with type filter and pagination (`crmListTimeline`)                                           | ✅ Implemented ([activities.md](docs/architecture/activities.md#timeline))               |
+| **Notes API**: notes on a contact, company or deal (one subject, author = caller); create, get, list a record's notes (newest first), update content, delete; removed with the record | ✅ Implemented ([notes.md](docs/architecture/notes.md))                                  |
+| **Custom attributes**: fields defined at runtime per scope (string, number, boolean, date, enum, multi-enum) on contacts, companies and deals; no migration per field                 | ✅ Implemented in 0.1.2 ([custom-attributes.md](docs/architecture/custom-attributes.md)) |
+| **Query model**: one validated filter language (`and` / `or`, 13 operators) over standard fields and custom attributes of contacts, companies and deals (`crmQueryContacts` …)        | ✅ Implemented in 0.1.2 ([query.md](docs/architecture/query.md))                         |
+| **Segments**: saved query-model filters over contacts, companies or deals; members evaluated on every read, never cached, never wider than the reader's own list                      | ✅ Implemented in 0.1.2 ([segments.md](docs/architecture/segments.md))                   |
+| Webhooks, automations, integrations                                                                                                                                                   | 💭 Future, outside the MVP                                                               |
 
 ## Lifecycles: you define them
 
@@ -341,11 +342,14 @@ for the first time adds a `lifecycleStage` column. Changing a default stage
 changes a SQL column default, which only matters for rows written outside
 Better Auth. Known limitations: [lifecycle.md › Known limitations](docs/architecture/lifecycle.md#known-limitations).
 
-Tested databases: the full test suite runs on SQLite, PostgreSQL 16 and
-MySQL 8.4 (with the pinned Better Auth version), and on Better Auth's memory
-adapter. MongoDB is not tested. Database-specific behavior (MySQL: no foreign
-keys, `timestamp` date range, case- and accent-insensitive collation) is in
-[Better Auth compatibility › MySQL](docs/architecture/better-auth-compatibility.md#mysql).
+Tested databases: the full test suite runs on SQLite, PostgreSQL 16, MySQL
+8.4 and MongoDB 7 (a replica set, with the pinned Better Auth version), and on
+Better Auth's memory adapter. Database-specific behavior is in
+[Better Auth compatibility](docs/architecture/better-auth-compatibility.md):
+[MySQL](docs/architecture/better-auth-compatibility.md#mysql) (no foreign
+keys, `timestamp` date range, case- and accent-insensitive collation) and
+[MongoDB](docs/architecture/better-auth-compatibility.md#mongodb) (replica set
+for transactions, index setup at startup).
 
 ## Documentation
 
@@ -409,7 +413,7 @@ See [docs/architecture/testing.md](docs/architecture/testing.md).
 4. **Deals, part 2**: get/list/update/delete, HTTP endpoints, contact/company linking. ✅
 5. **Activities** API ✅, **Tags** API ✅, server-side `track` ✅, timeline listing ✅, **Notes** API ✅.
 6. **0.1.0 release**: first npm release with the API and schema above ([ADR 0031](docs/adr/0031-0-1-0-release-baseline.md)). Better Auth 1.8.0 is admitted once it is released and tested.
-7. **Custom attributes** (after ADR 0008), then **segments**.
+7. **Custom attributes** ✅ (0.1.2, [ADR 0033](docs/adr/0033-custom-attributes-query-model-and-segments.md)), the **query model** and **segments** ✅ (0.1.2).
 8. **Later**: webhooks/outbox, automations, import/export, integrations.
 
 How the MVP was scoped and completed: [docs/roadmap/mvp-completion-plan.md](docs/roadmap/mvp-completion-plan.md) (historical).

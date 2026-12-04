@@ -7,6 +7,7 @@ import {
   paginationSchema,
   phoneSchema,
 } from "../../validation/primitives";
+import { attributesInputSchema } from "../custom-attributes/validation";
 
 /**
  * Input schemas for the company endpoints. Each schema lists its fields
@@ -49,6 +50,7 @@ export function createCompanyInputSchema(lifecycle: ResolvedLifecycleModel | und
     website: companyWebsiteSchema.optional(),
     phone: phoneSchema.optional(),
     ownerUserId: idSchema.optional(),
+    attributes: attributesInputSchema.optional(),
     ...stageField(lifecycle),
   });
 }
@@ -63,6 +65,7 @@ export function updateCompanyInputSchema(lifecycle: ResolvedLifecycleModel | und
     website: companyWebsiteSchema.nullable().optional(),
     phone: phoneSchema.nullable().optional(),
     ownerUserId: idSchema.nullable().optional(),
+    attributes: attributesInputSchema.optional(),
     ...stageField(lifecycle),
   });
 }

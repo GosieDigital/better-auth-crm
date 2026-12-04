@@ -43,6 +43,10 @@ describe("crm() plugin contract", () => {
     type ContactFields = keyof ReturnType<
       typeof import("../../src/modules/contacts/schema").contactFields
     >;
-    expectTypeOf<ContactFields>().toEqualTypeOf<Exclude<keyof CrmContact<"x">, "id">>();
+    // `attributes` is not a column: custom attribute values live in
+    // `crmAttributeValue` and are attached by the service (ADR 0033).
+    expectTypeOf<ContactFields>().toEqualTypeOf<
+      Exclude<keyof CrmContact<"x">, "id" | "attributes">
+    >();
   });
 });

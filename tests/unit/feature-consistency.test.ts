@@ -125,6 +125,8 @@ describe("event handlers", () => {
         deals: true,
         activities: true,
         tags: true,
+        customAttributes: true,
+        segments: true,
         notes: true,
         lifecycle: { models: { ...contactModel, ...pipeline } },
         events,
@@ -191,6 +193,12 @@ describe("event handlers", () => {
       "tag.deleted": ["tags"],
       "tag.assigned": ["tags"],
       "tag.unassigned": ["tags"],
+      "attribute.created": ["customAttributes"],
+      "attribute.updated": ["customAttributes"],
+      "attribute.deleted": ["customAttributes"],
+      "segment.created": ["segments"],
+      "segment.updated": ["segments"],
+      "segment.deleted": ["segments"],
     });
   });
 
@@ -202,7 +210,16 @@ describe("event handlers", () => {
 });
 
 describe("module combinations: schema, endpoints and events agree with the toggles", () => {
-  const toggles = ["contacts", "companies", "deals", "activities", "notes", "tags"] as const;
+  const toggles = [
+    "contacts",
+    "companies",
+    "deals",
+    "activities",
+    "notes",
+    "tags",
+    "customAttributes",
+    "segments",
+  ] as const;
   const subjects = ["contacts", "companies", "deals"] as const;
   const table = {
     contacts: "crmContact",
@@ -211,6 +228,8 @@ describe("module combinations: schema, endpoints and events agree with the toggl
     activities: "crmActivity",
     notes: "crmNote",
     tags: "crmTag",
+    customAttributes: "crmAttributeDefinition",
+    segments: "crmSegment",
   } as const;
   const endpoint = {
     contacts: "crmCreateContact",
@@ -219,6 +238,8 @@ describe("module combinations: schema, endpoints and events agree with the toggl
     activities: "crmCreateActivity",
     notes: "crmCreateNote",
     tags: "crmCreateTag",
+    customAttributes: "crmCreateAttribute",
+    segments: "crmCreateSegment",
   } as const;
 
   const combinations = Array.from({ length: 2 ** toggles.length }, (_, mask) =>

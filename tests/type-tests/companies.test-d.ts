@@ -82,6 +82,9 @@ describe("company endpoint types", () => {
     type CompanyFields = keyof ReturnType<
       typeof import("../../src/modules/companies/schema").companyFields
     >;
-    expectTypeOf<CompanyFields>().toEqualTypeOf<Exclude<keyof CrmCompany<"x">, "id">>();
+    // `attributes` is not a column (custom attribute values, ADR 0033).
+    expectTypeOf<CompanyFields>().toEqualTypeOf<
+      Exclude<keyof CrmCompany<"x">, "id" | "attributes">
+    >();
   });
 });

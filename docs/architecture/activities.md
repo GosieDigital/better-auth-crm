@@ -400,4 +400,4 @@ await authClient.crm.timeline.list({
   `timestamp` columns can hold; others are rejected with `400`. Filters are
   not limited ([compatibility › MySQL](better-auth-compatibility.md#mysql)).
 - Tested on SQLite (foreign keys enforced) and the memory adapter, and in CI
-  on PostgreSQL 16 and MySQL 8.4. MongoDB was not tested.
+  on PostgreSQL 16, MySQL 8.4 and MongoDB 7.

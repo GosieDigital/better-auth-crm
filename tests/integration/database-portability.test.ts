@@ -248,3 +248,56 @@ describe.each(getTestKinds())("tag identity and collation on %s", (kind) => {
     expect(seen).toEqual(all.items.map((tag) => tag.name));
   });
 });
+
+/**
+ * Regression (MongoDB, 0.1.2): an optional field that a create left out was
+ * returned as `null` by SQL databases but was missing on MongoDB and the
+ * memory adapter, so `contact.jobTitle === null` depended on the database.
+ * Creates now write every optional field explicitly.
+ */
+describe.each(getTestKinds())("record shape on %s", (kind) => {
+  it("returns unset optional fields as null, never as missing", async () => {
+    const { api, headers } = await makeWorld(kind);
+    const contact = await api.crmCreateContact({ body: { firstName: "Ada" }, headers });
+    const company = await api.crmCreateCompany({ body: { name: "Acme" }, headers });
+    const deal = await api.crmCreateDeal({ body: { name: "Big" }, headers });
+    const read = {
+      contact: await api.crmGetContact({ query: { contactId: contact.id }, headers }),
+      company: await api.crmGetCompany({ query: { companyId: company.id }, headers }),
+      deal: await api.crmGetDeal({ query: { dealId: deal.id }, headers }),
+    };
+    for (const record of [contact, read.contact]) {
+      expect(record).toMatchObject({
+        lastName: null,
+        email: null,
+        phone: null,
+        jobTitle: null,
+        description: null,
+        ownerUserId: null,
+        linkedUserId: null,
+        companyId: null,
+      });
+    }
+    for (const record of [company, read.company]) {
+      expect(record).toMatchObject({
+        description: null,
+        domain: null,
+        industry: null,
+        website: null,
+        phone: null,
+        ownerUserId: null,
+      });
+    }
+    for (const record of [deal, read.deal]) {
+      expect(record).toMatchObject({
+        amount: null,
+        currency: null,
+        expectedCloseDate: null,
+        description: null,
+        ownerUserId: null,
+        companyId: null,
+        closedAt: null,
+      });
+    }
+  });
+});

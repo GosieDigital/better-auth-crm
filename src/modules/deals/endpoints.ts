@@ -5,6 +5,7 @@ import { crmPath } from "../../core/endpoints";
 import type { PipelineStagePair } from "../../core/lifecycle/types";
 import type { CrmPage } from "../../core/listing";
 import type { ResolvedCrmOptions } from "../../core/options";
+import { queryInputSchema } from "../../core/query/schema";
 import {
   createDeal,
   deleteDeal,
@@ -14,6 +15,7 @@ import {
   listDealContacts,
   listDeals,
   moveDealStage,
+  queryDeals,
   unlinkDealContact,
   updateDeal,
 } from "./service";
@@ -93,6 +95,15 @@ export function createDealEndpoints<M>(options: ResolvedCrmOptions) {
       { method: "GET", query: listQuery, use: [sessionMiddleware] },
       async (ctx): Promise<CrmPage<Deal>> => {
         const page = await listDeals(await crmSessionAccess(ctx, options), ctx.query);
+        return page as CrmPage<Deal>;
+      },
+    ),
+    /** Query model (ADR 0033): a validated filter over fields and custom attributes. */
+    crmQueryDeals: createAuthEndpoint(
+      crmPath("/deal/query"),
+      { method: "POST", body: queryInputSchema, use: [sessionMiddleware] },
+      async (ctx): Promise<CrmPage<Deal>> => {
+        const page = await queryDeals(await crmSessionAccess(ctx, options), ctx.body);
         return page as CrmPage<Deal>;
       },
     ),

@@ -62,7 +62,7 @@ const documented = (() => {
 })();
 
 describe("required status checks for main", () => {
-  const jobs = ["check", "postgres", "mysql", "better-auth-compat"];
+  const jobs = ["check", "postgres", "mysql", "mongodb", "better-auth-compat"];
   const results = jobs.map(checkNames);
   const required = results.flatMap((r) => r.required);
   const informational = results.flatMap((r) => r.informational);
@@ -81,6 +81,7 @@ describe("required status checks for main", () => {
       "Lint, typecheck, test, build (Node 24)",
       "PostgreSQL 16 (full test suite)",
       "MySQL 8.4 (full test suite)",
+      "MongoDB 7 (full test suite)",
       "Better Auth 1.6.0",
       "Better Auth release-1.6",
       "Better Auth 1.7.0",

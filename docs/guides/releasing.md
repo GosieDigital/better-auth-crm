@@ -153,6 +153,7 @@ Lint, typecheck, test, build (Node 22)
 Lint, typecheck, test, build (Node 24)
 PostgreSQL 16 (full test suite)
 MySQL 8.4 (full test suite)
+MongoDB 7 (full test suite)
 Better Auth 1.6.0
 Better Auth release-1.6
 Better Auth 1.7.0

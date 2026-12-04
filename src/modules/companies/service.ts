@@ -17,8 +17,20 @@ import { type CrmEventMap, emitCrmAccessEvent } from "../../core/events";
 import type { ResolvedLifecycleModel } from "../../core/lifecycle/configuration";
 import { checkTransition } from "../../core/lifecycle/transitions";
 import type { CrmPage } from "../../core/listing";
+import { queryCrmRecords } from "../../core/query/engine";
+import type { CrmQueryInput } from "../../core/query/types";
+import { withExplicitNulls } from "../../core/record-shape";
 import { applyCrmDeleteActions } from "../../core/relationships";
 import { CRM_MODELS } from "../../core/schema";
+import {
+  attachAttributes,
+  attachRecordAttributes,
+  attributeConflict,
+  diffAttributeWrite,
+  isWriteConflict,
+  prepareAttributeWrite,
+  writeAttributes,
+} from "../custom-attributes/service";
 import type { CrmCompanyBase } from "./types";
 
 /**
@@ -43,12 +55,14 @@ interface CompanyProfile {
 }
 
 export interface CreateCompanyData extends CompanyProfile {
+  attributes?: Readonly<Record<string, unknown>> | undefined;
   name: string;
   ownerUserId?: string | undefined;
   lifecycleStage?: string | undefined;
 }
 
 export type UpdateCompanyData = {
+  attributes?: Readonly<Record<string, unknown>> | undefined;
   companyId: string;
   name?: string | undefined;
   ownerUserId?: string | null | undefined;
@@ -115,9 +129,11 @@ export async function createCompany(
     await assertCrmScopeUser(access, { userId: data.ownerUserId, reference: "owner" });
   }
 
+  const attributes = await prepareAttributeWrite(access, "company", data.attributes);
+
   const lifecycle = lifecycleOf(access);
   const stage = lifecycle ? (data.lifecycleStage ?? lifecycle.defaultStage) : undefined;
-  const { lifecycleStage: _ignored, ...fields } = data;
+  const { lifecycleStage: _ignored, attributes: _attributes, ...fields } = data;
 
   const company = await access.adapter.transaction(async (trx) => {
     // Re-check the owner inside the write (concurrent user deletion).
@@ -125,11 +141,11 @@ export async function createCompany(
       await assertCrmScopeUser(access, { userId: data.ownerUserId, reference: "owner" }, trx);
     const created = await trx.create<Record<string, unknown>, StoredCompany>({
       model: CRM_MODELS.company,
-      data: {
+      data: withExplicitNulls(access.options, CRM_MODELS.company, {
         ...fields,
         scopeId: access.scopeId,
         ...(stage !== undefined ? { lifecycleStage: stage } : {}),
-      },
+      }),
     });
     await recordActivity(trx, access.options, {
       scopeId: access.scopeId,
@@ -138,7 +154,9 @@ export async function createCompany(
       properties: { stage: stage ?? null },
       actorUserId: actorOf(access),
     });
-    return created;
+    // After the row: its creation is what serializes attribute writes.
+    await writeAttributes(trx, access, created.id, attributes);
+    return attachRecordAttributes(access, "company", created, trx);
   });
 
   await emitCrmAccessEvent(access, "company.created", {
@@ -153,7 +171,12 @@ export async function getCompany(
   access: CrmAccess,
   data: { companyId: string },
 ): Promise<StoredCompany> {
-  return findCrmRecord(access, { type: "company", id: data.companyId, action: "company:read" });
+  const company = await findCrmRecord(access, {
+    type: "company",
+    id: data.companyId,
+    action: "company:read",
+  });
+  return attachRecordAttributes(access, "company", company);
 }
 
 /**
@@ -172,7 +195,7 @@ export async function listCompanies(
   if (data.createdBefore) {
     ranges.push({ field: "createdAt", operator: "lt", value: data.createdBefore });
   }
-  return findCrmScopedPage<"company", StoredCompany>(access, grant, {
+  const page = await findCrmScopedPage<"company", StoredCompany>(access, grant, {
     filters: {
       ownerUserId: data.ownerUserId,
       domain: data.domain,
@@ -184,6 +207,7 @@ export async function listCompanies(
     limit: data.limit,
     cursor: data.cursor,
   });
+  return { ...page, items: await attachAttributes(access, "company", page.items) };
 }
 
 export async function updateCompany(
@@ -233,49 +257,63 @@ export async function updateCompany(
     }
   }
 
-  const changes = Object.keys(update);
-  if (changes.length === 0) return current; // idempotent no-op
+  // Attributes (see contacts/service.ts › updateContact).
+  const prepared = await prepareAttributeWrite(access, "company", data.attributes);
+  const stored = prepared
+    ? ((await attachRecordAttributes(access, "company", current)).attributes ?? {})
+    : {};
+  const { write: attributeWrite, changes: attributeChanges } = diffAttributeWrite(prepared, stored);
+
+  const changes = [...Object.keys(update), ...attributeChanges];
+  if (changes.length === 0) return attachRecordAttributes(access, "company", current); // no-op
+  if (Object.keys(update).length === 0) update.updatedAt = new Date(); // row lock
 
   const actorUserId = actorOf(access);
-  const updated = await access.adapter.transaction(async (trx) => {
-    // Re-check a new owner inside the write (concurrent user deletion).
-    if (ownerChanged && data.ownerUserId) {
-      await assertCrmScopeUser(access, { userId: data.ownerUserId, reference: "owner" }, trx);
-    }
-    // A stage change is compare-and-set (see contacts/service.ts › updateContact).
-    const company = await updateCrmRecordIf<StoredCompany>(trx, {
-      model: CRM_MODELS.company,
-      where: [{ field: "id", value: current.id }, ...crmScopeWhere(access)],
-      update,
-      guard: stageChanged ? { field: "lifecycleStage", expected: from } : undefined,
-      notFound: CRM_ERROR_CODES.COMPANY_NOT_FOUND,
-      conflict: CRM_ERROR_CODES.STAGE_CONFLICT,
+  const updated = await access.adapter
+    .transaction(async (trx) => {
+      // Re-check a new owner inside the write (concurrent user deletion).
+      if (ownerChanged && data.ownerUserId) {
+        await assertCrmScopeUser(access, { userId: data.ownerUserId, reference: "owner" }, trx);
+      }
+      // A stage change is compare-and-set (see contacts/service.ts › updateContact).
+      const company = await updateCrmRecordIf<StoredCompany>(trx, {
+        model: CRM_MODELS.company,
+        where: [{ field: "id", value: current.id }, ...crmScopeWhere(access)],
+        update,
+        guard: stageChanged ? { field: "lifecycleStage", expected: from } : undefined,
+        notFound: CRM_ERROR_CODES.COMPANY_NOT_FOUND,
+        conflict: CRM_ERROR_CODES.STAGE_CONFLICT,
+      });
+      const base = { scopeId: access.scopeId, companyId: company.id, actorUserId };
+      const fields = changes.filter((field) => field !== "lifecycleStage");
+      if (fields.length > 0) {
+        await recordActivity(trx, access.options, {
+          ...base,
+          type: CRM_ACTIVITY_TYPES.companyUpdated,
+          properties: { fields },
+        });
+      }
+      if (ownerChanged) {
+        await recordActivity(trx, access.options, {
+          ...base,
+          type: CRM_ACTIVITY_TYPES.companyOwnerChanged,
+          properties: { from: ownerFrom, to: company.ownerUserId ?? null },
+        });
+      }
+      if (stageChanged && access.options.lifecycle.recordTransitions) {
+        await recordActivity(trx, access.options, {
+          ...base,
+          type: CRM_ACTIVITY_TYPES.lifecycleStageChanged,
+          properties: { model: "company", from, to: data.lifecycleStage as string },
+        });
+      }
+      await writeAttributes(trx, access, company.id, attributeWrite);
+      return attachRecordAttributes(access, "company", company, trx);
+    })
+    .catch((error: unknown) => {
+      if (attributeWrite && isWriteConflict(error)) throw attributeConflict();
+      throw error;
     });
-    const base = { scopeId: access.scopeId, companyId: company.id, actorUserId };
-    const fields = changes.filter((field) => field !== "lifecycleStage");
-    if (fields.length > 0) {
-      await recordActivity(trx, access.options, {
-        ...base,
-        type: CRM_ACTIVITY_TYPES.companyUpdated,
-        properties: { fields },
-      });
-    }
-    if (ownerChanged) {
-      await recordActivity(trx, access.options, {
-        ...base,
-        type: CRM_ACTIVITY_TYPES.companyOwnerChanged,
-        properties: { from: ownerFrom, to: company.ownerUserId ?? null },
-      });
-    }
-    if (stageChanged && access.options.lifecycle.recordTransitions) {
-      await recordActivity(trx, access.options, {
-        ...base,
-        type: CRM_ACTIVITY_TYPES.lifecycleStageChanged,
-        properties: { model: "company", from, to: data.lifecycleStage as string },
-      });
-    }
-    return company;
-  });
 
   await emitCrmAccessEvent(access, "company.updated", {
     company: asEventCompany(updated),
@@ -323,4 +361,19 @@ export async function deleteCompany(
     scopeId: company.scopeId,
   });
   return { success: true };
+}
+
+/**
+ * Query model (ADR 0033): companys matching a validated filter over standard
+ * fields and custom attributes, one page. Same authorization as
+ * `listCompanies`: `company:list` (with the policy's list constraint) and
+ * `company:read` on every returned company.
+ */
+export async function queryCompanies(
+  access: CrmAccess,
+  input: CrmQueryInput,
+): Promise<CrmPage<StoredCompany>> {
+  const page = await queryCrmRecords(access, "company", input);
+  const items = page.items as StoredCompany[];
+  return { ...page, items: await attachAttributes(access, "company", items) };
 }

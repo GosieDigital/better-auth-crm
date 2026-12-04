@@ -1,3 +1,4 @@
+import type { CrmAttributesInput, CrmAttributesOf } from "../custom-attributes/types";
 /**
  * A CRM company: a business, customer organization, prospect or partner
  * tracked by the CRM. Deliberately not called "account": Better Auth already
@@ -22,6 +23,8 @@ export interface CrmCompanyBase {
   phone?: string | null;
   /** CRM operator (Better Auth user) responsible for the company. */
   ownerUserId?: string | null;
+  /** Custom attribute values (ADR 0033). Present when `customAttributes` is enabled. */
+  attributes?: CrmAttributesOf<"company">;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -42,6 +45,8 @@ export type CreateCompanyInput<Stage extends string = never> = {
   website?: string;
   phone?: string;
   ownerUserId?: string;
+  /** Custom attribute values (`customAttributes: true`); `null` leaves one unset. */
+  attributes?: CrmAttributesInput<"company">;
 } & StageField<Stage>;
 
 /**
@@ -57,6 +62,8 @@ export type UpdateCompanyInput<Stage extends string = never> = {
   website?: string | null;
   phone?: string | null;
   ownerUserId?: string | null;
+  /** Custom attribute values to set; `null` clears one. Keys not given are unchanged. */
+  attributes?: CrmAttributesInput<"company">;
 } & StageField<Stage>;
 
 /** Query of `crmListCompanies`. Dates accept `Date` or ISO 8601 strings. */
