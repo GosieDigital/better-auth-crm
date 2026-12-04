@@ -70,7 +70,9 @@ export async function createCrmMongoTestInstance<O extends Partial<BetterAuthOpt
     secret: "better-auth-secret-that-is-long-enough-for-validation-test",
     database: mongodbAdapter(db, { client }),
     emailAndPassword: { enabled: true, ...options.emailAndPassword },
-    rateLimit: { enabled: false },
+    // Off by default, as in Better Auth's getTestInstance; a test's own
+    // `rateLimit` (tests/integration/rate-limit.test.ts) takes precedence.
+    rateLimit: { enabled: false, ...options.rateLimit },
     plugins: [bearer(), ...(options.plugins ?? [])],
   } as BetterAuthOptions);
   const ctx = await auth.$context;
