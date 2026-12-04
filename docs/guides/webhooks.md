@@ -338,7 +338,11 @@ crm({
 
   Pending events and deliveries (queued, retrying or leased by a dispatcher)
   are never deleted, and neither is the event of a kept delivery, so manual
-  retry keeps working. Repeat while the result's `hasMore` is `true`. See the
+  retry keeps working. Repeat while the result's `hasMore` is `true`; it is
+  `true` only when the call deleted rows from a full batch, so the loop ends.
+  Old events kept for failed deliveries are examined first: prune those
+  deliveries with `includeFailed` (or retry them) so that newer events are
+  reached. See the
   [integration guide](integration.md#dispatch-pending-deliveries).
 
 ## Local development

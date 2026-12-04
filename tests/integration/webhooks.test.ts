@@ -1016,6 +1016,28 @@ describe.each(getTestKinds())("webhooks on %s", (kind) => {
       expect(await t.rows(CRM_MODELS.outbox)).toEqual([]);
     });
 
+    it("reports no more work when a full batch could delete nothing (no endless prune loop)", async () => {
+      // Failed deliveries are kept by default, and so are their events: a
+      // full batch of such events must not report hasMore forever.
+      const t = await setup({ webhooks: { retry: { maxAttempts: 1 } } });
+      await t.createHook();
+      t.receiver.respond = () => ({ status: 500 });
+      for (let i = 0; i < 3; i++) await t.tag(`T${i}`);
+      await t.dispatch();
+      const result = await t.prune({ limit: 2 }, inDays(31));
+      expect(result).toEqual({ deliveries: 0, events: 0, hasMore: false });
+
+      // The documented loop terminates.
+      let calls = 0;
+      let more = true;
+      while (more && calls < 10) {
+        calls++;
+        more = (await t.prune({ limit: 2 }, inDays(31))).hasMore;
+      }
+      expect(calls).toBe(1);
+      expect(await t.rows(CRM_MODELS.outbox)).toHaveLength(3);
+    });
+
     it("prunes and reports one scope only", async () => {
       const t = await setup();
       await t.createHook({}, t.inScope("a"));

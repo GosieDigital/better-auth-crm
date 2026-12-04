@@ -41,7 +41,11 @@ export interface CrmWebhookPruneResult {
   deliveries: number;
   /** Outbox events (with their payloads) deleted. */
   events: number;
-  /** `true` when a batch was full: call again to continue. */
+  /**
+   * `true` when a batch was full and rows were deleted from it: call again
+   * to continue. A full batch that deleted nothing reports `false`, so a
+   * loop on `hasMore` always ends.
+   */
   hasMore: boolean;
 }
 
@@ -205,7 +209,12 @@ export async function pruneCrmWebhookEvents(
   return {
     deliveries: deletedDeliveries,
     events: deletedEvents,
-    hasMore: deliveries.length === limit || events.length === limit,
+    // A full batch that deleted nothing (e.g. events all kept for their
+    // failed deliveries) is not "more": a caller looping on `hasMore` would
+    // re-read the same rows forever. Every `true` means rows were deleted.
+    hasMore:
+      (deliveries.length === limit && deletedDeliveries > 0) ||
+      (events.length === limit && deletedEvents > 0),
   };
 }
 

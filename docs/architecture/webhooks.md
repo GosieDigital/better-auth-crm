@@ -323,6 +323,12 @@ depends on them. An event is kept while any delivery references it, because
 a retry reads the payload from it. Concurrent prune calls and dispatchers are
 safe: the worst case is a call that deletes fewer rows than it read.
 
+`hasMore` is `true` only when a full batch also deleted rows, so a caller
+that loops on it always stops. Candidates are read oldest first without a
+cursor: old events kept for failed deliveries (without `includeFailed`) are
+read again on every call and can hold newer events back until those
+deliveries are retried or pruned.
+
 `crmGetWebhookStats` (server-only) reads counts per status, the oldest
 pending row of each table, the latest activity timestamps and the ten most
 recent failed deliveries, with a fixed number of `count` and single-row

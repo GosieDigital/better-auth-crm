@@ -82,8 +82,14 @@ Client paths are `authClient.crm.webhook.*`.
   `updatedAt` is at least `olderThanSeconds` old (0–315360000, default
   2592000 = 30 days); an outbox event only once no delivery references it.
   Pending rows are never deleted. `limit` (1–1000, default 500) bounds each
-  table per call; `hasMore: true` means a batch was full. Returns
-  `{ deliveries, events, hasMore }` (rows deleted).
+  table per call. `hasMore: true` means a batch was full and rows were
+  deleted from it, so calling again may delete more; a full batch that
+  deleted nothing answers `false`, so a loop on `hasMore` always ends.
+  Returns `{ deliveries, events, hasMore }` (rows deleted). Events are
+  examined oldest first: while the oldest `limit` old events are all kept for
+  their remaining deliveries (for example failed ones, without
+  `includeFailed`), newer events are not reached until those deliveries are
+  retried or pruned.
 - **`crmGetWebhookStats`** has no HTTP route. It returns counts and
   timestamps for monitoring (see `CrmWebhookStats` below). Every value is
   computed from stored rows; the dispatcher keeps no other state.
