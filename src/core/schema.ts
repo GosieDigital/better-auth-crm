@@ -38,7 +38,8 @@ export type CrmModelName = (typeof CRM_MODELS)[keyof typeof CRM_MODELS];
  * write of the record. Nullable, so that adding the column to an existing
  * table works on every supported Better Auth version (1.6 adds new columns
  * without their default): rows created before 0.1.4 hold `NULL` until their
- * first write. Not an input; never set by callers.
+ * first write on 1.6 (and lack the field on MongoDB); 1.7 migrations fill
+ * them with `0`. Not an input; never set by callers.
  */
 export const CRM_VERSION_FIELD = "version";
 

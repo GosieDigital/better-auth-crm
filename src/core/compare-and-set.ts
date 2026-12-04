@@ -13,8 +13,9 @@ import { CRM_VERSION_FIELD, isCrmVersionedModel } from "./schema";
  * (the only way the services update these records). Better Auth's adapters
  * have no `SET version = version + 1`, so the increment is itself a
  * compare-and-set: the update applies only while the row still holds the
- * version it is computed from. Rows created before 0.1.4 hold `NULL`, which
- * the first write turns into `1`.
+ * version it is computed from. Rows created before 0.1.4 hold `NULL` (Better
+ * Auth 1.6 migrations; MongoDB: no field) or `0` (Better Auth 1.7
+ * migrations); the first write turns either into `1`.
  *
  * **Optimistic concurrency** (hooked operations, ADR 0035 decision 8, ADR 0037): the
  * write applies only while the record still holds the version the hook saw

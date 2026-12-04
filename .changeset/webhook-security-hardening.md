@@ -2,7 +2,7 @@
 "@gosiedigital/better-auth-crm": patch
 ---
 
-**Webhook security hardening (0.1.4).** No API changes; stricter by default.
+**Webhook security hardening (0.1.4).** No API or schema changes in this part; stricter by default.
 
 - **SSRF: IPv4-translated IPv6 bypass fixed.** Webhook URLs and DNS answers such as `[::ffff:0:7f00:1]` (IPv4-translated loopback) or `[::ffff:0:a9fe:a9fe]` (cloud metadata) were accepted. IPv6 is now classified by allowlist: only global unicast `2000::/3` can pass, minus Teredo/IETF, documentation (`2001:db8::/32`, `3fff::/20`) and 6to4. IPv4-compatible, IPv4-translated, NAT64, SRv6 and unallocated addresses are refused. IPv4-mapped addresses are still judged as their IPv4 address. Addresses with an IPv6 zone identifier, and ambiguous IPv4 spellings such as `010.0.0.1`, are refused. IPv6 parsing now goes through the WHATWG URL parser's canonical form.
 - **SSRF: the connected peer is checked.** The default Node transport now also classifies `socket.remoteAddress` once connected and closes the socket before any request byte is written, in addition to the guarded DNS lookup.

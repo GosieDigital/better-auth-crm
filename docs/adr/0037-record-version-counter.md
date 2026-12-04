@@ -43,8 +43,12 @@ Constraints:
    every record a lifecycle hook can see: `crmContact`, `crmCompany`,
    `crmDeal`, `crmActivityRecord`, `crmNote`, `crmTag`,
    `crmAttributeDefinition` and `crmSegment`. New rows store `0`. Rows that
-   predate the column hold `NULL`, which compares as a value of its own
-   (`IS NULL`), and their first write stores `1`.
+   predate the column hold `NULL` after a Better Auth 1.6 migration (which
+   adds columns without their default), `0` after a Better Auth 1.7
+   migration, and MongoDB documents simply lack the field. `NULL` and a
+   missing field compare as a value of their own (`IS NULL`); either way the
+   first write stores `1`. Verified for 0.1.3 → 0.1.4 upgrades on SQLite,
+   PostgreSQL 16, MySQL 8.4 and MongoDB 7 with Better Auth 1.6.35 and 1.7.28.
 2. **Every CRM write of such a record increments it**, through one helper
    (`writeCrmRecordIf` / `updateCrmRecordIf` in
    `src/core/compare-and-set.ts`). Deal stage moves, activity updates and the

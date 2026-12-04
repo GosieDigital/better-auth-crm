@@ -191,6 +191,15 @@ How the receiver should respond:
 - **Do not rely on order.** A retried event can arrive after a later one.
 - **Answer `429` or `503` with `Retry-After`** to slow the sender down. The
   value is honored up to `retry.maxDelayMs`.
+- **Re-read before acting on `contact.created` / `contact.linked` if you
+  must stay exact.** When two requests link the same user concurrently, the
+  losing one is undone right after its commit. Since 0.1.4 its events are
+  held until that check (one `leaseMs`, default 60 s) and deleted with the
+  undo, so normally nothing is sent. Only a request that stalls for longer
+  than `leaseMs` between its commit and its undo can still have its event
+  delivered for a contact or link that no longer exists. Held events count
+  as `pending` in `crmGetWebhookStats` until they are released. Details:
+  [webhooks.md › Limitations](../architecture/webhooks.md#limitations).
 
 ## 4. Run the dispatcher
 
