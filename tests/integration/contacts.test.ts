@@ -1188,3 +1188,137 @@ describe.each(getTestKinds())("contact link compare-and-set on %s", (kind) => {
     ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.CONTACT_NOT_FOUND.code } });
   });
 });
+
+/**
+ * Regression (roadmap P-15): "one linked contact per user per scope" was
+ * check-then-insert, with the check outside the write's transaction. Two
+ * concurrent requests both passed it and both committed, linking one user to
+ * two contacts on every adapter (reproduced on SQLite, the memory adapter,
+ * PostgreSQL 16 and MySQL 8.4). The check is now repeated inside the
+ * transaction and settled after commit: a request that finds another contact
+ * holding the link undoes its own write and answers 409.
+ *
+ * Deterministic interleaving: both requests wait in the `contact:link`
+ * policy call until both have arrived, so both pass every check made before
+ * the write before either writes.
+ */
+describe.each(getTestKinds())("one linked contact per user under concurrency on %s", (kind) => {
+  async function racing() {
+    let arrived = 0;
+    let release: () => void = () => {};
+    const barrier = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const race = { armed: false };
+    const authorize: CrmAuthorize = async ({ action }) => {
+      if (race.armed && action === "contact:link") {
+        arrived += 1;
+        if (arrived === 2) release();
+        await barrier;
+      }
+      return true;
+    };
+    const events = {
+      "contact.created": vi.fn(),
+      "contact.linked": vi.fn(),
+    };
+    const typed = () => betterAuth({ plugins: [crm({ activities: true })] }); // type carrier
+    const world = await createCrmWorld<ReturnType<typeof typed>>(
+      kind,
+      crm({ activities: true, authorize, events }),
+    );
+    const { headers, id: user } = await world.signUp("ops@example.com");
+    const linkedTo = async () =>
+      (
+        await world.db.findMany<{ id: string }>({
+          model: CRM_MODELS.contact,
+          where: [{ field: "linkedUserId", value: user }],
+        })
+      ).map((contact) => contact.id);
+    const timeline = () =>
+      world.db.count({
+        model: CRM_MODELS.activity,
+        where: [{ field: "type", value: CRM_ACTIVITY_TYPES.contactLinked }],
+      });
+    return { ...world, headers, user, race, events, linkedTo, timeline };
+  }
+
+  /** Every rejection is `409 USER_ALREADY_LINKED`; returns the fulfilled values. */
+  function settle<T>(results: PromiseSettledResult<T>[]): T[] {
+    for (const result of results) {
+      if (result.status === "rejected") {
+        expect(result.reason).toMatchObject({
+          status: "CONFLICT",
+          body: { code: CRM_ERROR_CODES.USER_ALREADY_LINKED.code },
+        });
+      }
+    }
+    return results.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));
+  }
+
+  it("links one user to at most one contact when two links race", async () => {
+    const t = await racing();
+    const one = await t.auth.api.crmCreateContact({
+      body: { firstName: "One" },
+      headers: t.headers,
+    });
+    const two = await t.auth.api.crmCreateContact({
+      body: { firstName: "Two" },
+      headers: t.headers,
+    });
+    t.race.armed = true;
+    const linked = settle(
+      await Promise.allSettled(
+        [one, two].map((contact) =>
+          t.auth.api.crmLinkContactUser({
+            body: { contactId: contact.id, userId: t.user },
+            headers: t.headers,
+          }),
+        ),
+      ),
+    );
+
+    const holders = await t.linkedTo();
+    expect(holders.length).toBeLessThanOrEqual(1);
+    // Whatever succeeded is exactly what is stored, recorded and announced.
+    expect(linked.map((contact) => contact.id)).toEqual(holders);
+    await expect(t.timeline()).resolves.toBe(holders.length);
+    expect(t.events["contact.linked"]).toHaveBeenCalledTimes(holders.length);
+    // The losing contact is left unlinked, not deleted.
+    await expect(
+      t.db.count({ model: CRM_MODELS.contact, where: [{ field: "linkedUserId", value: null }] }),
+    ).resolves.toBe(2 - holders.length);
+  });
+
+  it("creates at most one contact linked to the user when a create races a link", async () => {
+    const t = await racing();
+    const existing = await t.auth.api.crmCreateContact({
+      body: { firstName: "Existing" },
+      headers: t.headers,
+    });
+    t.race.armed = true;
+    const [created, linked] = await Promise.allSettled([
+      t.auth.api.crmCreateContact({
+        body: { firstName: "New", linkedUserId: t.user },
+        headers: t.headers,
+      }),
+      t.auth.api.crmLinkContactUser({
+        body: { contactId: existing.id, userId: t.user },
+        headers: t.headers,
+      }),
+    ]);
+    const succeeded = settle([created, linked] as PromiseSettledResult<{ id: string }>[]);
+
+    const holders = await t.linkedTo();
+    expect(holders.length).toBeLessThanOrEqual(1);
+    expect(succeeded.map((contact) => contact.id)).toEqual(holders);
+    await expect(t.timeline()).resolves.toBe(holders.length);
+    expect(t.events["contact.linked"]).toHaveBeenCalledTimes(holders.length);
+    // A rejected create leaves no contact behind and announces none.
+    const contacts = await t.db.count({ model: CRM_MODELS.contact });
+    expect(contacts).toBe(created.status === "fulfilled" ? 2 : 1);
+    expect(t.events["contact.created"]).toHaveBeenCalledTimes(
+      created.status === "fulfilled" ? 2 : 1,
+    );
+  });
+});

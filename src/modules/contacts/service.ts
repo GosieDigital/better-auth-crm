@@ -131,13 +131,52 @@ function userReferences(
   return users;
 }
 
-/** `CONFLICT` / `USER_ALREADY_LINKED` if another contact in the scope is linked to `userId`. */
-async function assertUserNotLinked(access: CrmAccess, userId: string): Promise<void> {
-  const existing = await access.adapter.findOne<{ id: string }>({
+const userAlreadyLinked = () => APIError.from("CONFLICT", CRM_ERROR_CODES.USER_ALREADY_LINKED);
+
+/**
+ * `CONFLICT` / `USER_ALREADY_LINKED` if a contact in the scope is linked to
+ * `userId`. Called before the write and again with the write's transaction
+ * adapter: where transactions serialize writes (SQLite), the in-transaction
+ * re-check excludes a concurrent link. Elsewhere it narrows the window, and
+ * `isOnlyLinkedContact` settles the race after commit (roadmap P-15).
+ */
+async function assertUserNotLinked(
+  access: CrmAccess,
+  userId: string,
+  adapter: Pick<DBTransactionAdapter, "findOne"> = access.adapter,
+): Promise<void> {
+  const existing = await adapter.findOne<{ id: string }>({
     model: CRM_MODELS.contact,
     where: [{ field: "linkedUserId", value: userId }, ...crmScopeWhere(access)],
   });
-  if (existing) throw APIError.from("CONFLICT", CRM_ERROR_CODES.USER_ALREADY_LINKED);
+  if (existing) throw userAlreadyLinked();
+}
+
+/**
+ * Post-commit guard of "one linked contact per user per scope" (roadmap
+ * P-15). No portable unique index can express it (see `contacts/schema.ts`),
+ * and on PostgreSQL and MySQL two transactions that each checked
+ * "not linked" can both commit. So after its link committed, a request reads
+ * the scope's contacts linked to `userId`: `false` if any other contact
+ * holds the link, and the request must then undo its own write and answer
+ * `409 USER_ALREADY_LINKED`.
+ *
+ * Of two racing links, the one that commits second always sees the first
+ * here, so a duplicate never survives. If both see each other, both undo and
+ * neither link remains: safe, and the caller can retry. A request only ever
+ * undoes its own write, never another request's.
+ */
+async function isOnlyLinkedContact(
+  access: CrmAccess,
+  contactId: string,
+  userId: string,
+): Promise<boolean> {
+  const linked = await access.adapter.findMany<{ id: string }>({
+    model: CRM_MODELS.contact,
+    where: [{ field: "linkedUserId", value: userId }, ...crmScopeWhere(access)],
+    limit: 2,
+  });
+  return linked.every((contact) => contact.id === contactId);
 }
 
 /**
@@ -231,6 +270,7 @@ export async function createContact(
   const contact = await access.adapter.transaction(async (trx) => {
     // Re-check every referenced record inside the write (concurrent deletes).
     for (const user of users) await assertCrmScopeUser(access, user, trx);
+    if (data.linkedUserId !== undefined) await assertUserNotLinked(access, data.linkedUserId, trx);
     if (data.companyId !== undefined) {
       await assertCrmRecordInScope(trx, access, { type: "company", id: data.companyId });
     }
@@ -266,6 +306,27 @@ export async function createContact(
     await writeAttributes(trx, access, created.id, attributes);
     return attachRecordAttributes(access, "contact", created, trx);
   });
+
+  if (
+    contact.linkedUserId &&
+    !(await isOnlyLinkedContact(access, contact.id, contact.linkedUserId))
+  ) {
+    // A concurrent request linked the same user (P-15): undo this create
+    // entirely, so the failed request leaves nothing behind. No event was
+    // emitted and the id was never returned.
+    await access.adapter.transaction(async (trx: DBTransactionAdapter) => {
+      await applyCrmDeleteActions(trx, access.options, {
+        model: CRM_MODELS.contact,
+        id: contact.id,
+        scopeId: contact.scopeId,
+      });
+      await trx.delete({
+        model: CRM_MODELS.contact,
+        where: [{ field: "id", value: contact.id }, ...crmScopeWhere(access)],
+      });
+    });
+    throw userAlreadyLinked();
+  }
 
   await emitCrmAccessEvent(access, "contact.created", {
     contact: asEventContact(contact),
@@ -529,22 +590,52 @@ export async function linkContactUser(
   await assertCrmScopeUser(access, linkedUser);
   await assertUserNotLinked(access, data.userId);
 
-  const linked = await access.adapter.transaction(async (trx) => {
-    // Re-checked at the write: concurrent user deletion or membership removal.
+  const { contact: linked, entry } = await access.adapter.transaction(async (trx) => {
+    // Re-checked at the write: concurrent user deletion or membership removal,
+    // and a concurrent link of the same user to another contact.
     await assertCrmScopeUser(access, linkedUser, trx);
+    await assertUserNotLinked(access, data.userId, trx);
     // Compare-and-set: the link was authorized against an unlinked contact,
     // so it applies only while the contact is still unlinked — a concurrent
     // link is never overwritten (409 LINK_CONFLICT).
     const contact = await setLinkedUserIf(trx, access, current.id, null, data.userId);
-    await recordActivity(trx, access.options, {
+    const entry = await recordActivity(trx, access.options, {
       scopeId: access.scopeId,
       contactId: contact.id,
       type: CRM_ACTIVITY_TYPES.contactLinked,
       properties: { userId: data.userId },
       actorUserId: actorOf(access),
     });
-    return attachRecordAttributes(access, "contact", contact, trx);
+    // The timeline entry is kept for the post-commit P-15 check below, which
+    // deletes it again if this link has to be undone.
+    return { contact: await attachRecordAttributes(access, "contact", contact, trx), entry };
   });
+
+  if (!(await isOnlyLinkedContact(access, linked.id, data.userId))) {
+    // A concurrent request linked the same user to another contact (P-15):
+    // undo this link, and its timeline entry, while it is still in place.
+    await access.adapter.transaction(async (trx) => {
+      const byId = [{ field: "id", value: linked.id }, ...crmScopeWhere(access)];
+      const latest = await trx.findOne<{ linkedUserId: string | null }>({
+        model: CRM_MODELS.contact,
+        where: byId,
+      });
+      if (latest?.linkedUserId !== data.userId) return; // already changed or deleted
+      await trx.updateMany({
+        model: CRM_MODELS.contact,
+        where: [...byId, { field: "linkedUserId", value: data.userId }],
+        update: { linkedUserId: null },
+      });
+      if (entry) {
+        await trx.delete({
+          model: CRM_MODELS.activity,
+          where: [{ field: "id", value: entry.id }, ...crmScopeWhere(access)],
+        });
+      }
+    });
+    throw userAlreadyLinked();
+  }
+
   await emitCrmAccessEvent(access, "contact.linked", {
     contact: asEventContact(linked),
     userId: data.userId,

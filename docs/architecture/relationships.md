@@ -102,8 +102,11 @@ Every relationship write follows the same rules (see
   Adapters without transactions enabled run the re-check immediately before
   the write ([Transactions](better-auth-compatibility.md#transactions)).
 - Uniqueness that the database cannot express portably remains
-  check-then-insert: join-table pairs on Better Auth 1.6 (the compound unique
-  index exists on ≥ 1.7), and one linked contact per user per scope.
+  check-then-insert for join-table pairs on Better Auth 1.6 (the compound
+  unique index exists on ≥ 1.7). One linked contact per user per scope is
+  checked before the write, inside its transaction and again after commit,
+  where a request that lost the race undoes its own write
+  ([contacts.md › Linking](contacts.md#link--unlink-a-better-auth-user)).
 - SQLite (with foreign keys) and the memory adapter (without) are tested
   locally; PostgreSQL 16 (with foreign keys), MySQL 8.4 and MongoDB 7
   (without) in CI.
