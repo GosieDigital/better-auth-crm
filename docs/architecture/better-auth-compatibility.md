@@ -7,13 +7,18 @@ on SQLite and real endpoint calls) in an isolated copy of the repository.
 
 ## Summary
 
-| Series       | Status                            | Tested                | Not tested (admitted by the peer range) |
-| ------------ | --------------------------------- | --------------------- | --------------------------------------- |
-| 1.6.x        | ✅ Supported, with one limitation | **1.6.0**, **1.6.35** | 1.6.1 – 1.6.34                          |
-| 1.7.x        | ✅ Supported                      | **1.7.0**, **1.7.28** | 1.7.1 – 1.7.27                          |
-| 1.8.x beta   | 🧪 Beta-tested                    | **1.8.0-beta.11**     | later betas / RCs                       |
-| 1.8.0 stable | ⛔ Not admitted                   | — (not released)      | —                                       |
-| < 1.6, ≥ 1.9 | ⛔ Not admitted                   | —                     | —                                       |
+The 0.1.3 release (webhooks, lifecycle hooks, webhook maintenance) was
+verified with `scripts/compat.sh 1.6.0 1.6.35 1.7.0 1.7.29 1.8.0-beta.12`
+(typecheck and the full suite on SQLite and the memory adapter, per version)
+on the final code. Earlier rows of this table come from earlier releases.
+
+| Series       | Status                            | Tested                               | Not tested (admitted by the peer range) |
+| ------------ | --------------------------------- | ------------------------------------ | --------------------------------------- |
+| 1.6.x        | ✅ Supported, with one limitation | **1.6.0**, **1.6.35**                | 1.6.1 – 1.6.34                          |
+| 1.7.x        | ✅ Supported                      | **1.7.0**, **1.7.28**, **1.7.29**    | 1.7.1 – 1.7.27                          |
+| 1.8.x beta   | 🧪 Beta-tested                    | **1.8.0-beta.11**, **1.8.0-beta.12** | later betas / RCs                       |
+| 1.8.0 stable | ⛔ Not admitted                   | — (not released)                     | —                                       |
+| < 1.6, ≥ 1.9 | ⛔ Not admitted                   | —                                    | —                                       |
 
 Intermediate patch versions are covered by testing both ends of each series.
 That is a reasonable but unproven assumption, and the weekly CI run re-checks
