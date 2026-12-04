@@ -1,5 +1,145 @@
 # @gosiedigital/better-auth-crm
 
+## 0.1.2
+
+### Patch Changes
+
+- e77a1d3: **Upgrading from 0.1.1.** 0.1.2 is a patch release. Configurations and
+  code written for 0.1.1 keep working, except for the points below.
+  
+  - **No database migration unless you enable a new module.** The tables of
+    0.1.1's modules are unchanged. Run Better Auth's migration only when you
+    turn on `customAttributes: true` (adds `crmAttributeDefinition` and
+    `crmAttributeValue`) or `segments: true` (adds `crmSegment`). MongoDB needs
+    no migration.
+  - **`customAttributes: true` and `segments: true` are accepted.** In 0.1.1
+    both were planned modules and `crm()` rejected them with
+    `CrmConfigurationError`. Like notes, each needs contacts, companies or
+    deals enabled.
+  - **`attributes` in a request body is no longer ignored.** 0.1.1 silently
+    dropped an `attributes` field on contact, company and deal create and
+    update. 0.1.2 validates it: a non-empty `attributes` object is rejected
+    with `400 ATTRIBUTES_DISABLED` while `customAttributes` is off, and with
+    `400 UNKNOWN_ATTRIBUTE` or `400 INVALID_ATTRIBUTE_VALUE` when it does not
+    match the scope's definitions. Remove the field from such requests, or
+    enable the module and define the attributes.
+  - **Deprecated segment types.** `CrmSegmentOperator`, `CrmSegmentCondition`
+    and `CrmSegmentFilter` are still exported, unchanged, so code importing them
+    compiles as before. The plugin no longer uses them: switch to
+    `CrmQueryOperator`, `CrmQueryCondition` and `CrmQueryFilter`. They will be
+    removed in a later minor release, marked **Breaking** (ADR 0033 §4).
+  - **Draft types now describe the implemented records.** `CrmSegment`,
+    `CrmAttributeDefinition`, `CrmAttributeType` and `CrmAttributeEntity` keep
+    their names but have the shapes of the stored records (for example
+    `entityType` instead of `entity`, a `scopeId`, `filter: CrmQueryFilter`;
+    `CrmAttributeType` adds `multiEnum`, `CrmAttributeEntity` adds `deal`).
+    0.1.1 could not store such records; update code that built values of the
+    0.1.1 drafts.
+  - **Concurrent links of one user** to two contacts in a scope: one request
+    now fails with `409 USER_ALREADY_LINKED` (rarely both do; retry).
+  - **MongoDB:** `crm()` creates the CRM's indexes when Better Auth starts. If
+    the database user lacks `createIndex`, a warning is logged; create the
+    indexes yourself. Contacts, companies and deals created from 0.1.2 on store
+    unset optional fields as `null`. Documents created by 0.1.1 are not
+    rewritten, so treat a missing field as `null` on them.
+- 9726669: **Custom attributes** (`customAttributes: true`, ADR 0033): fields your CRM
+  users define at runtime, per scope, on contacts, companies and deals, with
+  no database migration per field. The module was reserved as `planned` until
+  now and is additive.
+  
+  - Definition endpoints `crmCreateAttribute`, `crmGetAttribute`,
+    `crmListAttributes`, `crmUpdateAttribute` and `crmDeleteAttribute`, with
+    the new `attribute:*` statements and `attribute.created`, `.updated` and
+    `.deleted` events.
+  - Types: `string`, `number` (safe integers), `boolean`, `date`, `enum` and
+    `multiEnum`. `key`, `type` and record type are immutable. An option still
+    in use cannot be removed.
+  - Contact, company and deal create/update accept `attributes`; responses
+    include them. Values are validated server-side on every path. Unknown keys,
+    wrong values and `attributes` with the module off are rejected with `400`,
+    never dropped. Concurrent writes to one record never duplicate values.
+  - Values follow the record's authorization. Events and timeline entries name
+    changed attributes (`attributes.<key>`), never their values.
+  - Optional compile-time typing through `CrmAttributeRegistry`.
+  
+  Enabling the module needs one Better Auth migration
+  (`crmAttributeDefinition`, `crmAttributeValue`). Nothing changes when it is
+  off.
+- 9726669: **MongoDB is now tested** (MongoDB 7, replica set, full suite in CI). Two
+  MongoDB issues found by the new job are fixed:
+  
+  - **First writes stalled for about a minute on a fresh database.** Better
+    Auth's MongoDB adapter (≥ 1.7) builds compound indexes lazily, outside the
+    transaction that triggers them, and that build waits on the open
+    transaction until MongoDB aborts it. `crm()` now builds its indexes once at
+    initialization, outside any transaction. A missing `createIndex` permission
+    is logged, not fatal.
+  - **Unset fields were missing instead of `null`.** Contacts, companies and
+    deals created without an optional field now store it as `null` on every
+    adapter, so records read the same on MongoDB and SQL databases.
+  
+  See docs/architecture/better-auth-compatibility.md › MongoDB for the setup
+  (pass `client` to `mongodbAdapter`; transactions need a replica set).
+- 6bb638e: **One linked contact per user per scope now holds under concurrency**
+  (roadmap P-15). Two concurrent requests that linked the same Better Auth user
+  to two different contacts (`crmLinkContactUser`, or `crmCreateContact` with
+  `linkedUserId`) could both succeed. This affected every database, SQLite and
+  the memory adapter included. It broke the identity-linking invariant that
+  self-service policies (`entity.linkedUserId === session.user.id`) and
+  `crmGetContact({ linkedUserId })` rely on.
+  
+  The "user not linked yet" check is now repeated inside the write transaction,
+  and verified again after commit. A request that finds another contact
+  holding the link undoes its own write and returns
+  `409 USER_ALREADY_LINKED`. A rejected create leaves no contact behind. No
+  event is emitted and no timeline entry is kept for an undone write. In the
+  rare case where both racing requests see each other, both are rejected and
+  the client can retry. No API, schema or migration change.
+- 9726669: **Query model** (ADR 0033): `crmQueryContacts`, `crmQueryCompanies` and
+  `crmQueryDeals` (`POST /crm/<entity>/query`) filter records with one
+  validated language over standard fields and custom attributes.
+  
+  - `and` / `or` groups, nesting depth 4, at most 20 conditions.
+  - Operators: `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `in`, `notIn`,
+    `contains`, `startsWith`, `endsWith`, `isNull`, `isNotNull`. Each is
+    checked against the field's type, and values are checked too.
+  - Missing values never match a comparison, on every database.
+  - Sorting by `createdAt`, `updatedAt` and `name`; the same keyset cursor as
+    every list.
+  
+  Authorization is that of the entity's list endpoint: `<entity>:list` with
+  the policy's list constraint, and `<entity>:read` per record. No OR clause is
+  ever passed to the database adapter, so scope isolation does not depend on
+  how an adapter combines connectors. Conditions the final query cannot answer
+  (attributes, `or` groups) are evaluated to bounded id sets: above 5,000
+  matches a query fails with `400 QUERY_TOO_BROAD`. New error codes:
+  `INVALID_QUERY`, `QUERY_TOO_BROAD`. Additive; the existing list endpoints are
+  unchanged.
+- 9726669: **Segments** (`segments: true`, ADR 0033): named, saved query-model filters
+  over contacts, companies or deals. The module was reserved as `planned` until
+  now and is additive.
+  
+  - Endpoints: `crmCreateSegment`, `crmGetSegment`, `crmListSegments`,
+    `crmUpdateSegment`, `crmDeleteSegment` and `crmListSegmentMembers`
+    (members, paged and sorted like `crmQuery*`). They come with the new
+    `segment:*` statements and the `segment.created`, `.updated` and
+    `.deleted` events.
+  - Filters are validated when saved (`400 INVALID_QUERY`) and again on every
+    read. A filter whose custom attribute or option no longer exists is
+    `409 SEGMENT_INVALID`; it is never evaluated without that condition.
+  - **A segment never widens access.** Reading members needs `segment:read`
+    and the record type's own `list` (with the policy's constraint) and
+    per-record `read`.
+  - Membership is always computed, never cached. At most 200 segments per scope.
+  
+  Segments use the query model's types (`CrmQueryFilter`, `CrmQueryCondition`,
+  `CrmQueryOperator`). The draft types exported by 0.1.1 (`CrmSegmentFilter`,
+  `CrmSegmentCondition`, `CrmSegmentOperator`) are still exported, unchanged,
+  but are now **deprecated**: the plugin never uses them, and they will be
+  removed in a later minor release (ADR 0033). `CrmSegment` now describes the
+  stored segment. Enabling the module needs one Better Auth migration
+  (`crmSegment`).
+
 ## 0.1.1
 
 ### Patch Changes
