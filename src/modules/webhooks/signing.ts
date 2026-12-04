@@ -47,12 +47,24 @@ export function generateCrmWebhookSecret(): string {
   return `${CRM_WEBHOOK_SECRET_PREFIX}${toBase64Url(bytes)}`;
 }
 
-/** `v1=<hex HMAC-SHA256 of "<timestamp>.<body>">` for one secret. */
+/** Thrown by `signCrmWebhookPayload` for a missing or empty secret. Never contains the secret. */
+function assertSigningSecret(secret: unknown): asserts secret is string {
+  if (typeof secret !== "string" || secret.length === 0) {
+    throw new TypeError("crm webhooks: the signing secret must be a non-empty string");
+  }
+}
+
+/**
+ * `v1=<hex HMAC-SHA256 of "<timestamp>.<body>">` for one secret. Throws a
+ * `TypeError` (which never contains the secret) when `secret` is not a
+ * non-empty string: an HMAC key cannot be empty.
+ */
 export async function signCrmWebhookPayload(
   secret: string,
   timestamp: number | string,
   body: string,
 ): Promise<string> {
+  assertSigningSecret(secret);
   const key = await subtle().importKey(
     "raw",
     encoder.encode(secret),
@@ -86,6 +98,15 @@ function constantTimeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
+/** Default `toleranceSeconds` of `verifyCrmWebhookSignature`. */
+export const CRM_WEBHOOK_SIGNATURE_TOLERANCE_SECONDS = 300;
+
+/** Longest `X-CRM-Signature` value considered; longer ones are rejected unread. */
+const MAX_SIGNATURE_HEADER_LENGTH = 4096;
+
+/** One well-formed `v1=<64 hex digits>` entry. */
+const SIGNATURE_ENTRY = /^v1=[0-9a-f]{64}$/;
+
 /**
  * Verifies a webhook request — the receiving side of the scheme, exported
  * for applications that receive CRM webhooks in TypeScript:
@@ -100,9 +121,15 @@ function constantTimeEqual(a: string, b: string): boolean {
  * });
  * ```
  *
- * `true` when one `v1=` entry of `signature` matches `secret` and the
- * timestamp is within `toleranceSeconds` (default 300) of `now`. Comparison
- * is constant-time. Missing or malformed headers are `false`, never a throw.
+ * `true` only when one `v1=` entry of `signature` matches `secret` and the
+ * timestamp is within `toleranceSeconds` (default 300) of `now`, in either
+ * direction. Every comparison is constant-time and every entry is compared.
+ *
+ * It never throws for its input: `false` for a missing, empty or non-string
+ * secret, a non-string body, a missing, non-string or malformed timestamp or
+ * signature header, an oversized header, a negative or non-finite
+ * `toleranceSeconds`, or an invalid `now`. Invalid configuration therefore
+ * rejects every request instead of disabling the replay check.
  */
 export async function verifyCrmWebhookSignature(input: {
   secret: string;
@@ -112,16 +139,29 @@ export async function verifyCrmWebhookSignature(input: {
   toleranceSeconds?: number;
   now?: Date;
 }): Promise<boolean> {
+  if (typeof input !== "object" || input === null) return false;
   const { secret, body, timestamp, signature } = input;
-  if (!timestamp || !signature || !/^\d{1,12}$/.test(timestamp)) return false;
-  const tolerance = input.toleranceSeconds ?? 300;
-  const now = Math.floor((input.now ?? new Date()).getTime() / 1000);
-  if (Math.abs(now - Number(timestamp)) > tolerance) return false;
+  if (typeof secret !== "string" || secret.length === 0) return false;
+  if (typeof body !== "string") return false;
+  if (typeof timestamp !== "string" || !/^\d{1,12}$/.test(timestamp)) return false;
+  if (typeof signature !== "string" || signature.length > MAX_SIGNATURE_HEADER_LENGTH) return false;
+  const tolerance = input.toleranceSeconds ?? CRM_WEBHOOK_SIGNATURE_TOLERANCE_SECONDS;
+  if (typeof tolerance !== "number" || !Number.isFinite(tolerance) || tolerance < 0) return false;
+  const nowDate = input.now ?? new Date();
+  const nowMs = nowDate instanceof Date ? nowDate.getTime() : Number.NaN;
+  if (!Number.isFinite(nowMs)) return false;
+  const now = Math.floor(nowMs / 1000);
+  if (!(Math.abs(now - Number(timestamp)) <= tolerance)) return false;
+  const entries = signature
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter((entry) => SIGNATURE_ENTRY.test(entry));
+  if (entries.length === 0) return false;
   const expected = await signCrmWebhookPayload(secret, timestamp, body);
   let matched = false;
-  for (const entry of signature.split(",")) {
+  for (const entry of entries) {
     // No early exit: every entry is compared.
-    if (constantTimeEqual(entry.trim(), expected)) matched = true;
+    if (constantTimeEqual(entry, expected)) matched = true;
   }
   return matched;
 }
