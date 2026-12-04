@@ -191,11 +191,13 @@ export async function dispatchJob(): Promise<void> {
 
 export async function pruneJob(): Promise<void> {
   // Old succeeded deliveries and their events; never pending rows.
+  let cursor: string | undefined;
   let more = true;
   while (more) {
     const pruned = await auth.api.crmPruneWebhookEvents({
-      body: { olderThanSeconds: 30 * 86_400, limit: 500 },
+      body: { olderThanSeconds: 30 * 86_400, limit: 500, cursor },
     });
+    cursor = pruned.cursor ?? undefined;
     more = pruned.hasMore;
   }
 }

@@ -28,7 +28,7 @@ Client paths are `authClient.crm.webhook.*`.
 | `crmListWebhookDeliveries` | `GET /crm/webhook/deliveries`      | `webhook.deliveries`     | `webhook:read`   | `{ webhookId, status?, limit?, cursor? }` (newest first)               | `CrmPage<CrmWebhookDelivery>` |
 | `crmRetryWebhookDelivery`  | `POST /crm/webhook/delivery/retry` | `webhook.delivery.retry` | `webhook:retry`  | `{ deliveryId }`                                                       | `CrmWebhookDelivery`          |
 | `crmDispatchWebhooks`      | server only (`auth.api`)           | —                        | —                | `{ limit?, concurrency?, scopeId? }`                                   | `CrmWebhookDispatchResult`    |
-| `crmPruneWebhookEvents`    | server only (`auth.api`)           | —                        | —                | `{ olderThanSeconds?, includeFailed?, limit?, scopeId? }`              | `CrmWebhookPruneResult`       |
+| `crmPruneWebhookEvents`    | server only (`auth.api`)           | —                        | —                | `{ olderThanSeconds?, includeFailed?, limit?, scopeId?, cursor? }`     | `CrmWebhookPruneResult`       |
 | `crmGetWebhookStats`       | server only (`auth.api`)           | —                        | —                | `{ scopeId? }`                                                         | `CrmWebhookStats`             |
 
 ## Validation
@@ -81,15 +81,22 @@ Client paths are `authClient.crm.webhook.*`.
   `processed` outbox events (with `includeFailed`, also `failed` ones) whose
   `updatedAt` is at least `olderThanSeconds` old (0–315360000, default
   2592000 = 30 days); an outbox event only once no delivery references it.
-  Pending rows are never deleted. `limit` (1–1000, default 500) bounds each
-  table per call. `hasMore: true` means a batch was full and rows were
-  deleted from it, so calling again may delete more; a full batch that
-  deleted nothing answers `false`, so a loop on `hasMore` always ends.
-  Returns `{ deliveries, events, hasMore }` (rows deleted). Events are
-  examined oldest first: while the oldest `limit` old events are all kept for
-  their remaining deliveries (for example failed ones, without
-  `includeFailed`), newer events are not reached until those deliveries are
-  retried or pruned.
+  Pending rows (queued, retrying, leased, or held by a writer) are never
+  deleted. `limit` (1–1000, default 500) bounds the rows deleted from each
+  table per call. Events are scanned oldest first (`updatedAt`, then `id`)
+  and kept events (for example those of failed deliveries, without
+  `includeFailed`) are skipped, so they never hold newer events back.
+  Returns `{ deliveries, events, hasMore, cursor }` (rows deleted):
+  - **Without `cursor`** the scan starts at the oldest event and continues
+    until it has deleted `limit` events or reached the end. `hasMore` is
+    `true` only when the call deleted rows (a full batch of deliveries, or
+    `limit` events), so a loop on `hasMore` always ends.
+  - **With `cursor`** (the previous result's `cursor`, at most 4096
+    characters) the scan continues after the events already examined and
+    examines at most `limit` events, which bounds the work per call behind
+    a long run of kept events. `cursor` is `null` once the scan reached the
+    end; `hasMore` stays `true` until then, or while a full batch of
+    deliveries was deleted. A malformed cursor is `400 INVALID_CURSOR`.
 - **`crmGetWebhookStats`** has no HTTP route. It returns counts and
   timestamps for monitoring (see `CrmWebhookStats` below). Every value is
   computed from stored rows; the dispatcher keeps no other state.

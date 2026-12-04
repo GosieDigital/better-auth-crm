@@ -919,10 +919,10 @@ describe.each(getTestKinds())("webhooks on %s", (kind) => {
       await t.tag("Queued"); // still pending in the outbox
 
       // Within the retention period: nothing goes.
-      expect(await t.prune()).toEqual({ deliveries: 0, events: 0, hasMore: false });
+      expect(await t.prune()).toEqual({ deliveries: 0, events: 0, hasMore: false, cursor: null });
 
       const old = await t.prune({}, inDays(31));
-      expect(old).toEqual({ deliveries: 1, events: 1, hasMore: false });
+      expect(old).toEqual({ deliveries: 1, events: 1, hasMore: false, cursor: null });
       const deliveries = await t.rows<{ status: string }>(CRM_MODELS.webhookDelivery);
       expect(deliveries.map((d) => d.status)).toEqual(["failed"]);
       const events = await t.rows<{ status: string }>(CRM_MODELS.outbox);
@@ -939,7 +939,7 @@ describe.each(getTestKinds())("webhooks on %s", (kind) => {
 
       // Opt-in: failed deliveries (and then their events) go too.
       const all = await t.prune({ includeFailed: true }, inDays(31));
-      expect(all).toEqual({ deliveries: 1, events: 1, hasMore: false });
+      expect(all).toEqual({ deliveries: 1, events: 1, hasMore: false, cursor: null });
       expect((await t.rows<{ status: string }>(CRM_MODELS.outbox)).map((e) => e.status)).toEqual([
         "pending",
       ]);
@@ -957,7 +957,7 @@ describe.each(getTestKinds())("webhooks on %s", (kind) => {
       await t.tag("A");
       await t.dispatch(); // pending, retry scheduled
       const result = await t.prune({ includeFailed: true, olderThanSeconds: 0 }, inDays(365));
-      expect(result).toEqual({ deliveries: 0, events: 0, hasMore: false });
+      expect(result).toEqual({ deliveries: 0, events: 0, hasMore: false, cursor: null });
       expect(await t.rows(CRM_MODELS.webhookDelivery)).toHaveLength(1);
       expect(await t.rows(CRM_MODELS.outbox)).toHaveLength(1);
     });
@@ -989,7 +989,7 @@ describe.each(getTestKinds())("webhooks on %s", (kind) => {
         { adapter: racing, now: inDays(31) },
         { includeFailed: true },
       );
-      expect(result).toEqual({ deliveries: 0, events: 0, hasMore: false });
+      expect(result).toEqual({ deliveries: 0, events: 0, hasMore: false, cursor: null });
       const [row] = await t.rows<{ status: string }>(CRM_MODELS.webhookDelivery);
       expect(row?.status).toBe("pending");
       expect(await t.rows(CRM_MODELS.outbox)).toHaveLength(1);
@@ -1025,7 +1025,7 @@ describe.each(getTestKinds())("webhooks on %s", (kind) => {
       for (let i = 0; i < 3; i++) await t.tag(`T${i}`);
       await t.dispatch();
       const result = await t.prune({ limit: 2 }, inDays(31));
-      expect(result).toEqual({ deliveries: 0, events: 0, hasMore: false });
+      expect(result).toEqual({ deliveries: 0, events: 0, hasMore: false, cursor: null });
 
       // The documented loop terminates.
       let calls = 0;
@@ -1036,6 +1036,149 @@ describe.each(getTestKinds())("webhooks on %s", (kind) => {
       }
       expect(calls).toBe(1);
       expect(await t.rows(CRM_MODELS.outbox)).toHaveLength(3);
+    });
+
+    /**
+     * Seeds a backlog directly: `rows` outbox events of scope "a", all
+     * finished 40 days ago (oldest first, one second apart). `kept(i)`
+     * events keep a `failed` delivery (kept without `includeFailed`); the
+     * others have none and can be deleted.
+     */
+    async function seedBacklog(
+      t: Awaited<ReturnType<typeof setup>>,
+      rows: number,
+      kept: (i: number) => boolean,
+    ) {
+      const { webhook } = await t.createHook();
+      const start = Date.now() - 40 * 86_400_000;
+      const deletable: string[] = [];
+      for (let i = 0; i < rows; i++) {
+        const at = new Date(start + i * 1000);
+        const eventId = `evt_seed_${String(i).padStart(4, "0")}`;
+        const event = await t.db.create<Record<string, unknown>, { id: string }>({
+          model: CRM_MODELS.outbox,
+          data: {
+            scopeId: "a",
+            eventId,
+            event: "tag.created",
+            payload: { json: "{}" },
+            status: "processed",
+            attempts: 1,
+            availableAt: at,
+            lockToken: null,
+            lastError: null,
+            createdAt: at,
+            updatedAt: at,
+          },
+        });
+        if (!kept(i)) {
+          deletable.push(eventId);
+          continue;
+        }
+        await t.db.create({
+          model: CRM_MODELS.webhookDelivery,
+          data: {
+            scopeId: "a",
+            webhookId: webhook.id,
+            outboxId: event.id,
+            eventId,
+            event: "tag.created",
+            status: "failed",
+            attempts: 1,
+            responseStatus: 500,
+            lastError: "HTTP 500",
+            nextAttemptAt: null,
+            deliveredAt: null,
+            lockToken: null,
+            createdAt: at,
+            updatedAt: at,
+          },
+        });
+      }
+      const remaining = async () =>
+        (await t.rows<{ eventId: string }>(CRM_MODELS.outbox)).map((row) => row.eventId).sort();
+      return { deletable, remaining };
+    }
+
+    it("old events kept for failed deliveries do not hold back newer ones (loop without cursor)", async () => {
+      // Regression (0.1.3 review): the oldest `limit` candidates were read
+      // on every call; when they were all kept, newer deletable events were
+      // never reached.
+      const t = await setup();
+      const seeded = await seedBacklog(t, 8, (i) => i < 5);
+      const results = [];
+      let more = true;
+      while (more && results.length < 10) {
+        const result = await t.prune({ limit: 2 });
+        results.push(result);
+        more = result.hasMore;
+      }
+      // Each `true` came with deletions; the loop ended.
+      expect(results.map((r) => r.events)).toEqual([2, 1]);
+      expect(results.map((r) => r.hasMore)).toEqual([true, false]);
+      const kept = (await seeded.remaining()).filter((id) => !seeded.deletable.includes(id));
+      expect(await seeded.remaining()).toEqual(kept);
+      expect(kept).toHaveLength(5);
+      expect(await t.rows(CRM_MODELS.webhookDelivery)).toHaveLength(5);
+    });
+
+    it("with cursor, each call examines at most `limit` events and the scan always advances", async () => {
+      const t = await setup();
+      // Kept and deletable events interleaved.
+      const seeded = await seedBacklog(t, 9, (i) => i % 3 !== 2);
+      const calls = [];
+      let cursor: string | undefined;
+      do {
+        const result = await t.prune({ limit: 2, ...(cursor ? { cursor } : {}) });
+        calls.push(result);
+        cursor = result.cursor ?? undefined;
+        if (calls.length > 20) throw new Error("the prune loop did not end");
+      } while (calls[calls.length - 1]?.hasMore);
+      // 9 events, at most 2 examined per call after the first: the scan
+      // advanced every time and reached the end.
+      expect(calls.at(-1)).toMatchObject({ hasMore: false, cursor: null });
+      expect(calls.reduce((sum, r) => sum + r.events, 0)).toBe(3);
+      expect(calls.length).toBeLessThanOrEqual(6);
+      expect((await seeded.remaining()).some((id) => seeded.deletable.includes(id))).toBe(false);
+      // A new pass (no cursor) finds nothing more; repeating it changes nothing.
+      for (let i = 0; i < 2; i++) {
+        expect(await t.prune({ limit: 2 })).toEqual({
+          deliveries: 0,
+          events: 0,
+          hasMore: false,
+          cursor: null,
+        });
+      }
+    });
+
+    it("a large backlog behind more than one page of kept events is pruned in bounded batches", async () => {
+      const t = await setup();
+      // 250 kept events (more than two scan pages) before 50 deletable ones.
+      const seeded = await seedBacklog(t, 300, (i) => i < 250);
+      const first = await t.prune({ limit: 30 });
+      expect(first).toMatchObject({ events: 30, hasMore: true });
+      const second = await t.prune({
+        limit: 30,
+        ...(first.cursor ? { cursor: first.cursor } : {}),
+      });
+      expect(second).toMatchObject({ events: 20, hasMore: false, cursor: null });
+      expect(await seeded.remaining()).toHaveLength(250);
+      // Once the failed deliveries are pruned too, their events go as well.
+      let more = true;
+      let rounds = 0;
+      while (more && rounds++ < 50)
+        more = (await t.prune({ includeFailed: true, limit: 100 })).hasMore;
+      expect(await seeded.remaining()).toEqual([]);
+      expect(await t.rows(CRM_MODELS.webhookDelivery)).toEqual([]);
+    });
+
+    it("rejects a malformed cursor", async () => {
+      const t = await setup();
+      const api = t.api as unknown as Record<string, (input: unknown) => Promise<unknown>>;
+      const failure = await rejection(
+        api.crmPruneWebhookEvents?.({ body: { cursor: "not-a-cursor" } }) as Promise<unknown>,
+      );
+      expect(failure).toEqual({ status: "BAD_REQUEST", code: "INVALID_CURSOR" });
     });
 
     it("prunes and reports one scope only", async () => {
@@ -1049,6 +1192,7 @@ describe.each(getTestKinds())("webhooks on %s", (kind) => {
         deliveries: 1,
         events: 1,
         hasMore: false,
+        cursor: null,
       });
       const left = await t.rows<{ scopeId: string }>(CRM_MODELS.webhookDelivery);
       expect(left.map((d) => d.scopeId)).toEqual(["b"]);
@@ -1132,6 +1276,7 @@ describe.each(getTestKinds())("webhooks on %s", (kind) => {
         deliveries: 0,
         events: 0,
         hasMore: false,
+        cursor: null,
       });
       expect(
         (await rejection(api.crmPruneWebhookEvents?.({ body: { limit: 0 } }) as Promise<unknown>))
