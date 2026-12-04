@@ -295,7 +295,9 @@ export async function createContact(
   const stage = lifecycle ? (data.lifecycleStage ?? lifecycle.defaultStage) : undefined;
   const { lifecycleStage: _ignored, attributes: _attributes, ...fields } = data;
 
-  const events = crmEventWriter(access);
+  // With a linked user, the write may still be undone after its commit (P-15
+  // check below): its events are held until then (core/event-writer.ts).
+  const events = crmEventWriter(access, { hold: data.linkedUserId !== undefined });
   const contact = await events.transaction(async (trx) => {
     // Re-check every referenced record inside the write (concurrent deletes).
     for (const user of users) await assertCrmScopeUser(access, user, trx);
@@ -351,8 +353,8 @@ export async function createContact(
   ) {
     // A concurrent request linked the same user (P-15): undo this create
     // entirely, so the failed request leaves nothing behind. No event was
-    // emitted (its outbox rows go with the contact) and the id was never
-    // returned.
+    // emitted or dispatched: its outbox rows are still held, and go with the
+    // contact. The id was never returned.
     await access.adapter.transaction(async (trx: DBTransactionAdapter) => {
       await events.discard(trx);
       await applyCrmDeleteActions(trx, access.options, {
@@ -368,6 +370,7 @@ export async function createContact(
     throw userAlreadyLinked();
   }
 
+  await events.release();
   await runCrmAfterHooks(access, "contact", "afterCreate", { contact });
   await events.emit();
   return contact;
@@ -645,7 +648,9 @@ export async function linkContactUser(
   });
   const expected = crmHookGuard(access, "contact", "beforeLinkUser", current);
 
-  const events = crmEventWriter(access);
+  // The link may still be undone after its commit (P-15 check below): its
+  // events are held until then (core/event-writer.ts).
+  const events = crmEventWriter(access, { hold: true });
   const { contact: linked, entry } = await events.transaction(async (trx) => {
     // Re-checked at the write: concurrent user deletion or membership removal,
     // and a concurrent link of the same user to another contact.
@@ -674,8 +679,9 @@ export async function linkContactUser(
 
   if (!(await isOnlyLinkedContact(access, linked.id, data.userId))) {
     // A concurrent request linked the same user to another contact (P-15):
-    // undo this link, and its timeline entry, while it is still in place.
-    await access.adapter.transaction(async (trx) => {
+    // undo this link, its timeline entry and its (still held) events, while
+    // it is still in place.
+    const undone = await access.adapter.transaction(async (trx) => {
       const byId = [{ field: "id", value: linked.id }, ...crmScopeWhere(access)];
       const latest = await trx.findOne<{ linkedUserId: string | null; version?: unknown }>({
         model: CRM_MODELS.contact,
@@ -683,7 +689,7 @@ export async function linkContactUser(
       });
       if (latest?.linkedUserId !== data.userId) {
         // Already changed or deleted: this link's event stays recorded.
-        return;
+        return false;
       }
       await events.discard(trx);
       // Clears only this request's link, and counts as a write (version).
@@ -700,10 +706,14 @@ export async function linkContactUser(
           where: [{ field: "id", value: entry.id }, ...crmScopeWhere(access)],
         });
       }
+      return true;
     });
+    // Not undone (the link already changed): its events are final.
+    if (!undone) await events.release();
     throw userAlreadyLinked();
   }
 
+  await events.release();
   await runCrmAfterHooks(access, "contact", "afterLinkUser", {
     contact: linked,
     userId: data.userId,

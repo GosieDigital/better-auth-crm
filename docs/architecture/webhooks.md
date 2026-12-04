@@ -343,29 +343,35 @@ queries. It is a snapshot, not a consistent view across tables.
 - **Pruning is explicit.** Finished rows stay until
   `crmPruneWebhookEvents` deletes them (see [Retention](#retention)). Nothing
   is pruned automatically.
-- **A rare race can deliver an event for an undone contact write.** This
-  is a concurrency edge case, not normal webhook behavior. "One linked
-  contact per user per scope" has no portable unique index, so two
-  concurrent requests that link the same user (a contact create with
-  `linkedUserId`, or `crmLinkContactUser`) can both commit. Each commit
-  stores its `contact.created` or `contact.linked` event with the write, in
-  the same transaction, as usual. Right after its commit, each request
-  checks for such a duplicate. The losing request then undoes its write in a
-  **separate, later transaction**: it deletes the created contact, or clears
-  the link, and deletes its outbox rows (`src/modules/contacts/service.ts`,
-  `discard` in `src/core/event-writer.ts`). That undo is not part of the
-  original write transaction. If a dispatcher run fans out the event in the
-  few milliseconds between the two transactions:
-  - If the event was already delivered, the receiver has an event for a
-    contact or link that no longer exists. No compensating event is sent.
-  - If it was not yet delivered, its outbox row is gone. The delivery ends
-    `failed` with `event no longer available` and appears in
-    `recentFailures`, and a manual retry fails the same way.
+- **Events of a contact write that may be undone are held** (0.1.4,
+  roadmap P-15). "One linked contact per user per scope" has no portable
+  unique index, so two concurrent requests that link the same user (a
+  contact create with `linkedUserId`, or `crmLinkContactUser`) can both
+  commit. Right after its commit, each request checks for such a duplicate,
+  and the losing request undoes its write in a **separate, later
+  transaction**. Before 0.1.4 its `contact.created` / `contact.linked` events
+  were due as soon as the write committed, so a dispatcher run between the
+  two transactions could deliver them for a contact or link that the undo
+  then removed (reproduced deterministically in
+  `tests/integration/contact-link-outbox.test.ts`). Now these two operations
+  write their outbox rows **held**:
+  - `availableAt` is one lease (`webhooks.leaseMs`) after the event, and the
+    row holds the writer's lock token, like a dispatcher's claim. No
+    dispatcher fans it out while the request decides.
+  - When the check passes, the request releases the rows (`availableAt` back
+    to the event's time, lock token cleared) before it returns.
+  - When it has to undo, it deletes the rows in the undo transaction, while
+    they are still held. Nothing is delivered, then or later.
+  - If the request dies between the commit and the release, nothing is lost:
+    the hold expires like a lease and the events are delivered (at least
+    once). The write then also stands, so the event matches the data.
 
-  It needs two concurrent links of the same user (which needs `contact:link`)
-  and a dispatcher run inside that window. Receivers that must stay
-  consistent can re-read the contact through the API before acting on
-  `contact.created` or `contact.linked`.
+  What remains: if the undo itself starts only after the hold expired (an
+  undo more than `leaseMs` after the commit), a dispatcher may already have
+  delivered the event. The undo then still deletes the outbox row, and an
+  undelivered delivery of it ends `failed` with `event no longer available`.
+  In-process `events` handlers are not affected: they run only after the
+  check.
 - **No ordering guarantee and no exactly-once.** See above.
 - **`crmFetchWebhookTransport` has no DNS validation.** See above.
 - **MySQL** stores dates as `timestamp(3)`, which ends in 2038, like every

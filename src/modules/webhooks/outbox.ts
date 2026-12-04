@@ -43,6 +43,43 @@ export function decodeOutboxPayload(stored: unknown): string {
 }
 
 /**
+ * A hold on outbox events written by a change that may still be undone
+ * after its commit (roadmap P-15: a contact create or link that can lose a
+ * concurrent link of the same user). The rows are written with the change,
+ * as usual, but are not due before `until`, and hold `token` as their lock
+ * token, exactly like a dispatcher's claim: no dispatcher fans them out
+ * while the writer still decides. The writer then either releases them
+ * (`releaseCrmOutboxHold`) or deletes them with its undo. A writer that
+ * dies in between loses nothing: the hold expires like a lease and the
+ * events are dispatched (at least once).
+ */
+export interface CrmOutboxHold {
+  until: Date;
+  token: string;
+}
+
+/**
+ * Makes held events due now, unless a dispatcher took them over after the
+ * hold expired (then their lock token differs and nothing changes). Returns
+ * nothing; the caller treats a failure as "released when the hold expires".
+ */
+export async function releaseCrmOutboxHold(
+  adapter: Pick<DBAdapter, "updateMany">,
+  input: { eventIds: string[]; token: string; availableAt: Date },
+): Promise<void> {
+  if (input.eventIds.length === 0) return;
+  await adapter.updateMany({
+    model: CRM_MODELS.outbox,
+    where: [
+      { field: "eventId", operator: "in", value: input.eventIds },
+      { field: "lockToken", value: input.token },
+      { field: "status", value: "pending" },
+    ],
+    update: { availableAt: input.availableAt, lockToken: null },
+  });
+}
+
+/**
  * Writes an event to the outbox, with the transaction adapter of the write
  * that emits it — so both commit together, or neither does.
  *
@@ -58,6 +95,7 @@ export async function enqueueCrmOutboxEvent(
   webhooks: readonly StoredWebhook[],
   meta: CrmEventMetadata,
   payload: unknown,
+  hold?: CrmOutboxHold,
 ): Promise<StoredOutboxEvent | null> {
   if (
     !webhooks.some((webhook) => webhook.scopeId === meta.scopeId && subscribes(webhook, meta.event))
@@ -73,8 +111,9 @@ export async function enqueueCrmOutboxEvent(
       payload: encodeOutboxPayload(serializeCrmEventPayload(payload)),
       status: "pending",
       attempts: 0,
-      availableAt: meta.createdAt,
-      lockToken: null,
+      // A held event is due only when its hold expires, unless released.
+      availableAt: hold ? hold.until : meta.createdAt,
+      lockToken: hold ? hold.token : null,
       lastError: null,
       // The event's own time, so the envelope's `createdAt` equals the
       // metadata in-process handlers received.
