@@ -199,7 +199,9 @@ async function fanOut(
     } catch (error) {
       if (error instanceof LeaseLost) continue;
       const failed = attempts >= settings.retry.maxAttempts;
-      ctx.logger?.warn(`[crm] webhooks: fan-out of event ${row.eventId} failed`, error);
+      ctx.logger?.warn(
+        `[crm] webhooks: fan-out of event ${row.eventId} failed (${describeInternalError(error)})`,
+      );
       const marked = await compareAndSet(
         adapter,
         CRM_MODELS.outbox,
@@ -334,6 +336,17 @@ async function attemptDelivery(
   }
 }
 
+/**
+ * A log-safe summary of an internal (database) error: its class name and
+ * error code only. Driver messages can quote stored values, which may be
+ * payload data, so they are never logged.
+ */
+function describeInternalError(error: unknown): string {
+  const name = error instanceof Error ? error.name : typeof error;
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === "string" && /^[A-Za-z0-9_]{1,40}$/.test(code) ? `${name} ${code}` : name;
+}
+
 /** One dispatcher run. Never throws for a failing delivery; reports it instead. */
 export async function dispatchCrmWebhooks(
   ctx: CrmDispatchContext,
@@ -371,7 +384,9 @@ export async function dispatchCrmWebhooks(
     } catch (error) {
       // A database error on one delivery must not abort the run; its lease
       // expires and a later run retries it.
-      ctx.logger?.warn(`[crm] webhooks: delivery ${row.id} could not be processed`, error);
+      ctx.logger?.warn(
+        `[crm] webhooks: delivery ${row.id} could not be processed (${describeInternalError(error)})`,
+      );
     }
   });
   return result;

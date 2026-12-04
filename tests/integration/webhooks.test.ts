@@ -113,6 +113,7 @@ describe.each(getTestKinds())("webhooks on %s", (kind) => {
       tag,
       rows,
       context,
+      resolved,
     };
   }
 
@@ -540,6 +541,46 @@ describe.each(getTestKinds())("webhooks on %s", (kind) => {
   });
 
   describe("dispatch", () => {
+    it("logs fan-out failures without payloads or driver messages, and retries them", async () => {
+      const t = await setup();
+      await t.createHook();
+      await t.tag("Sensitive-Name-42");
+      const failing = new Proxy(t.db, {
+        get(target, key, receiver) {
+          if (key === "transaction") {
+            return () =>
+              Promise.reject(
+                Object.assign(new Error('insert failed: value "Sensitive-Name-42"'), {
+                  code: "ER_SOMETHING",
+                }),
+              );
+          }
+          return Reflect.get(target, key, receiver);
+        },
+      });
+      const warn = vi.fn();
+      const result = await dispatchCrmWebhooks(
+        {
+          adapter: failing,
+          options: t.resolved,
+          authSecret: t.context.secret,
+          logger: { warn, error: warn },
+        } as never,
+        {},
+      );
+      expect(result.events).toMatchObject({ claimed: 1, processed: 0 });
+      expect(warn).toHaveBeenCalledTimes(1);
+      const logged = JSON.stringify(warn.mock.calls);
+      expect(logged).toContain("ER_SOMETHING");
+      expect(logged).not.toContain("Sensitive-Name-42");
+      const [row] = await t.rows<{ status: string; lastError: string }>(CRM_MODELS.outbox);
+      expect(row?.status).toBe("pending");
+      expect(row?.lastError).not.toContain("Sensitive");
+      // The next run after the backoff succeeds.
+      const later = await t.dispatch({}, () => new Date(Date.now() + 3_600_000));
+      expect(later.deliveries.succeeded).toBe(1);
+    });
+
     it("delivers a signed envelope with the documented headers", async () => {
       const t = await setup();
       const { webhook, secret } = await t.createHook();
