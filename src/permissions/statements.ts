@@ -40,6 +40,13 @@ import { createAccessControl } from "better-auth/plugins/access";
  * values follow their record (`<entity>:update` to write, readable wherever
  * the record is). `segment:*` governs saved filters (ADR 0033); reading a
  * segment's members also needs the record type's `list` and `read`.
+ * `webhook:*` governs webhooks (docs/architecture/webhooks.md): `rotate`
+ * issues a new signing secret (returned once, like on `create`), `test`
+ * sends a signed test request, `retry` re-queues a delivery. A webhook
+ * receives every event of its scope it subscribes to, whatever the policy
+ * lets its creator read — grant `webhook:create` / `webhook:update` only to
+ * roles trusted with all of the scope's CRM data. Listing a webhook's
+ * deliveries needs `webhook:read`.
  */
 export const crmStatements = {
   contact: ["read", "list", "create", "update", "delete", "assign", "link"],
@@ -50,6 +57,7 @@ export const crmStatements = {
   tag: ["read", "list", "create", "update", "delete", "assign"],
   attribute: ["read", "list", "create", "update", "delete"],
   segment: ["read", "list", "create", "update", "delete"],
+  webhook: ["read", "list", "create", "update", "delete", "rotate", "test", "retry"],
 } as const;
 
 export type CrmStatements = typeof crmStatements;

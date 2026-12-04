@@ -167,6 +167,22 @@ timestamps) with an index `(scopeId, entityType)`. `filter` is the saved
 Better Auth user (`set null`). Members are computed on read and never stored.
 See [segments.md](segments.md).
 
+### Webhooks (`webhooks: true`, 0.1.3)
+
+- `crmWebhook` (scopeId, url, description?, events (JSON), enabled, secret
+  (encrypted), previousSecret?, previousSecretExpiresAt?, secretRotatedAt?,
+  createdByUserId? → user `set null`, timestamps).
+- `crmOutbox` (scopeId, eventId (unique), event, payload (JSON text wrapper),
+  status, attempts, availableAt, lockToken?, lastError?, timestamps), indexed
+  on `(status, availableAt)`.
+- `crmWebhookDelivery` (scopeId, webhookId → `crmWebhook` cascade, outboxId →
+  `crmOutbox` cascade, eventId, event, status, attempts, responseStatus?,
+  lastError?, nextAttemptAt?, deliveredAt?, lockToken?, timestamps), indexed
+  on `(status, nextAttemptAt)`, with a unique `(webhookId, eventId)`.
+
+The payload is stored once, in the outbox; deliveries reference it. See
+[webhooks.md](webhooks.md#data-model).
+
 ## Planned, not in the schema
 
 | Entity                                                                    | Draft types                             | Blocking question                                  |

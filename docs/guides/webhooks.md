@@ -1,0 +1,335 @@
+# Webhooks guide
+
+How to send CRM events to other systems over HTTP: enable the module, register
+endpoints, verify requests, and run the dispatcher. For the design, see
+[architecture/webhooks.md](../architecture/webhooks.md). For every endpoint,
+see [api/webhooks.md](../api/webhooks.md).
+
+## 1. Enable the module
+
+```ts
+import { betterAuth } from "better-auth";
+import { crm } from "@gosiedigital/better-auth-crm";
+
+export const auth = betterAuth({
+  database, // must run transactions (see "Adapters" below)
+  plugins: [
+    crm({
+      contacts: true,
+      deals: true,
+      lifecycle: { models: { deal: { stages: ["open", "won", "lost"] } } },
+      authorize: ({ action, session }) =>
+        action.startsWith("webhook:") ? isAdmin(session.user) : true,
+      webhooks: true, // or an options object, see below
+    }),
+  ],
+});
+```
+
+Then run Better Auth's migration, as in
+[getting started](getting-started.md). It adds `crmWebhook`, `crmWebhookDelivery` and `crmOutbox`.
+MongoDB needs no migration.
+
+The options and their defaults:
+
+```ts
+webhooks: {
+  outbox: "transactional",   // or "best-effort" for adapters without transactions
+  timeoutMs: 10_000,          // per attempt, 1 s – 60 s
+  retry: { maxAttempts: 8, initialDelayMs: 30_000, maxDelayMs: 21_600_000 },
+  leaseMs: 60_000,            // must exceed timeoutMs
+  maxWebhooksPerScope: 25,
+  allowHttp: false,           // local development only
+  allowPrivateNetworks: false, // local development only — re-opens SSRF
+  transport: undefined,       // default: node:http(s) with DNS validation
+}
+```
+
+### Adapters
+
+In the default `"transactional"` mode, each CRM change and its event are
+written in one database transaction. `crm()` checks at startup that the adapter
+really runs transactions, and fails with an explanation if it does not.
+
+- **Kysely (`pg`, `mysql2`, `node:sqlite`, `better-sqlite3`):** native
+  drivers run transactions. If you pass a `Kysely` instance yourself, pass
+  `transaction: true`.
+- **Drizzle, Prisma:** set `transaction: true` on the adapter if it is not
+  the default for your version.
+- **MongoDB:** pass `client` to `mongodbAdapter(db, { client })` and run a
+  replica set. Standalone servers have no transactions.
+- **Cloudflare D1** and other adapters without transactions: set
+  `webhooks: { outbox: "best-effort" }`. A crash between a change and its
+  event can then lose the event (see
+  [Adapter guarantees](../architecture/webhooks.md#adapter-guarantees)).
+
+## 2. Register an endpoint
+
+```ts
+const { webhook, secret } = await authClient.crm.webhook.create({
+  url: "https://example.com/hooks/crm",
+  events: ["deal.won", "deal.lost", "contact.created"], // or ["*"]
+  description: "Billing sync",
+});
+// Store `secret` in the receiving system now. It is never shown again.
+```
+
+`events` can only name events your configuration emits. For example,
+`deal.won` needs deals and a lifecycle with a `won` stage. Otherwise the
+request is rejected with `400 INVALID_WEBHOOK_EVENT`. `["*"]` subscribes to
+every event, including ones a later configuration adds.
+
+Check the endpoint by sending a signed `webhook.test` request. Nothing is
+stored:
+
+```ts
+await authClient.crm.webhook.test({ webhookId: webhook.id });
+// { success: true, responseStatus: 200, error: null, durationMs: 84 }
+```
+
+## 3. Receive and verify requests
+
+Every request is a `POST` with a JSON body and these headers:
+
+| Header            | Value                                                                |
+| ----------------- | -------------------------------------------------------------------- |
+| `X-CRM-Event`     | Event type, e.g. `deal.won` (`webhook.test` for test requests)       |
+| `X-CRM-Event-Id`  | Stable event id `evt_…`. **Deduplicate on it.**                      |
+| `X-CRM-Delivery`  | Delivery id. It stays the same across the retries of one delivery.   |
+| `X-CRM-Timestamp` | Unix seconds when this attempt was signed                            |
+| `X-CRM-Signature` | `v1=<hex>`. During a secret rotation, two entries separated by `, `. |
+
+```json
+{
+  "id": "evt_6f1c…",
+  "type": "deal.won",
+  "version": 1,
+  "createdAt": "2026-12-04T10:15:00.123Z",
+  "scopeId": "org_123",
+  "data": { "deal": { "id": "…", "stage": "won" } }
+}
+```
+
+### Verify signatures
+
+The signature is `HMAC-SHA256(secret, "<X-CRM-Timestamp>.<raw body>")`,
+hex-encoded and prefixed with `v1=`. Verify it against the **raw** body bytes
+as received, before any JSON parsing. Reject timestamps that are too old, to
+block replays.
+
+With the package (works in any runtime with Web Crypto):
+
+```ts
+import { verifyCrmWebhookSignature } from "@gosiedigital/better-auth-crm";
+
+export async function POST(request: Request) {
+  const body = await request.text();
+  const valid = await verifyCrmWebhookSignature({
+    secret: process.env.CRM_WEBHOOK_SECRET!,
+    body,
+    timestamp: request.headers.get("x-crm-timestamp"),
+    signature: request.headers.get("x-crm-signature"),
+    toleranceSeconds: 300, // default
+  });
+  if (!valid) return new Response("invalid signature", { status: 401 });
+
+  const event = JSON.parse(body);
+  if (await alreadyProcessed(event.id)) return new Response(null, { status: 204 });
+  await enqueue(event); // do the work asynchronously; answer quickly
+  return new Response(null, { status: 204 });
+}
+```
+
+Without the package (Node):
+
+```ts
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+function verify(secret: string, rawBody: string, timestamp: string, header: string) {
+  if (Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
+  const expected = Buffer.from(
+    "v1=" + createHmac("sha256", secret).update(`${timestamp}.${rawBody}`).digest("hex"),
+  );
+  return header.split(",").some((entry) => {
+    const candidate = Buffer.from(entry.trim());
+    return candidate.length === expected.length && timingSafeEqual(candidate, expected);
+  });
+}
+```
+
+How the receiver should respond:
+
+- **Answer `2xx` quickly.** Anything else, a redirect, or no answer within
+  `timeoutMs` is a failed attempt and is retried.
+- **Deduplicate on `X-CRM-Event-Id`.** Delivery is at least once.
+- **Do not rely on order.** A retried event can arrive after a later one.
+- **Answer `429` or `503` with `Retry-After`** to slow the sender down. The
+  value is honored up to `retry.maxDelayMs`.
+
+## 4. Run the dispatcher
+
+Events are delivered by `crmDispatchWebhooks`, a **server-only** endpoint
+with no HTTP route. Your application calls it from whatever runs background
+work. Each call does one bounded run and returns counts. Runs may overlap
+safely, so you can run several workers.
+
+```ts
+const result = await auth.api.crmDispatchWebhooks({
+  body: { limit: 100, concurrency: 10 }, // optional; also `scopeId`
+});
+// { events: { claimed, processed, failed }, deliveries: { claimed, succeeded, retrying, failed, canceled }, attempts: [...] }
+```
+
+Delivery latency is roughly the interval between runs. The package needs none
+of the libraries below. Pick what you already run.
+
+### Plain loop (long-running Node process)
+
+```ts
+async function dispatchForever(signal: AbortSignal) {
+  while (!signal.aborted) {
+    const { events, deliveries } = await auth.api.crmDispatchWebhooks({ body: { limit: 100 } });
+    // Busy: go again at once. Idle: wait a little.
+    if (events.claimed + deliveries.claimed === 0) await new Promise((r) => setTimeout(r, 2000));
+  }
+}
+```
+
+Run as many processes as you like. Rows are claimed with a lease, so two
+workers never send the same attempt.
+
+### Cron (system cron, Vercel Cron, Kubernetes CronJob, …)
+
+Expose a route that only your scheduler can call, protected by a shared
+secret, and call it every minute:
+
+```ts
+// app/api/cron/crm-webhooks/route.ts (Next.js)
+export async function GET(request: Request) {
+  if (request.headers.get("authorization") !== `Bearer ${process.env.CRON_SECRET}`) {
+    return new Response("unauthorized", { status: 401 });
+  }
+  const result = await auth.api.crmDispatchWebhooks({ body: { limit: 200 } });
+  return Response.json({ events: result.events, deliveries: result.deliveries });
+}
+```
+
+Do not return `result.attempts` from a public route. Return the counts only.
+
+### BullMQ
+
+```ts
+import { Queue, Worker } from "bullmq";
+
+const queue = new Queue("crm-webhooks", { connection });
+await queue.upsertJobScheduler("crm-dispatch", { every: 5_000 });
+
+new Worker(
+  "crm-webhooks",
+  async () => {
+    const { deliveries } = await auth.api.crmDispatchWebhooks({ body: { limit: 100 } });
+    return deliveries;
+  },
+  { connection },
+);
+```
+
+### Inngest
+
+```ts
+export const dispatchCrmWebhooks = inngest.createFunction(
+  { id: "crm-dispatch-webhooks", triggers: [{ cron: "* * * * *" }] },
+  async ({ step }) =>
+    step.run("dispatch", async () => {
+      const { events, deliveries } = await auth.api.crmDispatchWebhooks({ body: { limit: 200 } });
+      return { events, deliveries };
+    }),
+);
+```
+
+### Trigger.dev
+
+```ts
+import { schedules } from "@trigger.dev/sdk";
+
+export const dispatchCrmWebhooks = schedules.task({
+  id: "crm-dispatch-webhooks",
+  cron: "* * * * *",
+  run: async () => {
+    const { events, deliveries } = await auth.api.crmDispatchWebhooks({ body: { limit: 200 } });
+    return { events, deliveries };
+  },
+});
+```
+
+### Cloudflare Workers
+
+Workers have no `node:http`, so use the fetch transport. Cloudflare does not
+route Worker requests to private networks. Run the dispatcher from a Cron
+Trigger:
+
+```ts
+import { crm, crmFetchWebhookTransport } from "@gosiedigital/better-auth-crm";
+
+crm({ webhooks: { transport: crmFetchWebhookTransport(), outbox: "best-effort" /* D1 */ } });
+
+export default {
+  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext) {
+    const auth = createAuth(env);
+    ctx.waitUntil(auth.api.crmDispatchWebhooks({ body: { limit: 50 } }));
+  },
+};
+```
+
+`crmFetchWebhookTransport` cannot check the addresses a host name resolves
+to. Elsewhere, use it only behind an egress proxy that blocks private
+networks.
+
+### Low-latency dispatch after writes
+
+To deliver right after a change, without waiting for the next tick, trigger a
+run from an in-process handler. Keep the periodic run as well, for retries
+and crash recovery:
+
+```ts
+crm({
+  webhooks: true,
+  events: {
+    "deal.won": () => {
+      void auth.api.crmDispatchWebhooks({ body: { limit: 20 } }).catch(() => {});
+    },
+  },
+});
+```
+
+## 5. Operate
+
+- **Delivery log:** `authClient.crm.webhook.deliveries({ webhookId, status? })`
+  lists deliveries, newest first. Each entry has `attempts`,
+  `responseStatus`, a sanitized `lastError` and `nextAttemptAt`.
+- **Dead letters:** after `retry.maxAttempts` a delivery is `failed`. Once the
+  receiver is fixed, re-queue it with
+  `authClient.crm.webhook.delivery.retry({ deliveryId })`.
+- **Disable:** `update({ webhookId, enabled: false })` stops recording new
+  events for the webhook and cancels its pending deliveries.
+- **Rotate the secret:**
+  `rotateSecret({ webhookId, gracePeriodSeconds: 86400 })` returns the new
+  secret. Requests are signed with both secrets until the grace period ends,
+  so the receiver can switch at any time within it. With
+  `gracePeriodSeconds: 0`, the old secret stops working immediately, for
+  example when it has leaked.
+- **Better Auth `secret` changes:** stored webhook secrets are encrypted with
+  a key derived from it. Rotate every webhook's secret after changing it.
+- **Clean up:** processed outbox rows are kept. Delete old rows periodically
+  with your own job. Their deliveries cascade.
+
+## Local development
+
+To deliver to `http://localhost:3000`, enable both development switches. Keep
+them off in production:
+
+```ts
+webhooks: process.env.NODE_ENV === "development"
+  ? { allowHttp: true, allowPrivateNetworks: true }
+  : true,
+```

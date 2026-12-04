@@ -1,0 +1,114 @@
+# Webhook endpoints
+
+Registered only with `webhooks` enabled. Design:
+[architecture/webhooks.md](../architecture/webhooks.md). Usage:
+[guides/webhooks.md](../guides/webhooks.md).
+
+All HTTP endpoints follow the [CRM endpoint contract](../architecture/crm-api-foundation.md):
+
+- A session is required.
+- The CRM scope is resolved on the server.
+- Access goes through the `authorize` policy. Without a policy, everything is
+  denied.
+- Inputs are validated by zod (`400`).
+- A record that is missing, in another scope, or denied by `webhook:read`
+  answers the same `404`.
+
+Client paths are `authClient.crm.webhook.*`.
+
+| Endpoint                   | Method & path                      | Client                   | Action           | Input                                                                  | Returns                       |
+| -------------------------- | ---------------------------------- | ------------------------ | ---------------- | ---------------------------------------------------------------------- | ----------------------------- |
+| `crmCreateWebhook`         | `POST /crm/webhook/create`         | `webhook.create`         | `webhook:create` | `{ url, events, description?, enabled? }`                              | `{ webhook, secret }`         |
+| `crmGetWebhook`            | `GET /crm/webhook/get`             | `webhook.get`            | `webhook:read`   | `{ webhookId }`                                                        | `CrmWebhook`                  |
+| `crmListWebhooks`          | `GET /crm/webhook/list`            | `webhook.list`           | `webhook:list`   | `{ enabled?, limit?, cursor? }` (oldest first)                         | `CrmPage<CrmWebhook>`         |
+| `crmUpdateWebhook`         | `POST /crm/webhook/update`         | `webhook.update`         | `webhook:update` | `{ webhookId, url?, events?, description?: string \| null, enabled? }` | `CrmWebhook`                  |
+| `crmDeleteWebhook`         | `POST /crm/webhook/delete`         | `webhook.delete`         | `webhook:delete` | `{ webhookId }`                                                        | `{ success: true }`           |
+| `crmRotateWebhookSecret`   | `POST /crm/webhook/rotate-secret`  | `webhook.rotateSecret`   | `webhook:rotate` | `{ webhookId, gracePeriodSeconds? }` (0–604800, default 86400)         | `{ webhook, secret }`         |
+| `crmTestWebhook`           | `POST /crm/webhook/test`           | `webhook.test`           | `webhook:test`   | `{ webhookId }`                                                        | `CrmWebhookTestResult`        |
+| `crmListWebhookDeliveries` | `GET /crm/webhook/deliveries`      | `webhook.deliveries`     | `webhook:read`   | `{ webhookId, status?, limit?, cursor? }` (newest first)               | `CrmPage<CrmWebhookDelivery>` |
+| `crmRetryWebhookDelivery`  | `POST /crm/webhook/delivery/retry` | `webhook.delivery.retry` | `webhook:retry`  | `{ deliveryId }`                                                       | `CrmWebhookDelivery`          |
+| `crmDispatchWebhooks`      | server only (`auth.api`)           | —                        | —                | `{ limit?, concurrency?, scopeId? }`                                   | `CrmWebhookDispatchResult`    |
+
+## Validation
+
+- `url`:
+  - At most 2,048 characters.
+  - `https:` only, unless `allowHttp`.
+  - No credentials and no fragment.
+  - No non-public IP literal and no internal host name, unless
+    `allowPrivateNetworks`.
+  - On failure: `400 INVALID_WEBHOOK_URL`, with the reason in the message.
+  - The URL is stored normalized (`new URL(url).href`).
+- `events`:
+  - Non-empty and unique.
+  - Every entry must be a known event name, or the list must be exactly
+    `["*"]`; otherwise `400`.
+  - Each event must be one the configuration emits; otherwise
+    `400 INVALID_WEBHOOK_EVENT`.
+- `description`: at most 500 characters.
+- At most `maxWebhooksPerScope` webhooks per scope (default 25). Beyond that:
+  `400 WEBHOOK_LIMIT_REACHED`.
+
+## Behavior
+
+- **Secrets** are returned only by `crmCreateWebhook` and
+  `crmRotateWebhookSecret`. `CrmWebhook` never contains a secret. It shows
+  `secretRotatedAt`, and `previousSecretExpiresAt` while the previous secret
+  still signs requests.
+- **Rotation** is a compare-and-set. If two rotations race, one fails with
+  `409 WEBHOOK_SECRET_CONFLICT`, so no returned secret is silently lost.
+- **Disabling** (`enabled: false`) stops recording events for the webhook.
+  In the same transaction, it cancels the webhook's pending deliveries
+  (`status: "canceled"`, `lastError: "webhook disabled"`).
+- **Deleting** a webhook deletes its deliveries.
+- **`crmTestWebhook`** sends one signed `webhook.test` request with the
+  envelope `{ id, type: "webhook.test", version, createdAt, scopeId, data: {
+  webhookId } }`. Nothing is stored. It returns
+  `{ success, responseStatus, error, durationMs }`.
+- **`crmRetryWebhookDelivery`** re-queues a `failed`, `canceled` or
+  `succeeded` delivery: `pending`, `attempts: 0`, due now. A delivery that is
+  still pending answers `409 WEBHOOK_DELIVERY_PENDING`. It needs
+  `webhook:retry` on the delivery's webhook, and answers
+  `404 WEBHOOK_DELIVERY_NOT_FOUND` otherwise. If the webhook is disabled, the
+  next run cancels the delivery again.
+- **`crmDispatchWebhooks`** has no HTTP route (server-only metadata). It runs
+  across all scopes, or across `scopeId`. `limit` is 1–500 (default 50) and
+  `concurrency` is 1–50 (default 10).
+
+## Types
+
+`CrmWebhook`:
+
+```ts
+{
+  id, scopeId, url, description: string | null,
+  events: CrmWebhookEventSelector[], enabled: boolean,
+  createdByUserId: string | null,
+  secretRotatedAt: Date | null, previousSecretExpiresAt: Date | null,
+  createdAt, updatedAt
+}
+```
+
+`CrmWebhookDelivery`:
+
+```ts
+{
+  id, scopeId, webhookId, eventId, event,
+  status: "pending" | "succeeded" | "failed" | "canceled",
+  attempts, responseStatus: number | null, lastError: string | null,
+  nextAttemptAt: Date | null, deliveredAt: Date | null, createdAt, updatedAt
+}
+```
+
+## Error codes
+
+| Code                         | Status | When                                                        |
+| ---------------------------- | ------ | ----------------------------------------------------------- |
+| `WEBHOOK_NOT_FOUND`          | 404    | Missing, in another scope, or not readable                  |
+| `INVALID_WEBHOOK_URL`        | 400    | URL refused by the network policy                           |
+| `INVALID_WEBHOOK_EVENT`      | 400    | Subscribed event can never fire under this configuration    |
+| `WEBHOOK_LIMIT_REACHED`      | 400    | `maxWebhooksPerScope` reached                               |
+| `WEBHOOK_DELIVERY_NOT_FOUND` | 404    | Missing, in another scope, or the policy denies it          |
+| `WEBHOOK_DELIVERY_PENDING`   | 409    | Retrying a delivery that is still pending                   |
+| `WEBHOOK_SECRET_CONFLICT`    | 409    | Concurrent secret rotation                                  |
+| `WEBHOOK_OUTBOX_NOT_ATOMIC`  | 500    | `"transactional"` outbox on an adapter without transactions |

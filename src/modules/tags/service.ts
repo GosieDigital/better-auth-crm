@@ -12,7 +12,7 @@ import {
   findCrmScopedPage,
 } from "../../core/access";
 import { CRM_ERROR_CODES } from "../../core/errors";
-import { emitCrmAccessEvent } from "../../core/events";
+import { crmEventWriter } from "../../core/event-writer";
 import type { CrmPage } from "../../core/listing";
 import type { CrmModuleId } from "../../core/module";
 import { applyCrmDeleteActions } from "../../core/relationships";
@@ -156,11 +156,12 @@ export async function createTag(
 ): Promise<CrmTag> {
   await authorizeCrmAction(access, { action: "tag:create" });
   const slug = crmTagSlug(data.name);
+  const events = crmEventWriter(access);
   const tag = await guardDuplicate(
     () =>
-      access.adapter.transaction(async (trx) => {
+      events.transaction(async (trx) => {
         await assertSlugFree(trx, access, slug);
-        return trx.create<Record<string, unknown>, CrmTag>({
+        const tag = await trx.create<Record<string, unknown>, CrmTag>({
           model: CRM_MODELS.tag,
           data: {
             scopeId: access.scopeId,
@@ -170,13 +171,15 @@ export async function createTag(
             description: data.description ?? null,
           },
         });
+        await events.record(trx, "tag.created", { tag });
+        return tag;
       }),
     async () => {
       if (await slugTaken(access, slug)) throw duplicateTag();
       return undefined;
     },
   );
-  await emitCrmAccessEvent(access, "tag.created", { tag });
+  await events.emit();
   return tag;
 }
 
@@ -234,12 +237,14 @@ export async function updateTag(
   if (changes.length === 0) return current; // idempotent no-op
 
   const byId: Where[] = [{ field: "id", value: current.id }, ...crmScopeWhere(access)];
+  const events = crmEventWriter(access);
   const updated = await guardDuplicate(
     () =>
-      access.adapter.transaction(async (trx) => {
+      events.transaction(async (trx) => {
         if (update.slug !== undefined) await assertSlugFree(trx, access, slug, current.id);
         const tag = await trx.update<CrmTag>({ model: CRM_MODELS.tag, where: byId, update });
         if (!tag) throw APIError.from("NOT_FOUND", CRM_ERROR_CODES.TAG_NOT_FOUND);
+        await events.record(trx, "tag.updated", { tag, changes });
         return tag;
       }),
     async () => {
@@ -249,7 +254,7 @@ export async function updateTag(
       return undefined;
     },
   );
-  await emitCrmAccessEvent(access, "tag.updated", { tag: updated, changes });
+  await events.emit();
   return updated;
 }
 
@@ -263,7 +268,8 @@ export async function deleteTag(
   data: { tagId: string },
 ): Promise<{ success: true }> {
   const tag = await findCrmRecord(access, { type: "tag", id: data.tagId, action: "tag:delete" });
-  await access.adapter.transaction(async (trx: DBTransactionAdapter) => {
+  const events = crmEventWriter(access);
+  await events.transaction(async (trx: DBTransactionAdapter) => {
     await applyCrmDeleteActions(trx, access.options, {
       model: CRM_MODELS.tag,
       id: tag.id,
@@ -273,11 +279,9 @@ export async function deleteTag(
       model: CRM_MODELS.tag,
       where: [{ field: "id", value: tag.id }, ...crmScopeWhere(access)],
     });
+    await events.record(trx, "tag.deleted", { tagId: tag.id, scopeId: tag.scopeId });
   });
-  await emitCrmAccessEvent(access, "tag.deleted", {
-    tagId: tag.id,
-    scopeId: tag.scopeId,
-  });
+  await events.emit();
   return { success: true };
 }
 
@@ -312,9 +316,10 @@ export async function assignTag(
   const tag = await loadAssignment(access, data);
   const target = TARGETS[data.entityType];
   const where = assignmentWhere(data.entityType, tag.id, data.entityId);
+  const events = crmEventWriter(access);
   const result = await guardDuplicate(
     () =>
-      access.adapter.transaction(async (trx) => {
+      events.transaction(async (trx) => {
         await assertCrmRecordInScope(trx, access, { type: "tag", id: tag.id });
         await assertCrmRecordInScope(trx, access, { type: data.entityType, id: data.entityId });
         const existing = await trx.findOne<JoinRow>({ model: target.model, where });
@@ -322,6 +327,11 @@ export async function assignTag(
         const row = await trx.create<Record<string, unknown>, JoinRow>({
           model: target.model,
           data: { [target.field]: data.entityId, tagId: tag.id },
+        });
+        await events.record(trx, "tag.assigned", {
+          tag,
+          entityType: data.entityType,
+          entityId: data.entityId,
         });
         return { row, created: true };
       }),
@@ -338,13 +348,7 @@ export async function assignTag(
       return undefined;
     },
   );
-  if (result.created) {
-    await emitCrmAccessEvent(access, "tag.assigned", {
-      tag,
-      entityType: data.entityType,
-      entityId: data.entityId,
-    });
-  }
+  await events.emit();
   return toAssignment(data.entityType, result.row);
 }
 
@@ -359,19 +363,18 @@ export async function unassignTag(
   const tag = await loadAssignment(access, data);
   const target = TARGETS[data.entityType];
   const where = assignmentWhere(data.entityType, tag.id, data.entityId);
-  const removed = await access.adapter.transaction(async (trx) => {
+  const events = crmEventWriter(access);
+  await events.transaction(async (trx) => {
     const existing = await trx.findOne<{ id: string }>({ model: target.model, where });
-    if (!existing) return false;
+    if (!existing) return;
     await trx.deleteMany({ model: target.model, where });
-    return true;
-  });
-  if (removed) {
-    await emitCrmAccessEvent(access, "tag.unassigned", {
+    await events.record(trx, "tag.unassigned", {
       tag,
       entityType: data.entityType,
       entityId: data.entityId,
     });
-  }
+  });
+  await events.emit();
   return { success: true };
 }
 

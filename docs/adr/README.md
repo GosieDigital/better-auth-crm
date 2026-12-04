@@ -40,6 +40,7 @@ the old one.
 | [0031](0031-0-1-0-release-baseline.md)                         | 0.1.0 release baseline: stable names, 0.x versioning, peer range             | Accepted                                                                                         |
 | [0032](0032-release-automation-and-trusted-publishing.md)      | Release automation v2, release verification, npm trusted publishing          | Accepted                                                                                         |
 | [0033](0033-custom-attributes-query-model-and-segments.md)     | Custom attributes, query model and segments (designed together)              | Accepted                                                                                         |
+| [0034](0034-webhooks-transactional-outbox.md)                  | Webhooks through a transactional outbox                                      | Accepted                                                                                         |
 
 **Terminology:** ADRs before 0020 call the CRM business entity "account"; it
 is named **company** since [ADR 0020](0020-companies-api-and-contact-company-relationship.md).

@@ -10,6 +10,11 @@ export { CRM_BASE_PATH, CRM_PLUGIN_ID } from "./core/constants";
 export type { CrmErrorCode, CrmRawError } from "./core/errors";
 export { CRM_ERROR_CODES, CrmConfigurationError } from "./core/errors";
 export {
+  CRM_EVENT_VERSION,
+  CrmEventSerializationError,
+  serializeCrmEventPayload,
+} from "./core/events";
+export {
   checkTransition,
   compareStages,
   getAllowedTransitions,
@@ -37,6 +42,17 @@ export { CRM_SEGMENT_ENTITIES } from "./modules/segments/types";
 export { CRM_SEGMENT_LIMITS } from "./modules/segments/validation";
 export { CRM_TAGGABLE_TYPES } from "./modules/tags/types";
 export { crmTagSlug, normalizeCrmTagName } from "./modules/tags/validation";
+export {
+  CRM_WEBHOOK_HEADERS,
+  CRM_WEBHOOK_TEST_EVENT,
+  crmWebhookRetryDelay,
+} from "./modules/webhooks/delivery";
+export { isBlockedIpAddress } from "./modules/webhooks/network";
+export { CRM_WEBHOOK_DEFAULTS } from "./modules/webhooks/options";
+export { signCrmWebhookPayload, verifyCrmWebhookSignature } from "./modules/webhooks/signing";
+export { crmFetchWebhookTransport, crmNodeWebhookTransport } from "./modules/webhooks/transport";
+export { CRM_WEBHOOK_DELIVERY_STATUSES } from "./modules/webhooks/types";
+export { CRM_WEBHOOK_LIMITS } from "./modules/webhooks/validation";
 export { crmAccessControl, crmStatements } from "./permissions/statements";
 export { crm } from "./plugin";
 export type * from "./types";

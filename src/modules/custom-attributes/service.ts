@@ -9,7 +9,7 @@ import {
   findCrmScopedPage,
 } from "../../core/access";
 import { CRM_ERROR_CODES } from "../../core/errors";
-import { emitCrmAccessEvent } from "../../core/events";
+import { crmEventWriter } from "../../core/event-writer";
 import type { CrmPage } from "../../core/listing";
 import type { CrmModuleId } from "../../core/module";
 import type { ResolvedCrmOptions } from "../../core/options";
@@ -113,9 +113,10 @@ export async function createAttribute(
     ...crmScopeWhere(access),
   ];
   const duplicate = () => APIError.from("CONFLICT", CRM_ERROR_CODES.DUPLICATE_ATTRIBUTE);
+  const events = crmEventWriter(access);
   let attribute: CrmAttributeDefinition;
   try {
-    attribute = await access.adapter.transaction(async (trx) => {
+    attribute = await events.transaction(async (trx) => {
       if (await trx.findOne({ model: CRM_MODELS.attributeDefinition, where: byKey })) {
         throw duplicate();
       }
@@ -126,7 +127,7 @@ export async function createAttribute(
       if (count >= CRM_ATTRIBUTE_LIMITS.maxDefinitions) {
         throw APIError.from("BAD_REQUEST", CRM_ERROR_CODES.ATTRIBUTE_LIMIT_REACHED);
       }
-      return trx.create<Record<string, unknown>, CrmAttributeDefinition>({
+      const row = await trx.create<Record<string, unknown>, CrmAttributeDefinition>({
         model: CRM_MODELS.attributeDefinition,
         data: {
           scopeId: access.scopeId,
@@ -137,6 +138,9 @@ export async function createAttribute(
           options: data.options ?? null,
         },
       });
+      const attribute = normalizeDefinition(row);
+      await events.record(trx, "attribute.created", { attribute });
+      return attribute;
     });
   } catch (error) {
     // A concurrent create of the same key lost to the unique index (≥ 1.7).
@@ -149,8 +153,7 @@ export async function createAttribute(
     }
     throw error;
   }
-  attribute = normalizeDefinition(attribute);
-  await emitCrmAccessEvent(access, "attribute.created", { attribute });
+  await events.emit();
   return attribute;
 }
 
@@ -232,7 +235,8 @@ export async function updateAttribute(
   if (changes.length === 0) return current;
 
   const byId: Where[] = [{ field: "id", value: current.id }, ...crmScopeWhere(access)];
-  const updated = await access.adapter.transaction(async (trx) => {
+  const events = crmEventWriter(access);
+  const updated = await events.transaction(async (trx) => {
     if (removed.length > 0) {
       const inUse = await trx.findOne({
         model: CRM_MODELS.attributeValue,
@@ -250,9 +254,11 @@ export async function updateAttribute(
       update,
     });
     if (!row) throw APIError.from("NOT_FOUND", CRM_ERROR_CODES.ATTRIBUTE_NOT_FOUND);
-    return normalizeDefinition(row);
+    const attribute = normalizeDefinition(row);
+    await events.record(trx, "attribute.updated", { attribute, changes });
+    return attribute;
   });
-  await emitCrmAccessEvent(access, "attribute.updated", { attribute: updated, changes });
+  await events.emit();
   return updated;
 }
 
@@ -270,7 +276,8 @@ export async function deleteAttribute(
     id: data.attributeId,
     action: "attribute:delete",
   });
-  await access.adapter.transaction(async (trx: DBTransactionAdapter) => {
+  const events = crmEventWriter(access);
+  await events.transaction(async (trx: DBTransactionAdapter) => {
     await applyCrmDeleteActions(trx, access.options, {
       model: CRM_MODELS.attributeDefinition,
       id: attribute.id,
@@ -280,11 +287,12 @@ export async function deleteAttribute(
       model: CRM_MODELS.attributeDefinition,
       where: [{ field: "id", value: attribute.id }, ...crmScopeWhere(access)],
     });
+    await events.record(trx, "attribute.deleted", {
+      attributeId: attribute.id,
+      scopeId: attribute.scopeId,
+    });
   });
-  await emitCrmAccessEvent(access, "attribute.deleted", {
-    attributeId: attribute.id,
-    scopeId: attribute.scopeId,
-  });
+  await events.emit();
   return { success: true };
 }
 

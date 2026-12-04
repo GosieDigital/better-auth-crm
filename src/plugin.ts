@@ -40,6 +40,8 @@ import type { CrmNote } from "./modules/notes/types";
 import { type CrmSegmentEndpoints, createSegmentEndpoints } from "./modules/segments/endpoints";
 import type { CrmSegment } from "./modules/segments/types";
 import { type CrmTagEndpoints, createTagEndpoints } from "./modules/tags/endpoints";
+import { type CrmWebhookEndpoints, createWebhookEndpoints } from "./modules/webhooks/endpoints";
+import type { CrmWebhook, CrmWebhookDelivery, CrmWebhookOptions } from "./modules/webhooks/types";
 
 /**
  * Endpoints present for a given configuration. Contact endpoints exist unless
@@ -51,7 +53,8 @@ import { type CrmTagEndpoints, createTagEndpoints } from "./modules/tags/endpoin
  * read (`crmListContactDeals`) needs both: contacts and a pipeline. Activity, tag and
  * note endpoints exist when their module is enabled with a literal `true`
  * (`A = true`, `T = true`, `N = true`), and so do custom attribute
- * definition endpoints (`CA = true`) and segment endpoints (`S = true`).
+ * definition endpoints (`CA = true`), segment endpoints (`S = true`) and
+ * webhook endpoints (`W = true`).
  */
 export type CrmEndpoints<
   M,
@@ -62,6 +65,7 @@ export type CrmEndpoints<
   N extends boolean = false,
   CA extends boolean = false,
   S extends boolean = false,
+  W extends boolean = false,
 > = (C extends false ? EmptyObject : CrmContactEndpoints<M>) &
   (Co extends true ? CrmCompanyEndpoints<M> : EmptyObject) &
   ([PipelineOf<M>] extends [never] ? EmptyObject : CrmDealEndpoints<M>) &
@@ -74,7 +78,8 @@ export type CrmEndpoints<
   (T extends true ? CrmTagEndpoints : EmptyObject) &
   (N extends true ? CrmNoteEndpoints : EmptyObject) &
   (CA extends true ? CrmAttributeEndpoints : EmptyObject) &
-  (S extends true ? CrmSegmentEndpoints : EmptyObject);
+  (S extends true ? CrmSegmentEndpoints : EmptyObject) &
+  (W extends true ? CrmWebhookEndpoints : EmptyObject);
 
 /**
  * The endpoint presence encoded by a toggle's inferred type `V`: `true` or
@@ -86,6 +91,21 @@ export type CrmToggle<V, Default extends boolean> = [V] extends [true]
   : [V] extends [false]
     ? false
     : Default;
+
+/**
+ * Endpoint presence of the `webhooks` option: `true` for a literal `true`
+ * or an options object, `false` otherwise (absent, `false`, or a
+ * non-literal `boolean`).
+ */
+export type CrmWebhooksToggle<V> = [V] extends [true]
+  ? true
+  : [V] extends [false]
+    ? false
+    : [V] extends [boolean]
+      ? false
+      : [V] extends [CrmWebhookOptions]
+        ? true
+        : false;
 
 /** Options without lifecycle models: selects the non-generic `crm()` overload. */
 export type CrmOptionsWithoutModels = Omit<CrmOptions<EmptyObject>, "lifecycle"> & {
@@ -111,12 +131,13 @@ export interface CrmPlugin<
   N extends boolean = false,
   CA extends boolean = false,
   S extends boolean = false,
+  W extends boolean = false,
 > {
   id: typeof CRM_PLUGIN_ID;
   version: string;
   init: NonNullable<BetterAuthPlugin["init"]>;
   schema: CrmSchema;
-  endpoints: CrmEndpoints<KnownModels<M>, C, Co, A, T, N, CA, S>;
+  endpoints: CrmEndpoints<KnownModels<M>, C, Co, A, T, N, CA, S, W>;
   $ERROR_CODES: typeof CRM_ERROR_CODES;
   options: CrmOptions<KnownModels<M>> | undefined;
   $Infer: {
@@ -127,6 +148,8 @@ export interface CrmPlugin<
     CrmNote: CrmNote;
     CrmAttributeDefinition: CrmAttributeDefinition;
     CrmSegment: CrmSegment;
+    CrmWebhook: CrmWebhook;
+    CrmWebhookDelivery: CrmWebhookDelivery;
     CrmLifecycleStages: StagesByModel<KnownModels<M>>;
   };
 }
@@ -153,6 +176,7 @@ function createCrmPlugin(options: CrmOptions | undefined): CrmPlugin<LifecycleMo
     ...(resolved.modules.notes ? createNoteEndpoints(resolved) : {}),
     ...(resolved.modules.customAttributes ? createAttributeEndpoints(resolved) : {}),
     ...(resolved.modules.segments ? createSegmentEndpoints(resolved) : {}),
+    ...(resolved.modules.webhooks ? createWebhookEndpoints(resolved) : {}),
   } as CrmEndpoints<KnownModels<LifecycleModelsInput>>;
   // Any declared reference to a Better Auth user (owners, linked users,
   // actors, authors) must be cleared when that user is deleted.
@@ -171,6 +195,20 @@ function createCrmPlugin(options: CrmOptions | undefined): CrmPlugin<LifecycleMo
         }
       }
       const { adapter } = ctx;
+      if (resolved.webhooks?.outbox === "transactional") {
+        // Better Auth runs the callback with the adapter itself when the
+        // adapter has no transactions (`createAsIsTransaction`): events
+        // could then not be written atomically with their change.
+        const atomic = await adapter.transaction(async (trx) => (trx as unknown) !== adapter);
+        if (!atomic) {
+          throw new CrmConfigurationError(
+            "crm(): webhooks need a database adapter that runs transactions, so that every CRM change and its " +
+              "webhook event are stored atomically, and this adapter runs none. Enable the adapter's transactions " +
+              '(e.g. `transaction: true` for Kysely, Drizzle or Prisma adapters), or set webhooks.outbox to "best-effort" ' +
+              "to accept that a crash between a change and its event can lose the event (docs/architecture/webhooks.md).",
+          );
+        }
+      }
       const result = referencesUsers
         ? {
             options: {
@@ -237,6 +275,7 @@ export function crm<
   const N extends boolean = false,
   const CA extends boolean = false,
   const S extends boolean = false,
+  const W extends boolean | CrmWebhookOptions = false,
 >(
   options?: CrmOptionsWithoutModels & {
     contacts?: C;
@@ -246,6 +285,7 @@ export function crm<
     notes?: N;
     customAttributes?: CA;
     segments?: S;
+    webhooks?: W;
   },
 ): CrmPlugin<
   EmptyObject,
@@ -255,7 +295,8 @@ export function crm<
   CrmToggle<T, false>,
   CrmToggle<N, false>,
   CrmToggle<CA, false>,
-  CrmToggle<S, false>
+  CrmToggle<S, false>,
+  CrmWebhooksToggle<W>
 >;
 export function crm<
   const M extends LifecycleModelsInput,
@@ -266,6 +307,7 @@ export function crm<
   const N extends boolean = false,
   const CA extends boolean = false,
   const S extends boolean = false,
+  const W extends boolean | CrmWebhookOptions = false,
 >(
   options: CrmOptions<M> & {
     contacts?: C;
@@ -275,6 +317,7 @@ export function crm<
     notes?: N;
     customAttributes?: CA;
     segments?: S;
+    webhooks?: W;
   },
 ): CrmPlugin<
   M,
@@ -284,10 +327,21 @@ export function crm<
   CrmToggle<T, false>,
   CrmToggle<N, false>,
   CrmToggle<CA, false>,
-  CrmToggle<S, false>
+  CrmToggle<S, false>,
+  CrmWebhooksToggle<W>
 >;
 export function crm(
   options?: CrmOptions,
-): CrmPlugin<LifecycleModelsInput, boolean, boolean, boolean, boolean, boolean, boolean, boolean> {
+): CrmPlugin<
+  LifecycleModelsInput,
+  boolean,
+  boolean,
+  boolean,
+  boolean,
+  boolean,
+  boolean,
+  boolean,
+  boolean
+> {
   return createCrmPlugin(options);
 }

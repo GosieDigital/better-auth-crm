@@ -13,7 +13,8 @@ import {
 import { CRM_ACTIVITY_TYPES, recordActivity } from "../../core/activity-log";
 import { updateCrmRecordIf } from "../../core/compare-and-set";
 import { CRM_ERROR_CODES } from "../../core/errors";
-import { type CrmEventMap, emitCrmAccessEvent } from "../../core/events";
+import { type CrmEventWriter, crmEventWriter } from "../../core/event-writer";
+import type { CrmEventMap } from "../../core/events";
 import type { ResolvedLifecycleModel } from "../../core/lifecycle/configuration";
 import { checkTransition } from "../../core/lifecycle/transitions";
 import type { CrmPage } from "../../core/listing";
@@ -96,13 +97,14 @@ function lifecycleOf(access: CrmAccess): ResolvedLifecycleModel | undefined {
   return access.options.lifecycle.models.company;
 }
 
-async function emitStageChanged(
-  access: CrmAccess,
+async function recordStageChanged(
+  events: CrmEventWriter,
+  trx: DBTransactionAdapter,
   company: StoredCompany,
   from: string | null,
 ): Promise<void> {
   if (company.lifecycleStage === undefined) return;
-  await emitCrmAccessEvent(access, "lifecycle.stageChanged", {
+  await events.record(trx, "lifecycle.stageChanged", {
     model: "company",
     entity: "company",
     recordId: company.id,
@@ -135,7 +137,8 @@ export async function createCompany(
   const stage = lifecycle ? (data.lifecycleStage ?? lifecycle.defaultStage) : undefined;
   const { lifecycleStage: _ignored, attributes: _attributes, ...fields } = data;
 
-  const company = await access.adapter.transaction(async (trx) => {
+  const events = crmEventWriter(access);
+  const company = await events.transaction(async (trx) => {
     // Re-check the owner inside the write (concurrent user deletion).
     if (data.ownerUserId !== undefined)
       await assertCrmScopeUser(access, { userId: data.ownerUserId, reference: "owner" }, trx);
@@ -156,13 +159,12 @@ export async function createCompany(
     });
     // After the row: its creation is what serializes attribute writes.
     await writeAttributes(trx, access, created.id, attributes);
-    return attachRecordAttributes(access, "company", created, trx);
+    const company = await attachRecordAttributes(access, "company", created, trx);
+    await events.record(trx, "company.created", { company: asEventCompany(company) });
+    await recordStageChanged(events, trx, company, null);
+    return company;
   });
-
-  await emitCrmAccessEvent(access, "company.created", {
-    company: asEventCompany(company),
-  });
-  await emitStageChanged(access, company, null);
+  await events.emit();
   return company;
 }
 
@@ -269,7 +271,8 @@ export async function updateCompany(
   if (Object.keys(update).length === 0) update.updatedAt = new Date(); // row lock
 
   const actorUserId = actorOf(access);
-  const updated = await access.adapter
+  const events = crmEventWriter(access);
+  const updated = await events
     .transaction(async (trx) => {
       // Re-check a new owner inside the write (concurrent user deletion).
       if (ownerChanged && data.ownerUserId) {
@@ -308,18 +311,16 @@ export async function updateCompany(
         });
       }
       await writeAttributes(trx, access, company.id, attributeWrite);
-      return attachRecordAttributes(access, "company", company, trx);
+      const updated = await attachRecordAttributes(access, "company", company, trx);
+      await events.record(trx, "company.updated", { company: asEventCompany(updated), changes });
+      if (stageChanged) await recordStageChanged(events, trx, updated, from);
+      return updated;
     })
     .catch((error: unknown) => {
       if (attributeWrite && isWriteConflict(error)) throw attributeConflict();
       throw error;
     });
-
-  await emitCrmAccessEvent(access, "company.updated", {
-    company: asEventCompany(updated),
-    changes,
-  });
-  if (stageChanged) await emitStageChanged(access, updated, from);
+  await events.emit();
   return updated;
 }
 
@@ -345,7 +346,8 @@ export async function deleteCompany(
     id: data.companyId,
     action: "company:delete",
   });
-  await access.adapter.transaction(async (trx: DBTransactionAdapter) => {
+  const events = crmEventWriter(access);
+  await events.transaction(async (trx: DBTransactionAdapter) => {
     await applyCrmDeleteActions(trx, access.options, {
       model: CRM_MODELS.company,
       id: company.id,
@@ -355,11 +357,12 @@ export async function deleteCompany(
       model: CRM_MODELS.company,
       where: [{ field: "id", value: company.id }, ...crmScopeWhere(access)],
     });
+    await events.record(trx, "company.deleted", {
+      companyId: company.id,
+      scopeId: company.scopeId,
+    });
   });
-  await emitCrmAccessEvent(access, "company.deleted", {
-    companyId: company.id,
-    scopeId: company.scopeId,
-  });
+  await events.emit();
   return { success: true };
 }
 

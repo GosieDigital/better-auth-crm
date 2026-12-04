@@ -288,6 +288,11 @@ rules. The plugin performs no automatic migration or cleanup.
   Better Auth's `member` row. The result equals a removal immediately after
   the write, an accepted stale-reference condition (ADR 0026).
 - Moving data between scopes is not supported by the API.
+- Webhooks are configured per scope. An event is recorded with the scope of
+  the change and is delivered only to that scope's webhooks. This is checked
+  when the event is recorded, at fan-out and on every delivery. A dispatcher
+  run covers all scopes unless it is given `scopeId`
+  ([webhooks.md](webhooks.md#authorization-and-scope-isolation)).
 
 ## Tests
 

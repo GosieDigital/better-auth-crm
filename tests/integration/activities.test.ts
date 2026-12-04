@@ -192,7 +192,10 @@ describe.each(KINDS)("activities API on %s", (kind) => {
         dealId: deal.id,
       });
       expect(new Date(call.occurredAt).getTime()).toBe(occurredAt.getTime());
-      expect(events["activity.created"]).toHaveBeenCalledWith({ activity: call });
+      expect(events["activity.created"]).toHaveBeenCalledWith(
+        { activity: call },
+        expect.objectContaining({ event: "activity.created" }),
+      );
 
       await expect(
         api.crmGetActivity({ query: { activityId: call.id }, headers }),
@@ -205,10 +208,13 @@ describe.each(KINDS)("activities API on %s", (kind) => {
         headers,
       });
       expect(updated).toMatchObject({ title: "Discovery call (done)", description: null });
-      expect(events["activity.updated"]).toHaveBeenCalledWith({
-        activity: updated,
-        changes: ["title", "description"],
-      });
+      expect(events["activity.updated"]).toHaveBeenCalledWith(
+        {
+          activity: updated,
+          changes: ["title", "description"],
+        },
+        expect.objectContaining({ event: "activity.updated" }),
+      );
       // No change → no write, no event.
       await api.crmUpdateActivity({ body: { activityId: call.id, title: updated.title }, headers });
       expect(events["activity.updated"]).toHaveBeenCalledTimes(1);
@@ -216,10 +222,13 @@ describe.each(KINDS)("activities API on %s", (kind) => {
       await expect(
         api.crmDeleteActivity({ body: { activityId: call.id }, headers }),
       ).resolves.toEqual({ success: true });
-      expect(events["activity.deleted"]).toHaveBeenCalledWith({
-        activityId: call.id,
-        scopeId: "a",
-      });
+      expect(events["activity.deleted"]).toHaveBeenCalledWith(
+        {
+          activityId: call.id,
+          scopeId: "a",
+        },
+        expect.objectContaining({ event: "activity.deleted" }),
+      );
       await expect(stored(call.id)).resolves.toBeNull();
       await expect(
         rejection(api.crmGetActivity({ query: { activityId: call.id }, headers })),
@@ -549,10 +558,13 @@ describe.each(KINDS)("activities API on %s", (kind) => {
         companyId: null,
         dealId: first.deal.id,
       });
-      expect(events["activity.updated"]).toHaveBeenLastCalledWith({
-        activity: moved,
-        changes: ["contactId", "companyId"],
-      });
+      expect(events["activity.updated"]).toHaveBeenLastCalledWith(
+        {
+          activity: moved,
+          changes: ["contactId", "companyId"],
+        },
+        expect.objectContaining({ event: "activity.updated" }),
+      );
       await expect(stored(activity.id)).resolves.toMatchObject({ companyId: null });
     });
 

@@ -16,7 +16,7 @@ import {
 } from "../../core/access";
 import { CRM_ACTIVITY_TYPES, recordActivity } from "../../core/activity-log";
 import { CRM_ERROR_CODES } from "../../core/errors";
-import { emitCrmAccessEvent } from "../../core/events";
+import { type CrmEventWriter, crmEventWriter } from "../../core/event-writer";
 import { getStage, type ResolvedLifecycleModel } from "../../core/lifecycle/configuration";
 import { checkTransition } from "../../core/lifecycle/transitions";
 import type { CrmPage } from "../../core/listing";
@@ -127,22 +127,23 @@ function sameValue(stored: unknown, input: unknown): boolean {
   return (stored ?? null) === (input ?? null);
 }
 
-async function emitDealEvents(
-  access: CrmAccess,
+async function recordDealEvents(
+  events: CrmEventWriter,
+  trx: DBTransactionAdapter,
   deal: CrmDeal,
   from: string | null,
   created: boolean,
 ): Promise<void> {
-  if (created) await emitCrmAccessEvent(access, "deal.created", { deal });
-  await emitCrmAccessEvent(access, "lifecycle.stageChanged", {
+  if (created) await events.record(trx, "deal.created", { deal });
+  await events.record(trx, "lifecycle.stageChanged", {
     model: deal.pipeline,
     entity: "deal",
     recordId: deal.id,
     from,
     to: deal.stage,
   });
-  if (deal.status === "won") await emitCrmAccessEvent(access, "deal.won", { deal });
-  if (deal.status === "lost") await emitCrmAccessEvent(access, "deal.lost", { deal });
+  if (deal.status === "won") await events.record(trx, "deal.won", { deal });
+  if (deal.status === "lost") await events.record(trx, "deal.lost", { deal });
 }
 
 /**
@@ -176,7 +177,8 @@ export async function createDeal(access: CrmAccess, data: CreateDealData): Promi
   const attributes = await prepareAttributeWrite(access, "deal", data.attributes);
   const { attributes: _attributes, ...fields } = data;
 
-  const deal = await access.adapter.transaction(async (trx) => {
+  const events = crmEventWriter(access);
+  const deal = await events.transaction(async (trx) => {
     // Re-check references inside the write (concurrent deletes).
     if (data.ownerUserId !== undefined)
       await assertCrmScopeUser(access, { userId: data.ownerUserId, reference: "owner" }, trx);
@@ -203,10 +205,11 @@ export async function createDeal(access: CrmAccess, data: CreateDealData): Promi
     });
     // After the row: its creation is what serializes attribute writes.
     await writeAttributes(trx, access, created.id, attributes);
-    return attachRecordAttributes(access, "deal", created, trx);
+    const deal = await attachRecordAttributes(access, "deal", created, trx);
+    await recordDealEvents(events, trx, deal, null, true);
+    return deal;
   });
-
-  await emitDealEvents(access, deal, null, true);
+  await events.emit();
   return deal;
 }
 
@@ -308,7 +311,8 @@ export async function updateDeal(access: CrmAccess, data: UpdateDealData): Promi
   if (Object.keys(update).length === 0) update.updatedAt = new Date(); // row lock
 
   const actorUserId = actorOf(access);
-  const updated = await access.adapter
+  const events = crmEventWriter(access);
+  const updated = await events
     .transaction(async (trx) => {
       // Re-check newly referenced records inside the write (concurrent deletes).
       if (ownerChanged && data.ownerUserId) {
@@ -344,14 +348,15 @@ export async function updateDeal(access: CrmAccess, data: UpdateDealData): Promi
         });
       }
       await writeAttributes(trx, access, deal.id, attributeWrite);
-      return attachRecordAttributes(access, "deal", deal, trx);
+      const updated = await attachRecordAttributes(access, "deal", deal, trx);
+      await events.record(trx, "deal.updated", { deal: updated, changes });
+      return updated;
     })
     .catch((error: unknown) => {
       if (attributeWrite && isWriteConflict(error)) throw attributeConflict();
       throw error;
     });
-
-  await emitCrmAccessEvent(access, "deal.updated", { deal: updated, changes });
+  await events.emit();
   return updated;
 }
 
@@ -378,7 +383,8 @@ export async function moveDealStage(access: CrmAccess, data: MoveDealStageData):
   const status = statusOf(model, data.stage);
   const from = current.stage;
   const byId: Where[] = [{ field: "id", value: current.id }, ...crmScopeWhere(access)];
-  const updated = await access.adapter.transaction(async (trx) => {
+  const events = crmEventWriter(access);
+  const updated = await events.transaction(async (trx) => {
     // Compare-and-set: the transition was validated against `from`, so the
     // write applies only while the deal is still in `from` (and its
     // pipeline). One conditional UPDATE is atomic, so of two concurrent moves
@@ -431,10 +437,11 @@ export async function moveDealStage(access: CrmAccess, data: MoveDealStageData):
         actorUserId: actorOf(access),
       });
     }
-    return attachRecordAttributes(access, "deal", deal, trx);
+    const updated = await attachRecordAttributes(access, "deal", deal, trx);
+    await recordDealEvents(events, trx, updated, from, false);
+    return updated;
   });
-
-  await emitDealEvents(access, updated, from, false);
+  await events.emit();
   return updated;
 }
 
@@ -454,7 +461,8 @@ export async function deleteDeal(
     id: data.dealId,
     action: "deal:delete",
   });
-  await access.adapter.transaction(async (trx: DBTransactionAdapter) => {
+  const events = crmEventWriter(access);
+  await events.transaction(async (trx: DBTransactionAdapter) => {
     await applyCrmDeleteActions(trx, access.options, {
       model: CRM_MODELS.deal,
       id: deal.id,
@@ -464,11 +472,9 @@ export async function deleteDeal(
       model: CRM_MODELS.deal,
       where: [{ field: "id", value: deal.id }, ...crmScopeWhere(access)],
     });
+    await events.record(trx, "deal.deleted", { dealId: deal.id, scopeId: deal.scopeId });
   });
-  await emitCrmAccessEvent(access, "deal.deleted", {
-    dealId: deal.id,
-    scopeId: deal.scopeId,
-  });
+  await events.emit();
   return { success: true };
 }
 
@@ -500,7 +506,8 @@ export async function linkDealContact(
   requireContactsModule(access);
   await assertCrmReference(access, { type: "contact", id: data.contactId, action: "contact:read" });
 
-  const link = await access.adapter.transaction(async (trx) => {
+  const events = crmEventWriter(access);
+  const link = await events.transaction(async (trx) => {
     // Both ends are re-checked inside the write: a deal (or contact) deleted
     // before this point is rejected and nothing is written. These are plain
     // reads, not locks; a delete committing between here and the insert can
@@ -534,12 +541,10 @@ export async function linkDealContact(
       properties: { contactId: data.contactId },
       actorUserId: actorOf(access),
     });
+    await events.record(trx, "deal.contactLinked", { dealId: deal.id, contactId: data.contactId });
     return created;
   });
-  await emitCrmAccessEvent(access, "deal.contactLinked", {
-    dealId: deal.id,
-    contactId: data.contactId,
-  });
+  await events.emit();
   return link;
 }
 
@@ -562,9 +567,10 @@ export async function unlinkDealContact(
     { field: "dealId", value: deal.id },
     { field: "contactId", value: data.contactId },
   ];
-  const removed = await access.adapter.transaction(async (trx) => {
+  const events = crmEventWriter(access);
+  await events.transaction(async (trx) => {
     const existing = await trx.findOne<{ id: string }>({ model: CRM_MODELS.dealContact, where });
-    if (!existing) return false;
+    if (!existing) return;
     await trx.deleteMany({ model: CRM_MODELS.dealContact, where });
     await recordActivity(trx, access.options, {
       scopeId: access.scopeId,
@@ -573,14 +579,12 @@ export async function unlinkDealContact(
       properties: { contactId: data.contactId },
       actorUserId: actorOf(access),
     });
-    return true;
-  });
-  if (removed) {
-    await emitCrmAccessEvent(access, "deal.contactUnlinked", {
+    await events.record(trx, "deal.contactUnlinked", {
       dealId: deal.id,
       contactId: data.contactId,
     });
-  }
+  });
+  await events.emit();
   return { success: true };
 }
 

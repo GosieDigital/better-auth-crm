@@ -16,7 +16,8 @@ import {
 import { CRM_ACTIVITY_TYPES, recordActivity } from "../../core/activity-log";
 import { updateCrmRecordIf } from "../../core/compare-and-set";
 import { CRM_ERROR_CODES } from "../../core/errors";
-import { type CrmEventMap, emitCrmAccessEvent } from "../../core/events";
+import { type CrmEventWriter, crmEventWriter } from "../../core/event-writer";
+import type { CrmEventMap } from "../../core/events";
 import type { ResolvedLifecycleModel } from "../../core/lifecycle/configuration";
 import { checkTransition } from "../../core/lifecycle/transitions";
 import type { CrmPage } from "../../core/listing";
@@ -194,13 +195,14 @@ function assertIdentifiable(contact: Parameters<typeof hasContactIdentifier>[0])
   }
 }
 
-async function emitStageChanged(
-  access: CrmAccess,
+async function recordStageChanged(
+  events: CrmEventWriter,
+  trx: DBTransactionAdapter,
   contact: StoredContact,
   from: string | null,
 ): Promise<void> {
   if (contact.lifecycleStage === undefined) return;
-  await emitCrmAccessEvent(access, "lifecycle.stageChanged", {
+  await events.record(trx, "lifecycle.stageChanged", {
     model: "contact",
     entity: "contact",
     recordId: contact.id,
@@ -267,7 +269,8 @@ export async function createContact(
   const stage = lifecycle ? (data.lifecycleStage ?? lifecycle.defaultStage) : undefined;
   const { lifecycleStage: _ignored, attributes: _attributes, ...fields } = data;
 
-  const contact = await access.adapter.transaction(async (trx) => {
+  const events = crmEventWriter(access);
+  const contact = await events.transaction(async (trx) => {
     // Re-check every referenced record inside the write (concurrent deletes).
     for (const user of users) await assertCrmScopeUser(access, user, trx);
     if (data.linkedUserId !== undefined) await assertUserNotLinked(access, data.linkedUserId, trx);
@@ -304,7 +307,16 @@ export async function createContact(
     }
     // After the row: its creation is what serializes attribute writes.
     await writeAttributes(trx, access, created.id, attributes);
-    return attachRecordAttributes(access, "contact", created, trx);
+    const contact = await attachRecordAttributes(access, "contact", created, trx);
+    await events.record(trx, "contact.created", { contact: asEventContact(contact) });
+    if (contact.linkedUserId) {
+      await events.record(trx, "contact.linked", {
+        contact: asEventContact(contact),
+        userId: contact.linkedUserId,
+      });
+    }
+    await recordStageChanged(events, trx, contact, null);
+    return contact;
   });
 
   if (
@@ -313,8 +325,10 @@ export async function createContact(
   ) {
     // A concurrent request linked the same user (P-15): undo this create
     // entirely, so the failed request leaves nothing behind. No event was
-    // emitted and the id was never returned.
+    // emitted (its outbox rows go with the contact) and the id was never
+    // returned.
     await access.adapter.transaction(async (trx: DBTransactionAdapter) => {
+      await events.discard(trx);
       await applyCrmDeleteActions(trx, access.options, {
         model: CRM_MODELS.contact,
         id: contact.id,
@@ -328,16 +342,7 @@ export async function createContact(
     throw userAlreadyLinked();
   }
 
-  await emitCrmAccessEvent(access, "contact.created", {
-    contact: asEventContact(contact),
-  });
-  if (contact.linkedUserId) {
-    await emitCrmAccessEvent(access, "contact.linked", {
-      contact: asEventContact(contact),
-      userId: contact.linkedUserId,
-    });
-  }
-  await emitStageChanged(access, contact, null);
+  await events.emit();
   return contact;
 }
 
@@ -489,7 +494,8 @@ export async function updateContact(
   if (Object.keys(update).length === 0) update.updatedAt = new Date();
 
   const actorUserId = actorOf(access);
-  const updated = await access.adapter
+  const events = crmEventWriter(access);
+  const updated = await events
     .transaction(async (trx) => {
       // Re-check every newly referenced record inside the write (concurrent deletes).
       if (ownerChanged && data.ownerUserId) {
@@ -541,18 +547,16 @@ export async function updateContact(
         });
       }
       await writeAttributes(trx, access, contact.id, attributeWrite);
-      return attachRecordAttributes(access, "contact", contact, trx);
+      const updated = await attachRecordAttributes(access, "contact", contact, trx);
+      await events.record(trx, "contact.updated", { contact: asEventContact(updated), changes });
+      if (stageChanged) await recordStageChanged(events, trx, updated, from);
+      return updated;
     })
     .catch((error: unknown) => {
       if (attributeWrite && isWriteConflict(error)) throw attributeConflict();
       throw error;
     });
-
-  await emitCrmAccessEvent(access, "contact.updated", {
-    contact: asEventContact(updated),
-    changes,
-  });
-  if (stageChanged) await emitStageChanged(access, updated, from);
+  await events.emit();
   return updated;
 }
 
@@ -590,7 +594,8 @@ export async function linkContactUser(
   await assertCrmScopeUser(access, linkedUser);
   await assertUserNotLinked(access, data.userId);
 
-  const { contact: linked, entry } = await access.adapter.transaction(async (trx) => {
+  const events = crmEventWriter(access);
+  const { contact: linked, entry } = await events.transaction(async (trx) => {
     // Re-checked at the write: concurrent user deletion or membership removal,
     // and a concurrent link of the same user to another contact.
     await assertCrmScopeUser(access, linkedUser, trx);
@@ -608,7 +613,12 @@ export async function linkContactUser(
     });
     // The timeline entry is kept for the post-commit P-15 check below, which
     // deletes it again if this link has to be undone.
-    return { contact: await attachRecordAttributes(access, "contact", contact, trx), entry };
+    const linked = await attachRecordAttributes(access, "contact", contact, trx);
+    await events.record(trx, "contact.linked", {
+      contact: asEventContact(linked),
+      userId: data.userId,
+    });
+    return { contact: linked, entry };
   });
 
   if (!(await isOnlyLinkedContact(access, linked.id, data.userId))) {
@@ -620,7 +630,11 @@ export async function linkContactUser(
         model: CRM_MODELS.contact,
         where: byId,
       });
-      if (latest?.linkedUserId !== data.userId) return; // already changed or deleted
+      if (latest?.linkedUserId !== data.userId) {
+        // Already changed or deleted: this link's event stays recorded.
+        return;
+      }
+      await events.discard(trx);
       await trx.updateMany({
         model: CRM_MODELS.contact,
         where: [...byId, { field: "linkedUserId", value: data.userId }],
@@ -636,10 +650,7 @@ export async function linkContactUser(
     throw userAlreadyLinked();
   }
 
-  await emitCrmAccessEvent(access, "contact.linked", {
-    contact: asEventContact(linked),
-    userId: data.userId,
-  });
+  await events.emit();
   return linked;
 }
 
@@ -665,7 +676,8 @@ export async function unlinkContactUser(
   const previous = current.linkedUserId;
   if (!previous) return attachRecordAttributes(access, "contact", current);
 
-  const unlinked = await access.adapter.transaction(async (trx) => {
+  const events = crmEventWriter(access);
+  const unlinked = await events.transaction(async (trx) => {
     // Compare-and-set: unlinking was authorized against the link to
     // `previous`; a link changed meanwhile (e.g. to another user) is never
     // cleared by this request (409 LINK_CONFLICT).
@@ -677,12 +689,14 @@ export async function unlinkContactUser(
       properties: { userId: previous },
       actorUserId: actorOf(access),
     });
-    return attachRecordAttributes(access, "contact", contact, trx);
+    const unlinked = await attachRecordAttributes(access, "contact", contact, trx);
+    await events.record(trx, "contact.unlinked", {
+      contact: asEventContact(unlinked),
+      userId: previous,
+    });
+    return unlinked;
   });
-  await emitCrmAccessEvent(access, "contact.unlinked", {
-    contact: asEventContact(unlinked),
-    userId: previous,
-  });
+  await events.emit();
   return unlinked;
 }
 
@@ -704,7 +718,8 @@ export async function deleteContact(
     id: data.contactId,
     action: "contact:delete",
   });
-  await access.adapter.transaction(async (trx: DBTransactionAdapter) => {
+  const events = crmEventWriter(access);
+  await events.transaction(async (trx: DBTransactionAdapter) => {
     await applyCrmDeleteActions(trx, access.options, {
       model: CRM_MODELS.contact,
       id: contact.id,
@@ -714,11 +729,12 @@ export async function deleteContact(
       model: CRM_MODELS.contact,
       where: [{ field: "id", value: contact.id }, ...crmScopeWhere(access)],
     });
+    await events.record(trx, "contact.deleted", {
+      contactId: contact.id,
+      scopeId: contact.scopeId,
+    });
   });
-  await emitCrmAccessEvent(access, "contact.deleted", {
-    contactId: contact.id,
-    scopeId: contact.scopeId,
-  });
+  await events.emit();
   return { success: true };
 }
 

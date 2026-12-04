@@ -25,6 +25,9 @@ export const CRM_MODELS = {
   attributeDefinition: "crmAttributeDefinition",
   attributeValue: "crmAttributeValue",
   segment: "crmSegment",
+  webhook: "crmWebhook",
+  webhookDelivery: "crmWebhookDelivery",
+  outbox: "crmOutbox",
 } as const;
 
 export type CrmModelName = (typeof CRM_MODELS)[keyof typeof CRM_MODELS];

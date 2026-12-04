@@ -3,7 +3,7 @@ import type { DBAdapter } from "better-auth/types";
 import { assertCrmRecordInScope, assertCrmReference, type CrmAccess } from "../../core/access";
 import { recordActivity } from "../../core/activity-log";
 import { CRM_ERROR_CODES } from "../../core/errors";
-import { emitCrmAccessEvent } from "../../core/events";
+import { crmEventWriter } from "../../core/event-writer";
 import type { CrmActivity } from "./types";
 
 /**
@@ -82,11 +82,12 @@ export async function trackActivity(
   });
   if (data.actorUserId !== undefined) await assertActor(access.adapter, data.actorUserId);
 
-  const activity = await access.adapter.transaction(async (trx) => {
+  const events = crmEventWriter(access);
+  const activity = await events.transaction(async (trx) => {
     // Re-check references inside the write (concurrent deletes).
     await assertCrmRecordInScope(trx, access, { type: subject.type, id: subject.id });
     if (data.actorUserId !== undefined) await assertActor(trx, data.actorUserId);
-    return recordActivity(trx, access.options, {
+    const activity = await recordActivity(trx, access.options, {
       scopeId: access.scopeId,
       [subject.field]: subject.id,
       type: data.type,
@@ -94,11 +95,12 @@ export async function trackActivity(
       actorUserId: data.actorUserId ?? null,
       ...(data.occurredAt !== undefined ? { occurredAt: data.occurredAt } : {}),
     });
+    // The endpoint is registered only with the activities module, which is
+    // when `recordActivity` writes.
+    if (!activity) throw new Error("crmTrackActivity: the activities module is disabled");
+    await events.record(trx, "activity.tracked", { activity });
+    return activity;
   });
-  // The endpoint is registered only with the activities module, which is
-  // when `recordActivity` writes.
-  if (!activity) throw new Error("crmTrackActivity: the activities module is disabled");
-
-  await emitCrmAccessEvent(access, "activity.tracked", { activity });
+  await events.emit();
   return activity;
 }

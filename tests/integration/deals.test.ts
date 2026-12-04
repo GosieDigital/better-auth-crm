@@ -167,9 +167,13 @@ describe.each(getTestAdapters())("deals API on %s", (adapter) => {
       expect(new Date(deal.expectedCloseDate as Date).toISOString()).toBe(
         "2027-03-31T00:00:00.000Z",
       );
-      expect(events["deal.created"]).toHaveBeenCalledWith({ deal });
+      expect(events["deal.created"]).toHaveBeenCalledWith(
+        { deal },
+        expect.objectContaining({ event: "deal.created" }),
+      );
       expect(events["lifecycle.stageChanged"]).toHaveBeenCalledWith(
         expect.objectContaining({ recordId: deal.id, from: null, to: "discovery" }),
+        expect.objectContaining({ event: "lifecycle.stageChanged" }),
       );
 
       await expect(
@@ -185,15 +189,21 @@ describe.each(getTestAdapters())("deals API on %s", (adapter) => {
       expect(updated).toMatchObject({ name: "ACME expansion", stage: "discovery" });
       expect(updated.amount ?? null).toBeNull();
       expect(updated.description ?? null).toBeNull();
-      expect(events["deal.updated"]).toHaveBeenCalledWith({
-        deal: updated,
-        changes: ["name", "amount", "description"],
-      });
+      expect(events["deal.updated"]).toHaveBeenCalledWith(
+        {
+          deal: updated,
+          changes: ["name", "amount", "description"],
+        },
+        expect.objectContaining({ event: "deal.updated" }),
+      );
 
       await expect(auth.api.crmDeleteDeal({ body: { dealId: deal.id }, headers })).resolves.toEqual(
         { success: true },
       );
-      expect(events["deal.deleted"]).toHaveBeenCalledWith({ dealId: deal.id, scopeId: "tenant-a" });
+      expect(events["deal.deleted"]).toHaveBeenCalledWith(
+        { dealId: deal.id, scopeId: "tenant-a" },
+        expect.objectContaining({ event: "deal.deleted" }),
+      );
       await expect(
         auth.api.crmGetDeal({ query: { dealId: deal.id }, headers }),
       ).rejects.toMatchObject({ body: { code: CRM_ERROR_CODES.DEAL_NOT_FOUND.code } });
@@ -373,6 +383,7 @@ describe.each(getTestAdapters())("deals API on %s", (adapter) => {
       expect(events["deal.won"]).toHaveBeenCalledTimes(1);
       expect(events["lifecycle.stageChanged"]).toHaveBeenCalledWith(
         expect.objectContaining({ model: "deal", from: "proposal", to: "won" }),
+        expect.objectContaining({ event: "lifecycle.stageChanged" }),
       );
     });
 
@@ -384,7 +395,10 @@ describe.each(getTestAdapters())("deals API on %s", (adapter) => {
       });
       expect(lost).toMatchObject({ status: "lost" });
       expect(lost.closedAt).toBeTruthy();
-      expect(events["deal.lost"]).toHaveBeenCalledWith({ deal: lost });
+      expect(events["deal.lost"]).toHaveBeenCalledWith(
+        { deal: lost },
+        expect.objectContaining({ event: "deal.lost" }),
+      );
     });
 
     it("reopens a deal from a non-final outcome stage: status open, closedAt cleared", async () => {
@@ -748,10 +762,13 @@ describe.each(getTestAdapters())("deals API on %s", (adapter) => {
       });
       expect(link).toMatchObject({ dealId: deal.id, contactId: ada.id, role: "champion" });
       await auth.api.crmLinkDealContact({ body: { dealId: deal.id, contactId: bob.id }, headers });
-      expect(events["deal.contactLinked"]).toHaveBeenCalledWith({
-        dealId: deal.id,
-        contactId: ada.id,
-      });
+      expect(events["deal.contactLinked"]).toHaveBeenCalledWith(
+        {
+          dealId: deal.id,
+          contactId: ada.id,
+        },
+        expect.objectContaining({ event: "deal.contactLinked" }),
+      );
 
       const all = await auth.api.crmListDealContacts({ query: { dealId: deal.id }, headers });
       expect(all.items.map((l) => l.contactId).sort()).toEqual([ada.id, bob.id].sort());

@@ -176,6 +176,35 @@ Notes and limits:
   Better Auth adapter supports; they are verified on SQLite and the memory
   adapter.
 
+## Webhooks
+
+The webhooks module (0.1.3) sends server-side HTTP requests to URLs that CRM
+users configure. [webhooks.md](webhooks.md) has the full model. In short:
+
+- **SSRF.** Only `https:` URLs. IP literals in any notation are classified:
+  loopback, private, link-local, metadata, CGNAT, reserved and IPv4-mapped
+  addresses are refused. Internal host names are refused. Every resolved
+  address is checked **at connection time** by the default transport, which
+  defeats DNS rebinding. Redirects are never followed. Response bodies are
+  never read. The development switches `allowHttp` and
+  `allowPrivateNetworks` are off by default.
+- **Secrets.** A webhook's secret is generated server-side (256 bits),
+  returned once, and stored encrypted (AES-256-GCM with an HKDF key derived
+  from Better Auth's secret). It is never part of a read, list, log or error.
+  Rotation supports a grace period.
+- **Signatures.** `X-CRM-Signature: v1=HMAC-SHA256(secret, timestamp.body)`.
+  `verifyCrmWebhookSignature` compares in constant time and enforces a
+  timestamp tolerance against replays.
+- **Logging.** Delivery errors are stored and logged as sanitized reasons:
+  the status code, a timeout, or a network error code. Logs never contain
+  payloads, response bodies, header values or secrets. A failing in-process
+  event handler is logged with the event name and id, never the payload.
+- **Authorization.** Every webhook action is a policy action (`webhook:*`)
+  and denied without a policy. A webhook receives all subscribed events of
+  its scope, so grant `webhook:create` and `webhook:update` only to roles
+  trusted with all of the scope's CRM data. The dispatcher
+  (`crmDispatchWebhooks`) has no HTTP route.
+
 ## Rate limiting
 
 Every CRM HTTP request goes through Better Auth's handler, and therefore through

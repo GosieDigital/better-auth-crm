@@ -172,7 +172,10 @@ describe.each(KINDS)("tags API on %s", (kind) => {
         color: "#f00",
         description: "Top accounts",
       });
-      expect(events["tag.created"]).toHaveBeenCalledWith({ tag });
+      expect(events["tag.created"]).toHaveBeenCalledWith(
+        { tag },
+        expect.objectContaining({ event: "tag.created" }),
+      );
       await expect(api.crmGetTag({ query: { tagId: tag.id }, headers })).resolves.toEqual(tag);
 
       await api.crmCreateTag({ body: { name: "churn risk" }, headers });
@@ -205,10 +208,13 @@ describe.each(KINDS)("tags API on %s", (kind) => {
         color: null,
         description: null,
       });
-      expect(events["tag.updated"]).toHaveBeenCalledWith({
-        tag: updated,
-        changes: ["name", "color", "description"],
-      });
+      expect(events["tag.updated"]).toHaveBeenCalledWith(
+        {
+          tag: updated,
+          changes: ["name", "color", "description"],
+        },
+        expect.objectContaining({ event: "tag.updated" }),
+      );
       // No-op update: same values, no event.
       await api.crmUpdateTag({ body: { tagId: tag.id, name: "Key account" }, headers });
       expect(events["tag.updated"]).toHaveBeenCalledTimes(1);
@@ -216,7 +222,10 @@ describe.each(KINDS)("tags API on %s", (kind) => {
       await expect(api.crmDeleteTag({ body: { tagId: tag.id }, headers })).resolves.toEqual({
         success: true,
       });
-      expect(events["tag.deleted"]).toHaveBeenCalledWith({ tagId: tag.id, scopeId: "a" });
+      expect(events["tag.deleted"]).toHaveBeenCalledWith(
+        { tagId: tag.id, scopeId: "a" },
+        expect.objectContaining({ event: "tag.deleted" }),
+      );
       await expect(
         rejection(api.crmGetTag({ query: { tagId: tag.id }, headers })),
       ).resolves.toEqual(tagNotFound);
@@ -366,11 +375,14 @@ describe.each(KINDS)("tags API on %s", (kind) => {
         expect(firstPage.nextCursor).not.toBeNull();
       }
       expect(events["tag.assigned"]).toHaveBeenCalledTimes(12);
-      expect(events["tag.assigned"]).toHaveBeenCalledWith({
-        tag: vip,
-        entityType: "deal",
-        entityId: target.deal,
-      });
+      expect(events["tag.assigned"]).toHaveBeenCalledWith(
+        {
+          tag: vip,
+          entityType: "deal",
+          entityId: target.deal,
+        },
+        expect.objectContaining({ event: "tag.assigned" }),
+      );
 
       await expect(
         api.crmUnassignTag({
@@ -378,11 +390,14 @@ describe.each(KINDS)("tags API on %s", (kind) => {
           headers,
         }),
       ).resolves.toEqual({ success: true });
-      expect(events["tag.unassigned"]).toHaveBeenCalledWith({
-        tag: vip,
-        entityType: "deal",
-        entityId: target.deal,
-      });
+      expect(events["tag.unassigned"]).toHaveBeenCalledWith(
+        {
+          tag: vip,
+          entityType: "deal",
+          entityId: target.deal,
+        },
+        expect.objectContaining({ event: "tag.unassigned" }),
+      );
       // Removing a tag the record does not have is a no-op.
       await api.crmUnassignTag({
         body: { tagId: vip.id, entityType: "deal", entityId: target.deal },
