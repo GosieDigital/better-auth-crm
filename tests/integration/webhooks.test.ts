@@ -54,6 +54,24 @@ class Receiver {
 }
 
 describe.each(getTestKinds())("webhooks on %s", (kind) => {
+  /**
+   * Whether this test database runs real transactions. Better Auth 1.6's
+   * test instances do not (its `getTestInstance` passes a raw SQLite
+   * database or a Kysely instance without `transaction: true`), and `crm()`
+   * then refuses the default transactional outbox — the suite runs in
+   * `"best-effort"` mode there. Better Auth ≥ 1.7 runs them everywhere.
+   */
+  let atomic: Promise<boolean> | undefined;
+  const runsTransactions = () => {
+    atomic ??= createCrmWorld<Auth>(kind, crm({ tags: true })).then(async (world) => {
+      const { adapter } = await (
+        world.auth as unknown as { $context: Promise<{ adapter: DBAdapter }> }
+      ).$context;
+      return adapter.transaction(async (trx) => (trx as unknown) !== adapter);
+    });
+    return atomic;
+  };
+
   async function setup(
     input: {
       authorize?: CrmAuthorize;
@@ -62,7 +80,11 @@ describe.each(getTestKinds())("webhooks on %s", (kind) => {
     } = {},
   ) {
     const receiver = new Receiver();
-    const webhookOptions: CrmWebhookOptions = { ...input.webhooks, transport: receiver.transport };
+    const webhookOptions: CrmWebhookOptions = {
+      ...((await runsTransactions()) ? {} : { outbox: "best-effort" as const }),
+      ...input.webhooks,
+      transport: receiver.transport,
+    };
     const pluginOptions = {
       tags: true,
       scope,
@@ -507,7 +529,9 @@ describe.each(getTestKinds())("webhooks on %s", (kind) => {
       expect(meta.version).toBe(1);
     });
 
-    it("rolls the change back when the outbox write fails", async () => {
+    it("rolls the change back when the outbox write fails", async (test) => {
+      // Atomicity needs a database transaction (best-effort mode has none).
+      if (!(await runsTransactions())) test.skip();
       const t = await setup();
       await t.createHook();
       // The adapter the endpoints use (the test database handle may be another instance).
