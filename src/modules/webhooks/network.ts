@@ -24,59 +24,82 @@ export class CrmWebhookUrlError extends Error {
   }
 }
 
-/** IPv4 address as four octets, or `null` if `value` is not a dotted-quad. */
+/**
+ * IPv4 address as four octets, or `null` unless `value` is a canonical
+ * dotted-quad: four decimal octets 0–255 without leading zeros. Other
+ * notations (`0x7f.1`, `2130706433`, `010.0.0.1`) are not accepted here:
+ * URL host names are already normalized by the WHATWG URL parser, resolver
+ * answers are canonical, and an ambiguous form (is `010` octal?) must not be
+ * classified at all — callers treat `null` as blocked.
+ */
 export function parseIPv4(value: string): [number, number, number, number] | null {
   const parts = value.split(".");
   if (parts.length !== 4) return null;
-  const octets = parts.map((part) => (/^\d{1,3}$/.test(part) ? Number(part) : Number.NaN));
+  const octets = parts.map((part) =>
+    /^(?:0|[1-9]\d{0,2})$/.test(part) ? Number(part) : Number.NaN,
+  );
   if (octets.some((octet) => !(octet >= 0 && octet <= 255))) return null;
   return octets as [number, number, number, number];
 }
 
-/** IPv6 address as eight 16-bit groups, or `null`. Accepts `::` and an embedded IPv4 tail. */
+/**
+ * Splits an optional IPv6 zone identifier (`fe80::1%eth0`) off an address.
+ * `zone` is `null` without one, and `""` for a malformed empty zone.
+ */
+function splitZone(value: string): { address: string; zone: string | null } {
+  const index = value.indexOf("%");
+  if (index === -1) return { address: value, zone: null };
+  return { address: value.slice(0, index), zone: value.slice(index + 1) };
+}
+
+/**
+ * IPv6 address as eight 16-bit groups, or `null`. Accepts brackets, `::`,
+ * an embedded IPv4 tail and a zone identifier (which is discarded here; see
+ * `isBlockedIpAddress`).
+ *
+ * Validation and normalization are delegated to the WHATWG URL host parser
+ * (`new URL("http://[…]")`), which every supported runtime ships and which
+ * is the same parser that produced the host of a webhook URL. Its canonical
+ * serialization (lower-case hex, `::` compression, never a dotted tail) is
+ * then expanded into groups, so every spelling of an address — leading
+ * zeros, upper case, `::ffff:127.0.0.1` vs `::ffff:7f00:1` — reaches the
+ * classifier as the same eight numbers.
+ */
 export function parseIPv6(value: string): number[] | null {
   let input = value;
   if (input.startsWith("[") && input.endsWith("]")) input = input.slice(1, -1);
-  const zone = input.indexOf("%");
-  if (zone !== -1) input = input.slice(0, zone);
-  if (!input.includes(":")) return null;
-  let tail: number[] = [];
-  const lastColon = input.lastIndexOf(":");
-  const last = input.slice(lastColon + 1);
-  if (last.includes(".")) {
-    const v4 = parseIPv4(last);
-    if (!v4) return null;
-    tail = [(v4[0] << 8) | v4[1], (v4[2] << 8) | v4[3]];
-    // Two placeholder groups keep the count right; they are replaced below.
-    input = `${input.slice(0, lastColon + 1)}0:0`;
+  input = splitZone(input).address;
+  if (!input.includes(":") || /[^0-9a-f:.]/i.test(input)) return null;
+  let canonical: string;
+  try {
+    canonical = new URL(`http://[${input}]/`).hostname.slice(1, -1);
+  } catch {
+    return null;
   }
-  const halves = input.split("::");
+  const halves = canonical.split("::");
   if (halves.length > 2) return null;
   const parse = (part: string) =>
-    part === ""
-      ? []
-      : part.split(":").map((g) => (/^[0-9a-f]{1,4}$/i.test(g) ? parseInt(g, 16) : -1));
+    part === "" ? [] : part.split(":").map((group) => Number.parseInt(group, 16));
   const head = parse(halves[0] ?? "");
-  const rest = halves.length === 2 ? parse(halves[1] ?? "") : [];
-  if ([...head, ...rest].some((group) => group < 0)) return null;
-  let groups: number[];
-  if (halves.length === 2) {
-    const missing = 8 - head.length - rest.length;
-    if (missing < 1) return null;
-    groups = [...head, ...new Array<number>(missing).fill(0), ...rest];
-  } else {
-    groups = head;
+  const tail = halves.length === 2 ? parse(halves[1] ?? "") : [];
+  const groups =
+    halves.length === 2
+      ? [...head, ...new Array<number>(8 - head.length - tail.length).fill(0), ...tail]
+      : head;
+  if (groups.length !== 8 || groups.some((group) => !(group >= 0 && group <= 0xffff))) {
+    return null;
   }
-  if (groups.length !== 8) return null;
-  if (tail.length === 2) groups.splice(6, 2, tail[0] as number, tail[1] as number);
   return groups;
 }
 
 type V4Range = readonly [number, number, number, number, number];
 
-/** IPv4 ranges that are not public unicast destinations (RFC 6890 and friends). */
+/**
+ * IPv4 ranges that are not public unicast destinations (IANA IPv4
+ * Special-Purpose Address Registry, RFC 6890, plus multicast and class E).
+ */
 const BLOCKED_V4: readonly V4Range[] = [
-  [0, 0, 0, 0, 8], // "this network"
+  [0, 0, 0, 0, 8], // "this network" (0.0.0.0 reaches the local host on Linux)
   [10, 0, 0, 0, 8], // private
   [100, 64, 0, 0, 10], // carrier-grade NAT
   [127, 0, 0, 0, 8], // loopback
@@ -117,36 +140,47 @@ function embeddedV4(groups: readonly number[]): number[] {
   return [high >> 8, high & 0xff, low >> 8, low & 0xff];
 }
 
+/**
+ * IPv6 is classified by **allowlist**: only global unicast `2000::/3` can be
+ * public, so everything outside it is refused — `::`, `::1`, IPv4-compatible
+ * `::a.b.c.d`, IPv4-translated `::ffff:0:a.b.c.d` (RFC 2765/6145 SIIT),
+ * NAT64 `64:ff9b::/96` and `64:ff9b:1::/48`, discard `100::/64`, SRv6
+ * `5f00::/16`, ULA `fc00::/7`, link-local `fe80::/10`, site-local, multicast
+ * and all unallocated space — without a rule per range that a new notation
+ * could slip past. The one exception is IPv4-mapped `::ffff:a.b.c.d`, which
+ * operating systems route as the IPv4 address itself: it is judged as that
+ * IPv4 address. Inside `2000::/3`, ranges that are not ordinary public
+ * destinations, or that tunnel to an arbitrary IPv4 address, are refused.
+ */
 function isBlockedV6(groups: readonly number[]): boolean {
   const [g0 = 0, g1 = 0] = groups;
   const zeroUpTo = (n: number) => groups.slice(0, n).every((group) => group === 0);
-  if (zeroUpTo(8)) return true; // ::
-  if (zeroUpTo(7) && groups[7] === 1) return true; // ::1
-  // IPv4-mapped (::ffff:a.b.c.d) and IPv4-compatible (::a.b.c.d): judge the IPv4 address.
+  // IPv4-mapped ::ffff:0:0/96 — the socket connects to the IPv4 address.
   if (zeroUpTo(5) && groups[5] === 0xffff) return isBlockedV4(embeddedV4(groups));
-  if (zeroUpTo(6)) return isBlockedV4(embeddedV4(groups));
-  // NAT64 well-known prefix 64:ff9b::/96 and local-use 64:ff9b:1::/48.
-  if (g0 === 0x64 && g1 === 0xff9b) return true;
-  if (g0 === 0x100 && groups.slice(1, 4).every((group) => group === 0)) return true; // discard 100::/64
-  if (g0 === 0x2001 && g1 === 0xdb8) return true; // documentation
-  if (g0 === 0x2001 && g1 < 0x200) return true; // 2001::/23 IETF protocol assignments (Teredo, ORCHID…)
-  if (g0 === 0x2002) return true; // 6to4: embeds an arbitrary IPv4 address
-  if ((g0 & 0xfe00) === 0xfc00) return true; // unique local fc00::/7
-  if ((g0 & 0xffc0) === 0xfe80) return true; // link-local fe80::/10
-  if ((g0 & 0xffc0) === 0xfec0) return true; // site-local (deprecated)
-  if ((g0 & 0xff00) === 0xff00) return true; // multicast
+  // Outside global unicast 2000::/3: never a public destination.
+  if ((g0 & 0xe000) !== 0x2000) return true;
+  if (g0 === 0x2001 && g1 < 0x200) return true; // 2001::/23 IETF protocol assignments (Teredo 2001::/32, ORCHID…)
+  if (g0 === 0x2001 && g1 === 0xdb8) return true; // 2001:db8::/32 documentation
+  if (g0 === 0x2002) return true; // 6to4 2002::/16: embeds an arbitrary IPv4 address
+  if (g0 === 0x3fff && g1 < 0x1000) return true; // 3fff::/20 documentation (RFC 9637)
   return false;
 }
 
 /**
  * Whether an IP address (v4 or v6, optionally bracketed) is a non-public
- * destination: loopback, private, link-local, carrier-grade NAT, multicast,
- * documentation, reserved, and IPv6 forms that embed such an IPv4 address.
- * Anything unparseable counts as blocked.
+ * destination: loopback, unspecified, private, link-local, carrier-grade
+ * NAT, multicast, documentation, reserved, anything outside IPv6 global
+ * unicast, and IPv6 forms that embed or translate to an IPv4 address.
+ *
+ * Fails closed: anything that is not an unambiguous IP address is blocked,
+ * and so is any address with an IPv6 zone identifier (`fe80::1%eth0`) — a
+ * zone only has meaning for a scoped, non-global address.
  */
 export function isBlockedIpAddress(address: string): boolean {
+  if (typeof address !== "string") return true;
   const v4 = parseIPv4(address);
   if (v4) return isBlockedV4(v4);
+  if (splitZone(address).zone !== null) return true;
   const v6 = parseIPv6(address);
   if (v6) return isBlockedV6(v6);
   return true;

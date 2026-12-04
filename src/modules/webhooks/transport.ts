@@ -1,4 +1,9 @@
-import { assertCrmWebhookAddress, assertCrmWebhookUrl, CrmWebhookUrlError } from "./network";
+import {
+  assertCrmWebhookAddress,
+  assertCrmWebhookUrl,
+  CrmWebhookUrlError,
+  isBlockedIpAddress,
+} from "./network";
 import type { CrmWebhookNetworkPolicy, CrmWebhookRequest, CrmWebhookTransport } from "./types";
 
 /**
@@ -95,13 +100,46 @@ export function createGuardedLookup(dnsLookup: DnsLookup, policy: CrmWebhookNetw
   };
 }
 
+/** The parts of a `net.Socket` that `guardConnectedSocket` uses. */
+interface ConnectingSocket {
+  readonly remoteAddress?: string | undefined;
+  readonly connecting?: boolean;
+  once(event: "connect", listener: () => void): unknown;
+  destroy(error?: Error): unknown;
+}
+
+/**
+ * Second line of defense: once the socket is connected, the peer address the
+ * kernel reports (`socket.remoteAddress`) is classified as well, and the
+ * socket is destroyed if it is non-public. This covers every path that does
+ * not go through the guarded `lookup` — an IP-literal host (Node skips
+ * `lookup` for those), a runtime whose `lookup` handling differs, or a
+ * proxy — and is what ties the check to the address actually connected to.
+ * It runs on the socket's `connect` event, before any byte of the HTTP
+ * request — headers, signature or payload — is written (for `https:` only
+ * the TLS ClientHello, which carries the host name, has been sent).
+ * Exported for tests.
+ */
+export function guardConnectedSocket(socket: ConnectingSocket, policy: CrmWebhookNetworkPolicy) {
+  const check = () => {
+    if (policy.allowPrivateNetworks) return;
+    if (isBlockedIpAddress(socket.remoteAddress ?? "")) {
+      socket.destroy(new CrmWebhookUrlError("connected to a private or reserved IP address"));
+    }
+  };
+  if (socket.connecting === false) check();
+  else socket.once("connect", check);
+}
+
 /**
  * The default transport (Node, Bun, Deno with Node compatibility). DNS is
  * resolved by a custom `lookup` that rejects the connection if **any**
  * address of the host is non-public, at the moment the socket connects —
  * the address that was validated is the one connected to, which defeats DNS
- * rebinding. A fresh connection is used per request (`agent: false`), so a
- * pooled socket opened by other code can never be reused for a webhook.
+ * rebinding. The connected peer address is then checked again
+ * (`guardConnectedSocket`). A fresh connection is used per request
+ * (`agent: false`), so a pooled socket opened by other code can never be
+ * reused for a webhook.
  */
 export const crmNodeWebhookTransport: CrmWebhookTransport = async (request, policy) => {
   const url = assertCrmWebhookUrl(request.url, policy);
@@ -140,6 +178,7 @@ export const crmNodeWebhookTransport: CrmWebhookTransport = async (request, poli
       finish(error);
       req.destroy(error);
     }, request.timeoutMs);
+    req.on("socket", (socket) => guardConnectedSocket(socket, policy));
     req.on("error", (error) => finish(error));
     req.end(request.body);
   });
@@ -154,10 +193,14 @@ export const crmNodeWebhookTransport: CrmWebhookTransport = async (request, poli
  * ```
  *
  * It validates the URL (scheme, IP literals, internal host names) and never
- * follows redirects (`redirect: "manual"`), but it **cannot** validate the
- * addresses a host name resolves to: `fetch` resolves DNS itself. Use it
- * only where the platform does not route requests to private networks
- * (Cloudflare Workers do not), or behind an egress proxy that enforces it.
+ * follows redirects (`redirect: "manual"`; a `3xx` or an opaque redirect is
+ * a failed attempt), but it **cannot** give the guarantees of the default
+ * transport: `fetch` resolves DNS and opens the connection itself, so
+ * neither the addresses a host name resolves to nor the address finally
+ * connected to can be checked, and DNS rebinding is not prevented by this
+ * library. Use it only where the platform does not route requests to
+ * private networks (Cloudflare Workers do not), or behind an egress proxy
+ * that enforces it. On Node, keep the default transport.
  */
 export function crmFetchWebhookTransport(
   options: { fetch?: typeof globalThis.fetch } = {},

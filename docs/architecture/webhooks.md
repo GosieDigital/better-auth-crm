@@ -241,10 +241,26 @@ and update, and again on every attempt:
   credentials or a fragment are rejected, and URLs are limited to 2,048
   characters.
 - IP-literal hosts in any notation URL parsing accepts (`2130706433`,
-  `0x7f.1`, `[::ffff:127.0.0.1]`) are classified. Loopback, private (RFC
-  1918, ULA), link-local (including cloud metadata `169.254.169.254`), CGNAT,
-  multicast, reserved, documentation, benchmarking, NAT64 and 6to4 ranges are
-  refused, as are IPv4-mapped IPv6 forms of all of these.
+  `0x7f.1`, `[::ffff:127.0.0.1]`) are classified. Addresses are normalized
+  first: IPv4 hosts by the WHATWG URL parser, IPv6 addresses (from URLs and
+  from DNS) through the same parser's canonical form, then expanded to eight
+  groups, so every spelling of an address is classified the same way.
+  - **IPv4:** loopback, "this network" `0.0.0.0/8`, private (RFC 1918),
+    link-local (including cloud metadata `169.254.169.254`), CGNAT,
+    multicast, reserved/broadcast, documentation, benchmarking, IETF protocol
+    assignments and the 6to4 relay anycast range are refused.
+  - **IPv6 is an allowlist** (since 0.1.4): only global unicast `2000::/3`
+    can pass. Everything outside it is refused — `::`, `::1`,
+    IPv4-compatible `::a.b.c.d`, IPv4-translated `::ffff:0:a.b.c.d` (SIIT),
+    NAT64 `64:ff9b::/96` and `64:ff9b:1::/48`, discard `100::/64`, ULA,
+    link-local, site-local, multicast and unallocated space. Inside
+    `2000::/3`, `2001::/23` (including Teredo), `2001:db8::/32`, `3fff::/20`
+    (documentation) and 6to4 `2002::/16` are refused.
+  - **IPv4-mapped** `::ffff:a.b.c.d` is judged as the IPv4 address it maps
+    to, because that is where the operating system connects.
+  - An address with an IPv6 **zone identifier** (`fe80::1%eth0`) is refused,
+    and anything that is not an unambiguous address (for example
+    `010.0.0.1`, octal or decimal?) is refused rather than guessed.
 - Rejected host names: `localhost`, single-label names, and the suffixes
   `.localhost`, `.local`, `.internal`, `.intranet`, `.lan` and `.home.arpa`.
 - **DNS validation at connection time.** The default Node transport resolves
@@ -253,6 +269,16 @@ and update, and again on every attempt:
   validated. A DNS rebinding answer between validation and connection
   therefore has no effect. Every request uses a fresh connection
   (`agent: false`).
+- **The connected peer is checked too** (since 0.1.4). Once the socket
+  connects, the default transport classifies `socket.remoteAddress` — the
+  address the kernel actually connected to — and destroys the socket if it
+  is non-public, before any byte of the HTTP request (headers, signature,
+  payload) is written. For `https:`, only the TLS ClientHello (which carries
+  the host name) has been sent by then. This covers paths that bypass the
+  guarded `lookup`, such as IP-literal hosts and runtimes that handle
+  `lookup` differently. If the process sends requests through an HTTP proxy,
+  the connected peer is the proxy, which is refused when it is on a private
+  network; a public proxy must enforce the policy itself.
 - Redirects are never followed. A `3xx` is a failed attempt, so neither the
   payload nor the signature reaches another destination.
 - The response body is never read: the connection is closed after the status
@@ -267,11 +293,16 @@ development and tests only.
 
 **Runtimes without `node:http`.** On Cloudflare Workers, Vercel Edge and
 similar runtimes, pass `transport: crmFetchWebhookTransport()`. It applies the
-URL rules and never follows redirects (`redirect: "manual"`). It **cannot**
-check resolved addresses, because `fetch` resolves DNS itself. Use it only
-where the platform does not route to private networks, or behind an egress
-proxy that enforces this. A custom `transport` must also apply the policy;
-see `CrmWebhookTransport`.
+URL rules (including every IP-literal rule above) and never follows redirects
+(`redirect: "manual"`). It **cannot** give the default transport's
+guarantees, and this library does not claim them for it: `fetch` resolves DNS
+and opens the connection itself, so neither the resolved addresses nor the
+address finally connected to can be checked, and DNS rebinding is not
+prevented. This is a limitation of the `fetch` API, not something a later
+release can fix inside the transport. Use it only where the platform does not
+route to private networks (Cloudflare Workers do not), or behind an egress
+proxy that enforces this. On Node, keep the default transport. A custom
+`transport` must also apply the policy; see `CrmWebhookTransport`.
 
 ## Authorization and scope isolation
 
@@ -367,7 +398,11 @@ queries. It is a snapshot, not a consistent view across tables.
   consistent can re-read the contact through the API before acting on
   `contact.created` or `contact.linked`.
 - **No ordering guarantee and no exactly-once.** See above.
-- **`crmFetchWebhookTransport` has no DNS validation.** See above.
+- **`crmFetchWebhookTransport` has no DNS or connected-address
+  validation.** See above. It does not prevent DNS rebinding.
+- **NAT64/DNS64 networks.** The default policy refuses `64:ff9b::/96`, so on
+  an IPv6-only host behind NAT64, webhook hosts that only have synthesized
+  AAAA records cannot be reached unless they also have a native address.
 - **MySQL** stores dates as `timestamp(3)`, which ends in 2038, like every
   other CRM date.
 - **Better Auth `databaseHooks`** are not involved. CRM writes do not go

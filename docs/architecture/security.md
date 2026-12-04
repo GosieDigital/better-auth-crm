@@ -181,20 +181,29 @@ Notes and limits:
 The webhooks module (0.1.3) sends server-side HTTP requests to URLs that CRM
 users configure. [webhooks.md](webhooks.md) has the full model. In short:
 
-- **SSRF.** Only `https:` URLs. IP literals in any notation are classified:
-  loopback, private, link-local, metadata, CGNAT, reserved and IPv4-mapped
-  addresses are refused. Internal host names are refused. Every resolved
-  address is checked **at connection time** by the default transport, which
-  defeats DNS rebinding. Redirects are never followed. Response bodies are
-  never read. The development switches `allowHttp` and
-  `allowPrivateNetworks` are off by default.
+- **SSRF.** Only `https:` URLs. IP literals in any notation are normalized
+  and classified: loopback, unspecified, private, link-local, metadata,
+  CGNAT and reserved IPv4 ranges are refused; IPv6 is an allowlist of global
+  unicast `2000::/3` minus special ranges, so IPv4-compatible,
+  IPv4-translated, NAT64, ULA, link-local and unallocated addresses are
+  refused; IPv4-mapped addresses are judged as their IPv4 address; zoned
+  and ambiguous addresses are refused. Internal host names are refused.
+  Every resolved address is checked **at connection time** by the default
+  transport, which defeats DNS rebinding, and the connected peer address is
+  checked again before the request is written. Redirects are never followed.
+  Response bodies are never read. The development switches `allowHttp` and
+  `allowPrivateNetworks` are off by default. `crmFetchWebhookTransport`
+  (edge runtimes) cannot check DNS answers or the connected address; see
+  [webhooks.md](webhooks.md#network-security-ssrf).
 - **Secrets.** A webhook's secret is generated server-side (256 bits),
   returned once, and stored encrypted (AES-256-GCM with an HKDF key derived
   from Better Auth's secret). It is never part of a read, list, log or error.
   Rotation supports a grace period.
 - **Signatures.** `X-CRM-Signature: v1=HMAC-SHA256(secret, timestamp.body)`.
   `verifyCrmWebhookSignature` compares in constant time and enforces a
-  timestamp tolerance against replays.
+  timestamp tolerance against replays. It returns `false` — never throws —
+  for an empty or missing secret, malformed headers, and an invalid
+  tolerance or clock, so a misconfiguration cannot disable the replay check.
 - **Logging.** Delivery errors are stored and logged as sanitized reasons:
   the status code, a timeout, or a network error code. Logs never contain
   payloads, response bodies, header values or secrets. A failing in-process
