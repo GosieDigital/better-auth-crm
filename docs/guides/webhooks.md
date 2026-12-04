@@ -122,10 +122,19 @@ With the package (works in any runtime with Web Crypto):
 ```ts
 import { verifyCrmWebhookSignature } from "@gosiedigital/better-auth-crm";
 
+// The webhook's signing secret, read once at startup: a missing or empty
+// secret is a configuration error, never an empty-string fallback.
+function requiredSecret(name: string): string {
+  const value = process.env[name];
+  if (!value) throw new Error(`${name} is missing or empty`);
+  return value;
+}
+const webhookSecret = requiredSecret("CRM_WEBHOOK_SECRET");
+
 export async function POST(request: Request) {
   const body = await request.text();
   const valid = await verifyCrmWebhookSignature({
-    secret: process.env.CRM_WEBHOOK_SECRET!,
+    secret: webhookSecret,
     body,
     timestamp: request.headers.get("x-crm-timestamp"),
     signature: request.headers.get("x-crm-signature"),
@@ -326,7 +335,11 @@ crm({
   pending event and delivery (lag), the last fan-out, delivery and attempt
   times (dispatcher activity), and the ten most recent failed deliveries with
   their sanitized errors. Alert on a growing `oldestPendingAt` (the dispatcher
-  is not running or not keeping up) and on new `recentFailures`.
+  is not running or not keeping up) and on new `recentFailures`. A delivery's
+  `attempts` counts claimed attempts: it goes up when a dispatcher claims the
+  delivery, before the request is sent. So a first attempt still in flight
+  already counts in `retrying`, and `lastAttemptAt` can be the time of a
+  claim whose outcome is not recorded yet.
 - **Clean up:** call the server-only `auth.api.crmPruneWebhookEvents({ body:
   { olderThanSeconds?, includeFailed?, limit?, scopeId? } })` from a
   scheduled job. It deletes, in batches of at most `limit` (default 500, at

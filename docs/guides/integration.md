@@ -138,13 +138,26 @@ such as `lifecycle.stageChanged`.
 Read the raw body before parsing it, verify, then deduplicate on the event
 id: delivery is at least once.
 
+The verification secret must be the secret the CRM signs this webhook's
+requests with: the `secret` returned when the webhook was created or its
+secret last rotated. Load it once at startup and fail if it is missing or
+empty; never fall back to an empty string.
+
 ```ts
 import { CRM_WEBHOOK_HEADERS, verifyCrmWebhookSignature } from "@gosiedigital/better-auth-crm";
+
+// Read once at startup: a missing or empty secret is a configuration error.
+function requiredSecret(name: string): string {
+  const value = process.env[name];
+  if (!value) throw new Error(`${name} is missing or empty`);
+  return value;
+}
+const webhookSecret = requiredSecret("CRM_WEBHOOK_SECRET");
 
 export async function receive(request: Request): Promise<Response> {
   const body = await request.text();
   const valid = await verifyCrmWebhookSignature({
-    secret: process.env.CRM_WEBHOOK_SECRET ?? "",
+    secret: webhookSecret,
     body,
     timestamp: request.headers.get(CRM_WEBHOOK_HEADERS.timestamp),
     signature: request.headers.get(CRM_WEBHOOK_HEADERS.signature),

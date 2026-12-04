@@ -159,6 +159,25 @@ The PostgreSQL CI job runs with transactions enabled
 ([testing.md](testing.md#postgresql)); the memory adapter suites cover the
 path without them.
 
+## Timestamp precision and lifecycle hooks
+
+When an operation has a registered `before*` hook, its write is guarded by
+the record's `updatedAt` ([hooks guide › 6](../guides/hooks.md#6-transactions-and-after-commit)).
+The guard writes a new `updatedAt` and checks it, to the millisecond, in the
+returned row (`src/core/compare-and-set.ts`). The adapter and its schema
+must therefore store `updatedAt` with at least millisecond precision.
+
+Every tested setup does: SQLite, PostgreSQL, MySQL (Better Auth creates
+`timestamp(3)`), MongoDB and the memory adapter. A custom adapter or schema
+that stores whole seconds (for example a MySQL `timestamp` or `datetime`
+column without fractional seconds) makes every guarded write fail with
+`409 RECORD_CONFLICT`. This is a requirement for adapters used with
+lifecycle hooks, not for every CRM operation: without hooks, record writes do
+not check `updatedAt`. Two webhook writes check stored dates the same way and
+need the same precision: rotating a webhook secret
+(`409 WEBHOOK_SECRET_CONFLICT`) and retrying a delivery
+(`409 WEBHOOK_DELIVERY_PENDING`).
+
 ## Migrations on PostgreSQL and MySQL
 
 The CRM declares its tables so that each one comes after the CRM tables it

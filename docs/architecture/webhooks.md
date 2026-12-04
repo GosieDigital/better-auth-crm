@@ -343,6 +343,29 @@ queries. It is a snapshot, not a consistent view across tables.
 - **Pruning is explicit.** Finished rows stay until
   `crmPruneWebhookEvents` deletes them (see [Retention](#retention)). Nothing
   is pruned automatically.
+- **A rare race can deliver an event for an undone contact write.** This
+  is a concurrency edge case, not normal webhook behavior. "One linked
+  contact per user per scope" has no portable unique index, so two
+  concurrent requests that link the same user (a contact create with
+  `linkedUserId`, or `crmLinkContactUser`) can both commit. Each commit
+  stores its `contact.created` or `contact.linked` event with the write, in
+  the same transaction, as usual. Right after its commit, each request
+  checks for such a duplicate. The losing request then undoes its write in a
+  **separate, later transaction**: it deletes the created contact, or clears
+  the link, and deletes its outbox rows (`src/modules/contacts/service.ts`,
+  `discard` in `src/core/event-writer.ts`). That undo is not part of the
+  original write transaction. If a dispatcher run fans out the event in the
+  few milliseconds between the two transactions:
+  - If the event was already delivered, the receiver has an event for a
+    contact or link that no longer exists. No compensating event is sent.
+  - If it was not yet delivered, its outbox row is gone. The delivery ends
+    `failed` with `event no longer available` and appears in
+    `recentFailures`, and a manual retry fails the same way.
+
+  It needs two concurrent links of the same user (which needs `contact:link`)
+  and a dispatcher run inside that window. Receivers that must stay
+  consistent can re-read the contact through the API before acting on
+  `contact.created` or `contact.linked`.
 - **No ordering guarantee and no exactly-once.** See above.
 - **`crmFetchWebhookTransport` has no DNS validation.** See above.
 - **MySQL** stores dates as `timestamp(3)`, which ends in 2038, like every

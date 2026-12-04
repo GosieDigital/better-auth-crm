@@ -107,10 +107,18 @@ describe("integration guide examples", () => {
   });
 
   it("verify a webhook signature", () => {
+    // Read once at startup: a missing or empty secret is a configuration error.
+    function requiredSecret(name: string): string {
+      const value = process.env[name];
+      if (!value) throw new Error(`${name} is missing or empty`);
+      return value;
+    }
+    const webhookSecret = requiredSecret("CRM_WEBHOOK_SECRET");
+
     async function receive(request: Request): Promise<Response> {
       const body = await request.text();
       const valid = await verifyCrmWebhookSignature({
-        secret: process.env.CRM_WEBHOOK_SECRET ?? "",
+        secret: webhookSecret,
         body,
         timestamp: request.headers.get(CRM_WEBHOOK_HEADERS.timestamp),
         signature: request.headers.get(CRM_WEBHOOK_HEADERS.signature),

@@ -349,6 +349,16 @@ Limits of this guarantee:
 - **Two writes in the same millisecond** to the same record cannot be told
   apart, because `updatedAt` is the version. The window is the time between
   the hook and the write.
+- **The guard needs millisecond timestamps.** A guarded write sets
+  `updatedAt` and then checks it, to the millisecond, in the row it gets
+  back. Better Auth's own schemas store milliseconds on every tested setup
+  (SQLite, PostgreSQL, MySQL `timestamp(3)`, MongoDB and the memory
+  adapter). A custom adapter or database schema that stores whole seconds
+  (for example a MySQL `timestamp` or `datetime` without fractional
+  seconds) makes every guarded write fail with `409 RECORD_CONFLICT`. This
+  is a requirement for adapters used with lifecycle hooks: without a
+  registered `before*` hook, record writes do not check `updatedAt`
+  ([compatibility](../architecture/better-auth-compatibility.md#timestamp-precision-and-lifecycle-hooks)).
 - **Writes that bypass the CRM** (direct database writes, or the cleanup of
   references when a Better Auth user is deleted) may not move `updatedAt`
   and are then not detected.

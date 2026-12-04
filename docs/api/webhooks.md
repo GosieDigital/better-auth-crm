@@ -129,11 +129,11 @@ Client paths are `authClient.crm.webhook.*`.
     lastProcessedAt: Date | null, // last fan-out
   },
   deliveries: {
-    pending, retrying, // retrying: pending with attempts ≥ 1
+    pending, retrying, // retrying: pending with attempts ≥ 1 (see below)
     succeeded, failed, canceled,
     oldestPendingAt: Date | null,
     lastDeliveredAt: Date | null,
-    lastAttemptAt: Date | null, // last recorded attempt outcome
+    lastAttemptAt: Date | null, // last attempt claimed or outcome recorded
   },
   recentFailures: {           // newest first, at most 10
     deliveryId, webhookId, eventId, event, attempts,
@@ -141,6 +141,12 @@ Client paths are `authClient.crm.webhook.*`.
   }[]
 }
 ```
+
+`attempts` counts claimed attempts: a dispatcher increments it when it
+claims a delivery, before sending the request, so a crashed attempt still
+counts. A first attempt that is still in flight therefore already appears in
+`retrying`, and `lastAttemptAt` may be the time of such a claim rather than
+of a recorded outcome.
 
 ## Error codes
 
