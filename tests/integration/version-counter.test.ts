@@ -2,11 +2,12 @@ import type { DBAdapter, DBTransactionAdapter } from "better-auth/types";
 import { describe, expect, it } from "vitest";
 import { CRM_MODELS, crm } from "../../src";
 import { writeCrmRecordIf } from "../../src/core/compare-and-set";
+import { betterAuthCapabilities } from "../helpers/better-auth-version";
 import { getTestKinds, type TestKind } from "../helpers/test-instance";
 import { createCrmWorld } from "../helpers/world";
 
 /**
- * The record version counter (ADR 0036, core/compare-and-set.ts) on every
+ * The record version counter (ADR 0037, core/compare-and-set.ts) on every
  * configured database and on the memory adapter: the conditional writes the
  * services use, called directly on the adapter.
  *
@@ -69,9 +70,11 @@ const noReferences = {};
  * row/table granularity … not production concurrency control"): no
  * conditional write can exclude a concurrent transaction there. On 1.6 it
  * runs no transactions at all. The cross-transaction tests therefore run on
- * real databases only.
+ * real databases only, and on SQLite only where Better Auth runs its
+ * transactions (≥ 1.7; see `betterAuthCapabilities.autoTransactions`).
  */
-const realTransactions = (kind: TestKind) => kind !== "memory";
+const realTransactions = (kind: TestKind) =>
+  kind !== "memory" && (kind !== "sqlite" || betterAuthCapabilities.autoTransactions);
 
 describe.each(getTestKinds())("record version counter on %s", (kind) => {
   it("a new record starts at 0; each write increments the version by one", async () => {
@@ -239,4 +242,30 @@ describe.each(getTestKinds())("record version counter on %s", (kind) => {
       expect((await t.read(deal.id)).version).toBe(writes);
     },
   );
+
+  it("without transactions, concurrent writes without an expected version all apply and move the version", async () => {
+    // Better Auth passes the adapter itself as `trx` when it runs no
+    // transaction (D1, Better Auth 1.6 defaults): no statement holds a row
+    // lock, so other writes interleave between the write and its increment.
+    const t = await world(kind);
+    const deal = await t.create("Renewal");
+    const writes = 5;
+    const results = await Promise.all(
+      Array.from({ length: writes }, (_, i) =>
+        t.write(t.db, deal.id, { update: { amount: i + 1 }, loaded: deal }),
+      ),
+    );
+    expect(results.map((result) => result.ok)).toEqual(Array(writes).fill(true));
+    const stored = await t.read(deal.id);
+    expect(Number(stored.amount)).toBeGreaterThanOrEqual(1);
+    expect(Number(stored.amount)).toBeLessThanOrEqual(writes);
+    // Every write moved the version past what a guarded writer saw before it.
+    expect(Number(stored.version)).toBeGreaterThanOrEqual(1);
+    expect(
+      await t.write(t.db, deal.id, {
+        update: { amount: 99 },
+        expected: { version: 0, references: noReferences },
+      }),
+    ).toEqual({ ok: false, reason: "version" });
+  });
 });

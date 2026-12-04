@@ -239,13 +239,12 @@ ORM and schema generation as part of the job, plus `drizzle-orm` or
 
 - A hooked write's version check is one conditional `UPDATE` and stays
   atomic.
-- An unhooked write whose version moved after it was loaded is written, then
-  re-read and incremented with up to five conditional retries. Without the
-  row lock a transaction would hold, a burst of concurrent writes to one
-  record can exhaust them, and the write then fails with `409
-  RECORD_CONFLICT` instead of winning. The same holds for every adapter
-  without real transactions (the memory adapter of Better Auth 1.6, Kysely
-  on 1.6 without `transaction: true`).
+- Unhooked concurrent writes to one record all succeed, last write wins,
+  and each moves the version past what a guarded writer saw before it (see
+  ADR 0037 › 3). This is tested on every adapter by running the writes on
+  the adapter itself, as Better Auth does without transactions
+  (`tests/integration/version-counter.test.ts`), and on Better Auth 1.6,
+  where SQLite and the memory adapter run no transactions.
 - The P-15 undo and the outbox events of a write are separate statements.
 
 Testing D1 needs a Workers runtime (`wrangler` / Miniflare) in CI.

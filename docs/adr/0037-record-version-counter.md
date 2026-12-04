@@ -58,8 +58,15 @@ Constraints:
      version condition, which takes its row lock (SQL) or write conflict
      (MongoDB) for the rest of the transaction. It is then re-read and
      written again, conditional on that version. A write of identical values
-     therefore still increments the version. A bounded retry covers adapters
-     without row locks.
+     therefore still increments the version.
+   - Without a row lock (adapters without real transactions: D1, Better
+     Auth 1.6 defaults), other writes can interleave. A failed increment
+     whose re-read shows a version other than the one read after the write
+     means another write incremented it after this one; versions only grow,
+     so a guarded writer that saw the record before this write fails its
+     check, and the write succeeds without an increment of its own. Only a
+     re-read that keeps showing the same version (a stale snapshot) is
+     retried, up to five times.
 4. **Guarded (hooked) writes** compare-and-set on the version the hook saw.
    A different version is `409 RECORD_CONFLICT`. A guard field that changed
    keeps its specific code (`STAGE_CONFLICT`, `STATUS_CONFLICT`,

@@ -147,18 +147,30 @@ export async function writeCrmRecordIf<T extends object>(
   // nothing matched. Then increment the version, conditional on the value
   // read. A competing write can only slip in between on adapters without
   // row locks (memory), hence the bounded retry.
-  await trx.update<T>({ model, where: decided, update });
+  const written = await trx.update<T>({ model, where: decided, update });
   let latest = await trx.findOne<Record<string, unknown>>({ model, where });
   if (!latest) return { ok: false, reason: "missing" };
-  const applied =
-    holdsAll(latest, update) &&
+  const holds = (row: Record<string, unknown> | null) =>
+    row !== null &&
+    holdsAll(row, update) &&
     guards.every((guard) =>
-      sameValue(
-        latest?.[guard.field],
-        guard.field in update ? update[guard.field] : guard.expected,
-      ),
+      sameValue(row[guard.field], guard.field in update ? update[guard.field] : guard.expected),
     );
+  // Without guards the write applied: the row exists. With guards, a result
+  // that holds the change proves it (on adapters without transactions a
+  // later write may already have replaced it by the re-read); otherwise the
+  // re-read decides, for the MySQL cases above.
+  const applied =
+    guards.length === 0 || holds(written as Record<string, unknown> | null) || holds(latest);
   if (!applied) return { ok: false, reason: "guard" };
+  // The version read after the write. Versions only grow, so once the row
+  // holds a different one, some write incremented it after ours: a guarded
+  // writer that saw the record before our write fails its check either way,
+  // and ours needs no increment of its own. That happens only without a row
+  // lock (adapters without real transactions); under a lock nobody else can
+  // increment, and a failed increment means a stale snapshot read (MySQL),
+  // which the retry re-reads.
+  const afterWrite = crmRecordVersion(latest);
   for (let attempt = 0; attempt < VERSION_RETRIES; attempt++) {
     const version = crmRecordVersion(latest);
     const bumped = await trx.update<T>({
@@ -171,6 +183,7 @@ export async function writeCrmRecordIf<T extends object>(
     }
     latest = await trx.findOne<Record<string, unknown>>({ model, where });
     if (!latest) return { ok: false, reason: "missing" };
+    if (crmRecordVersion(latest) !== afterWrite) return { ok: true, row: latest as T };
   }
   return { ok: false, reason: "version" };
 }
