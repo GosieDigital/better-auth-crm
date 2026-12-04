@@ -61,6 +61,9 @@ describe("webhook endpoint types", () => {
     expectTypeOf<
       "crmDispatchWebhooks" extends keyof typeof off.api ? true : false
     >().toEqualTypeOf<false>();
+    expectTypeOf<
+      "crmPruneWebhookEvents" | "crmGetWebhookStats" extends keyof typeof off.api ? true : false
+    >().toEqualTypeOf<false>();
   });
 
   it("are exposed on the client with { webhooks: true }, without the dispatcher", () => {
@@ -74,6 +77,10 @@ describe("webhook endpoint types", () => {
     expectTypeOf<
       "dispatch" extends keyof typeof client.crm.webhook ? true : false
     >().toEqualTypeOf<false>();
+    // Server-only maintenance has no client method under any name.
+    expectTypeOf<
+      Extract<keyof typeof client.crm.webhook, "prune" | "stats" | "pruneEvents" | "getStats">
+    >().toEqualTypeOf<never>();
     const defaults = createAuthClient({ plugins: [crmClient()] });
     expectTypeOf<
       "webhook" extends keyof typeof defaults.crm ? true : false

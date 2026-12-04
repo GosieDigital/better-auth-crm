@@ -6,6 +6,12 @@ import type { CrmPage } from "../../core/listing";
 import type { ResolvedCrmOptions } from "../../core/options";
 import { dispatchCrmWebhooks } from "./dispatcher";
 import {
+  type CrmWebhookPruneResult,
+  type CrmWebhookStats,
+  getCrmWebhookStats,
+  pruneCrmWebhookEvents,
+} from "./maintenance";
+import {
   createWebhook,
   deleteWebhook,
   getWebhook,
@@ -30,18 +36,21 @@ import {
   getWebhookInputSchema,
   listWebhookDeliveriesInputSchema,
   listWebhooksInputSchema,
+  pruneWebhookEventsInputSchema,
   retryWebhookDeliveryInputSchema,
   rotateWebhookSecretInputSchema,
   testWebhookInputSchema,
   updateWebhookInputSchema,
+  webhookStatsInputSchema,
 } from "./validation";
 
 /**
  * Webhook endpoints (docs/api/webhooks.md). The management endpoints are
  * HTTP (session + server-resolved CRM scope + `authorize` policy, like every
  * CRM endpoint) and callable from server code through `auth.api.*`.
- * `crmDispatchWebhooks` is server-only: it works across scopes, so it has no
- * HTTP route and is called by the application's background jobs.
+ * `crmDispatchWebhooks`, `crmPruneWebhookEvents` and `crmGetWebhookStats` are
+ * server-only: they work across scopes, so they have no HTTP route and are
+ * called by the application's background jobs and monitoring.
  * Registered only with `webhooks` enabled.
  */
 export function createWebhookEndpoints(options: ResolvedCrmOptions) {
@@ -116,6 +125,21 @@ export function createWebhookEndpoints(options: ResolvedCrmOptions) {
           },
           ctx.body,
         ),
+    ),
+    /**
+     * Server-only: deletes old finished deliveries and outbox events in
+     * bounded batches (never pending rows). Call it from a scheduler.
+     */
+    crmPruneWebhookEvents: createAuthEndpoint(
+      { method: "POST", body: pruneWebhookEventsInputSchema, metadata: SERVER_ONLY_METADATA },
+      async (ctx): Promise<CrmWebhookPruneResult> =>
+        pruneCrmWebhookEvents({ adapter: ctx.context.adapter }, ctx.body),
+    ),
+    /** Server-only: delivery statistics for monitoring (every scope, or `scopeId`). */
+    crmGetWebhookStats: createAuthEndpoint(
+      { method: "POST", body: webhookStatsInputSchema, metadata: SERVER_ONLY_METADATA },
+      async (ctx): Promise<CrmWebhookStats> =>
+        getCrmWebhookStats({ adapter: ctx.context.adapter }, ctx.body),
     ),
   };
 }

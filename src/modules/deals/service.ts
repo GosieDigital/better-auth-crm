@@ -15,14 +15,21 @@ import {
   findCrmScopedPage,
 } from "../../core/access";
 import { CRM_ACTIVITY_TYPES, recordActivity } from "../../core/activity-log";
+import {
+  assertCrmRecordUnchanged,
+  crmUnchangedSinceWhere,
+  updateCrmRecordIf,
+} from "../../core/compare-and-set";
 import { CRM_ERROR_CODES } from "../../core/errors";
 import { type CrmEventWriter, crmEventWriter } from "../../core/event-writer";
 import {
   crmBeforeCreate,
   crmBeforeDelete,
   crmBeforeUpdate,
+  crmHookGuard,
   hasCrmHook,
   runCrmAfterHooks,
+  runCrmVetoHooks,
 } from "../../core/hooks";
 import { getStage, type ResolvedLifecycleModel } from "../../core/lifecycle/configuration";
 import { checkTransition } from "../../core/lifecycle/transitions";
@@ -339,12 +346,13 @@ export async function updateDeal(access: CrmAccess, data: UpdateDealData): Promi
       if (companyChanged && data.companyId) {
         await assertCrmRecordInScope(trx, access, { type: "company", id: data.companyId });
       }
-      const deal = await trx.update<CrmDeal>({
+      const deal = await updateCrmRecordIf<CrmDeal>(trx, {
         model: CRM_MODELS.deal,
         where: [{ field: "id", value: current.id }, ...crmScopeWhere(access)],
         update,
+        unchangedSince: crmHookGuard(access, "deal", "beforeUpdate", current),
+        notFound: CRM_ERROR_CODES.DEAL_NOT_FOUND,
       });
-      if (!deal) throw APIError.from("NOT_FOUND", CRM_ERROR_CODES.DEAL_NOT_FOUND);
       const base = { scopeId: access.scopeId, dealId: deal.id, actorUserId };
       await recordActivity(trx, access.options, {
         ...base,
@@ -401,7 +409,17 @@ export async function moveDealStage(access: CrmAccess, data: MoveDealStageData):
 
   const status = statusOf(model, data.stage);
   const from = current.stage;
+  const hooked =
+    hasCrmHook(access, "deal", "beforeMoveStage") || hasCrmHook(access, "deal", "afterMoveStage");
+  const previous = hooked ? await attachRecordAttributes(access, "deal", current) : current;
+  await runCrmVetoHooks(access, "deal", "beforeMoveStage", {
+    deal: previous,
+    from,
+    to: data.stage,
+  });
+  const unchangedSince = crmHookGuard(access, "deal", "beforeMoveStage", current);
   const byId: Where[] = [{ field: "id", value: current.id }, ...crmScopeWhere(access)];
+  const stamp = new Date();
   const events = crmEventWriter(access);
   const updated = await events.transaction(async (trx) => {
     // Compare-and-set: the transition was validated against `from`, so the
@@ -422,19 +440,33 @@ export async function moveDealStage(access: CrmAccess, data: MoveDealStageData):
         ...byId,
         { field: "pipeline", value: current.pipeline },
         { field: "stage", value: from },
+        // With a `beforeMoveStage` hook: also unchanged since the hook saw it.
+        ...crmUnchangedSinceWhere(unchangedSince),
       ],
       update: {
         stage: data.stage,
         status,
         closedAt: status === "open" ? null : new Date(),
+        ...(unchangedSince ? { updatedAt: stamp } : {}),
       },
     });
-    if (!written || written.stage !== data.stage || written.pipeline !== current.pipeline) {
+    if (
+      !written ||
+      written.stage !== data.stage ||
+      written.pipeline !== current.pipeline ||
+      (unchangedSince && new Date(written.updatedAt).getTime() !== stamp.getTime())
+    ) {
       // Deleted meanwhile → the usual concealed 404; otherwise the stage
       // moved under us. The caller was authorized for `deal:update` on this
       // in-scope deal, so neither answer reveals anything new.
-      const latest = await trx.findOne<{ id: string }>({ model: CRM_MODELS.deal, where: byId });
+      const latest = await trx.findOne<{ id: string; stage: string; pipeline: string }>({
+        model: CRM_MODELS.deal,
+        where: byId,
+      });
       if (!latest) throw APIError.from("NOT_FOUND", CRM_ERROR_CODES.DEAL_NOT_FOUND);
+      if (unchangedSince && latest.stage === from && latest.pipeline === current.pipeline) {
+        throw APIError.from("CONFLICT", CRM_ERROR_CODES.RECORD_CONFLICT);
+      }
       throw APIError.from("CONFLICT", CRM_ERROR_CODES.STAGE_CONFLICT);
     }
     const deal = written;
@@ -459,6 +491,12 @@ export async function moveDealStage(access: CrmAccess, data: MoveDealStageData):
     const updated = await attachRecordAttributes(access, "deal", deal, trx);
     await recordDealEvents(events, trx, updated, from, false);
     return updated;
+  });
+  await runCrmAfterHooks(access, "deal", "afterMoveStage", {
+    deal: updated,
+    previous,
+    from,
+    to: data.stage,
   });
   await events.emit();
   return updated;
@@ -486,8 +524,15 @@ export async function deleteDeal(
       ? await attachRecordAttributes(access, "deal", deal as CrmDeal)
       : deal;
   await crmBeforeDelete(access, "deal", deleted);
+  const unchangedSince = crmHookGuard(access, "deal", "beforeDelete", deal);
   const events = crmEventWriter(access);
   await events.transaction(async (trx: DBTransactionAdapter) => {
+    await assertCrmRecordUnchanged(trx, {
+      model: CRM_MODELS.deal,
+      where: [{ field: "id", value: deal.id }, ...crmScopeWhere(access)],
+      unchangedSince,
+      notFound: CRM_ERROR_CODES.DEAL_NOT_FOUND,
+    });
     await applyCrmDeleteActions(trx, access.options, {
       model: CRM_MODELS.deal,
       id: deal.id,
@@ -531,6 +576,15 @@ export async function linkDealContact(
   });
   requireContactsModule(access);
   await assertCrmReference(access, { type: "contact", id: data.contactId, action: "contact:read" });
+  const hooked =
+    hasCrmHook(access, "deal", "beforeLinkContact") ||
+    hasCrmHook(access, "deal", "afterLinkContact");
+  const subject = hooked ? await attachRecordAttributes(access, "deal", deal as CrmDeal) : deal;
+  await runCrmVetoHooks(access, "deal", "beforeLinkContact", {
+    deal: subject,
+    contactId: data.contactId,
+    role: data.role ?? null,
+  });
 
   const events = crmEventWriter(access);
   const link = await events.transaction(async (trx) => {
@@ -570,6 +624,11 @@ export async function linkDealContact(
     await events.record(trx, "deal.contactLinked", { dealId: deal.id, contactId: data.contactId });
     return created;
   });
+  await runCrmAfterHooks(access, "deal", "afterLinkContact", {
+    deal: subject,
+    contactId: data.contactId,
+    link,
+  });
   await events.emit();
   return link;
 }
@@ -593,10 +652,18 @@ export async function unlinkDealContact(
     { field: "dealId", value: deal.id },
     { field: "contactId", value: data.contactId },
   ];
+  const hooked =
+    hasCrmHook(access, "deal", "beforeUnlinkContact") ||
+    hasCrmHook(access, "deal", "afterUnlinkContact");
+  const subject = hooked ? await attachRecordAttributes(access, "deal", deal as CrmDeal) : deal;
+  await runCrmVetoHooks(access, "deal", "beforeUnlinkContact", {
+    deal: subject,
+    contactId: data.contactId,
+  });
   const events = crmEventWriter(access);
-  await events.transaction(async (trx) => {
+  const removed = await events.transaction(async (trx) => {
     const existing = await trx.findOne<{ id: string }>({ model: CRM_MODELS.dealContact, where });
-    if (!existing) return;
+    if (!existing) return false;
     await trx.deleteMany({ model: CRM_MODELS.dealContact, where });
     await recordActivity(trx, access.options, {
       scopeId: access.scopeId,
@@ -609,7 +676,14 @@ export async function unlinkDealContact(
       dealId: deal.id,
       contactId: data.contactId,
     });
+    return true;
   });
+  if (removed) {
+    await runCrmAfterHooks(access, "deal", "afterUnlinkContact", {
+      deal: subject,
+      contactId: data.contactId,
+    });
+  }
   await events.emit();
   return { success: true };
 }

@@ -15,6 +15,7 @@ import {
 } from "../../src";
 import { resolveCrmOptions } from "../../src/core/options";
 import { dispatchCrmWebhooks } from "../../src/modules/webhooks/dispatcher";
+import { getCrmWebhookStats, pruneCrmWebhookEvents } from "../../src/modules/webhooks/maintenance";
 import { decodeOutboxPayload } from "../../src/modules/webhooks/outbox";
 import { getTestKinds } from "../helpers/test-instance";
 import { createCrmWorld, rejection } from "../helpers/world";
@@ -119,6 +120,11 @@ describe.each(getTestKinds())("webhooks on %s", (kind) => {
         },
         options,
       );
+    /** Maintenance with an injectable clock. */
+    const prune = (options: Parameters<typeof pruneCrmWebhookEvents>[1] = {}, now?: () => Date) =>
+      pruneCrmWebhookEvents({ adapter: world.db, ...(now ? { now } : {}) }, options);
+    const stats = (scopeId?: string) =>
+      getCrmWebhookStats({ adapter: world.db }, scopeId ? { scopeId } : {});
     const createHook = (body: Record<string, unknown> = {}, h = headers) =>
       api.crmCreateWebhook({ body: { url: URL_A, events: ["*"], ...body } as never, headers: h });
     const tag = (name: string, h = headers) => api.crmCreateTag({ body: { name }, headers: h });
@@ -131,6 +137,8 @@ describe.each(getTestKinds())("webhooks on %s", (kind) => {
       inScope,
       receiver,
       dispatch,
+      prune,
+      stats,
       createHook,
       tag,
       rows,
@@ -893,6 +901,230 @@ describe.each(getTestKinds())("webhooks on %s", (kind) => {
         headers: t.headers,
       });
       expect(pending.items).toHaveLength(1);
+    });
+  });
+
+  describe("maintenance and monitoring", () => {
+    const inDays = (days: number) => () => new Date(Date.now() + days * 86_400_000);
+
+    it("prunes old succeeded deliveries and their events; keeps recent, pending and failed rows", async () => {
+      const t = await setup({ webhooks: { retry: { maxAttempts: 1 } } });
+      const { webhook } = await t.createHook();
+      t.receiver.respond = (r) => ({
+        status: JSON.parse(r.body).data.tag.name === "Broken" ? 500 : 200,
+      });
+      await t.tag("Delivered");
+      await t.tag("Broken");
+      await t.dispatch();
+      await t.tag("Queued"); // still pending in the outbox
+
+      // Within the retention period: nothing goes.
+      expect(await t.prune()).toEqual({ deliveries: 0, events: 0, hasMore: false });
+
+      const old = await t.prune({}, inDays(31));
+      expect(old).toEqual({ deliveries: 1, events: 1, hasMore: false });
+      const deliveries = await t.rows<{ status: string }>(CRM_MODELS.webhookDelivery);
+      expect(deliveries.map((d) => d.status)).toEqual(["failed"]);
+      const events = await t.rows<{ status: string }>(CRM_MODELS.outbox);
+      expect(events.map((e) => e.status).sort()).toEqual(["pending", "processed"]);
+
+      // The failed delivery can still be retried: its event is still there.
+      const [failed] = (
+        await t.api.crmListWebhookDeliveries({
+          query: { webhookId: webhook.id, status: "failed" },
+          headers: t.headers,
+        })
+      ).items;
+      if (!failed) throw new Error("no failed delivery");
+
+      // Opt-in: failed deliveries (and then their events) go too.
+      const all = await t.prune({ includeFailed: true }, inDays(31));
+      expect(all).toEqual({ deliveries: 1, events: 1, hasMore: false });
+      expect((await t.rows<{ status: string }>(CRM_MODELS.outbox)).map((e) => e.status)).toEqual([
+        "pending",
+      ]);
+      expect(
+        await rejection(
+          t.api.crmRetryWebhookDelivery({ body: { deliveryId: failed.id }, headers: t.headers }),
+        ),
+      ).toEqual({ status: "NOT_FOUND", code: "WEBHOOK_DELIVERY_NOT_FOUND" });
+    });
+
+    it("never prunes pending deliveries, retrying ones or rows under a lease", async () => {
+      const t = await setup({ webhooks: { retry: { maxAttempts: 5 } } });
+      await t.createHook();
+      t.receiver.respond = () => ({ status: 503 });
+      await t.tag("A");
+      await t.dispatch(); // pending, retry scheduled
+      const result = await t.prune({ includeFailed: true, olderThanSeconds: 0 }, inDays(365));
+      expect(result).toEqual({ deliveries: 0, events: 0, hasMore: false });
+      expect(await t.rows(CRM_MODELS.webhookDelivery)).toHaveLength(1);
+      expect(await t.rows(CRM_MODELS.outbox)).toHaveLength(1);
+    });
+
+    it("keeps a delivery that a manual retry re-queued after the prune read it", async () => {
+      const t = await setup({ webhooks: { retry: { maxAttempts: 1 } } });
+      await t.createHook();
+      t.receiver.respond = () => ({ status: 500 });
+      await t.tag("A");
+      await t.dispatch();
+      const [failed] = await t.rows<{ id: string }>(CRM_MODELS.webhookDelivery);
+      if (!failed) throw new Error("no failed delivery");
+      // The retry lands between the prune's read and its delete.
+      const racing = new Proxy(t.db, {
+        get(target, key, receiver) {
+          if (key !== "deleteMany") return Reflect.get(target, key, receiver);
+          return async (query: { model: string }) => {
+            if (query.model === CRM_MODELS.webhookDelivery) {
+              await t.api.crmRetryWebhookDelivery({
+                body: { deliveryId: failed.id },
+                headers: t.headers,
+              });
+            }
+            return target.deleteMany(query as never);
+          };
+        },
+      });
+      const result = await pruneCrmWebhookEvents(
+        { adapter: racing, now: inDays(31) },
+        { includeFailed: true },
+      );
+      expect(result).toEqual({ deliveries: 0, events: 0, hasMore: false });
+      const [row] = await t.rows<{ status: string }>(CRM_MODELS.webhookDelivery);
+      expect(row?.status).toBe("pending");
+      expect(await t.rows(CRM_MODELS.outbox)).toHaveLength(1);
+    });
+
+    it("prunes in bounded batches and reports whether more remain", async () => {
+      const t = await setup();
+      await t.createHook();
+      for (let i = 0; i < 5; i++) await t.tag(`T${i}`);
+      await t.dispatch();
+      const first = await t.prune({ limit: 2 }, inDays(31));
+      expect(first).toMatchObject({ deliveries: 2, hasMore: true });
+      let total = first.deliveries;
+      let events = first.events;
+      for (let round = 0; round < 10; round++) {
+        const next = await t.prune({ limit: 2 }, inDays(31));
+        total += next.deliveries;
+        events += next.events;
+        if (!next.hasMore && next.deliveries === 0 && next.events === 0) break;
+      }
+      expect(total).toBe(5);
+      expect(events).toBe(5);
+      expect(await t.rows(CRM_MODELS.webhookDelivery)).toEqual([]);
+      expect(await t.rows(CRM_MODELS.outbox)).toEqual([]);
+    });
+
+    it("prunes and reports one scope only", async () => {
+      const t = await setup();
+      await t.createHook({}, t.inScope("a"));
+      await t.createHook({}, t.inScope("b"));
+      await t.tag("A", t.inScope("a"));
+      await t.tag("B", t.inScope("b"));
+      await t.dispatch();
+      expect(await t.prune({ scopeId: "a" }, inDays(31))).toEqual({
+        deliveries: 1,
+        events: 1,
+        hasMore: false,
+      });
+      const left = await t.rows<{ scopeId: string }>(CRM_MODELS.webhookDelivery);
+      expect(left.map((d) => d.scopeId)).toEqual(["b"]);
+      expect((await t.stats("b")).deliveries.succeeded).toBe(1);
+      expect((await t.stats("a")).deliveries.succeeded).toBe(0);
+    });
+
+    it("reports counts, lag, activity and sanitized recent failures", async () => {
+      const t = await setup({ webhooks: { retry: { maxAttempts: 2 } } });
+      await t.createHook();
+      const empty = await t.stats();
+      expect(empty).toEqual({
+        events: {
+          pending: 0,
+          processed: 0,
+          failed: 0,
+          oldestPendingAt: null,
+          lastProcessedAt: null,
+        },
+        deliveries: {
+          pending: 0,
+          retrying: 0,
+          succeeded: 0,
+          failed: 0,
+          canceled: 0,
+          oldestPendingAt: null,
+          lastDeliveredAt: null,
+          lastAttemptAt: null,
+        },
+        recentFailures: [],
+      });
+
+      await t.tag("Ok");
+      await t.tag("Broken");
+      const queued = await t.stats();
+      expect(queued.events.pending).toBe(2);
+      expect(queued.events.oldestPendingAt).toBeInstanceOf(Date);
+
+      t.receiver.respond = (r) =>
+        JSON.parse(r.body).data.tag.name === "Broken"
+          ? { status: 500, body: "internal stack trace" }
+          : { status: 200 };
+      await t.dispatch();
+      const retrying = await t.stats();
+      expect(retrying.events).toMatchObject({ pending: 0, processed: 2, oldestPendingAt: null });
+      expect(retrying.events.lastProcessedAt).toBeInstanceOf(Date);
+      expect(retrying.deliveries).toMatchObject({ pending: 1, retrying: 1, succeeded: 1 });
+      expect(retrying.deliveries.oldestPendingAt).toBeInstanceOf(Date);
+      expect(retrying.deliveries.lastDeliveredAt).toBeInstanceOf(Date);
+      expect(retrying.deliveries.lastAttemptAt).toBeInstanceOf(Date);
+
+      await t.dispatch({}, inDays(1));
+      const failed = await t.stats();
+      expect(failed.deliveries).toMatchObject({ pending: 0, retrying: 0, succeeded: 1, failed: 1 });
+      expect(failed.recentFailures).toEqual([
+        expect.objectContaining({
+          event: "tag.created",
+          attempts: 2,
+          responseStatus: 500,
+          lastError: "HTTP 500",
+          failedAt: expect.any(Date),
+        }),
+      ]);
+      expect(JSON.stringify(failed)).not.toContain("internal stack trace");
+    });
+
+    it("has no HTTP routes for pruning and statistics, and validates their input", async () => {
+      const t = await setup();
+      const handler = (t.auth as unknown as { handler: (r: Request) => Promise<Response> }).handler;
+      for (const path of ["/crm/webhook/prune", "/crm/webhook/stats"]) {
+        const response = await handler(
+          new Request(`http://localhost:3000/api/auth${path}`, {
+            method: "POST",
+            headers: t.headers,
+          }),
+        );
+        expect(response.status).toBe(404);
+      }
+      const api = t.api as unknown as Record<string, (input: unknown) => Promise<unknown>>;
+      expect(await api.crmPruneWebhookEvents?.({ body: {} })).toEqual({
+        deliveries: 0,
+        events: 0,
+        hasMore: false,
+      });
+      expect(
+        (await rejection(api.crmPruneWebhookEvents?.({ body: { limit: 0 } }) as Promise<unknown>))
+          .status,
+      ).toBe("BAD_REQUEST");
+      expect(
+        (
+          await rejection(
+            api.crmPruneWebhookEvents?.({ body: { olderThanSeconds: -1 } }) as Promise<unknown>,
+          )
+        ).status,
+      ).toBe("BAD_REQUEST");
+      expect(await api.crmGetWebhookStats?.({ body: {} })).toMatchObject({
+        events: { pending: 0 },
+      });
     });
   });
 });

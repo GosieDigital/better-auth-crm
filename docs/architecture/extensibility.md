@@ -100,34 +100,42 @@ while webhooks are enabled.
 
 ## Lifecycle hooks
 
-Since 0.1.4 (unreleased), `crm({ hooks })` runs application code as part of
-the create, update and delete operations of contacts, companies, deals,
-activities, notes, tags, custom attribute definitions and segments.
+Since 0.1.3, `crm({ hooks })` runs application code as part of the create,
+update and delete operations of contacts, companies, deals, activities,
+notes, tags, custom attribute definitions and segments, and of the
+operations that are not one: deal stage moves, contact ↔ user and deal ↔
+contact links, tag assignments and server-side activity tracking.
 [ADR 0035](../adr/0035-lifecycle-hooks.md) records the decision, and the
 [hooks guide](../guides/hooks.md) shows usage.
 
 - **`before*` hooks** run after authorization and record loading, before the
   write transaction. They can reject the operation by throwing, and nothing
-  is written. They can also return a replacement input, which is validated
-  again with the endpoint's schema and passes every service check.
+  is written. `beforeCreate` and `beforeUpdate` can also return a
+  replacement input, which is validated again with the endpoint's schema and
+  passes every service check.
+- **Concurrent writes** between a `before*` hook and the write of an
+  existing record are detected with an optimistic check on `updatedAt` and
+  answered with `409 RECORD_CONFLICT`
+  ([details and limits](../guides/hooks.md#6-transactions-and-after-commit)).
 - **`after*` hooks** run after the commit and before the in-process `events`
   handlers. Failures are logged and never fail the request.
 - **Hooks are not events.** They record no events of their own. The events
   and webhooks of an operation are those of its final write.
 
-Hooks, events and webhooks have separate roles:
+Hooks, events and webhooks have separate roles (examples in the
+[integration guide](../guides/integration.md)):
 
-| Mechanism | Role                                                     | Delivery                               |
-| --------- | -------------------------------------------------------- | -------------------------------------- |
-| `hooks`   | Veto or rewrite input; react in-process to one operation | In the request, once                   |
-| `events`  | React in-process to any domain event                     | After commit, once, not retried        |
-| Webhooks  | Notify other systems                                     | Outbox, signed, retried, at least once |
+| Mechanism | Role                                                       | Delivery                               |
+| --------- | ---------------------------------------------------------- | -------------------------------------- |
+| `hooks`   | Veto (or rewrite) input; react in-process to one operation | In the request, once                   |
+| `events`  | React in-process to any domain event                       | After commit, once, not retried        |
+| Webhooks  | Notify other systems                                       | Outbox, signed, retried, at least once |
 
 What remains outside hooks:
 
-- **Operations without hooks:** stage moves, links, tag assignments,
-  `trackCrmActivity` and cascaded deletes. They emit domain events; react to
-  those.
+- **Operations without hooks:** cascaded deletes and the cleanup of user
+  references when a Better Auth user is deleted. They emit domain events
+  where they change CRM data; react to those.
 - **Better Auth `databaseHooks` are not triggered by CRM writes.** The CRM
   writes through the adapter directly. Its only database hook is
   `user.delete.after`, which clears references to a deleted user.

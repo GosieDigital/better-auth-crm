@@ -48,6 +48,7 @@ export {
   CRM_WEBHOOK_TEST_EVENT,
   crmWebhookRetryDelay,
 } from "./modules/webhooks/delivery";
+export { CRM_WEBHOOK_MAINTENANCE_DEFAULTS } from "./modules/webhooks/maintenance";
 export { isBlockedIpAddress } from "./modules/webhooks/network";
 export { CRM_WEBHOOK_DEFAULTS } from "./modules/webhooks/options";
 export { signCrmWebhookPayload, verifyCrmWebhookSignature } from "./modules/webhooks/signing";

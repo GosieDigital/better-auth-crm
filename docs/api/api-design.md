@@ -149,18 +149,23 @@ so that the key's verb matches the path's action like every other endpoint
 `crmCreateWebhook`, `crmGetWebhook`, `crmListWebhooks`, `crmUpdateWebhook`,
 `crmDeleteWebhook`, `crmRotateWebhookSecret`, `crmTestWebhook`,
 `crmListWebhookDeliveries`, `crmRetryWebhookDelivery` (http, `webhook:*`
-actions) and `crmDispatchWebhooks` (server only). Inputs, validation and error
-codes: [webhooks.md](webhooks.md).
+actions) and `crmDispatchWebhooks`, `crmPruneWebhookEvents` and
+`crmGetWebhookStats` (server only). Inputs, validation and error codes:
+[webhooks.md](webhooks.md).
 
-### Lifecycle hooks (`hooks`, 0.1.4)
+### Lifecycle hooks (`hooks`, 0.1.3)
 
 Not endpoints: the `hooks` option of `crm()` runs application code inside the
 create, update and delete endpoints of contacts, companies, deals,
-activities, notes, tags, custom attribute definitions and segments. A
-`before*` hook can reject a request (its thrown `APIError` reaches the
-caller) or rewrite the input. A rewritten input that fails the endpoint's
-schema answers `500 INVALID_HOOK_RESULT`. Endpoint inputs, outputs and types
-do not change. Arguments, order and guarantees:
+activities, notes, tags, custom attribute definitions and segments, and
+inside `crmMoveDealStage`, `crmLinkContactUser`, `crmUnlinkContactUser`,
+`crmLinkDealContact`, `crmUnlinkDealContact`, `crmAssignTag`,
+`crmUnassignTag` and `crmTrackActivity`. A `before*` hook can reject a
+request (its thrown `APIError` reaches the caller); `beforeCreate` and
+`beforeUpdate` can also rewrite the input. A rewritten input that fails the
+endpoint's schema answers `500 INVALID_HOOK_RESULT`. A record that changed
+between a `before*` hook and the write answers `409 RECORD_CONFLICT`.
+Endpoint inputs, outputs and types do not change. Arguments, order and guarantees:
 [guides/hooks.md](../guides/hooks.md).
 
 ## Conventions

@@ -8,12 +8,14 @@ import {
   findCrmRecord,
   findCrmScopedPage,
 } from "../../core/access";
+import { assertCrmRecordUnchanged, updateCrmRecordIf } from "../../core/compare-and-set";
 import { CRM_ERROR_CODES } from "../../core/errors";
 import { crmEventWriter } from "../../core/event-writer";
 import {
   crmBeforeCreate,
   crmBeforeDelete,
   crmBeforeUpdate,
+  crmHookGuard,
   runCrmAfterHooks,
 } from "../../core/hooks";
 import type { CrmPage } from "../../core/listing";
@@ -197,14 +199,16 @@ export async function updateSegment(
   }
   const changes = Object.keys(update);
   if (changes.length === 0) return current;
+  const unchangedSince = crmHookGuard(access, "segment", "beforeUpdate", current);
   const events = crmEventWriter(access);
   const segment = await events.transaction(async (trx) => {
-    const row = await trx.update<StoredSegment>({
+    const row = await updateCrmRecordIf<StoredSegment>(trx, {
       model: CRM_MODELS.segment,
       where: [{ field: "id", value: current.id }, ...crmScopeWhere(access)],
       update,
+      unchangedSince,
+      notFound: CRM_ERROR_CODES.SEGMENT_NOT_FOUND,
     });
-    if (!row) throw APIError.from("NOT_FOUND", CRM_ERROR_CODES.SEGMENT_NOT_FOUND);
     const segment = toSegment(row);
     await events.record(trx, "segment.updated", { segment, changes });
     return segment;
@@ -230,8 +234,15 @@ export async function deleteSegment(
   });
   const deleted = toSegment(segment as StoredSegment);
   await crmBeforeDelete(access, "segment", deleted);
+  const unchangedSince = crmHookGuard(access, "segment", "beforeDelete", deleted);
   const events = crmEventWriter(access);
   await events.transaction(async (trx: DBTransactionAdapter) => {
+    await assertCrmRecordUnchanged(trx, {
+      model: CRM_MODELS.segment,
+      where: [{ field: "id", value: segment.id }, ...crmScopeWhere(access)],
+      unchangedSince,
+      notFound: CRM_ERROR_CODES.SEGMENT_NOT_FOUND,
+    });
     await applyCrmDeleteActions(trx, access.options, {
       model: CRM_MODELS.segment,
       id: segment.id,

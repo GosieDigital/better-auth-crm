@@ -1,15 +1,24 @@
 import { APIError } from "better-auth/api";
-import type { CreateActivityInput, UpdateActivityInput } from "../modules/activities/types";
+import type {
+  CreateActivityInput,
+  CrmActivity,
+  UpdateActivityInput,
+} from "../modules/activities/types";
 import type { CreateCompanyInput, UpdateCompanyInput } from "../modules/companies/types";
 import type { CreateContactInput, UpdateContactInput } from "../modules/contacts/types";
 import type {
   CreateAttributeInput,
   UpdateAttributeInput,
 } from "../modules/custom-attributes/types";
-import type { CreateDealInput, UpdateDealInput } from "../modules/deals/types";
+import type { CreateDealInput, CrmDealContact, UpdateDealInput } from "../modules/deals/types";
 import type { CreateNoteInput, UpdateNoteInput } from "../modules/notes/types";
 import type { CreateSegmentInput, UpdateSegmentInput } from "../modules/segments/types";
-import type { CreateTagInput, UpdateTagInput } from "../modules/tags/types";
+import type {
+  CreateTagInput,
+  CrmTagAssignment,
+  CrmTaggableType,
+  UpdateTagInput,
+} from "../modules/tags/types";
 import type { CrmAccess, CrmLogger } from "./access";
 import { CRM_ERROR_CODES, CrmConfigurationError } from "./errors";
 import type { CrmEventMap } from "./events";
@@ -18,7 +27,9 @@ import type { CrmModuleId } from "./module";
 
 /**
  * Lifecycle hooks (docs/guides/hooks.md, ADR 0035): application code that runs
- * as part of a CRM create, update or delete.
+ * as part of a CRM write: create, update and delete of every resource, plus
+ * deal stage moves, contact ↔ user links, deal ↔ contact links, tag
+ * assignments and server-side activity tracking.
  *
  * - `before*` hooks run after the caller is authorized for the operation and
  *   (update / delete) the record is loaded, **before any write and outside
@@ -47,7 +58,7 @@ export const CRM_HOOK_RESOURCES = {
 
 export type CrmHookResource = keyof typeof CRM_HOOK_RESOURCES;
 
-export const CRM_HOOK_NAMES = [
+const CRUD_HOOKS = [
   "beforeCreate",
   "afterCreate",
   "beforeUpdate",
@@ -56,17 +67,65 @@ export const CRM_HOOK_NAMES = [
   "afterDelete",
 ] as const;
 
-export type CrmHookName = (typeof CRM_HOOK_NAMES)[number];
+/**
+ * The hooks each resource supports. Every resource has the six create /
+ * update / delete hooks; some have hooks for their own operations.
+ */
+export const CRM_HOOK_NAMES = {
+  contact: [
+    ...CRUD_HOOKS,
+    "beforeLinkUser",
+    "afterLinkUser",
+    "beforeUnlinkUser",
+    "afterUnlinkUser",
+  ],
+  company: CRUD_HOOKS,
+  deal: [
+    ...CRUD_HOOKS,
+    "beforeMoveStage",
+    "afterMoveStage",
+    "beforeLinkContact",
+    "afterLinkContact",
+    "beforeUnlinkContact",
+    "afterUnlinkContact",
+  ],
+  activity: [...CRUD_HOOKS, "beforeTrack", "afterTrack"],
+  note: CRUD_HOOKS,
+  tag: [...CRUD_HOOKS, "beforeAssign", "afterAssign", "beforeUnassign", "afterUnassign"],
+  attribute: CRUD_HOOKS,
+  segment: CRUD_HOOKS,
+} as const satisfies Record<CrmHookResource, readonly string[]>;
 
-export type CrmHookOperation = "create" | "update" | "delete";
+/** Every hook name of any resource. */
+export type CrmHookName = (typeof CRM_HOOK_NAMES)[CrmHookResource][number];
+
+/** The operation a hook belongs to: its name without `before` / `after`. */
+export type CrmHookOperation =
+  | "create"
+  | "update"
+  | "delete"
+  | "moveStage"
+  | "linkUser"
+  | "unlinkUser"
+  | "linkContact"
+  | "unlinkContact"
+  | "assign"
+  | "unassign"
+  | "track";
 
 /** What every hook receives as `ctx`. Read-only; no database handle, no request. */
-export interface CrmHookContext<R extends CrmHookResource = CrmHookResource> {
+export interface CrmHookContext<
+  R extends CrmHookResource = CrmHookResource,
+  O extends CrmHookOperation = CrmHookOperation,
+> {
   readonly resource: R;
-  readonly operation: CrmHookOperation;
+  readonly operation: O;
   /** CRM scope of the operation. */
   readonly scopeId: string;
-  /** Id of the signed-in caller; `null` when the operation has no session. */
+  /**
+   * Id of the signed-in caller. `null` for trusted server calls without a
+   * session; today only `crmTrackActivity` (`beforeTrack` / `afterTrack`).
+   */
   readonly userId: string | null;
 }
 
@@ -86,9 +145,31 @@ export type CrmDeepReadonly<T> = T extends Date
         ? { readonly [K in keyof T]: CrmDeepReadonly<T[K]> }
         : T;
 
+/** Arguments of a hook: `Args` (read-only) and its `ctx`. */
+type HookArgs<R extends CrmHookResource, O extends CrmHookOperation, Args> = {
+  readonly [K in keyof Args]: CrmDeepReadonly<Args[K]>;
+} & { ctx: CrmHookContext<R, O> };
+
+/** A record passed under its resource's name (`contact`, `deal`, …). */
+type Named<Name extends string, Record> = { [K in Name]: Record };
+
 /**
- * The hooks of one resource. `Name` is the key the record is passed under
- * (`contact`, `company`, …), as in the resource's event payloads.
+ * A hook that may only veto: throw to reject the operation. Its return value
+ * is ignored.
+ */
+type VetoHook<R extends CrmHookResource, O extends CrmHookOperation, Args> = CrmHookList<
+  HookArgs<R, O, Args>
+>;
+
+/** An `after*` hook: runs after the commit; its failures are logged. */
+type AfterHook<R extends CrmHookResource, O extends CrmHookOperation, Args> = CrmHookList<
+  HookArgs<R, O, Args>
+>;
+
+/**
+ * The create / update / delete hooks of one resource. `Name` is the key the
+ * record is passed under (`contact`, `company`, …), as in the resource's
+ * event payloads.
  */
 export type CrmResourceHooks<
   R extends CrmHookResource,
@@ -102,12 +183,12 @@ export type CrmResourceHooks<
    * input object to replace it (validated again), or nothing to keep it.
    */
   beforeCreate?: CrmHookList<
-    { input: CrmDeepReadonly<CreateInput>; ctx: CrmHookContext<R> },
+    HookArgs<R, "create", { input: CreateInput }>,
     // biome-ignore lint/suspicious/noConfusingVoidType: hooks that return nothing (`async () => {}`) must type-check
     CrmDeepReadonly<CreateInput> | undefined | void
   >;
   /** After the record was created and committed. Failures are logged, not thrown. */
-  afterCreate?: CrmHookList<{ ctx: CrmHookContext<R> } & { [K in Name]: CrmDeepReadonly<Record> }>;
+  afterCreate?: AfterHook<R, "create", Named<Name, Record>>;
   /**
    * Before the record is updated. `input` is the requested change (without
    * the record id); the record is its current state. Throw to reject; return
@@ -115,9 +196,7 @@ export type CrmResourceHooks<
    * when the request turns out to change nothing.
    */
   beforeUpdate?: CrmHookList<
-    { input: CrmDeepReadonly<UpdateInput>; ctx: CrmHookContext<R> } & {
-      [K in Name]: CrmDeepReadonly<Record>;
-    },
+    HookArgs<R, "update", { input: UpdateInput } & Named<Name, Record>>,
     // biome-ignore lint/suspicious/noConfusingVoidType: hooks that return nothing (`async () => {}`) must type-check
     CrmDeepReadonly<UpdateInput> | undefined | void
   >;
@@ -126,30 +205,126 @@ export type CrmResourceHooks<
    * record as loaded at the start of the operation; `changes` lists the
    * changed fields, as in the `<resource>.updated` event.
    */
-  afterUpdate?: CrmHookList<
-    {
-      previous: CrmDeepReadonly<Record>;
-      changes: readonly string[];
-      ctx: CrmHookContext<R>;
-    } & { [K in Name]: CrmDeepReadonly<Record> }
+  afterUpdate?: AfterHook<
+    R,
+    "update",
+    { previous: Record; changes: string[] } & Named<Name, Record>
   >;
   /** Before the record is deleted. Throw to reject. */
-  beforeDelete?: CrmHookList<{ ctx: CrmHookContext<R> } & { [K in Name]: CrmDeepReadonly<Record> }>;
+  beforeDelete?: VetoHook<R, "delete", Named<Name, Record>>;
   /** After the record (and its dependent rows) was deleted and committed. */
-  afterDelete?: CrmHookList<{ ctx: CrmHookContext<R> } & { [K in Name]: CrmDeepReadonly<Record> }>;
+  afterDelete?: AfterHook<R, "delete", Named<Name, Record>>;
+};
+
+/** Hooks of contact ↔ Better Auth user links (`crmLinkContactUser` / `crmUnlinkContactUser`). */
+export type CrmContactLinkHooks<Contact> = {
+  /** Before a contact is linked to `userId`. Throw to reject. */
+  beforeLinkUser?: VetoHook<"contact", "linkUser", { contact: Contact; userId: string }>;
+  /** After the link was committed; `contact` is the linked contact. */
+  afterLinkUser?: AfterHook<"contact", "linkUser", { contact: Contact; userId: string }>;
+  /** Before the contact's link to `userId` is removed. Throw to reject. */
+  beforeUnlinkUser?: VetoHook<"contact", "unlinkUser", { contact: Contact; userId: string }>;
+  /** After the unlink was committed; `userId` is the user that was linked. */
+  afterUnlinkUser?: AfterHook<"contact", "unlinkUser", { contact: Contact; userId: string }>;
+};
+
+/** Hooks of deal stage moves (`crmMoveDealStage`) and deal ↔ contact links. */
+export type CrmDealOperationHooks<Deal extends { stage: unknown }> = {
+  /**
+   * Before a deal moves from stage `from` to `to`. Runs only for an allowed
+   * transition (not for a move to the current stage). Throw to reject.
+   */
+  beforeMoveStage?: VetoHook<
+    "deal",
+    "moveStage",
+    { deal: Deal; from: Deal["stage"]; to: Deal["stage"] }
+  >;
+  /** After the move was committed. `previous` is the deal before the move. */
+  afterMoveStage?: AfterHook<
+    "deal",
+    "moveStage",
+    { deal: Deal; previous: Deal; from: Deal["stage"]; to: Deal["stage"] }
+  >;
+  /** Before contact `contactId` is linked to the deal. Throw to reject. */
+  beforeLinkContact?: VetoHook<
+    "deal",
+    "linkContact",
+    { deal: Deal; contactId: string; role: string | null }
+  >;
+  /** After the link was committed. */
+  afterLinkContact?: AfterHook<
+    "deal",
+    "linkContact",
+    { deal: Deal; contactId: string; link: CrmDealContact }
+  >;
+  /** Before contact `contactId` is unlinked from the deal. Throw to reject. */
+  beforeUnlinkContact?: VetoHook<"deal", "unlinkContact", { deal: Deal; contactId: string }>;
+  /** After a link that existed was removed and committed. */
+  afterUnlinkContact?: AfterHook<"deal", "unlinkContact", { deal: Deal; contactId: string }>;
+};
+
+/** Input of server-side activity tracking, as `beforeTrack` sees it. */
+export interface CrmTrackHookInput {
+  type: string;
+  properties: Record<string, unknown>;
+  contactId?: string | undefined;
+  companyId?: string | undefined;
+  dealId?: string | undefined;
+  occurredAt?: Date | undefined;
+  actorUserId?: string | undefined;
+}
+
+/** Hooks of server-side tracking (`crmTrackActivity`, no session: `ctx.userId` is `null`). */
+export type CrmActivityTrackHooks = {
+  /** Before a timeline entry is tracked. Throw to reject. */
+  beforeTrack?: VetoHook<"activity", "track", { input: CrmTrackHookInput }>;
+  /** After the timeline entry was committed. */
+  afterTrack?: AfterHook<"activity", "track", { activity: CrmActivity }>;
+};
+
+/** Hooks of tag assignments (`crmAssignTag` / `crmUnassignTag`). */
+export type CrmTagAssignmentHooks<Tag> = {
+  /** Before `tag` is assigned to a record. Throw to reject. */
+  beforeAssign?: VetoHook<
+    "tag",
+    "assign",
+    { tag: Tag; entityType: CrmTaggableType; entityId: string }
+  >;
+  /** After a new assignment was committed (not when it already existed). */
+  afterAssign?: AfterHook<
+    "tag",
+    "assign",
+    { tag: Tag; entityType: CrmTaggableType; entityId: string; assignment: CrmTagAssignment }
+  >;
+  /** Before `tag` is removed from a record. Throw to reject. */
+  beforeUnassign?: VetoHook<
+    "tag",
+    "unassign",
+    { tag: Tag; entityType: CrmTaggableType; entityId: string }
+  >;
+  /** After an assignment that existed was removed and committed. */
+  afterUnassign?: AfterHook<
+    "tag",
+    "unassign",
+    { tag: Tag; entityType: CrmTaggableType; entityId: string }
+  >;
 };
 
 type Events<M> = CrmEventMap<M>;
+type ContactOf<M> = Events<M>["contact.created"]["contact"];
+type DealOf<M> = Events<M>["deal.created"]["deal"];
+type TagOf<M> = Events<M>["tag.created"]["tag"];
 
 /** `hooks` option of `crm()`: lifecycle hooks per resource, all optional. */
 export interface CrmHooks<M = LifecycleModelsInput> {
   contact?: CrmResourceHooks<
     "contact",
     "contact",
-    Events<M>["contact.created"]["contact"],
+    ContactOf<M>,
     CreateContactInput<ContactStageOf<M>>,
     Omit<UpdateContactInput<ContactStageOf<M>>, "contactId">
-  >;
+  > &
+    CrmContactLinkHooks<ContactOf<M>>;
   company?: CrmResourceHooks<
     "company",
     "company",
@@ -160,17 +335,19 @@ export interface CrmHooks<M = LifecycleModelsInput> {
   deal?: CrmResourceHooks<
     "deal",
     "deal",
-    Events<M>["deal.created"]["deal"],
+    DealOf<M>,
     CreateDealInput<M>,
     Omit<UpdateDealInput, "dealId">
-  >;
+  > &
+    CrmDealOperationHooks<DealOf<M>>;
   activity?: CrmResourceHooks<
     "activity",
     "activity",
     Events<M>["activity.created"]["activity"],
     CreateActivityInput,
     Omit<UpdateActivityInput, "activityId">
-  >;
+  > &
+    CrmActivityTrackHooks;
   note?: CrmResourceHooks<
     "note",
     "note",
@@ -178,13 +355,8 @@ export interface CrmHooks<M = LifecycleModelsInput> {
     CreateNoteInput,
     Omit<UpdateNoteInput, "noteId">
   >;
-  tag?: CrmResourceHooks<
-    "tag",
-    "tag",
-    Events<M>["tag.created"]["tag"],
-    CreateTagInput,
-    Omit<UpdateTagInput, "tagId">
-  >;
+  tag?: CrmResourceHooks<"tag", "tag", TagOf<M>, CreateTagInput, Omit<UpdateTagInput, "tagId">> &
+    CrmTagAssignmentHooks<TagOf<M>>;
   attribute?: CrmResourceHooks<
     "attribute",
     "attribute",
@@ -241,9 +413,10 @@ export function resolveCrmHooks(
     const target: Record<string, readonly ((args: never) => unknown)[]> = {};
     for (const [name, value] of Object.entries(entry)) {
       if (value === undefined) continue;
-      if (!(CRM_HOOK_NAMES as readonly string[]).includes(name)) {
+      const names: readonly string[] = CRM_HOOK_NAMES[resource as CrmHookResource];
+      if (!names.includes(name)) {
         throw new CrmConfigurationError(
-          `hooks.${resource}.${name}: unknown hook; expected one of ${CRM_HOOK_NAMES.join(", ")}.`,
+          `hooks.${resource}.${name}: unknown hook; expected one of ${names.join(", ")}.`,
         );
       }
       const list = Array.isArray(value) ? value : [value];
@@ -305,14 +478,11 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
-const OPERATION: Record<CrmHookName, CrmHookOperation> = {
-  beforeCreate: "create",
-  afterCreate: "create",
-  beforeUpdate: "update",
-  afterUpdate: "update",
-  beforeDelete: "delete",
-  afterDelete: "delete",
-};
+/** `beforeMoveStage` → `moveStage`. */
+function operationOf(name: CrmHookName): CrmHookOperation {
+  const rest = name.replace(/^(before|after)/, "");
+  return `${rest.charAt(0).toLowerCase()}${rest.slice(1)}` as CrmHookOperation;
+}
 
 /** Result of validating a hook's replacement input. */
 export type CrmHookValidation<T> = { success: true; data: T } | { success: false; paths: string[] };
@@ -356,7 +526,7 @@ function safeLog(logger: CrmLogger | undefined, message: string, ...args: unknow
 export async function runCrmBeforeHooks<T>(
   access: HookAccess,
   resource: CrmHookResource,
-  name: "beforeCreate" | "beforeUpdate" | "beforeDelete",
+  name: "beforeCreate" | "beforeUpdate",
   input: {
     /** The input the hooks may replace (`beforeCreate` / `beforeUpdate`). */
     value?: T;
@@ -368,14 +538,14 @@ export async function runCrmBeforeHooks<T>(
   const hooks = hooksOf(access, resource, name);
   let value = input.value;
   if (hooks.length === 0) return value;
-  const ctx = contextOf(access, resource, OPERATION[name]);
+  const ctx = contextOf(access, resource, operationOf(name));
   const record = input.record === undefined ? undefined : frozenCopy(input.record);
   for (const hook of hooks) {
     const args: Record<string, unknown> = { ctx };
-    if (name !== "beforeDelete") args.input = frozenCopy(value);
+    args.input = frozenCopy(value);
     if (record !== undefined) args[resource] = record;
     const returned = await hook(args);
-    if (returned === undefined || name === "beforeDelete") continue;
+    if (returned === undefined) continue;
     if (typeof returned !== "object" || returned === null || Array.isArray(returned)) {
       safeLog(
         access.logger,
@@ -400,6 +570,25 @@ export async function runCrmBeforeHooks<T>(
 }
 
 /**
+ * Runs veto-only `before*` hooks (every `before*` hook except `beforeCreate`
+ * / `beforeUpdate`) in order, each with a frozen copy of `args` and `ctx`.
+ * Return values are ignored; an error propagates unchanged and aborts the
+ * operation before anything is written.
+ */
+export async function runCrmVetoHooks(
+  access: HookAccess,
+  resource: CrmHookResource,
+  name: CrmHookName,
+  args: Record<string, unknown>,
+): Promise<void> {
+  const hooks = hooksOf(access, resource, name);
+  if (hooks.length === 0) return;
+  const ctx = contextOf(access, resource, operationOf(name));
+  const frozen = frozenCopy(args);
+  for (const hook of hooks) await hook({ ...frozen, ctx });
+}
+
+/**
  * Runs the `after*` hooks of `resource` in order, after the write committed.
  * Each hook gets its own frozen copy of the arguments. A hook that throws
  * (or rejects) is logged with the resource and hook name — the error is
@@ -409,12 +598,12 @@ export async function runCrmBeforeHooks<T>(
 export async function runCrmAfterHooks(
   access: HookAccess,
   resource: CrmHookResource,
-  name: "afterCreate" | "afterUpdate" | "afterDelete",
+  name: CrmHookName,
   args: Record<string, unknown>,
 ): Promise<void> {
   const hooks = hooksOf(access, resource, name);
   if (hooks.length === 0) return;
-  const ctx = contextOf(access, resource, OPERATION[name]);
+  const ctx = contextOf(access, resource, operationOf(name));
   for (const hook of hooks) {
     try {
       await hook({ ...frozenCopy(args), ctx });
@@ -477,12 +666,30 @@ export async function crmBeforeUpdate<T extends object>(
   return { ...(final as object), [idField]: id } as T;
 }
 
+/**
+ * Optimistic concurrency for hooked operations (ADR 0035): when a `name`
+ * hook decided on `record`, the write must find the record unchanged — the
+ * `updatedAt` it had when the hook saw it. `undefined` when no such hook is
+ * registered (the operation then behaves exactly as without hooks).
+ */
+export function crmHookGuard(
+  access: HookAccess,
+  resource: CrmHookResource,
+  name: CrmHookName,
+  record: { updatedAt?: unknown },
+): Date | undefined {
+  if (!hasCrmHook(access, resource, name)) return undefined;
+  const value = record.updatedAt;
+  if (value instanceof Date) return value;
+  if (typeof value === "string" || typeof value === "number") return new Date(value);
+  return undefined;
+}
+
 /** `beforeDelete` for a service: runs the hooks with the record; a throw aborts. */
 export async function crmBeforeDelete(
   access: HookAccess,
   resource: CrmHookResource,
   record: unknown,
 ): Promise<void> {
-  if (!hasCrmHook(access, resource, "beforeDelete")) return;
-  await runCrmBeforeHooks(access, resource, "beforeDelete", { record });
+  await runCrmVetoHooks(access, resource, "beforeDelete", { [resource]: record });
 }

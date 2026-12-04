@@ -16,6 +16,10 @@ export const CRM_WEBHOOK_LIMITS = {
   /** Largest `concurrency` of one `crmDispatchWebhooks` run. */
   maxDispatchConcurrency: 50,
   defaultDispatchConcurrency: 10,
+  /** Largest `limit` of one `crmPruneWebhookEvents` call. */
+  maxPruneLimit: 1000,
+  /** Longest `olderThanSeconds` of `crmPruneWebhookEvents` (10 years). */
+  maxPruneAgeSeconds: 315_360_000,
 } as const;
 
 const EVENT_NAMES = Object.keys(CRM_EVENT_SOURCES) as [CrmEventName, ...CrmEventName[]];
@@ -90,5 +94,21 @@ export const dispatchWebhooksInputSchema = z.object({
   /** Deliveries attempted in parallel. */
   concurrency: z.number().int().min(1).max(CRM_WEBHOOK_LIMITS.maxDispatchConcurrency).optional(),
   /** Restrict the run to one CRM scope (e.g. one tenant's worker). */
+  scopeId: z.string().min(1).max(255).optional(),
+});
+
+export const pruneWebhookEventsInputSchema = z.object({
+  /** Minimum age (since the last change) of the rows deleted. Default 30 days. */
+  olderThanSeconds: z.number().int().min(0).max(CRM_WEBHOOK_LIMITS.maxPruneAgeSeconds).optional(),
+  /** Also delete failed / canceled deliveries and failed outbox events. Default `false`. */
+  includeFailed: z.boolean().optional(),
+  /** Deliveries, and outbox events, deleted in this call (each at most). */
+  limit: z.number().int().min(1).max(CRM_WEBHOOK_LIMITS.maxPruneLimit).optional(),
+  /** Restrict the call to one CRM scope. */
+  scopeId: z.string().min(1).max(255).optional(),
+});
+
+export const webhookStatsInputSchema = z.object({
+  /** Restrict the statistics to one CRM scope. */
   scopeId: z.string().min(1).max(255).optional(),
 });

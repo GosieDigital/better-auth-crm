@@ -10,12 +10,14 @@ import {
   findCrmRecord,
   findCrmScopedPage,
 } from "../../core/access";
+import { assertCrmRecordUnchanged, updateCrmRecordIf } from "../../core/compare-and-set";
 import { CRM_ERROR_CODES } from "../../core/errors";
 import { crmEventWriter } from "../../core/event-writer";
 import {
   crmBeforeCreate,
   crmBeforeDelete,
   crmBeforeUpdate,
+  crmHookGuard,
   runCrmAfterHooks,
 } from "../../core/hooks";
 import type { CrmPage } from "../../core/listing";
@@ -211,15 +213,17 @@ export async function updateNote(
   const current = await findReadableNote(access, data.noteId, "note:update");
   data = await crmBeforeUpdate(access, "note", current, data, "noteId", updateNoteInputSchema);
   if (current.content === data.content) return current;
+  const unchangedSince = crmHookGuard(access, "note", "beforeUpdate", current);
   const events = crmEventWriter(access);
   const updated = await events.transaction(async (trx) => {
-    const note = await trx.update<CrmNote>({
+    // Deleted between the read and the write (alone or with its subject) → 404.
+    const note = await updateCrmRecordIf<CrmNote>(trx, {
       model: CRM_MODELS.note,
       where: [{ field: "id", value: current.id }, ...crmScopeWhere(access)],
       update: { content: data.content },
+      unchangedSince,
+      notFound: CRM_ERROR_CODES.NOTE_NOT_FOUND,
     });
-    // Deleted between the read and the write (alone or with its subject).
-    if (!note) throw APIError.from("NOT_FOUND", CRM_ERROR_CODES.NOTE_NOT_FOUND);
     await events.record(trx, "note.updated", { note, changes: ["content"] });
     return note;
   });
@@ -245,8 +249,15 @@ export async function deleteNote(
 ): Promise<{ success: true }> {
   const note = await findReadableNote(access, data.noteId, "note:delete");
   await crmBeforeDelete(access, "note", note);
+  const unchangedSince = crmHookGuard(access, "note", "beforeDelete", note);
   const events = crmEventWriter(access);
   await events.transaction(async (trx: DBTransactionAdapter) => {
+    await assertCrmRecordUnchanged(trx, {
+      model: CRM_MODELS.note,
+      where: [{ field: "id", value: note.id }, ...crmScopeWhere(access)],
+      unchangedSince,
+      notFound: CRM_ERROR_CODES.NOTE_NOT_FOUND,
+    });
     await applyCrmDeleteActions(trx, access.options, {
       model: CRM_MODELS.note,
       id: note.id,

@@ -20,6 +20,9 @@ export type {
   LifecycleStageChangedEvent,
 } from "../core/events";
 export type {
+  CrmActivityTrackHooks,
+  CrmContactLinkHooks,
+  CrmDealOperationHooks,
   CrmDeepReadonly,
   CrmHookContext,
   CrmHookList,
@@ -28,6 +31,8 @@ export type {
   CrmHookResource,
   CrmHooks,
   CrmResourceHooks,
+  CrmTagAssignmentHooks,
+  CrmTrackHookInput,
 } from "../core/hooks";
 export type { ResolvedLifecycleModel, ResolvedStage, TransitionCheck } from "../core/lifecycle";
 export type {
@@ -155,6 +160,13 @@ export type {
   UpdateTagInput,
 } from "../modules/tags/types";
 export type { CrmWebhookEndpoints } from "../modules/webhooks/endpoints";
+export type {
+  CrmWebhookFailure,
+  CrmWebhookPruneInput,
+  CrmWebhookPruneResult,
+  CrmWebhookStats,
+  CrmWebhookStatsInput,
+} from "../modules/webhooks/maintenance";
 export type {
   CreateWebhookInput,
   CrmWebhook,

@@ -320,8 +320,26 @@ crm({
   example when it has leaked.
 - **Better Auth `secret` changes:** stored webhook secrets are encrypted with
   a key derived from it. Rotate every webhook's secret after changing it.
-- **Clean up:** processed outbox rows are kept. Delete old rows periodically
-  with your own job. Their deliveries cascade.
+- **Monitor:** the server-only `auth.api.crmGetWebhookStats({ body: {
+  scopeId? } })` returns counts per status for outbox events and deliveries,
+  how many pending deliveries are retrying, the `createdAt` of the oldest
+  pending event and delivery (lag), the last fan-out, delivery and attempt
+  times (dispatcher activity), and the ten most recent failed deliveries with
+  their sanitized errors. Alert on a growing `oldestPendingAt` (the dispatcher
+  is not running or not keeping up) and on new `recentFailures`.
+- **Clean up:** call the server-only `auth.api.crmPruneWebhookEvents({ body:
+  { olderThanSeconds?, includeFailed?, limit?, scopeId? } })` from a
+  scheduled job. It deletes, in batches of at most `limit` (default 500, at
+  most 1000) per table:
+  - `succeeded` deliveries unchanged for `olderThanSeconds` (default 30
+    days), and with `includeFailed: true` also `failed` and `canceled` ones;
+  - `processed` outbox events (with `includeFailed`, also `failed` ones) as
+    old, once no delivery references them.
+
+  Pending events and deliveries (queued, retrying or leased by a dispatcher)
+  are never deleted, and neither is the event of a kept delivery, so manual
+  retry keeps working. Repeat while the result's `hasMore` is `true`. See the
+  [integration guide](integration.md#dispatch-pending-deliveries).
 
 ## Local development
 

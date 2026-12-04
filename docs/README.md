@@ -28,8 +28,9 @@
 | API          | [api-design.md](api/api-design.md)                                        | API reference: every endpoint, conventions, open questions                       |
 |              | [webhooks.md](api/webhooks.md)                                            | Webhook endpoints, validation, error codes                                       |
 | Guides       | [getting-started.md](guides/getting-started.md)                           | Walkthrough of the main modules                                                  |
-|              | [webhooks.md](guides/webhooks.md)                                         | Webhooks: setup, signature verification, dispatcher integrations                 |
-|              | [hooks.md](guides/hooks.md)                                               | Lifecycle hooks: veto/rewrite input, after-commit reactions, guarantees          |
+|              | [webhooks.md](guides/webhooks.md)                                         | Webhooks: setup, verification, dispatcher integrations, monitoring, pruning      |
+|              | [hooks.md](guides/hooks.md)                                               | Lifecycle hooks: veto/rewrite input, after-commit reactions, concurrency         |
+|              | [integration.md](guides/integration.md)                                   | Hooks vs events vs webhooks, with compiled examples                              |
 |              | [releasing.md](guides/releasing.md)                                       | Manual release process and one-time repository setup                             |
 | Roadmap      | [mvp-completion-plan.md](roadmap/mvp-completion-plan.md)                  | MVP gap analysis and PR sequence to 0.1.0 (historical, completed)                |
 |              | [0.1.2-quality-plan.md](roadmap/0.1.2-quality-plan.md)                    | 0.1.2 audit findings, hypotheses and work packages                               |

@@ -28,6 +28,8 @@ Client paths are `authClient.crm.webhook.*`.
 | `crmListWebhookDeliveries` | `GET /crm/webhook/deliveries`      | `webhook.deliveries`     | `webhook:read`   | `{ webhookId, status?, limit?, cursor? }` (newest first)               | `CrmPage<CrmWebhookDelivery>` |
 | `crmRetryWebhookDelivery`  | `POST /crm/webhook/delivery/retry` | `webhook.delivery.retry` | `webhook:retry`  | `{ deliveryId }`                                                       | `CrmWebhookDelivery`          |
 | `crmDispatchWebhooks`      | server only (`auth.api`)           | —                        | —                | `{ limit?, concurrency?, scopeId? }`                                   | `CrmWebhookDispatchResult`    |
+| `crmPruneWebhookEvents`    | server only (`auth.api`)           | —                        | —                | `{ olderThanSeconds?, includeFailed?, limit?, scopeId? }`              | `CrmWebhookPruneResult`       |
+| `crmGetWebhookStats`       | server only (`auth.api`)           | —                        | —                | `{ scopeId? }`                                                         | `CrmWebhookStats`             |
 
 ## Validation
 
@@ -74,6 +76,17 @@ Client paths are `authClient.crm.webhook.*`.
 - **`crmDispatchWebhooks`** has no HTTP route (server-only metadata). It runs
   across all scopes, or across `scopeId`. `limit` is 1–500 (default 50) and
   `concurrency` is 1–50 (default 10).
+- **`crmPruneWebhookEvents`** has no HTTP route. It deletes `succeeded`
+  deliveries (with `includeFailed`, also `failed` and `canceled` ones) and
+  `processed` outbox events (with `includeFailed`, also `failed` ones) whose
+  `updatedAt` is at least `olderThanSeconds` old (0–315360000, default
+  2592000 = 30 days); an outbox event only once no delivery references it.
+  Pending rows are never deleted. `limit` (1–1000, default 500) bounds each
+  table per call; `hasMore: true` means a batch was full. Returns
+  `{ deliveries, events, hasMore }` (rows deleted).
+- **`crmGetWebhookStats`** has no HTTP route. It returns counts and
+  timestamps for monitoring (see `CrmWebhookStats` below). Every value is
+  computed from stored rows; the dispatcher keeps no other state.
 
 ## Types
 
@@ -97,6 +110,29 @@ Client paths are `authClient.crm.webhook.*`.
   status: "pending" | "succeeded" | "failed" | "canceled",
   attempts, responseStatus: number | null, lastError: string | null,
   nextAttemptAt: Date | null, deliveredAt: Date | null, createdAt, updatedAt
+}
+```
+
+`CrmWebhookStats`:
+
+```ts
+{
+  events: {
+    pending, processed, failed,
+    oldestPendingAt: Date | null, // createdAt of the oldest pending event
+    lastProcessedAt: Date | null, // last fan-out
+  },
+  deliveries: {
+    pending, retrying, // retrying: pending with attempts ≥ 1
+    succeeded, failed, canceled,
+    oldestPendingAt: Date | null,
+    lastDeliveredAt: Date | null,
+    lastAttemptAt: Date | null, // last recorded attempt outcome
+  },
+  recentFailures: {           // newest first, at most 10
+    deliveryId, webhookId, eventId, event, attempts,
+    responseStatus: number | null, lastError: string | null, failedAt: Date
+  }[]
 }
 ```
 

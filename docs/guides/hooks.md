@@ -1,10 +1,15 @@
 # Lifecycle hooks guide
 
-Lifecycle hooks run your code as part of a CRM create, update or delete:
+Lifecycle hooks run your code as part of a CRM operation: a create, update
+or delete, and the operations that are not one, such as a deal stage move or
+a tag assignment.
 
-- `before*` hooks can reject the operation or rewrite its input before
-  anything is written.
+- `before*` hooks can reject the operation before anything is written.
+  `beforeCreate` and `beforeUpdate` can also rewrite its input.
 - `after*` hooks run once the change is committed.
+
+For when to use hooks, `events` handlers or webhooks, with examples, see the
+[integration guide](integration.md).
 
 This guide covers configuration, the exact execution order, errors, and how
 hooks relate to [events](../architecture/extensibility.md#domain-events) and
@@ -53,7 +58,8 @@ other, in array order. Every hook may be `async`, and it is awaited.
 `crm()` checks the configuration at startup and throws `CrmConfigurationError`
 for any of these:
 
-- an unknown resource or hook name;
+- an unknown resource, or a hook name the resource does not have (for
+  example `beforeMoveStage` on `note`);
 - a resource whose module is disabled, such as `deal` without `deals: true`;
 - a value that is not a function or an array of functions.
 
@@ -70,25 +76,37 @@ for any of these:
 | `attribute`  | `customAttributes` | `crmCreateAttribute`, `crmUpdateAttribute`, `crmDeleteAttribute` | `attribute`     |
 | `segment`    | `segments: true`   | `crmCreateSegment`, `crmUpdateSegment`, `crmDeleteSegment`       | `segment`       |
 
-Every resource has the same six hooks: `beforeCreate`, `afterCreate`,
+Every resource has the six **record hooks**: `beforeCreate`, `afterCreate`,
 `beforeUpdate`, `afterUpdate`, `beforeDelete` and `afterDelete`. The resource
 keys and record argument names are the same as in the
 [event payloads](../architecture/extensibility.md#domain-events). For example,
 the `contact.created` event carries `contact`, and so does `afterCreate`.
 
-These operations run **no** hooks, because they are not a create, update or
-delete of the resource:
+Four resources also have **operation hooks**, for the operations that are not
+a create, update or delete of the record:
 
-- deal stage moves (`crmMoveDealStage`);
-- linking a contact to a user, and unlinking it;
-- linking contacts to deals, and unlinking them;
-- tag assignment and unassignment;
-- `trackCrmActivity`, which writes timeline entries;
+| Resource   | Operation (endpoint)                      | Hooks                                       | `ctx.operation` |
+| ---------- | ----------------------------------------- | ------------------------------------------- | --------------- |
+| `contact`  | link to a user (`crmLinkContactUser`)     | `beforeLinkUser`, `afterLinkUser`           | `linkUser`      |
+| `contact`  | unlink (`crmUnlinkContactUser`)           | `beforeUnlinkUser`, `afterUnlinkUser`       | `unlinkUser`    |
+| `deal`     | stage move (`crmMoveDealStage`)           | `beforeMoveStage`, `afterMoveStage`         | `moveStage`     |
+| `deal`     | link a contact (`crmLinkDealContact`)     | `beforeLinkContact`, `afterLinkContact`     | `linkContact`   |
+| `deal`     | unlink a contact (`crmUnlinkDealContact`) | `beforeUnlinkContact`, `afterUnlinkContact` | `unlinkContact` |
+| `tag`      | assign (`crmAssignTag`)                   | `beforeAssign`, `afterAssign`               | `assign`        |
+| `tag`      | unassign (`crmUnassignTag`)               | `beforeUnassign`, `afterUnassign`           | `unassign`      |
+| `activity` | server-side tracking (`crmTrackActivity`) | `beforeTrack`, `afterTrack`                 | `track`         |
+
+There are no other hooks. In particular, these run **no** hooks:
+
 - records removed by a cascade, such as the notes of a deleted contact, and
-  references cleared when a Better Auth user is deleted.
+  references cleared when a Better Auth user is deleted;
+- an operation's side effects, such as the `lifecycle.stageChanged` event of
+  a stage move (the move itself runs `beforeMoveStage` / `afterMoveStage`,
+  never `beforeUpdate` / `afterUpdate`).
 
-Each of these still emits its own [domain event](../architecture/extensibility.md#domain-events).
-Use an `events` handler or a webhook to react to them.
+Every operation still emits its own
+[domain event](../architecture/extensibility.md#domain-events), with or
+without hooks.
 
 ## 3. Arguments
 
@@ -104,6 +122,27 @@ throws a `TypeError`, and it never affects the operation.
 | `beforeDelete` | `{ <record>, ctx }`                                                     | nothing (ignored)        |
 | `afterDelete`  | `{ <record>, ctx }`: the record as it was before the delete             | nothing (ignored)        |
 
+Operation hooks receive:
+
+| Hook                                         | Arguments                                                               |
+| -------------------------------------------- | ----------------------------------------------------------------------- |
+| `beforeMoveStage`                            | `{ deal, from, to, ctx }`: the deal before the move, and both stage ids |
+| `afterMoveStage`                             | `{ deal, previous, from, to, ctx }`: the moved deal and the deal before |
+| `beforeLinkUser` / `afterLinkUser`           | `{ contact, userId, ctx }`: before / after the link                     |
+| `beforeUnlinkUser` / `afterUnlinkUser`       | `{ contact, userId, ctx }`: `userId` is the user that was linked        |
+| `beforeLinkContact`                          | `{ deal, contactId, role, ctx }`                                        |
+| `afterLinkContact`                           | `{ deal, contactId, link, ctx }`: `link` is the `CrmDealContact` row    |
+| `beforeUnlinkContact` / `afterUnlinkContact` | `{ deal, contactId, ctx }`                                              |
+| `beforeAssign`                               | `{ tag, entityType, entityId, ctx }`                                    |
+| `afterAssign`                                | `{ tag, entityType, entityId, assignment, ctx }`                        |
+| `beforeUnassign` / `afterUnassign`           | `{ tag, entityType, entityId, ctx }`                                    |
+| `beforeTrack`                                | `{ input, ctx }`: the tracked entry (`CrmTrackHookInput`)               |
+| `afterTrack`                                 | `{ activity, ctx }`: the timeline entry written                         |
+
+Operation hooks **veto only**: a `before*` operation hook can throw to reject
+the operation, and its return value is ignored. Only `beforeCreate` and
+`beforeUpdate` can rewrite input.
+
 - `input` is the request body after the endpoint's validation, with the same
   type as the endpoint's input (`CreateContactInput`, `CreateTagInput`, …).
   The update input has no id field (`contactId`, `tagId`, …), because the id
@@ -114,13 +153,23 @@ throws a `TypeError`, and it never affects the operation.
 - `changes` lists the changed fields, as in the `<resource>.updated` event,
   for example `["name", "attributes.plan"]`.
 - `ctx` is `{ resource, operation, scopeId, userId }`. `scopeId` is the CRM
-  scope the server resolved, and `userId` is the signed-in caller.
+  scope the server resolved. `userId` is the signed-in caller, or `null` for
+  a trusted server call without a session. Today that is only
+  `crmTrackActivity` (`beforeTrack` / `afterTrack`), which is server-only and
+  has no session; every other hooked operation requires one.
 
 Hooks receive no database handle, no request and no secrets. To read or
 write more data, call `auth.api` or your own services. Hooks never run inside
 a CRM transaction, so such calls cannot deadlock on it (see
-[section 6](#6-transactions-and-after-commit)). A CRM call made from a hook
-runs that operation's own hooks.
+[section 6](#6-transactions-and-after-commit)).
+
+**Nested calls.** A CRM call made from a hook is an ordinary, separate
+operation: it runs its own hooks, its own transaction and its own events,
+and it commits on its own, whatever happens to the outer operation later.
+The CRM does not detect recursion: a hook that triggers the operation it is
+attached to, without a stop condition, loops. A `before*` hook that changes
+the record its own operation is about to write makes that operation fail
+with `409 RECORD_CONFLICT` (see [section 6](#6-transactions-and-after-commit)).
 
 Types are inferred from your configuration. Stage fields are typed by
 `lifecycle`, and a wrong resource, hook name, argument or result is a
@@ -164,7 +213,10 @@ hooks: {
 }
 ```
 
-Other errors are rethrown unchanged to the caller of the endpoint.
+Other errors are rethrown unchanged to server code that calls `auth.api`.
+Over HTTP, Better Auth answers an error that is not an `APIError` with a
+`500` that does not include the error's message. Throw an `APIError` to
+choose the status and a stable `code` for your clients.
 
 **Rewrite** the input by returning a new object. Return nothing to keep the
 input as it is:
@@ -231,9 +283,24 @@ For one operation:
    recorded.
 8. The endpoint returns the result.
 
-An update that changes nothing writes nothing. `beforeUpdate` still runs,
-because its result may be what makes the update a no-op, but `afterUpdate`
-and the events do not.
+Operation hooks follow the same order. For a stage move, the transition is
+checked (step 4) before `beforeMoveStage` runs, so the hook sees only
+allowed moves.
+
+**No-ops.** After hooks and events run only when something was written.
+Before hooks run when the operation reaches the write:
+
+| Operation that changes nothing                              | `before*` runs?                               | `after*` / events? |
+| ----------------------------------------------------------- | --------------------------------------------- | ------------------ |
+| update with no effective change                             | yes (its result may be what makes it a no-op) | no                 |
+| stage move to the current stage                             | no                                            | no                 |
+| link a contact to the user it is already linked to          | no                                            | no                 |
+| unlink a contact that is not linked                         | no                                            | no                 |
+| assign a tag that is already assigned                       | yes                                           | no                 |
+| unassign a tag, or unlink a deal contact, that is not there | yes                                           | no                 |
+
+The first three no-ops are detected before the hooks; the last two only in
+the write itself.
 
 ## 6. Transactions and after-commit
 
@@ -257,11 +324,37 @@ the write, so nothing of the operation is stored: no record change, no
 timeline entry, no event and no outbox row. The tests check the record and
 the outbox on every database.
 
-What it does not guarantee: a record a hook has seen can still change between
-the hook and the write. Concurrent writes are handled as they are without
-hooks, for example by the compare-and-set on stage and status changes
-(`409`). Do not rely on a `before*` hook to keep invariants across concurrent
-requests.
+**Concurrent writes after a before hook.** Another request can change a
+record between the moment a `before*` hook checked it and the write. When a
+`before*` hook is registered for the operation, the CRM detects this for the
+operations that write an existing record:
+
+- update and delete of every resource;
+- `crmMoveDealStage`, `crmLinkContactUser` and `crmUnlinkContactUser`.
+
+The write is conditional on the record's `updatedAt` still being the value the
+hook saw (an optimistic compare-and-set through the adapter's ordinary
+conditional update; no database-specific SQL). If the record changed, nothing
+is written, no after hook or event runs, and the caller gets
+`409 RECORD_CONFLICT`: reload and retry. A delete checks first, inside its
+transaction, before anything is removed. A stage move whose stage itself
+changed keeps reporting `409 STAGE_CONFLICT`. Without a registered `before*`
+hook for the operation, nothing changes: no extra condition is added.
+
+Limits of this guarantee:
+
+- **Creates, deal ↔ contact links, tag assignments and `crmTrackActivity`
+  are not guarded.** There is no existing row whose version a hook saw; these
+  operations behave as they do without hooks.
+- **Two writes in the same millisecond** to the same record cannot be told
+  apart, because `updatedAt` is the version. The window is the time between
+  the hook and the write.
+- **Writes that bypass the CRM** (direct database writes, or the cleanup of
+  references when a Better Auth user is deleted) may not move `updatedAt`
+  and are then not detected.
+- It protects the record the hook received. It does not lock related
+  records, and a hook must still not be used to keep invariants across
+  records or requests.
 
 **After hooks run only after the commit.** They never run when the operation
 fails, for example when the write transaction rolls back after a uniqueness
@@ -294,14 +387,14 @@ This is the same convention as for `events` handlers.
 
 ## 8. Hooks, events and webhooks
 
-|                 | Hooks                                   | `events` handlers                                   | Webhooks                               |
-| --------------- | --------------------------------------- | --------------------------------------------------- | -------------------------------------- |
-| Purpose         | Veto or rewrite input; react in-app     | React in-app                                        | Notify other systems                   |
-| Can change data | `before*`: the input                    | No                                                  | No                                     |
-| When            | before / after one operation            | after commit                                        | asynchronously, by the dispatcher      |
-| Covers          | create / update / delete of 8 resources | every domain event, including stage moves and links | every domain event                     |
-| Failure         | `before*`: aborts · `after*`: logged    | logged                                              | retried with backoff, then dead letter |
-| Durable         | No                                      | No                                                  | Yes (transactional outbox)             |
+|                 | Hooks                                      | `events` handlers  | Webhooks                               |
+| --------------- | ------------------------------------------ | ------------------ | -------------------------------------- |
+| Purpose         | Veto or rewrite input; react in-app        | React in-app       | Notify other systems                   |
+| Can change data | `beforeCreate` / `beforeUpdate`: the input | No                 | No                                     |
+| When            | before / after one operation               | after commit       | asynchronously, by the dispatcher      |
+| Covers          | the operations in section 2                | every domain event | every domain event                     |
+| Failure         | `before*`: aborts · `after*`: logged       | logged             | retried with backoff, then dead letter |
+| Durable         | No                                         | No                 | Yes (transactional outbox)             |
 
 Hooks do not create events of their own. A rewritten input simply produces
 the events of the final write, and those are what webhooks deliver. A vetoed
@@ -312,4 +405,5 @@ operation records no event and no outbox row.
 Hooks are plain functions. Test them directly with a fake `ctx`, or through
 `auth.api` against a test database. The package's own tests are in
 `tests/integration/hooks.test.ts`. They run on SQLite, PostgreSQL, MySQL,
-MongoDB and the memory adapter.
+MongoDB and the memory adapter, and include deterministic replays of the
+races described in section 6.

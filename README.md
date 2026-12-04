@@ -73,7 +73,7 @@ compilation alone does not count. The peer range is
 | **Query model**: one validated filter language (`and` / `or`, 13 operators) over standard fields and custom attributes of contacts, companies and deals (`crmQueryContacts` …)        | ✅ Implemented in 0.1.2 ([query.md](docs/architecture/query.md))                         |
 | **Segments**: saved query-model filters over contacts, companies or deals; members evaluated on every read, never cached, never wider than the reader's own list                      | ✅ Implemented in 0.1.2 ([segments.md](docs/architecture/segments.md))                   |
 | **Webhooks**: signed (HMAC-SHA256), retried HTTP delivery of every CRM event per scope; transactional outbox, server-only dispatcher, SSRF protection, secret rotation                | ✅ Implemented in 0.1.3 ([webhooks.md](docs/architecture/webhooks.md))                   |
-| **Lifecycle hooks**: typed `before*` / `after*` hooks for create, update and delete of every CRM resource; veto or rewrite input, after-commit reactions                              | ✅ Implemented, unreleased ([hooks.md](docs/guides/hooks.md))                            |
+| **Lifecycle hooks**: typed `before*` / `after*` hooks for create, update, delete, stage moves, links, tag assignments and tracking; veto or rewrite input, after-commit reactions     | ✅ Implemented in 0.1.3 ([hooks.md](docs/guides/hooks.md))                               |
 | Automations, integrations                                                                                                                                                             | 💭 Future, outside the MVP                                                               |
 
 ## Lifecycles: you define them
@@ -343,6 +343,9 @@ const { webhook, secret } = await authClient.crm.webhook.create({
 
 // Server, from cron / a queue / a loop (no HTTP route):
 await auth.api.crmDispatchWebhooks({ body: { limit: 100 } });
+// Monitoring and retention, also server-only:
+await auth.api.crmGetWebhookStats({ body: {} });
+await auth.api.crmPruneWebhookEvents({ body: { olderThanSeconds: 30 * 86_400 } });
 
 // Receiver:
 import { verifyCrmWebhookSignature } from "@gosiedigital/better-auth-crm";
@@ -361,14 +364,18 @@ Design and guarantees: [docs/architecture/webhooks.md](docs/architecture/webhook
 ### Lifecycle hooks
 
 `hooks` runs your code in the create, update and delete operations of every
-CRM resource. `before*` hooks can reject an operation (nothing is written) or
-rewrite its input (validated again, authorized as usual). `after*` hooks run
-after the commit; their failures are logged, never returned.
+CRM resource, and in deal stage moves, links, tag assignments and server-side
+tracking. `before*` hooks can reject an operation (nothing is written);
+`beforeCreate` / `beforeUpdate` can rewrite its input (validated again,
+authorized as usual). `after*` hooks run after the commit; their failures are
+logged, never returned.
 
 ```ts
 import { APIError } from "better-auth/api";
 
 crm({
+  deals: true,
+  lifecycle: { models: { deal: { stages: ["open", { id: "won", outcome: "won" }] } } },
   hooks: {
     contact: {
       beforeCreate: ({ input }) => ({ ...input, email: input.email?.toLowerCase() }),
@@ -382,13 +389,17 @@ crm({
           throw APIError.from("FORBIDDEN", { code: "DEAL_LOCKED", message: "Won deals stay" });
         }
       },
+      afterMoveStage: async ({ deal, from, to }) => {
+        await analytics.track("deal_moved", { id: deal.id, from, to });
+      },
     },
   },
 });
 ```
 
-Guide (arguments, order, transactions, hooks vs events vs webhooks):
-[docs/guides/hooks.md](docs/guides/hooks.md).
+Guide (arguments, order, transactions, concurrency):
+[docs/guides/hooks.md](docs/guides/hooks.md). When to use hooks, events or
+webhooks, with examples: [docs/guides/integration.md](docs/guides/integration.md).
 
 Generate or run migrations with the Better Auth CLI as usual (`npx @better-auth/cli generate` / `migrate`).
 Every endpoint is listed in the [API reference](docs/api/api-design.md).
@@ -425,7 +436,7 @@ for transactions, index setup at startup).
 - [Notes API](docs/architecture/notes.md)
 - [Tags API](docs/architecture/tags.md)
 - [Webhooks](docs/architecture/webhooks.md) · [guide](docs/guides/webhooks.md) · [endpoints](docs/api/webhooks.md)
-- [Events, metadata and hooks](docs/architecture/extensibility.md) · [hooks guide](docs/guides/hooks.md)
+- [Events, metadata and hooks](docs/architecture/extensibility.md) · [hooks guide](docs/guides/hooks.md) · [integration guide](docs/guides/integration.md)
 - [Relationships](docs/architecture/relationships.md)
 - [Multi-tenancy](docs/architecture/multi-tenancy.md)
 - [Security](docs/architecture/security.md)
@@ -480,8 +491,8 @@ See [docs/architecture/testing.md](docs/architecture/testing.md).
 6. **0.1.0 release**: first npm release with the API and schema above ([ADR 0031](docs/adr/0031-0-1-0-release-baseline.md)). Better Auth 1.8.0 is admitted once it is released and tested.
 7. **Custom attributes** ✅ (0.1.2, [ADR 0033](docs/adr/0033-custom-attributes-query-model-and-segments.md)), the **query model** and **segments** ✅ (0.1.2).
 8. **Webhooks** ✅ (0.1.3, [ADR 0034](docs/adr/0034-webhooks-transactional-outbox.md)): event metadata, transactional outbox, signed delivery.
-9. **Lifecycle hooks** ✅ (unreleased, [ADR 0035](docs/adr/0035-lifecycle-hooks.md)): typed before/after hooks for create, update and delete.
-10. **Later**: automations, hooks for stage moves and links, import/export, integrations.
+9. **Lifecycle hooks** ✅ (0.1.3, [ADR 0035](docs/adr/0035-lifecycle-hooks.md)): typed before/after hooks for record and relationship operations, with optimistic concurrency.
+10. **Later**: automations, import/export, integrations.
 
 How the MVP was scoped and completed: [docs/roadmap/mvp-completion-plan.md](docs/roadmap/mvp-completion-plan.md) (historical).
 

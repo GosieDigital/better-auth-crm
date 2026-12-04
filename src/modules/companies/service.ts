@@ -11,7 +11,7 @@ import {
   findCrmScopedPage,
 } from "../../core/access";
 import { CRM_ACTIVITY_TYPES, recordActivity } from "../../core/activity-log";
-import { updateCrmRecordIf } from "../../core/compare-and-set";
+import { assertCrmRecordUnchanged, updateCrmRecordIf } from "../../core/compare-and-set";
 import { CRM_ERROR_CODES } from "../../core/errors";
 import { type CrmEventWriter, crmEventWriter } from "../../core/event-writer";
 import type { CrmEventMap } from "../../core/events";
@@ -19,6 +19,7 @@ import {
   crmBeforeCreate,
   crmBeforeDelete,
   crmBeforeUpdate,
+  crmHookGuard,
   hasCrmHook,
   runCrmAfterHooks,
 } from "../../core/hooks";
@@ -304,6 +305,7 @@ export async function updateCompany(
         where: [{ field: "id", value: current.id }, ...crmScopeWhere(access)],
         update,
         guard: stageChanged ? { field: "lifecycleStage", expected: from } : undefined,
+        unchangedSince: crmHookGuard(access, "company", "beforeUpdate", current),
         notFound: CRM_ERROR_CODES.COMPANY_NOT_FOUND,
         conflict: CRM_ERROR_CODES.STAGE_CONFLICT,
       });
@@ -377,8 +379,15 @@ export async function deleteCompany(
       ? await attachRecordAttributes(access, "company", company)
       : company;
   await crmBeforeDelete(access, "company", deleted);
+  const unchangedSince = crmHookGuard(access, "company", "beforeDelete", company);
   const events = crmEventWriter(access);
   await events.transaction(async (trx: DBTransactionAdapter) => {
+    await assertCrmRecordUnchanged(trx, {
+      model: CRM_MODELS.company,
+      where: [{ field: "id", value: company.id }, ...crmScopeWhere(access)],
+      unchangedSince,
+      notFound: CRM_ERROR_CODES.COMPANY_NOT_FOUND,
+    });
     await applyCrmDeleteActions(trx, access.options, {
       model: CRM_MODELS.company,
       id: company.id,

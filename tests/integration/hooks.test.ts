@@ -459,6 +459,31 @@ describe.each(getTestKinds())("lifecycle hooks on %s", (kind) => {
       expect(await t.rows(CRM_MODELS.company)).toEqual([]);
     });
 
+    it("over HTTP, a hook error that is not an APIError is a 500 that does not leak its message", async () => {
+      const t = await setup({
+        hooks: {
+          company: {
+            beforeCreate: () => {
+              throw new TypeError("secret detail");
+            },
+          },
+        },
+      });
+      const headers = new Headers(t.owner.headers);
+      headers.set("content-type", "application/json");
+      const handler = (t.auth as unknown as { handler: (r: Request) => Promise<Response> }).handler;
+      const response = await handler(
+        new Request("http://localhost:3000/api/auth/crm/company/create", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ name: "Acme" }),
+        }),
+      );
+      expect(response.status).toBe(500);
+      expect(await response.text()).not.toContain("secret detail");
+      expect(await t.rows(CRM_MODELS.company)).toEqual([]);
+    });
+
     it("a throw in beforeUpdate leaves the record unchanged", async () => {
       const after = vi.fn();
       const event = vi.fn();
@@ -785,6 +810,573 @@ describe.each(getTestKinds())("lifecycle hooks on %s", (kind) => {
       expect(before).not.toHaveBeenCalled();
     });
   });
+
+  describe("operation hooks", () => {
+    /** Hooks that record `{ key, args }` for the given names of one resource. */
+    function spy(resource: string, names: string[]) {
+      const calls: { key: string; args: Args }[] = [];
+      const hooks: Record<string, AnyHook> = {};
+      for (const name of names) {
+        hooks[name] = (args) => void calls.push({ key: name, args });
+      }
+      return { calls, hooks: { [resource]: hooks }, keys: () => calls.map((c) => c.key) };
+    }
+    const veto = () => {
+      throw APIError.from("FORBIDDEN", { code: "VETOED", message: "No" });
+    };
+
+    it("deal stage moves: beforeMoveStage / afterMoveStage with from, to and previous", async () => {
+      const r = spy("deal", ["beforeMoveStage", "afterMoveStage", "beforeUpdate", "afterUpdate"]);
+      const won = vi.fn();
+      const t = await setup({ hooks: r.hooks, events: { "deal.won": won } });
+      const deal = await t.create("deal", { name: "Renewal" });
+      await t.call("crmMoveDealStage", { dealId: deal.id, stage: "won" });
+      expect(r.keys()).toEqual(["beforeMoveStage", "afterMoveStage"]);
+      const [before, after] = r.calls.map((c) => c.args);
+      expect(before).toEqual({
+        deal: expect.objectContaining({ id: deal.id, stage: "open" }),
+        from: "open",
+        to: "won",
+        ctx: { resource: "deal", operation: "moveStage", scopeId: "a", userId: t.owner.id },
+      });
+      expect(after).toMatchObject({
+        deal: { id: deal.id, stage: "won", status: "won" },
+        previous: { id: deal.id, stage: "open" },
+        from: "open",
+        to: "won",
+        ctx: { operation: "moveStage" },
+      });
+      expect(won).toHaveBeenCalledOnce();
+      // A move to the current stage is a no-op: no hooks.
+      await t.call("crmMoveDealStage", { dealId: deal.id, stage: "won" });
+      expect(r.keys()).toHaveLength(2);
+    });
+
+    it("a beforeMoveStage veto keeps the stage and emits nothing", async () => {
+      const won = vi.fn();
+      const after = vi.fn();
+      const t = await setup({
+        hooks: { deal: { beforeMoveStage: veto, afterMoveStage: after } },
+        events: { "deal.won": won },
+      });
+      const deal = await t.create("deal", { name: "Renewal" });
+      expect(
+        (await rejection(t.call("crmMoveDealStage", { dealId: deal.id, stage: "won" }))).code,
+      ).toBe("VETOED");
+      expect((await t.row("deal", deal.id))?.stage).toBe("open");
+      expect(won).not.toHaveBeenCalled();
+      expect(after).not.toHaveBeenCalled();
+    });
+
+    it("contact ↔ user links: link and unlink hooks", async () => {
+      const r = spy("contact", [
+        "beforeLinkUser",
+        "afterLinkUser",
+        "beforeUnlinkUser",
+        "afterUnlinkUser",
+      ]);
+      const t = await setup({ hooks: r.hooks });
+      const user = await t.signUp("linked@example.com");
+      const contact = await t.create("contact", { firstName: "Ada" });
+      await t.call("crmLinkContactUser", { contactId: contact.id, userId: user.id });
+      await t.call("crmLinkContactUser", { contactId: contact.id, userId: user.id }); // no-op
+      await t.call("crmUnlinkContactUser", { contactId: contact.id });
+      await t.call("crmUnlinkContactUser", { contactId: contact.id }); // no-op
+      expect(r.keys()).toEqual([
+        "beforeLinkUser",
+        "afterLinkUser",
+        "beforeUnlinkUser",
+        "afterUnlinkUser",
+      ]);
+      expect(r.calls[0]?.args).toMatchObject({
+        contact: { id: contact.id, linkedUserId: null },
+        userId: user.id,
+        ctx: { operation: "linkUser" },
+      });
+      expect(r.calls[1]?.args).toMatchObject({
+        contact: { id: contact.id, linkedUserId: user.id },
+        userId: user.id,
+      });
+      expect(r.calls[3]?.args).toMatchObject({
+        contact: { id: contact.id, linkedUserId: null },
+        userId: user.id,
+        ctx: { operation: "unlinkUser" },
+      });
+    });
+
+    it("a beforeLinkUser veto leaves the contact unlinked", async () => {
+      const t = await setup({ hooks: { contact: { beforeLinkUser: veto } } });
+      const user = await t.signUp("linked@example.com");
+      const contact = await t.create("contact", { firstName: "Ada" });
+      expect(
+        (await rejection(t.call("crmLinkContactUser", { contactId: contact.id, userId: user.id })))
+          .code,
+      ).toBe("VETOED");
+      expect((await t.row("contact", contact.id))?.linkedUserId ?? null).toBeNull();
+    });
+
+    it("deal ↔ contact links: link and unlink hooks", async () => {
+      const r = spy("deal", [
+        "beforeLinkContact",
+        "afterLinkContact",
+        "beforeUnlinkContact",
+        "afterUnlinkContact",
+      ]);
+      const t = await setup({ hooks: r.hooks });
+      const deal = await t.create("deal", { name: "Renewal" });
+      const contact = await t.create("contact", { firstName: "Ada" });
+      const link = await t.call("crmLinkDealContact", {
+        dealId: deal.id,
+        contactId: contact.id,
+        role: "champion",
+      });
+      await t.call("crmUnlinkDealContact", { dealId: deal.id, contactId: contact.id });
+      await t.call("crmUnlinkDealContact", { dealId: deal.id, contactId: contact.id }); // gone
+      expect(r.keys()).toEqual([
+        "beforeLinkContact",
+        "afterLinkContact",
+        "beforeUnlinkContact",
+        "afterUnlinkContact",
+        "beforeUnlinkContact",
+      ]);
+      expect(r.calls[0]?.args).toMatchObject({
+        deal: { id: deal.id },
+        contactId: contact.id,
+        role: "champion",
+        ctx: { operation: "linkContact" },
+      });
+      expect(r.calls[1]?.args).toMatchObject({
+        deal: { id: deal.id },
+        contactId: contact.id,
+        link: { id: link.id, role: "champion" },
+      });
+      expect(r.calls[3]?.args).toMatchObject({
+        deal: { id: deal.id },
+        contactId: contact.id,
+        ctx: { operation: "unlinkContact" },
+      });
+    });
+
+    it("a beforeLinkContact veto writes no link", async () => {
+      const t = await setup({ hooks: { deal: { beforeLinkContact: veto } } });
+      const deal = await t.create("deal", { name: "Renewal" });
+      const contact = await t.create("contact", { firstName: "Ada" });
+      expect(
+        (await rejection(t.call("crmLinkDealContact", { dealId: deal.id, contactId: contact.id })))
+          .code,
+      ).toBe("VETOED");
+      expect(await t.rows(CRM_MODELS.dealContact)).toEqual([]);
+    });
+
+    it("tag assignments: assign and unassign hooks; after hooks only when something changed", async () => {
+      const r = spy("tag", ["beforeAssign", "afterAssign", "beforeUnassign", "afterUnassign"]);
+      const t = await setup({ hooks: r.hooks });
+      const tag = await t.create("tag", { name: "VIP" });
+      const contact = await t.create("contact", { firstName: "Ada" });
+      const target = { tagId: tag.id, entityType: "contact", entityId: contact.id };
+      const assignment = await t.call("crmAssignTag", target);
+      await t.call("crmAssignTag", target); // already assigned
+      await t.call("crmUnassignTag", target);
+      await t.call("crmUnassignTag", target); // already removed
+      expect(r.keys()).toEqual([
+        "beforeAssign",
+        "afterAssign",
+        "beforeAssign",
+        "beforeUnassign",
+        "afterUnassign",
+        "beforeUnassign",
+      ]);
+      expect(r.calls[0]?.args).toMatchObject({
+        tag: { id: tag.id, name: "VIP" },
+        entityType: "contact",
+        entityId: contact.id,
+        ctx: { operation: "assign" },
+      });
+      expect(r.calls[1]?.args).toMatchObject({
+        assignment: { id: assignment.id, tagId: tag.id, entityId: contact.id },
+      });
+      expect(r.calls[4]?.args).toMatchObject({ ctx: { operation: "unassign" } });
+    });
+
+    it("a beforeAssign veto writes no assignment", async () => {
+      const t = await setup({ hooks: { tag: { beforeAssign: veto } } });
+      const tag = await t.create("tag", { name: "VIP" });
+      const contact = await t.create("contact", { firstName: "Ada" });
+      expect(
+        (
+          await rejection(
+            t.call("crmAssignTag", { tagId: tag.id, entityType: "contact", entityId: contact.id }),
+          )
+        ).code,
+      ).toBe("VETOED");
+      expect(await t.rows(CRM_MODELS.contactTag)).toEqual([]);
+    });
+
+    it("server-side tracking: beforeTrack / afterTrack run without a session (userId null)", async () => {
+      const r = spy("activity", ["beforeTrack", "afterTrack"]);
+      const t = await setup({ hooks: r.hooks });
+      const contact = await t.create("contact", { firstName: "Ada" });
+      const api = t.auth as unknown as { api: { crmTrackActivity: Endpoint } };
+      const track = (type: string) =>
+        api.api.crmTrackActivity({
+          body: { scopeId: "a", contactId: contact.id, type, properties: { seats: 3 } },
+        } as never);
+      const entry = await track("feature_used");
+      expect(r.calls[0]?.args).toEqual({
+        input: expect.objectContaining({
+          contactId: contact.id,
+          type: "feature_used",
+          properties: { seats: 3 },
+        }),
+        ctx: { resource: "activity", operation: "track", scopeId: "a", userId: null },
+      });
+      expect(r.calls[1]?.args).toMatchObject({
+        activity: { id: entry.id, type: "feature_used" },
+        ctx: { userId: null },
+      });
+    });
+
+    it("a beforeTrack veto writes no timeline entry", async () => {
+      const t = await setup({ hooks: { activity: { beforeTrack: veto } } });
+      const contact = await t.create("contact", { firstName: "Ada" });
+      const api = t.auth as unknown as { api: { crmTrackActivity: Endpoint } };
+      const before = (await t.rows(CRM_MODELS.activity)).length;
+      expect(
+        (
+          await rejection(
+            api.api.crmTrackActivity({
+              body: { scopeId: "a", contactId: contact.id, type: "feature_used" },
+            } as never),
+          )
+        ).code,
+      ).toBe("VETOED");
+      expect(await t.rows(CRM_MODELS.activity)).toHaveLength(before);
+    });
+
+    it("operation hooks add no events of their own", async () => {
+      const run = async (hooks?: Record<string, Record<string, AnyHook>>) => {
+        const t = await setup({ webhooks: true, ...(hooks ? { hooks } : {}) });
+        await t.call("crmCreateWebhook", { url: "https://hooks.example.com/crm", events: ["*"] });
+        const deal = await t.create("deal", { name: "Renewal" });
+        const tag = await t.create("tag", { name: "VIP" });
+        await t.call("crmMoveDealStage", { dealId: deal.id, stage: "won" });
+        await t.call("crmAssignTag", { tagId: tag.id, entityType: "deal", entityId: deal.id });
+        const outbox = await t.rows<{ event: string }>(CRM_MODELS.outbox);
+        return outbox.map((row) => row.event).sort();
+      };
+      const none = () => undefined;
+      const withHooks = await run({
+        deal: { beforeMoveStage: none, afterMoveStage: none },
+        tag: { beforeAssign: none, afterAssign: none },
+      });
+      expect(withHooks).toEqual(await run());
+      expect(withHooks).toContain("deal.won");
+      expect(withHooks).toContain("tag.assigned");
+    });
+  });
+
+  describe("concurrent writes after a before hook (optimistic concurrency)", () => {
+    /** A write by "another request" between the hook and the write. */
+    const later = (record: unknown) =>
+      new Date(new Date((record as Rec).updatedAt as Date).getTime() + 1000);
+
+    it("an update whose record changed after beforeUpdate is 409 RECORD_CONFLICT", async () => {
+      const after = vi.fn();
+      const updated = vi.fn();
+      let t: Awaited<ReturnType<typeof setup>> | undefined;
+      t = await setup({
+        hooks: {
+          deal: {
+            beforeUpdate: async ({ deal }) => {
+              await t?.db.update({
+                model: CRM_MODELS.deal,
+                where: [{ field: "id", value: (deal as Rec).id }],
+                update: { name: "Changed elsewhere", updatedAt: later(deal) },
+              });
+            },
+            afterUpdate: after,
+          },
+        },
+        events: { "deal.updated": updated },
+      });
+      const deal = await t.create("deal", { name: "Renewal" });
+      expect((await rejection(t.update("deal", { dealId: deal.id, amount: 10 }))).code).toBe(
+        "RECORD_CONFLICT",
+      );
+      const row = await t.row("deal", deal.id);
+      expect(row?.name).toBe("Changed elsewhere");
+      expect(row?.amount ?? null).toBeNull();
+      expect(after).not.toHaveBeenCalled();
+      expect(updated).not.toHaveBeenCalled();
+    });
+
+    it("an unchanged record is written normally", async () => {
+      const t = await setup({ hooks: { deal: { beforeUpdate: async () => undefined } } });
+      const deal = await t.create("deal", { name: "Renewal" });
+      const updated = await t.update("deal", { dealId: deal.id, name: "Renewal 2" });
+      expect(updated.name).toBe("Renewal 2");
+      // Twice in a row: the second update sees the first one's updatedAt.
+      expect((await t.update("deal", { dealId: deal.id, name: "Renewal 3" })).name).toBe(
+        "Renewal 3",
+      );
+    });
+
+    it.each(OPERATIONS)("$resource: update and delete are guarded", async (op) => {
+      let t: Awaited<ReturnType<typeof setup>> | undefined;
+      const touch = async (record: unknown) => {
+        await t?.db.update({
+          model: MODEL[op.resource] as string,
+          where: [{ field: "id", value: (record as Rec).id }],
+          update: { updatedAt: later(record) },
+        });
+      };
+      t = await setup({
+        hooks: {
+          [op.resource]: {
+            beforeUpdate: (args: Args) => touch(args[op.resource]),
+            beforeDelete: (args: Args) => touch(args[op.resource]),
+          },
+        },
+      });
+      const created = await t.create(op.resource, op.create);
+      expect(
+        (await rejection(t.update(op.resource, { [op.idField]: created.id, ...op.update }))).code,
+      ).toBe("RECORD_CONFLICT");
+      expect((await rejection(t.remove(op.resource, { [op.idField]: created.id }))).code).toBe(
+        "RECORD_CONFLICT",
+      );
+      expect(await t.row(op.resource, created.id)).not.toBeNull();
+    });
+
+    it("a delete whose record changed after beforeDelete deletes nothing", async () => {
+      let t: Awaited<ReturnType<typeof setup>> | undefined;
+      t = await setup({
+        hooks: {
+          deal: {
+            beforeDelete: async ({ deal }) => {
+              await t?.db.update({
+                model: CRM_MODELS.deal,
+                where: [{ field: "id", value: (deal as Rec).id }],
+                update: { updatedAt: later(deal) },
+              });
+            },
+          },
+        },
+      });
+      const deal = await t.create("deal", { name: "Renewal" });
+      await t.create("note", { dealId: deal.id, content: "Keep me" });
+      expect((await rejection(t.remove("deal", { dealId: deal.id }))).code).toBe("RECORD_CONFLICT");
+      expect(await t.row("deal", deal.id)).not.toBeNull();
+      expect(await t.rows(CRM_MODELS.note)).toHaveLength(1);
+    });
+
+    it("stage moves: a changed deal is RECORD_CONFLICT, a moved stage stays STAGE_CONFLICT", async () => {
+      let mode: "touch" | "move" = "touch";
+      let t: Awaited<ReturnType<typeof setup>> | undefined;
+      t = await setup({
+        hooks: {
+          deal: {
+            beforeMoveStage: async ({ deal }) => {
+              await t?.db.update({
+                model: CRM_MODELS.deal,
+                where: [{ field: "id", value: (deal as Rec).id }],
+                update:
+                  mode === "touch"
+                    ? { amount: 5, updatedAt: later(deal) }
+                    : { stage: "lost", status: "lost", updatedAt: later(deal) },
+              });
+            },
+          },
+        },
+      });
+      const deal = await t.create("deal", { name: "Renewal" });
+      const move = () => t?.call("crmMoveDealStage", { dealId: deal.id, stage: "won" });
+      expect((await rejection(move() as Promise<Rec>)).code).toBe("RECORD_CONFLICT");
+      expect((await t.row("deal", deal.id))?.stage).toBe("open");
+      mode = "move";
+      expect((await rejection(move() as Promise<Rec>)).code).toBe("STAGE_CONFLICT");
+      expect((await t.row("deal", deal.id))?.stage).toBe("lost");
+    });
+
+    it("links: a contact changed after beforeLinkUser is RECORD_CONFLICT", async () => {
+      let t: Awaited<ReturnType<typeof setup>> | undefined;
+      t = await setup({
+        hooks: {
+          contact: {
+            beforeLinkUser: async ({ contact }) => {
+              await t?.db.update({
+                model: CRM_MODELS.contact,
+                where: [{ field: "id", value: (contact as Rec).id }],
+                update: { jobTitle: "CTO", updatedAt: later(contact) },
+              });
+            },
+          },
+        },
+      });
+      const user = await t.signUp("linked@example.com");
+      const contact = await t.create("contact", { firstName: "Ada" });
+      expect(
+        (await rejection(t.call("crmLinkContactUser", { contactId: contact.id, userId: user.id })))
+          .code,
+      ).toBe("RECORD_CONFLICT");
+      expect((await t.row("contact", contact.id))?.linkedUserId ?? null).toBeNull();
+    });
+
+    it("without before hooks nothing is guarded: after hooks alone change nothing", async () => {
+      // A write between load and write is invisible without a before hook:
+      // the operation behaves exactly as it does without hooks.
+      const t = await setup({ hooks: { deal: { afterUpdate: () => undefined } } });
+      const deal = await t.create("deal", { name: "Renewal" });
+      await t.db.update({
+        model: CRM_MODELS.deal,
+        where: [{ field: "id", value: deal.id }],
+        update: { updatedAt: later(deal) },
+      });
+      expect((await t.update("deal", { dealId: deal.id, name: "Renewal 2" })).name).toBe(
+        "Renewal 2",
+      );
+    });
+  });
+
+  describe("multiple hooks and rejections", () => {
+    it("an async rejection in the second before hook stops the third; nothing is written", async () => {
+      const order: string[] = [];
+      const t = await setup({
+        hooks: {
+          company: {
+            beforeCreate: [
+              async () => void order.push("first"),
+              async () => {
+                order.push("second");
+                await Promise.reject(APIError.from("CONFLICT", { code: "TAKEN", message: "x" }));
+              },
+              async () => void order.push("third"),
+            ],
+          },
+        },
+      });
+      expect((await rejection(t.create("company", { name: "Acme" }))).code).toBe("TAKEN");
+      expect(order).toEqual(["first", "second"]);
+      expect(await t.rows(CRM_MODELS.company)).toEqual([]);
+    });
+
+    it("an after hook that rejects after a delay does not delay or fail later hooks", async () => {
+      const order: string[] = [];
+      const t = await setup({
+        hooks: {
+          tag: {
+            afterDelete: [
+              async () => {
+                await new Promise((resolve) => setTimeout(resolve, 10));
+                order.push("first");
+                throw new Error("late failure");
+              },
+              () => void order.push("second"),
+            ],
+          },
+        },
+      });
+      const tag = await t.create("tag", { name: "VIP" });
+      expect(await t.remove("tag", { tagId: tag.id })).toEqual({ success: true });
+      expect(order).toEqual(["first", "second"]);
+    });
+  });
+});
+
+describe("a concurrent link of the same user (roadmap P-15)", () => {
+  /**
+   * Deterministic replay of the race: a memory adapter that, at the
+   * post-commit "is this the only linked contact" check, first inserts a
+   * second contact linked to the same user, as a concurrent request would.
+   */
+  async function instance(hooks: CrmHooks) {
+    const tables: Record<string, Record<string, unknown>[]> = {
+      user: [],
+      session: [],
+      account: [],
+      verification: [],
+      crmContact: [],
+      crmContactTag: [],
+    };
+    let race = false;
+    const database = (options: unknown) => {
+      const adapter = (memoryAdapter(tables) as (o: unknown) => DBAdapter)(options);
+      return new Proxy(adapter, {
+        get(target, key, receiver) {
+          if (key !== "findMany") return Reflect.get(target, key, receiver);
+          return async (query: { model: string; where?: { field: string; value: unknown }[] }) => {
+            const userId = query.where?.find((w) => w.field === "linkedUserId")?.value;
+            if (race && query.model === "crmContact" && userId) {
+              race = false;
+              const own = tables.crmContact?.find((row) => row.linkedUserId === userId);
+              tables.crmContact?.push({ ...own, id: "competing-contact" });
+            }
+            return target.findMany(query as never);
+          };
+        },
+      });
+    };
+    const auth = betterAuth({
+      database: database as never,
+      emailAndPassword: { enabled: true },
+      plugins: [crm({ authorize: () => true, hooks })],
+    });
+    const response = await auth.api.signUpEmail({
+      body: { email: "race@example.com", password: "password1234", name: "Race" },
+      asResponse: true,
+    });
+    const { user } = (await response.clone().json()) as { user: { id: string } };
+    const cookie = response.headers
+      .getSetCookie()
+      .map((value) => value.split(";")[0])
+      .join("; ");
+    return {
+      auth,
+      tables,
+      userId: user.id,
+      headers: new Headers({ cookie }),
+      arm: () => {
+        race = true;
+      },
+    };
+  }
+
+  it("a create that loses the race is undone: 409, no after hooks, only the winner remains", async () => {
+    const afterCreate = vi.fn();
+    const beforeCreate = vi.fn();
+    const t = await instance({ contact: { beforeCreate, afterCreate } });
+    t.arm();
+    const failure = await rejection(
+      t.auth.api.crmCreateContact({
+        body: { firstName: "Ada", linkedUserId: t.userId },
+        headers: t.headers,
+      }),
+    );
+    expect(failure).toEqual({ status: "CONFLICT", code: "USER_ALREADY_LINKED" });
+    expect(beforeCreate).toHaveBeenCalledOnce();
+    expect(afterCreate).not.toHaveBeenCalled();
+    expect(t.tables.crmContact?.map((row) => row.id)).toEqual(["competing-contact"]);
+  });
+
+  it("a link that loses the race is undone: 409, no afterLinkUser", async () => {
+    const afterLinkUser = vi.fn();
+    const t = await instance({ contact: { afterLinkUser } });
+    const contact = await t.auth.api.crmCreateContact({
+      body: { firstName: "Ada" },
+      headers: t.headers,
+    });
+    t.arm();
+    const failure = await rejection(
+      t.auth.api.crmLinkContactUser({
+        body: { contactId: contact.id, userId: t.userId },
+        headers: t.headers,
+      }),
+    );
+    expect(failure).toEqual({ status: "CONFLICT", code: "USER_ALREADY_LINKED" });
+    expect(afterLinkUser).not.toHaveBeenCalled();
+    const own = t.tables.crmContact?.find((row) => row.id === contact.id);
+    expect(own?.linkedUserId ?? null).toBeNull();
+  });
 });
 
 describe("hook failure logging", () => {
@@ -868,10 +1460,45 @@ describe("hook configuration", () => {
     ["a non-function hook", { tag: { beforeCreate: "nope" } }, { tags: true }],
     ["a non-function in a list", { tag: { afterCreate: [() => undefined, 1] } }, { tags: true }],
     ["a resource entry that is not an object", { tag: () => undefined }, { tags: true }],
+    [
+      "an operation hook of another resource",
+      { tag: { beforeMoveStage: () => undefined } },
+      { tags: true },
+    ],
+    ["a stage hook on notes", { note: { afterMoveStage: () => undefined } }, { notes: true }],
+    [
+      "a link hook on companies",
+      { company: { beforeLinkUser: () => undefined } },
+      { companies: true },
+    ],
   ];
 
   it.each(invalid)("rejects %s", (_label, hooks, options) => {
     expect(() => crm({ ...options, hooks } as never)).toThrow(CrmConfigurationError);
+  });
+
+  it("accepts every operation hook on its own resource", () => {
+    const none = () => undefined;
+    expect(() =>
+      crm({
+        deals: true,
+        tags: true,
+        activities: true,
+        lifecycle,
+        hooks: {
+          contact: { beforeLinkUser: none, afterUnlinkUser: none },
+          deal: { beforeMoveStage: none, afterLinkContact: none, beforeUnlinkContact: none },
+          tag: { beforeAssign: none, afterUnassign: none },
+          activity: { beforeTrack: none, afterTrack: none },
+        },
+      }),
+    ).not.toThrow();
+  });
+
+  it("names the invalid hook and its resource in the error", () => {
+    expect(() =>
+      crm({ tags: true, hooks: { tag: { beforeMoveStage: () => undefined } } } as never),
+    ).toThrow(/tag.*beforeMoveStage|beforeMoveStage.*tag/);
   });
 
   it("accepts undefined entries and contacts hooks with only the contacts module", () => {

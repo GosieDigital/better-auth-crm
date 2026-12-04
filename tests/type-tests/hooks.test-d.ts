@@ -4,6 +4,8 @@ import { describe, expectTypeOf, it } from "vitest";
 import type {
   CrmActivityRecord,
   CrmAttributeDefinition,
+  CrmDealContact,
+  CrmDeepReadonly,
   CrmHookContext,
   CrmHookName,
   CrmHookResource,
@@ -11,6 +13,7 @@ import type {
   CrmNote,
   CrmSegment,
   CrmTag,
+  CrmTaggableType,
 } from "../../src";
 import { type CRM_HOOK_NAMES, type CRM_HOOK_RESOURCES, crm } from "../../src";
 
@@ -33,8 +36,32 @@ describe("hook types", () => {
       | "afterUpdate"
       | "beforeDelete"
       | "afterDelete"
+      | "beforeLinkUser"
+      | "afterLinkUser"
+      | "beforeUnlinkUser"
+      | "afterUnlinkUser"
+      | "beforeMoveStage"
+      | "afterMoveStage"
+      | "beforeLinkContact"
+      | "afterLinkContact"
+      | "beforeUnlinkContact"
+      | "afterUnlinkContact"
+      | "beforeTrack"
+      | "afterTrack"
+      | "beforeAssign"
+      | "afterAssign"
+      | "beforeUnassign"
+      | "afterUnassign"
     >();
-    expectTypeOf<(typeof CRM_HOOK_NAMES)[number]>().toEqualTypeOf<CrmHookName>();
+    expectTypeOf<(typeof CRM_HOOK_NAMES)[CrmHookResource][number]>().toEqualTypeOf<CrmHookName>();
+    expectTypeOf<(typeof CRM_HOOK_NAMES)["note"][number]>().toEqualTypeOf<
+      | "beforeCreate"
+      | "afterCreate"
+      | "beforeUpdate"
+      | "afterUpdate"
+      | "beforeDelete"
+      | "afterDelete"
+    >();
     expectTypeOf<keyof typeof CRM_HOOK_RESOURCES>().toEqualTypeOf<CrmHookResource>();
   });
 
@@ -48,7 +75,7 @@ describe("hook types", () => {
           beforeCreate: ({ input, ctx }) => {
             expectTypeOf(input.lifecycleStage).toEqualTypeOf<"lead" | "customer" | undefined>();
             expectTypeOf(input.firstName).toEqualTypeOf<string | undefined>();
-            expectTypeOf(ctx).toEqualTypeOf<CrmHookContext<"contact">>();
+            expectTypeOf(ctx).toEqualTypeOf<CrmHookContext<"contact", "create">>();
             expectTypeOf(ctx.resource).toEqualTypeOf<"contact">();
             expectTypeOf(ctx.userId).toEqualTypeOf<string | null>();
             return { ...input, firstName: input.firstName?.trim() };
@@ -73,7 +100,7 @@ describe("hook types", () => {
           },
           afterDelete: async ({ contact, ctx }) => {
             expectTypeOf(contact.scopeId).toEqualTypeOf<string>();
-            expectTypeOf(ctx.operation).toEqualTypeOf<"create" | "update" | "delete">();
+            expectTypeOf(ctx.operation).toEqualTypeOf<"delete">();
           },
         },
         deal: {
@@ -131,6 +158,93 @@ describe("hook types", () => {
           afterCreate: ({ segment }) => {
             expectTypeOf(segment.entityType).toEqualTypeOf<CrmSegment["entityType"]>();
           },
+        },
+      },
+    });
+  });
+
+  it("types the operation hooks", () => {
+    crm({
+      deals: true,
+      tags: true,
+      activities: true,
+      lifecycle,
+      hooks: {
+        contact: {
+          beforeLinkUser: ({ contact, userId, ctx }) => {
+            expectTypeOf(contact.lifecycleStage).toEqualTypeOf<"lead" | "customer">();
+            expectTypeOf(userId).toEqualTypeOf<string>();
+            expectTypeOf(ctx.operation).toEqualTypeOf<"linkUser">();
+          },
+          afterUnlinkUser: ({ ctx }) => {
+            expectTypeOf(ctx.operation).toEqualTypeOf<"unlinkUser">();
+          },
+        },
+        deal: {
+          beforeMoveStage: ({ deal, from, to, ctx }) => {
+            expectTypeOf(from).toEqualTypeOf<"open" | "won">();
+            expectTypeOf(to).toEqualTypeOf<"open" | "won">();
+            expectTypeOf(deal.stage).toEqualTypeOf<"open" | "won">();
+            expectTypeOf(ctx).toEqualTypeOf<CrmHookContext<"deal", "moveStage">>();
+          },
+          afterMoveStage: ({ deal, previous }) => {
+            expectTypeOf(previous.stage).toEqualTypeOf(deal.stage);
+          },
+          beforeLinkContact: ({ contactId, role }) => {
+            expectTypeOf(contactId).toEqualTypeOf<string>();
+            expectTypeOf(role).toEqualTypeOf<string | null>();
+          },
+          afterLinkContact: ({ link }) => {
+            expectTypeOf(link).toEqualTypeOf<CrmDeepReadonly<CrmDealContact>>();
+          },
+        },
+        tag: {
+          beforeAssign: ({ tag, entityType }) => {
+            expectTypeOf(tag.slug).toEqualTypeOf<string>();
+            expectTypeOf(entityType).toEqualTypeOf<CrmTaggableType>();
+          },
+          afterAssign: ({ assignment }) => {
+            expectTypeOf(assignment.id).toEqualTypeOf<string>();
+          },
+        },
+        activity: {
+          beforeTrack: ({ input, ctx }) => {
+            expectTypeOf(input.type).toEqualTypeOf<string>();
+            expectTypeOf(ctx.userId).toEqualTypeOf<string | null>();
+          },
+          afterTrack: ({ activity }) => {
+            expectTypeOf(activity.id).toEqualTypeOf<string>();
+          },
+        },
+      },
+    });
+  });
+
+  it("operation hooks are veto-only and exist only where the operation exists", () => {
+    crm({
+      deals: true,
+      hooks: {
+        deal: {
+          // @ts-expect-error operation hooks cannot replace their arguments
+          beforeMoveStage: ({ deal }) => ({ deal }),
+        },
+      },
+    });
+    crm({
+      notes: true,
+      hooks: {
+        note: {
+          // @ts-expect-error notes have no stage moves
+          beforeMoveStage: () => undefined,
+        },
+      },
+    });
+    crm({
+      tags: true,
+      hooks: {
+        tag: {
+          // @ts-expect-error `beforeLinkUser` belongs to contacts
+          beforeLinkUser: () => undefined,
         },
       },
     });

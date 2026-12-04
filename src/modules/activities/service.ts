@@ -12,12 +12,14 @@ import {
   findCrmRecord,
   findCrmScopedPage,
 } from "../../core/access";
+import { assertCrmRecordUnchanged, crmUnchangedSinceWhere } from "../../core/compare-and-set";
 import { CRM_ERROR_CODES } from "../../core/errors";
 import { crmEventWriter } from "../../core/event-writer";
 import {
   crmBeforeCreate,
   crmBeforeDelete,
   crmBeforeUpdate,
+  crmHookGuard,
   runCrmAfterHooks,
 } from "../../core/hooks";
 import type { CrmPage } from "../../core/listing";
@@ -341,6 +343,8 @@ export async function updateActivity(
 
   const changes = Object.keys(update).filter((field) => field !== "completedAt");
   if (changes.length === 0) return current; // idempotent no-op
+  const unchangedSince = crmHookGuard(access, "activity", "beforeUpdate", current);
+  if (unchangedSince) update.updatedAt = new Date();
 
   const byId: Where[] = [{ field: "id", value: current.id }, ...crmScopeWhere(access)];
   const events = crmEventWriter(access);
@@ -354,21 +358,32 @@ export async function updateActivity(
       model: CRM_MODELS.activityRecord,
       // A status change applies only while the task is still in the status
       // it was validated against (compare-and-set, as for deal stages).
-      where: statusChanged ? [...byId, { field: "status", value: statusFrom }] : byId,
+      where: [
+        ...(statusChanged ? [...byId, { field: "status", value: statusFrom }] : byId),
+        ...crmUnchangedSinceWhere(unchangedSince),
+      ],
       update,
     });
     // Checked by content, not only for null: Better Auth 1.6's MySQL adapter
     // re-selects the row by id even when the conditional update matched
     // nothing (see deals/service.ts › moveDealStage).
-    if (written && (!statusChanged || written.status === data.status)) {
+    const applied =
+      written &&
+      (!statusChanged || written.status === data.status) &&
+      (!unchangedSince ||
+        new Date(written.updatedAt).getTime() === (update.updatedAt as Date).getTime());
+    if (written && applied) {
       await events.record(trx, "activity.updated", { activity: written, changes });
       return written;
     }
-    const latest = await trx.findOne<{ id: string }>({
+    const latest = await trx.findOne<{ id: string; status?: string | null }>({
       model: CRM_MODELS.activityRecord,
       where: byId,
     });
     if (!latest) throw APIError.from("NOT_FOUND", CRM_ERROR_CODES.ACTIVITY_NOT_FOUND);
+    if (unchangedSince && (!statusChanged || (latest.status ?? null) === statusFrom)) {
+      throw APIError.from("CONFLICT", CRM_ERROR_CODES.RECORD_CONFLICT);
+    }
     throw APIError.from("CONFLICT", CRM_ERROR_CODES.STATUS_CONFLICT);
   });
 
@@ -397,8 +412,15 @@ export async function deleteActivity(
     action: "activity:delete",
   });
   await crmBeforeDelete(access, "activity", activity);
+  const unchangedSince = crmHookGuard(access, "activity", "beforeDelete", activity);
   const events = crmEventWriter(access);
   await events.transaction(async (trx: DBTransactionAdapter) => {
+    await assertCrmRecordUnchanged(trx, {
+      model: CRM_MODELS.activityRecord,
+      where: [{ field: "id", value: activity.id }, ...crmScopeWhere(access)],
+      unchangedSince,
+      notFound: CRM_ERROR_CODES.ACTIVITY_NOT_FOUND,
+    });
     await applyCrmDeleteActions(trx, access.options, {
       model: CRM_MODELS.activityRecord,
       id: activity.id,

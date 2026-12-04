@@ -47,6 +47,8 @@ export const CRM_ERROR_CODES = defineCrmErrorCodes({
   INVALID_TRANSITION: "This lifecycle transition is not allowed",
   STAGE_CONFLICT: "The stage changed concurrently; reload the record and retry",
   STATUS_CONFLICT: "The status changed concurrently; reload the record and retry",
+  RECORD_CONFLICT:
+    "The record changed after a lifecycle hook checked it; reload the record and retry",
   CONTACT_NOT_FOUND: "Contact not found",
   CONTACT_NAME_OR_EMAIL_REQUIRED: "A contact needs a first name, last name or email",
   USER_ALREADY_LINKED: "This user is already linked to another contact in this scope",

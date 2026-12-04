@@ -4,6 +4,7 @@ import { assertCrmRecordInScope, assertCrmReference, type CrmAccess } from "../.
 import { recordActivity } from "../../core/activity-log";
 import { CRM_ERROR_CODES } from "../../core/errors";
 import { crmEventWriter } from "../../core/event-writer";
+import { runCrmAfterHooks, runCrmVetoHooks } from "../../core/hooks";
 import type { CrmActivity } from "./types";
 
 /**
@@ -81,6 +82,9 @@ export async function trackActivity(
     action: `${subject.type}:read`,
   });
   if (data.actorUserId !== undefined) await assertActor(access.adapter, data.actorUserId);
+  await runCrmVetoHooks(access, "activity", "beforeTrack", {
+    input: { ...data, properties: data.properties ?? {} },
+  });
 
   const events = crmEventWriter(access);
   const activity = await events.transaction(async (trx) => {
@@ -101,6 +105,7 @@ export async function trackActivity(
     await events.record(trx, "activity.tracked", { activity });
     return activity;
   });
+  await runCrmAfterHooks(access, "activity", "afterTrack", { activity });
   await events.emit();
   return activity;
 }

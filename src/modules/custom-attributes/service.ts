@@ -8,12 +8,14 @@ import {
   findCrmRecord,
   findCrmScopedPage,
 } from "../../core/access";
+import { assertCrmRecordUnchanged, updateCrmRecordIf } from "../../core/compare-and-set";
 import { CRM_ERROR_CODES } from "../../core/errors";
 import { crmEventWriter } from "../../core/event-writer";
 import {
   crmBeforeCreate,
   crmBeforeDelete,
   crmBeforeUpdate,
+  crmHookGuard,
   runCrmAfterHooks,
 } from "../../core/hooks";
 import type { CrmPage } from "../../core/listing";
@@ -253,6 +255,7 @@ export async function updateAttribute(
   }
   const changes = Object.keys(update);
   if (changes.length === 0) return current;
+  const unchangedSince = crmHookGuard(access, "attribute", "beforeUpdate", current);
 
   const byId: Where[] = [{ field: "id", value: current.id }, ...crmScopeWhere(access)];
   const events = crmEventWriter(access);
@@ -268,12 +271,13 @@ export async function updateAttribute(
       });
       if (inUse) throw APIError.from("CONFLICT", CRM_ERROR_CODES.ATTRIBUTE_OPTION_IN_USE);
     }
-    const row = await trx.update<CrmAttributeDefinition>({
+    const row = await updateCrmRecordIf<CrmAttributeDefinition>(trx, {
       model: CRM_MODELS.attributeDefinition,
       where: byId,
       update,
+      unchangedSince,
+      notFound: CRM_ERROR_CODES.ATTRIBUTE_NOT_FOUND,
     });
-    if (!row) throw APIError.from("NOT_FOUND", CRM_ERROR_CODES.ATTRIBUTE_NOT_FOUND);
     const attribute = normalizeDefinition(row);
     await events.record(trx, "attribute.updated", { attribute, changes });
     return attribute;
@@ -304,8 +308,15 @@ export async function deleteAttribute(
     }),
   );
   await crmBeforeDelete(access, "attribute", attribute);
+  const unchangedSince = crmHookGuard(access, "attribute", "beforeDelete", attribute);
   const events = crmEventWriter(access);
   await events.transaction(async (trx: DBTransactionAdapter) => {
+    await assertCrmRecordUnchanged(trx, {
+      model: CRM_MODELS.attributeDefinition,
+      where: [{ field: "id", value: attribute.id }, ...crmScopeWhere(access)],
+      unchangedSince,
+      notFound: CRM_ERROR_CODES.ATTRIBUTE_NOT_FOUND,
+    });
     await applyCrmDeleteActions(trx, access.options, {
       model: CRM_MODELS.attributeDefinition,
       id: attribute.id,

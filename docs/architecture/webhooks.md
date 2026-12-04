@@ -304,16 +304,39 @@ Events are delivered only to webhooks of the event's own scope. This is
 checked when the event is recorded, at fan-out, and when each delivery loads
 its webhook and event.
 
+## Retention
+
+`crmPruneWebhookEvents` (server-only) deletes finished rows in bounded
+batches, through the adapter's ordinary `findMany` and conditional
+`deleteMany`:
+
+1. Deliveries with `status` in `succeeded` (plus `failed` and `canceled` with
+   `includeFailed`) and `updatedAt` older than `olderThanSeconds`.
+2. Outbox events with `status` in `processed` (plus `failed` with
+   `includeFailed`), equally old, that no remaining delivery references.
+
+Every delete repeats the status and age conditions, so a row that changed
+between the read and the delete (for example a delivery a manual retry put
+back to `pending`) is kept. `pending` rows are never candidates: they are
+queued, retrying, or under a dispatcher's lease, and their lease recovery
+depends on them. An event is kept while any delivery references it, because
+a retry reads the payload from it. Concurrent prune calls and dispatchers are
+safe: the worst case is a call that deletes fewer rows than it read.
+
+`crmGetWebhookStats` (server-only) reads counts per status, the oldest
+pending row of each table, the latest activity timestamps and the ten most
+recent failed deliveries, with a fixed number of `count` and single-row
+queries. It is a snapshot, not a consistent view across tables.
+
 ## Limitations
 
 - **Not recorded:** events of a scope with no enabled, subscribed webhook at
   the moment of the write. A webhook created at the same time as a write may
   miss that one event. A webhook never receives events from before it was
   created.
-- **No outbox pruning yet.** Processed outbox rows and their deliveries
-  remain until the webhook is deleted. Delete old rows with your own job, for
-  example `crmOutbox` rows with `status = "processed"` older than 30 days.
-  Their deliveries cascade.
+- **Pruning is explicit.** Finished rows stay until
+  `crmPruneWebhookEvents` deletes them (see [Retention](#retention)). Nothing
+  is pruned automatically.
 - **No ordering guarantee and no exactly-once.** See above.
 - **`crmFetchWebhookTransport` has no DNS validation.** See above.
 - **MySQL** stores dates as `timestamp(3)`, which ends in 2038, like every
