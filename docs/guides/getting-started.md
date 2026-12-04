@@ -48,7 +48,8 @@ They always fail at startup with `CrmConfigurationError`. Examples:
   of a disabled module (`"deal.won"` without `deals: true`), or `deal.won` /
   `deal.lost` when no pipeline has a stage with that `outcome`.
 - A `defaultStage` or transition target that isn't a stage.
-- A planned module such as `customAttributes: true`.
+- `customAttributes: true` or `segments: true` with no subject module
+  (`contacts: false` and neither `companies` nor `deals`).
 
 ## 2. Create the tables
 

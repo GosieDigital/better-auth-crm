@@ -97,17 +97,23 @@ never implies enumerating records, and `<entity>:list` decides whether a
 caller may enumerate at all. But a list never returns a record the caller may
 not read. Every endpoint that returns records (or record ids) enforces both:
 
-| Endpoint               | Lists              | Also needs                    |
-| ---------------------- | ------------------ | ----------------------------- |
-| `crmListContacts`      | contacts           |                               |
-| `crmListCompanies`     | companies          |                               |
-| `crmListDeals`         | deals              |                               |
-| `crmListActivities`    | activity records   |                               |
-| `crmListTags`          | tags               |                               |
-| `crmListRecordTags`    | tags of a record   | `<entity>:read` on the record |
-| `crmListTaggedRecords` | records with a tag | `tag:read` on the tag         |
-| `crmListDealContacts`  | contacts of a deal | `deal:read` on the deal       |
-| `crmListContactDeals`  | deals of a contact | `contact:read` on the contact |
+| Endpoint                | Lists                       | Also needs                    |
+| ----------------------- | --------------------------- | ----------------------------- |
+| `crmListContacts`       | contacts                    |                               |
+| `crmListCompanies`      | companies                   |                               |
+| `crmListDeals`          | deals                       |                               |
+| `crmQueryContacts`      | contacts matching a filter  |                               |
+| `crmQueryCompanies`     | companies matching a filter |                               |
+| `crmQueryDeals`         | deals matching a filter     |                               |
+| `crmListActivities`     | activity records            |                               |
+| `crmListTags`           | tags                        |                               |
+| `crmListRecordTags`     | tags of a record            | `<entity>:read` on the record |
+| `crmListTaggedRecords`  | records with a tag          | `tag:read` on the tag         |
+| `crmListDealContacts`   | contacts of a deal          | `deal:read` on the deal       |
+| `crmListContactDeals`   | deals of a contact          | `contact:read` on the contact |
+| `crmListAttributes`     | attribute definitions       |                               |
+| `crmListSegments`       | segments                    |                               |
+| `crmListSegmentMembers` | records of a segment        | `segment:read` on the segment |
 
 For the listed type, the policy is asked `<type>:list` once, before any
 database read:
@@ -155,6 +161,12 @@ Notes and limits:
   `CRM_LIST_CONSTRAINT_MAX_ROWS` = 1000, else `403 LIST_CONSTRAINT_LIMIT`)
   and filtered with one constrained query. Unrestricted lists have no such
   limit.
+- The query endpoints (`crmQuery*`) and `crmListSegmentMembers` AND the
+  list constraint with the filter, so a filter or a segment can never widen
+  it. Conditions the database cannot answer directly are evaluated among the
+  records the caller may list, at most 5,000 per set
+  (`400 QUERY_TOO_BROAD`); see [query.md](query.md#authorization) and
+  [segments.md](segments.md#authorization).
 - The per-record check calls the policy once per returned record (in
   process, at most the page size). Keep `read` checks cheap; membership
   lookups through `getOrganizationMember` are cached per request.

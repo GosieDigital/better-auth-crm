@@ -8,6 +8,10 @@
 > [deals.md](../architecture/deals.md#api),
 > [activities.md](../architecture/activities.md),
 > [notes.md](../architecture/notes.md), [tags.md](../architecture/tags.md)).
+> Added in `0.1.2`: the custom attributes, query and segments APIs
+> ([custom-attributes.md](../architecture/custom-attributes.md),
+> [query.md](../architecture/query.md),
+> [segments.md](../architecture/segments.md)).
 > Endpoint names are stable from `0.1.0` on
 > ([ADR 0031](../adr/0031-0-1-0-release-baseline.md)).
 
