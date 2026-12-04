@@ -21,6 +21,12 @@ export interface CrmTag {
   description?: string | null;
   createdAt: Date;
   updatedAt: Date;
+  /**
+   * Concurrency counter: `0` when created, incremented by every CRM write
+   * of the record. `null` for records created before 0.1.4 that were not
+   * written since. Read-only.
+   */
+  version?: number | null;
 }
 
 /** CRM records that can carry tags. */

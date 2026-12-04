@@ -20,10 +20,13 @@ import type {
   UpdateTagInput,
 } from "../modules/tags/types";
 import type { CrmAccess, CrmLogger } from "./access";
+import { type CrmVersionGuard, crmRecordVersion } from "./compare-and-set";
 import { CRM_ERROR_CODES, CrmConfigurationError } from "./errors";
 import type { CrmEventMap } from "./events";
 import type { CompanyStageOf, ContactStageOf, LifecycleModelsInput } from "./lifecycle/types";
 import type { CrmModuleId } from "./module";
+import { crmReferences } from "./relationships";
+import { CRM_MODELS } from "./schema";
 
 /**
  * Lifecycle hooks (docs/guides/hooks.md, ADR 0035): application code that runs
@@ -666,23 +669,43 @@ export async function crmBeforeUpdate<T extends object>(
   return { ...(final as object), [idField]: id } as T;
 }
 
+/** The model of each hooked resource's records. */
+const HOOK_RESOURCE_MODELS = {
+  contact: CRM_MODELS.contact,
+  company: CRM_MODELS.company,
+  deal: CRM_MODELS.deal,
+  activity: CRM_MODELS.activityRecord,
+  note: CRM_MODELS.note,
+  tag: CRM_MODELS.tag,
+  attribute: CRM_MODELS.attributeDefinition,
+  segment: CRM_MODELS.segment,
+} as const satisfies Record<CrmHookResource, string>;
+
 /**
- * Optimistic concurrency for hooked operations (ADR 0035): when a `name`
- * hook decided on `record`, the write must find the record unchanged — the
- * `updatedAt` it had when the hook saw it. `undefined` when no such hook is
+ * Optimistic concurrency for hooked operations (ADR 0035 decision 8, ADR
+ * 0037): when a `name` hook decided on `record`, the write must find the
+ * record unchanged since the hook saw it — the same `version`, and the same
+ * values of the reference fields that are cleared (`set null`) when the
+ * referenced record or user is deleted, since such a clear can happen in the
+ * database itself and writes no version. `undefined` when no such hook is
  * registered (the operation then behaves exactly as without hooks).
  */
 export function crmHookGuard(
   access: HookAccess,
   resource: CrmHookResource,
   name: CrmHookName,
-  record: { updatedAt?: unknown },
-): Date | undefined {
+  record: { version?: unknown },
+): CrmVersionGuard | undefined {
   if (!hasCrmHook(access, resource, name)) return undefined;
-  const value = record.updatedAt;
-  if (value instanceof Date) return value;
-  if (typeof value === "string" || typeof value === "number") return new Date(value);
-  return undefined;
+  const model = HOOK_RESOURCE_MODELS[resource];
+  const stored = record as Record<string, unknown>;
+  const references: Record<string, string | null> = {};
+  for (const reference of crmReferences(access.options)) {
+    if (reference.model !== model || reference.onDelete !== "set null") continue;
+    const value = stored[reference.field];
+    references[reference.field] = value === null || value === undefined ? null : String(value);
+  }
+  return { version: crmRecordVersion(record), references };
 }
 
 /** `beforeDelete` for a service: runs the hooks with the record; a throw aborts. */

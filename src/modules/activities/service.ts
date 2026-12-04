@@ -12,7 +12,7 @@ import {
   findCrmRecord,
   findCrmScopedPage,
 } from "../../core/access";
-import { assertCrmRecordUnchanged, crmUnchangedSinceWhere } from "../../core/compare-and-set";
+import { assertCrmRecordUnchanged, updateCrmRecordIf } from "../../core/compare-and-set";
 import { CRM_ERROR_CODES } from "../../core/errors";
 import { crmEventWriter } from "../../core/event-writer";
 import {
@@ -343,10 +343,8 @@ export async function updateActivity(
 
   const changes = Object.keys(update).filter((field) => field !== "completedAt");
   if (changes.length === 0) return current; // idempotent no-op
-  const unchangedSince = crmHookGuard(access, "activity", "beforeUpdate", current);
-  if (unchangedSince) update.updatedAt = new Date();
+  const expected = crmHookGuard(access, "activity", "beforeUpdate", current);
 
-  const byId: Where[] = [{ field: "id", value: current.id }, ...crmScopeWhere(access)];
   const events = crmEventWriter(access);
   const updated = await events.transaction(async (trx) => {
     // Re-check newly referenced records inside the write (concurrent deletes).
@@ -354,37 +352,22 @@ export async function updateActivity(
       await assertCrmScopeUser(access, { userId: data.ownerUserId, reference: "owner" }, trx);
     }
     await recheckLinks(trx, access, newLinks);
-    const written = await trx.update<CrmActivityRecord>({
+    // A status change applies only while the task is still in the status it
+    // was validated against (compare-and-set, as for deal stages: 409
+    // STATUS_CONFLICT); with a `beforeUpdate` hook, only while the record is
+    // otherwise unchanged since the hook saw it (409 RECORD_CONFLICT).
+    const written = await updateCrmRecordIf<CrmActivityRecord>(trx, {
       model: CRM_MODELS.activityRecord,
-      // A status change applies only while the task is still in the status
-      // it was validated against (compare-and-set, as for deal stages).
-      where: [
-        ...(statusChanged ? [...byId, { field: "status", value: statusFrom }] : byId),
-        ...crmUnchangedSinceWhere(unchangedSince),
-      ],
+      where: [{ field: "id", value: current.id }, ...crmScopeWhere(access)],
       update,
+      guard: statusChanged ? { field: "status", expected: statusFrom } : undefined,
+      expected,
+      loaded: current,
+      notFound: CRM_ERROR_CODES.ACTIVITY_NOT_FOUND,
+      conflict: CRM_ERROR_CODES.STATUS_CONFLICT,
     });
-    // Checked by content, not only for null: Better Auth 1.6's MySQL adapter
-    // re-selects the row by id even when the conditional update matched
-    // nothing (see deals/service.ts › moveDealStage).
-    const applied =
-      written &&
-      (!statusChanged || written.status === data.status) &&
-      (!unchangedSince ||
-        new Date(written.updatedAt).getTime() === (update.updatedAt as Date).getTime());
-    if (written && applied) {
-      await events.record(trx, "activity.updated", { activity: written, changes });
-      return written;
-    }
-    const latest = await trx.findOne<{ id: string; status?: string | null }>({
-      model: CRM_MODELS.activityRecord,
-      where: byId,
-    });
-    if (!latest) throw APIError.from("NOT_FOUND", CRM_ERROR_CODES.ACTIVITY_NOT_FOUND);
-    if (unchangedSince && (!statusChanged || (latest.status ?? null) === statusFrom)) {
-      throw APIError.from("CONFLICT", CRM_ERROR_CODES.RECORD_CONFLICT);
-    }
-    throw APIError.from("CONFLICT", CRM_ERROR_CODES.STATUS_CONFLICT);
+    await events.record(trx, "activity.updated", { activity: written, changes });
+    return written;
   });
 
   await runCrmAfterHooks(access, "activity", "afterUpdate", {
@@ -412,13 +395,13 @@ export async function deleteActivity(
     action: "activity:delete",
   });
   await crmBeforeDelete(access, "activity", activity);
-  const unchangedSince = crmHookGuard(access, "activity", "beforeDelete", activity);
+  const expected = crmHookGuard(access, "activity", "beforeDelete", activity);
   const events = crmEventWriter(access);
   await events.transaction(async (trx: DBTransactionAdapter) => {
     await assertCrmRecordUnchanged(trx, {
       model: CRM_MODELS.activityRecord,
       where: [{ field: "id", value: activity.id }, ...crmScopeWhere(access)],
-      unchangedSince,
+      expected,
       notFound: CRM_ERROR_CODES.ACTIVITY_NOT_FOUND,
     });
     await applyCrmDeleteActions(trx, access.options, {

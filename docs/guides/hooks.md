@@ -332,36 +332,31 @@ operations that write an existing record:
 - update and delete of every resource;
 - `crmMoveDealStage`, `crmLinkContactUser` and `crmUnlinkContactUser`.
 
-The write is conditional on the record's `updatedAt` still being the value the
+The write is conditional on the record's `version` still being the value the
 hook saw (an optimistic compare-and-set through the adapter's ordinary
-conditional update; no database-specific SQL). If the record changed, nothing
-is written, no after hook or event runs, and the caller gets
-`409 RECORD_CONFLICT`: reload and retry. A delete checks first, inside its
-transaction, before anything is removed. A stage move whose stage itself
-changed keeps reporting `409 STAGE_CONFLICT`. Without a registered `before*`
-hook for the operation, nothing changes: no extra condition is added.
+conditional update; no database-specific SQL). Every CRM write of a record
+increments its `version`, so even a write in the same millisecond is
+detected. If the record changed, nothing is written, no after hook or event
+runs, and the caller gets `409 RECORD_CONFLICT`: reload and retry. A delete
+checks first, inside its transaction, before anything is removed. A stage
+move whose stage itself changed keeps reporting `409 STAGE_CONFLICT`. The
+guard also covers reference fields that are cleared when the referenced
+record or user is deleted (`companyId`, `ownerUserId`, …), which can happen
+without a CRM write. Without a registered `before*` hook for the operation,
+the write keeps "last write wins" and is not rejected
+([ADR 0037](../adr/0037-record-version-counter.md)).
 
 Limits of this guarantee:
 
 - **Creates, deal ↔ contact links, tag assignments and `crmTrackActivity`
   are not guarded.** There is no existing row whose version a hook saw; these
   operations behave as they do without hooks.
-- **Two writes in the same millisecond** to the same record cannot be told
-  apart, because `updatedAt` is the version. The window is the time between
-  the hook and the write.
-- **The guard needs millisecond timestamps.** A guarded write sets
-  `updatedAt` and then checks it, to the millisecond, in the row it gets
-  back. Better Auth's own schemas store milliseconds on every tested setup
-  (SQLite, PostgreSQL, MySQL `timestamp(3)`, MongoDB and the memory
-  adapter). A custom adapter or database schema that stores whole seconds
-  (for example a MySQL `timestamp` or `datetime` without fractional
-  seconds) makes every guarded write fail with `409 RECORD_CONFLICT`. This
-  is a requirement for adapters used with lifecycle hooks: without a
-  registered `before*` hook, record writes do not check `updatedAt`
-  ([compatibility](../architecture/better-auth-compatibility.md#timestamp-precision-and-lifecycle-hooks)).
-- **Writes that bypass the CRM** (direct database writes, or the cleanup of
-  references when a Better Auth user is deleted) may not move `updatedAt`
-  and are then not detected.
+- **Writes that bypass the CRM** (direct database writes) must increment
+  `version`, or they are not detected. Changing only `updatedAt` is not
+  enough.
+- **The memory adapter** cannot exclude two overlapping transactions (it
+  merges them last-writer-wins at commit); the guard is exact there only for
+  requests that do not overlap.
 - It protects the record the hook received. It does not lock related
   records, and a hook must still not be used to keep invariants across
   records or requests.

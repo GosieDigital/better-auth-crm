@@ -1,6 +1,6 @@
 import type { DBTransactionAdapter, Where } from "better-auth/types";
 import { describe, expect, it } from "vitest";
-import { updateCrmRecordIf } from "../../src/core/compare-and-set";
+import { updateCrmRecordIf, writeCrmRecordIf } from "../../src/core/compare-and-set";
 import { CRM_ERROR_CODES } from "../../src/core/errors";
 
 type Row = Record<string, unknown> & { id: string };
@@ -10,13 +10,17 @@ type Row = Record<string, unknown> & { id: string };
  * adapter, which returns the row selected by id even when the conditional
  * update matched nothing.
  */
-function fakeTrx(rows: Row[], { reselectById = false } = {}) {
+function fakeTrx(rows: Row[], { reselectById = false, changedRowsOnly = false } = {}) {
   const matches = (row: Row, where: Where[]) =>
     where.every((w) => (row[w.field] ?? null) === (w.value ?? null));
   const trx = {
     async update({ where, update }: { where: Where[]; update: Record<string, unknown> }) {
       const row = rows.find((r) => matches(r, where));
+      // MySQL counts changed rows: a write of identical values reports none,
+      // and Better Auth's MySQL adapter then returns null.
+      const changes = row && Object.entries(update).some(([k, v]) => (row[k] ?? null) !== v);
       if (row) Object.assign(row, update);
+      if (row && changedRowsOnly && !changes) return null;
       if (row || !reselectById) return row ?? null;
       const id = where.find((w) => w.field === "id")?.value;
       return rows.find((r) => r.id === id) ?? null;
@@ -145,5 +149,99 @@ describe.each([false, true])("updateCrmRecordIf (re-select by id: %s)", (reselec
         ...errors,
       }),
     ).resolves.toMatchObject({ lifecycleStage: "customer", jobTitle: "CTO" });
+  });
+});
+
+/**
+ * The version counter of versioned models (`crmContact` is one): the
+ * paths of `writeCrmRecordIf` on a fake that behaves like Better Auth's
+ * MySQL adapters (1.6 re-selects by id; MySQL reports identical writes as
+ * no changed row).
+ */
+describe.each([
+  { reselectById: false, changedRowsOnly: false },
+  { reselectById: true, changedRowsOnly: false },
+  { reselectById: false, changedRowsOnly: true },
+  { reselectById: true, changedRowsOnly: true },
+])("record versions ($reselectById re-select, $changedRowsOnly changed rows only)", (quirks) => {
+  const contact = (version: number | null, extra: Partial<Row> = {}): Row => ({
+    id: "c1",
+    scopeId: "s",
+    lifecycleStage: "trial",
+    jobTitle: null,
+    companyId: null,
+    version,
+    ...extra,
+  });
+  const write = (
+    rows: Row[],
+    input: Omit<Parameters<typeof writeCrmRecordIf>[1], "model" | "where">,
+  ) => writeCrmRecordIf<Row>(fakeTrx(rows, quirks), { model: "crmContact", where: byId, ...input });
+
+  it("increments the version in one write when the loaded version is current", async () => {
+    const rows = [contact(3)];
+    const result = await write(rows, { update: { jobTitle: "CTO" }, loaded: { version: 3 } });
+    expect(result).toMatchObject({ ok: true, row: { jobTitle: "CTO", version: 4 } });
+  });
+
+  it("applies over a stale loaded version and increments the latest one (last write wins)", async () => {
+    const rows = [contact(5)];
+    const result = await write(rows, { update: { jobTitle: "CTO" }, loaded: { version: 3 } });
+    expect(result).toMatchObject({ ok: true, row: { jobTitle: "CTO", version: 6 } });
+  });
+
+  it("counts a write of identical values over a stale version", async () => {
+    const rows = [contact(5, { jobTitle: "CTO" })];
+    const result = await write(rows, { update: { jobTitle: "CTO" }, loaded: { version: 3 } });
+    expect(result).toMatchObject({ ok: true, row: { version: 6 } });
+  });
+
+  it("applies a guarded change over a stale version while the guard holds", async () => {
+    const rows = [contact(5)];
+    const result = await write(rows, {
+      update: { lifecycleStage: "customer" },
+      guard: { field: "lifecycleStage", expected: "trial" },
+      loaded: { version: 3 },
+    });
+    expect(result).toMatchObject({ ok: true, row: { lifecycleStage: "customer", version: 6 } });
+  });
+
+  it("an expected version that moved writes nothing", async () => {
+    const rows = [contact(5)];
+    const result = await write(rows, {
+      update: { jobTitle: "CTO" },
+      expected: { version: 4, references: {} },
+    });
+    expect(result).toEqual({ ok: false, reason: "version" });
+    expect(rows[0]).toMatchObject({ jobTitle: null, version: 5 });
+  });
+
+  it("an expected reference that was cleared writes nothing", async () => {
+    const rows = [contact(5)];
+    const result = await write(rows, {
+      update: { jobTitle: "CTO" },
+      expected: { version: 5, references: { companyId: "co1" } },
+    });
+    expect(result).toEqual({ ok: false, reason: "version" });
+    expect(rows[0]).toMatchObject({ jobTitle: null, version: 5 });
+  });
+
+  it("a changed guard field is reported as such, even with an expected version", async () => {
+    const rows = [contact(5, { lifecycleStage: "customer" })];
+    const result = await write(rows, {
+      update: { lifecycleStage: "churned" },
+      guard: { field: "lifecycleStage", expected: "trial" },
+      expected: { version: 4, references: {} },
+    });
+    expect(result).toEqual({ ok: false, reason: "guard" });
+  });
+
+  it("matches a legacy row's NULL version", async () => {
+    const rows = [contact(null)];
+    const result = await write(rows, {
+      update: { jobTitle: "CTO" },
+      expected: { version: null, references: { companyId: null } },
+    });
+    expect(result).toMatchObject({ ok: true, row: { jobTitle: "CTO", version: 1 } });
   });
 });

@@ -1,6 +1,12 @@
 import type { CrmSchema } from "../../core/compat";
 import type { ResolvedCrmOptions } from "../../core/options";
-import { CRM_MODELS, scopeField, subjectReferenceFields, timestampFields } from "../../core/schema";
+import {
+  CRM_MODELS,
+  scopeField,
+  subjectReferenceFields,
+  timestampFields,
+  versionField,
+} from "../../core/schema";
 
 /**
  * `crmNote` (ADR 0030): free-form text attached to exactly one contact,
@@ -26,6 +32,7 @@ export function noteSchema(options: ResolvedCrmOptions): CrmSchema {
           references: { model: "user", field: "id", onDelete: "set null" },
         },
         content: { type: "string", required: true },
+        ...versionField(),
         ...timestampFields(),
       },
       indexes: subjectIndexes,

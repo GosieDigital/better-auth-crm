@@ -1,6 +1,6 @@
 import type { CrmSchema } from "../../core/compat";
 import type { ResolvedCrmOptions } from "../../core/options";
-import { CRM_MODELS, scopeField, timestampFields } from "../../core/schema";
+import { CRM_MODELS, scopeField, timestampFields, versionField } from "../../core/schema";
 
 /**
  * Deals are standalone records: they do not require a company or contacts.
@@ -45,6 +45,7 @@ export function dealSchema(options: ResolvedCrmOptions): CrmSchema {
               },
             }
           : {}),
+        ...versionField(),
         ...timestampFields(),
       },
       // Board queries: "deals of pipeline X in stage Y".

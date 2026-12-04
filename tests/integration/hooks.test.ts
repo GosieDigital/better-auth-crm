@@ -1079,9 +1079,14 @@ describe.each(getTestKinds())("lifecycle hooks on %s", (kind) => {
   });
 
   describe("concurrent writes after a before hook (optimistic concurrency)", () => {
-    /** A write by "another request" between the hook and the write. */
-    const later = (record: unknown) =>
-      new Date(new Date((record as Rec).updatedAt as Date).getTime() + 1000);
+    /**
+     * A write by "another request" between the hook and the write, as every
+     * CRM write leaves it: the version incremented. `updatedAt` is left as
+     * it was, as for two writes in the same millisecond.
+     */
+    const later = (record: unknown) => ({
+      version: Number((record as Rec).version ?? 0) + 1,
+    });
 
     it("an update whose record changed after beforeUpdate is 409 RECORD_CONFLICT", async () => {
       const after = vi.fn();
@@ -1094,7 +1099,7 @@ describe.each(getTestKinds())("lifecycle hooks on %s", (kind) => {
               await t?.db.update({
                 model: CRM_MODELS.deal,
                 where: [{ field: "id", value: (deal as Rec).id }],
-                update: { name: "Changed elsewhere", updatedAt: later(deal) },
+                update: { name: "Changed elsewhere", ...later(deal) },
               });
             },
             afterUpdate: after,
@@ -1118,7 +1123,7 @@ describe.each(getTestKinds())("lifecycle hooks on %s", (kind) => {
       const deal = await t.create("deal", { name: "Renewal" });
       const updated = await t.update("deal", { dealId: deal.id, name: "Renewal 2" });
       expect(updated.name).toBe("Renewal 2");
-      // Twice in a row: the second update sees the first one's updatedAt.
+      // Twice in a row: the second update sees the first one's version.
       expect((await t.update("deal", { dealId: deal.id, name: "Renewal 3" })).name).toBe(
         "Renewal 3",
       );
@@ -1130,7 +1135,7 @@ describe.each(getTestKinds())("lifecycle hooks on %s", (kind) => {
         await t?.db.update({
           model: MODEL[op.resource] as string,
           where: [{ field: "id", value: (record as Rec).id }],
-          update: { updatedAt: later(record) },
+          update: later(record),
         });
       };
       t = await setup({
@@ -1160,7 +1165,7 @@ describe.each(getTestKinds())("lifecycle hooks on %s", (kind) => {
               await t?.db.update({
                 model: CRM_MODELS.deal,
                 where: [{ field: "id", value: (deal as Rec).id }],
-                update: { updatedAt: later(deal) },
+                update: later(deal),
               });
             },
           },
@@ -1185,8 +1190,8 @@ describe.each(getTestKinds())("lifecycle hooks on %s", (kind) => {
                 where: [{ field: "id", value: (deal as Rec).id }],
                 update:
                   mode === "touch"
-                    ? { amount: 5, updatedAt: later(deal) }
-                    : { stage: "lost", status: "lost", updatedAt: later(deal) },
+                    ? { amount: 5, ...later(deal) }
+                    : { stage: "lost", status: "lost", ...later(deal) },
               });
             },
           },
@@ -1210,7 +1215,7 @@ describe.each(getTestKinds())("lifecycle hooks on %s", (kind) => {
               await t?.db.update({
                 model: CRM_MODELS.contact,
                 where: [{ field: "id", value: (contact as Rec).id }],
-                update: { jobTitle: "CTO", updatedAt: later(contact) },
+                update: { jobTitle: "CTO", ...later(contact) },
               });
             },
           },
@@ -1225,6 +1230,81 @@ describe.each(getTestKinds())("lifecycle hooks on %s", (kind) => {
       expect((await t.row("contact", contact.id))?.linkedUserId ?? null).toBeNull();
     });
 
+    it("a competing CRM update in the same millisecond is detected (version, not updatedAt)", async () => {
+      // Regression (0.1.3 review): the guard compared `updatedAt`, so a write
+      // in the same millisecond as the hook's load went unnoticed. The clock
+      // is frozen: both writes store the same `updatedAt`.
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-06-01T12:00:00.000Z") });
+      try {
+        let competing = true;
+        let t: Awaited<ReturnType<typeof setup>> | undefined;
+        t = await setup({
+          hooks: {
+            deal: {
+              beforeUpdate: async ({ deal }) => {
+                if (!competing) return;
+                competing = false; // the competing request's own hook passes
+                await t?.update("deal", { dealId: (deal as Rec).id, amount: 5 });
+              },
+            },
+          },
+        });
+        const deal = await t.create("deal", { name: "Renewal" });
+        expect(deal.version).toBe(0);
+        const failure = await rejection(t.update("deal", { dealId: deal.id, name: "Mine" }));
+        expect(failure).toEqual({ status: "CONFLICT", code: "RECORD_CONFLICT" });
+        const row = await t.row("deal", deal.id);
+        expect(row).toMatchObject({ name: "Renewal", amount: 5, version: 1 });
+        expect(new Date(row?.updatedAt as Date).getTime()).toBe(
+          new Date(deal.updatedAt as Date).getTime(),
+        );
+        // A retry with the current state succeeds.
+        expect(await t.update("deal", { dealId: deal.id, name: "Mine" })).toMatchObject({
+          name: "Mine",
+          amount: 5,
+          version: 2,
+        });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("a reference cleared because the referenced record was deleted is detected", async () => {
+      // Deleting a company clears `companyId` of its contacts (`set null`);
+      // on SQL databases the foreign key may do it without any CRM write, so
+      // the guard also compares those reference fields.
+      let competing = true;
+      let t: Awaited<ReturnType<typeof setup>> | undefined;
+      t = await setup({
+        hooks: {
+          contact: {
+            beforeUpdate: async ({ contact }) => {
+              if (!competing) return;
+              competing = false;
+              await t?.remove("company", { companyId: (contact as Rec).companyId as string });
+            },
+          },
+        },
+      });
+      const company = await t.create("company", { name: "Acme" });
+      const contact = await t.create("contact", { firstName: "Ada", companyId: company.id });
+      expect(
+        (await rejection(t.update("contact", { contactId: contact.id, jobTitle: "CTO" }))).code,
+      ).toBe("RECORD_CONFLICT");
+      const row = await t.row("contact", contact.id);
+      expect(row?.companyId ?? null).toBeNull();
+      expect(row?.jobTitle ?? null).toBeNull();
+    });
+
+    it("every write of a hooked record increments its version by one", async () => {
+      const t = await setup({ hooks: { deal: { beforeUpdate: () => undefined } } });
+      const deal = await t.create("deal", { name: "Renewal" });
+      expect(deal.version).toBe(0);
+      expect((await t.update("deal", { dealId: deal.id, amount: 1 })).version).toBe(1);
+      expect((await t.call("crmMoveDealStage", { dealId: deal.id, stage: "won" })).version).toBe(2);
+      expect((await t.row("deal", deal.id))?.version).toBe(2);
+    });
+
     it("without before hooks nothing is guarded: after hooks alone change nothing", async () => {
       // A write between load and write is invisible without a before hook:
       // the operation behaves exactly as it does without hooks.
@@ -1233,7 +1313,7 @@ describe.each(getTestKinds())("lifecycle hooks on %s", (kind) => {
       await t.db.update({
         model: CRM_MODELS.deal,
         where: [{ field: "id", value: deal.id }],
-        update: { updatedAt: later(deal) },
+        update: later(deal),
       });
       expect((await t.update("deal", { dealId: deal.id, name: "Renewal 2" })).name).toBe(
         "Renewal 2",
