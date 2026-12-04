@@ -19,7 +19,10 @@ now and is additive.
   per-record `read`.
 - Membership is always computed, never cached. At most 200 segments per scope.
 
-The draft segment types previously exported as "not implemented, subject to
-change" (`CrmSegmentFilter`, `CrmSegmentCondition`, `CrmSegmentOperator`)
-are replaced by the query model's types (`CrmQueryFilter` …). Enabling the
-module needs one Better Auth migration (`crmSegment`).
+Segments use the query model's types (`CrmQueryFilter`, `CrmQueryCondition`,
+`CrmQueryOperator`). The draft types exported by 0.1.1 (`CrmSegmentFilter`,
+`CrmSegmentCondition`, `CrmSegmentOperator`) are still exported, unchanged,
+but are now **deprecated**: the plugin never uses them, and they will be
+removed in a later minor release (ADR 0033). `CrmSegment` now describes the
+stored segment. Enabling the module needs one Better Auth migration
+(`crmSegment`).
