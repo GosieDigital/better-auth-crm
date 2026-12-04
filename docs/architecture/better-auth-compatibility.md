@@ -138,6 +138,15 @@ Without a real transaction:
 - compare-and-set updates (deal stages, lifecycle stages, task status) do not
   depend on transactions: each is one conditional `UPDATE`.
 
+**Webhooks need real transactions.** With `webhooks` enabled in the default
+`"transactional"` outbox mode, `crm()` probes the adapter at startup and
+refuses to start if `transaction(cb)` does not run in a database transaction
+(Better Auth then passes the adapter itself as `trx`). Set
+`webhooks.outbox: "best-effort"` to accept adapters without transactions
+([webhooks.md › Adapter guarantees](webhooks.md#adapter-guarantees)). The
+memory adapter of Better Auth 1.7 runs real transactions; the webhook suite
+also covers an adapter wrapped to run without them.
+
 The PostgreSQL CI job runs with transactions enabled
 ([testing.md](testing.md#postgresql)); the memory adapter suites cover the
 path without them.

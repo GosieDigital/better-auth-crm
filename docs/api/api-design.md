@@ -144,6 +144,14 @@ The roadmap sketched the create key as `crmAddNote`; it is `crmCreateNote`
 so that the key's verb matches the path's action like every other endpoint
 ([ADR 0030](../adr/0030-notes-api.md)).
 
+### Webhooks (`webhooks: true`, 0.1.3)
+
+`crmCreateWebhook`, `crmGetWebhook`, `crmListWebhooks`, `crmUpdateWebhook`,
+`crmDeleteWebhook`, `crmRotateWebhookSecret`, `crmTestWebhook`,
+`crmListWebhookDeliveries`, `crmRetryWebhookDelivery` (http, `webhook:*`
+actions) and `crmDispatchWebhooks` (server only). Inputs, validation and error
+codes: [webhooks.md](webhooks.md).
+
 ## Conventions
 
 1. **CRM records are addressed by CRM ids**, within the request's scope

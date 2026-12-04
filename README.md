@@ -72,7 +72,8 @@ compilation alone does not count. The peer range is
 | **Custom attributes**: fields defined at runtime per scope (string, number, boolean, date, enum, multi-enum) on contacts, companies and deals; no migration per field                 | ✅ Implemented in 0.1.2 ([custom-attributes.md](docs/architecture/custom-attributes.md)) |
 | **Query model**: one validated filter language (`and` / `or`, 13 operators) over standard fields and custom attributes of contacts, companies and deals (`crmQueryContacts` …)        | ✅ Implemented in 0.1.2 ([query.md](docs/architecture/query.md))                         |
 | **Segments**: saved query-model filters over contacts, companies or deals; members evaluated on every read, never cached, never wider than the reader's own list                      | ✅ Implemented in 0.1.2 ([segments.md](docs/architecture/segments.md))                   |
-| Webhooks, automations, integrations                                                                                                                                                   | 💭 Future, outside the MVP                                                               |
+| **Webhooks**: signed (HMAC-SHA256), retried HTTP delivery of every CRM event per scope; transactional outbox, server-only dispatcher, SSRF protection, secret rotation                | ✅ Implemented in 0.1.3 ([webhooks.md](docs/architecture/webhooks.md))                   |
+| Automations, integrations                                                                                                                                                             | 💭 Future, outside the MVP                                                               |
 
 ## Lifecycles: you define them
 
@@ -327,6 +328,35 @@ const { items } = await auth.api.crmListNotes({ query: { contactId: ada.id }, he
 
 Details: [docs/architecture/notes.md](docs/architecture/notes.md).
 
+### Webhooks
+
+With `webhooks: true`, CRM users register HTTPS endpoints per scope; every
+subscribed CRM event is written to an outbox in the same transaction as the
+change and delivered, signed and retried, by a dispatcher your server runs.
+
+```ts
+const { webhook, secret } = await authClient.crm.webhook.create({
+  url: "https://example.com/hooks/crm",
+  events: ["deal.won", "contact.created"], // or ["*"]
+}); // `secret` is shown once
+
+// Server, from cron / a queue / a loop (no HTTP route):
+await auth.api.crmDispatchWebhooks({ body: { limit: 100 } });
+
+// Receiver:
+import { verifyCrmWebhookSignature } from "@gosiedigital/better-auth-crm";
+const ok = await verifyCrmWebhookSignature({
+  secret,
+  body: rawBody,
+  timestamp: request.headers.get("x-crm-timestamp"),
+  signature: request.headers.get("x-crm-signature"),
+});
+```
+
+Guide (signature verification, BullMQ, Inngest, Trigger.dev, Cloudflare
+Workers, cron): [docs/guides/webhooks.md](docs/guides/webhooks.md).
+Design and guarantees: [docs/architecture/webhooks.md](docs/architecture/webhooks.md).
+
 Generate or run migrations with the Better Auth CLI as usual (`npx @better-auth/cli generate` / `migrate`).
 Every endpoint is listed in the [API reference](docs/api/api-design.md).
 
@@ -361,6 +391,8 @@ for transactions, index setup at startup).
 - [Activities, timeline and tracking](docs/architecture/activities.md)
 - [Notes API](docs/architecture/notes.md)
 - [Tags API](docs/architecture/tags.md)
+- [Webhooks](docs/architecture/webhooks.md) · [guide](docs/guides/webhooks.md) · [endpoints](docs/api/webhooks.md)
+- [Events, metadata and hooks](docs/architecture/extensibility.md)
 - [Relationships](docs/architecture/relationships.md)
 - [Multi-tenancy](docs/architecture/multi-tenancy.md)
 - [Security](docs/architecture/security.md)
@@ -414,7 +446,8 @@ See [docs/architecture/testing.md](docs/architecture/testing.md).
 5. **Activities** API ✅, **Tags** API ✅, server-side `track` ✅, timeline listing ✅, **Notes** API ✅.
 6. **0.1.0 release**: first npm release with the API and schema above ([ADR 0031](docs/adr/0031-0-1-0-release-baseline.md)). Better Auth 1.8.0 is admitted once it is released and tested.
 7. **Custom attributes** ✅ (0.1.2, [ADR 0033](docs/adr/0033-custom-attributes-query-model-and-segments.md)), the **query model** and **segments** ✅ (0.1.2).
-8. **Later**: webhooks/outbox, automations, import/export, integrations.
+8. **Webhooks** ✅ (0.1.3, [ADR 0034](docs/adr/0034-webhooks-transactional-outbox.md)): event metadata, transactional outbox, signed delivery.
+9. **Later**: automations, before-write hooks, import/export, integrations.
 
 How the MVP was scoped and completed: [docs/roadmap/mvp-completion-plan.md](docs/roadmap/mvp-completion-plan.md) (historical).
 
