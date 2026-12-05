@@ -51,3 +51,14 @@ The library's role is to make compliant operation *possible and easy*
 ## Baseline quality gate
 
 See `01-status.md` (lint / typecheck / test / build results at `2533f41`).
+
+## Baseline quality gate result (`2533f41`, local, Node 22.23.5)
+
+| Check | Result |
+| --- | --- |
+| `pnpm lint` | pass |
+| `pnpm typecheck` | pass |
+| `pnpm test` (SQLite/memory; no PostgreSQL/MySQL/MongoDB locally) | 72 files, 1992 passed, 5 skipped, 0 failed |
+| `pnpm build` | pass |
+
+Not run locally: PostgreSQL / MySQL / MongoDB CI jobs, `check:package`.
