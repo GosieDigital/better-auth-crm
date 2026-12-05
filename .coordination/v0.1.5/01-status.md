@@ -5,7 +5,7 @@
 | Phase | Status |
 | --- | --- |
 | 1 Repository discovery & baseline | done (WP-00) |
-| 2 Legal assessment | in progress (WP-01, Legal & Privacy Agent) |
+| 2 Legal assessment | done (WP-01, `10-legal-assessment.md`); pending audit in WP-03 |
 | 3 Technical gap analysis | in progress (WP-02, DX Engineer) |
 | 4 Requirements review | pending (WP-03, Auditor + Orchestrator) |
 | 5 Implementation planning | pending — **requires maintainer scope approval** |
@@ -24,10 +24,13 @@
 
 | ID | Owner | Scope | Evidence | Status |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | none raised |
+| V-1 (conditional) | Legal | any "erasure" feature or doc | Leaving copies (outbox payloads, activity free text, timeline properties, delivery rows) undisclosed would misstate erasure (GDPR Art. 17, revDSG Art. 32, CCPA §1798.105) — `10-legal-assessment.md` | armed; not triggered |
+| V-2 (conditional) | Legal | docs, README, release notes | Any claim of "compliant" / "certified" | armed; not triggered |
+| V-3 (conditional) | Legal | code | Any telemetry or new outbound transmission not configured by the deployer (CCPA sale/share, GDPR recipients) | armed; not triggered |
 
 ## Open questions (for the maintainer)
 
 | ID | Question |
 | --- | --- |
+| Q-L-01…07 | Legal open questions — see `10-legal-assessment.md` (multi-subject activity erasure, export of outbox payloads, AT §1 DSG for legal persons, CRA/PLD status, erasure event name, default retention, server-only vs HTTP for export/erasure) |
 | Q-01 | Branch: the session's default branch is `claude/peaceful-davinci-eblfvn`; work is on `feature/v0.1.5-privacy-compliance` as instructed. Confirm. |
