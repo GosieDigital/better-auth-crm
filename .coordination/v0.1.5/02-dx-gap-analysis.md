@@ -1,10 +1,17 @@
-# v0.1.5 — DX Engineer: architecture baseline and privacy gap analysis
+# v0.1.5 — Technical gap analysis (WP-02)
 
-- **Role:** DX Engineer (implementation). This document is analysis only.
-  **No production code has been changed.** It is not an audit and does not
-  approve anything.
-- **Branch:** `feature/v0.1.5-privacy-compliance`, created from `2533f41`.
-- **Status:** blocked on approved requirement IDs (see §6).
+Owner: DX Engineer · Status: **draft, for WP-03 review** · Date: 2026-12-05
+
+- **Analysis only.** No production code has been changed. This is not an
+  audit and approves nothing. Implementation waits for maintainer scope
+  approval (D-04) and requirement IDs from WP-01/WP-03.
+- **Branch:** `feature/v0.1.5-privacy-compliance` (D-01).
+- **Framing (from WP-00):** the package is a library run by the integrator,
+  who is the controller. Every proposal below is an _enabler_: an API or
+  option that makes compliant operation possible and easy, off by default
+  where it deletes data or changes behavior.
+- **Completes** the "Personal-data surface" list of `00-project-baseline.md`
+  with the delete behavior of each field (§2).
 
 ## 1. Baseline verification
 
@@ -139,7 +146,7 @@ IDs before implementation starts. Everything below is a proposal.
 - No PD in error messages, `lastError`, or log lines.
 - Each package gets an ADR, a changeset, docs, and type tests.
 
-## 6. Decisions requested (Orchestrator + Legal)
+## 6. Decisions requested (Orchestrator + Legal, for WP-03)
 
 1. **Requirement IDs** for each package, and which packages are in v0.1.5.
 2. **Erasure semantics:** delete or anonymize activity records that were
