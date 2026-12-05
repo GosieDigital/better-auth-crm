@@ -12,12 +12,12 @@ Static code reading only; nothing was executed. Every finding separates
 **Severity** (technical, from the deployer's point of view; legal weight is
 WP-01's call):
 
-| Level | Meaning |
-| --- | --- |
-| **High** | A data-subject right or erasure cannot be fulfilled with the library's API; personal data (DI/CD/FT) remains or must be found by hand. |
-| **Medium** | Achievable with existing APIs or a recipe, but error-prone, undocumented, or the library keeps copies longer than needed by default. |
-| **Low** | Pseudonymous residue, hygiene, or documentation gap. |
-| **Info** | Verified as fine / by design; recorded for completeness. |
+| Level      | Meaning                                                                                                                                |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| **High**   | A data-subject right or erasure cannot be fulfilled with the library's API; personal data (DI/CD/FT) remains or must be found by hand. |
+| **Medium** | Achievable with existing APIs or a recipe, but error-prone, undocumented, or the library keeps copies longer than needed by default.   |
+| **Low**    | Pseudonymous residue, hygiene, or documentation gap.                                                                                   |
+| **Info**   | Verified as fine / by design; recorded for completeness.                                                                               |
 
 **Design constraints that every option below respects** (from the ADRs and
 conventions):
@@ -59,6 +59,7 @@ a release-note item (and arguably not "patch" material, see §3, Q-W2-1).
 ### T-01 — No data-subject access/export operation · **High**
 
 Facts:
+
 - No function, endpoint or helper exports "all data about a person"
   (no `export` symbol in `src/`; endpoint lists in `src/plugin.ts:167-180`).
 - Pieces exist, all HTTP (session + policy), one resource each:
@@ -82,6 +83,7 @@ Gap: the deployer must hand-compose 5+ paged HTTP calls per scope (with a
 session whose policy allows all of them) and cannot see outbox copies.
 
 Options:
+
 - **A (recommended). Server-only `crmExportContactData({ scopeId, contactId })`**
   in `core/` (or a new `privacy` area that only reads through
   `CRM_MODELS` and enabled-module checks, C8). Returns
@@ -106,6 +108,7 @@ Breaking: none (additive). Effort: A **M**, B **S**.
 ### T-02 — No "erase person" operation; contact delete keeps activity-record free text · **High**
 
 Facts:
+
 - `crmDeleteContact` cascades timeline entries, notes, tag assignments,
   deal links and attribute values, but **keeps** activity records and only
   clears `contactId` (`src/modules/activities/schema.ts:12-35`,
@@ -127,6 +130,7 @@ Gap: no single, atomic, complete erasure; the documented recipe is
 ordering-sensitive and HTTP-policy-bound.
 
 Options:
+
 - **A (recommended). Server-only `crmEraseContact({ scopeId, contactId, activityRecords?: "delete" | "detach" })`**,
   default `"delete"` for records linked **only** to this contact; records
   also linked to a company/deal: `"delete"` deletes them too, `"detach"`
@@ -152,6 +156,7 @@ none. Effort: A **M** (L if T-03 option A is included), B **M**.
 ### T-03 — Outbox payloads keep full copies of a person's data after delete/rectification · **High** (when webhooks enabled)
 
 Facts:
+
 - `contact.created/updated/linked/unlinked` payloads hold the full contact
   incl. custom attributes (`src/core/events.ts:60-68`,
   `src/modules/contacts/service.ts:337-344,589-591`); likewise activity
@@ -174,6 +179,7 @@ Gap: erasure and rectification leave old values in the database for at
 least the retention period (indefinitely for failed/canceled rows).
 
 Options:
+
 - **A. Subject column on `crmOutbox`**: nullable, indexed `contactId`
   string (plain column, **not** a declared `references`: `crmOutbox` is
   referenced by `crmWebhookDelivery` with `cascade`, so declaring it as a
@@ -209,6 +215,7 @@ subject and `properties.contactId` (`src/modules/deals/service.ts:589-595,640-64
 After deletion the id no longer resolves (pseudonymous, dangling).
 
 Options:
+
 - **A.** In T-02's erase path: `findMany` deal timeline entries by
   `type IN (…)` and `scopeId` (`type` is indexed, `activities/schema.ts:41`),
   filter in memory on `properties.contactId`, rewrite to `null` or delete.
@@ -216,7 +223,7 @@ Options:
   design (comment `activities/schema.ts:58-59`) — rewriting needs an
   explicit exception.
 - **B.** Document as pseudonymous residue (no code).
-Effort: A **S** (inside T-02), B **S**.
+  Effort: A **S** (inside T-02), B **S**.
 
 ### T-05 — Better Auth user ids remain in timeline JSON after user deletion (roadmap H-4) · **Low**
 
@@ -231,6 +238,7 @@ keep the id (`src/core/activity-log.ts:63-79`). Evidence of storage:
 keep `ownerUserId`/`linkedUserId`/`authorUserId`/`actorUserId`.
 
 Options:
+
 - **A.** Extend the `user.delete.after` hook: page through `crmActivity`
   rows of the five built-in types (all scopes, `type` indexed), rewrite
   matching ids to `null`. Portable; cost grows with timeline size and runs
@@ -239,7 +247,7 @@ Options:
 - **B. Document + pin with a test**: ids are opaque and the `user` row is
   gone, so they no longer resolve inside the system (Assumption: Legal to
   confirm whether that is sufficient pseudonymisation/anonymisation).
-Recommendation: B in v0.1.5, A backlog. Effort: A **M**, B **S**.
+  Recommendation: B in v0.1.5, A backlog. Effort: A **M**, B **S**.
 
 ### T-06 — Retention: no automatic pruning; failed/canceled kept forever by default; timeline has no TTL · **Medium**
 
@@ -251,6 +259,7 @@ Timeline entries: append-only, no TTL (`docs/architecture/lifecycle.md:175-178`)
 no pruning API for `crmActivity` or detached activity records.
 
 Options:
+
 - **A. Docs**: a retention section (cron recipe calling
   `crmPruneWebhookEvents` with `includeFailed` and a chosen age; what each
   table holds and for how long). **S**.
@@ -259,7 +268,7 @@ Options:
   alone (indexes are `(subject, occurredAt)`, `activities/schema.ts:52-56`):
   either scan by `type` or add an index (additive migration). **M**.
 - **C. `failedOlderThanSeconds`** on prune (separate age for dead letters). **S**.
-Recommendation: A (+ C if cheap) in v0.1.5; B backlog.
+  Recommendation: A (+ C if cheap) in v0.1.5; B backlog.
 
 ### T-07 — Webhook payloads are not minimised (full records to third parties) · **Medium**
 
@@ -271,6 +280,7 @@ https-only, no redirects, bodies not read (`security.md:181-199`),
 `*.deleted` and `*.updated` change lists carry ids/field names only.
 
 Options:
+
 - **A. Global `webhooks.payload: "full" | "ids"`** (or a
   `redact(event, payload)` server option) applied in
   `crmEventWriter.record` before serialization: minimises both the stored
@@ -282,7 +292,7 @@ Options:
 - **B. Per-webhook projection** (`crmWebhook.payloadMode` column, applied
   at send time). Fine-grained, but a migration, an HTTP API change and the
   stored copy stays full.
-Recommendation: backlog (A first). Effort: A **M**, B **L**.
+  Recommendation: backlog (A first). Effort: A **M**, B **L**.
 
 ### T-08 — Recipient register for webhooks · **Low**
 
@@ -302,6 +312,7 @@ Facts: no tenant table and no scope-deletion hook (`src/core/scope.ts:21-26`,
 (`src/modules/tags/schema.ts:28-29`, `deals/schema.ts:56-79`).
 
 Options:
+
 - **A. Server-only `crmPurgeScope({ scopeId, limit })`**, bounded batches:
   for each model with `scopeId`, `findMany` ids then
   `applyCrmDeleteActions` + `deleteMany` (join tables reached through their
@@ -311,7 +322,7 @@ Options:
   when `crmOrganizationScope()` is used. Assumption: the plugin exposes an
   after-delete hook usable from another plugin's `init` — **not verified**
   (needs a Better Auth docs check, both 1.6 and 1.7, ADR 0013). **M**.
-Recommendation: backlog; docs recipe in v0.1.5.
+  Recommendation: backlog; docs recipe in v0.1.5.
 
 ### T-10 — No restriction-of-processing mechanism · **Low** (backlog)
 
@@ -320,9 +331,10 @@ Existing levers: `authorize` policy (ADR 0011), `before*` hook vetoes
 (`src/core/hooks.ts:36-42`), custom attributes, event handler filtering.
 
 Options: **A.** docs recipe (custom boolean attribute + policy + hook veto
-+ webhook consumers honour it). **S**. **B.** first-class `restrictedAt`
-column enforced in every write/list/event path. **L**, migration, wide
-surface; not before an ADR.
+
+- webhook consumers honour it). **S**. **B.** first-class `restrictedAt`
+  column enforced in every write/list/event path. **L**, migration, wide
+  surface; not before an ADR.
 
 ### T-11 — E-mail address in GET query string · **Low**
 
@@ -396,25 +408,25 @@ Options: additive indexes (migration, **S**); idempotent server-only
 
 ## 2. Summary table
 
-| ID | Topic | Sev. | Rec. option | Schema change | Breaking | Effort | Release |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| T-01 | Export / access | High | A server-only export | no | no | M | **v0.1.5** |
-| T-02 | Erase person | High | A server-only erase | no | no | M | **v0.1.5** |
-| T-03 | Outbox copies | High | B scan in erase + C docs; A later | B: no / A: yes | no | M (+S) | **v0.1.5 (B, C)**; A backlog |
-| T-04 | Deal timeline contact id | Low | A inside erase | no | no | S | **v0.1.5** |
-| T-05 | User ids in timeline JSON | Low | B docs+test; A later | no | no | S | **v0.1.5 (B)** |
-| T-06 | Retention | Medium | A docs (+C) | no | no | S | **v0.1.5** |
-| T-07 | Webhook minimisation | Medium | A global option | no | no (opt-in) | M | backlog |
-| T-08 | Recipient register | Low | A docs | no | no | S | **v0.1.5** |
-| T-09 | Scope purge | Medium | docs now; A later | no | no | M | docs v0.1.5; backlog |
-| T-10 | Restriction | Low | A docs recipe | no | no | S | **v0.1.5 (docs)** |
-| T-11 | E-mail in URL | Low | A docs | no | no | S | **v0.1.5** |
-| T-12 | Cursor contents | Info | docs note | no | no | S | v0.1.5 (docs) |
-| T-13 | User vs contact erasure | Medium | A docs (+B with T-02) | no | no | S | **v0.1.5** |
-| T-14 | Logging | Info | — | — | — | — | — |
-| T-15 | Client | Info | — | — | — | — | — |
-| T-16 | Free-text guidance | Low | docs | no | no | S | **v0.1.5** |
-| T-17 | User cleanup robustness | Low | indexes / retry API | indexes | no | S | backlog |
+| ID   | Topic                     | Sev.   | Rec. option                       | Schema change  | Breaking    | Effort | Release                      |
+| ---- | ------------------------- | ------ | --------------------------------- | -------------- | ----------- | ------ | ---------------------------- |
+| T-01 | Export / access           | High   | A server-only export              | no             | no          | M      | **v0.1.5**                   |
+| T-02 | Erase person              | High   | A server-only erase               | no             | no          | M      | **v0.1.5**                   |
+| T-03 | Outbox copies             | High   | B scan in erase + C docs; A later | B: no / A: yes | no          | M (+S) | **v0.1.5 (B, C)**; A backlog |
+| T-04 | Deal timeline contact id  | Low    | A inside erase                    | no             | no          | S      | **v0.1.5**                   |
+| T-05 | User ids in timeline JSON | Low    | B docs+test; A later              | no             | no          | S      | **v0.1.5 (B)**               |
+| T-06 | Retention                 | Medium | A docs (+C)                       | no             | no          | S      | **v0.1.5**                   |
+| T-07 | Webhook minimisation      | Medium | A global option                   | no             | no (opt-in) | M      | backlog                      |
+| T-08 | Recipient register        | Low    | A docs                            | no             | no          | S      | **v0.1.5**                   |
+| T-09 | Scope purge               | Medium | docs now; A later                 | no             | no          | M      | docs v0.1.5; backlog         |
+| T-10 | Restriction               | Low    | A docs recipe                     | no             | no          | S      | **v0.1.5 (docs)**            |
+| T-11 | E-mail in URL             | Low    | A docs                            | no             | no          | S      | **v0.1.5**                   |
+| T-12 | Cursor contents           | Info   | docs note                         | no             | no          | S      | v0.1.5 (docs)                |
+| T-13 | User vs contact erasure   | Medium | A docs (+B with T-02)             | no             | no          | S      | **v0.1.5**                   |
+| T-14 | Logging                   | Info   | —                                 | —              | —           | —      | —                            |
+| T-15 | Client                    | Info   | —                                 | —              | —           | —      | —                            |
+| T-16 | Free-text guidance        | Low    | docs                              | no             | no          | S      | **v0.1.5**                   |
+| T-17 | User cleanup robustness   | Low    | indexes / retry API               | indexes        | no          | S      | backlog                      |
 
 ## 3. Recommended minimal v0.1.5 scope (Recommendation, pending maintainer approval, D-04)
 
@@ -446,10 +458,10 @@ items 1 and 2 (effort **S–M**), with T-01/T-02 as a documented recipe
 
 ## 4. Open questions for the maintainer
 
-| ID | Question |
-| --- | --- |
-| Q-W2-1 | Are new server-only endpoints (export/erase) acceptable in a `0.1.x` patch, or do they require a minor (Changesets bump type)? |
-| Q-W2-2 | `crmEraseContact` default for activity records also linked to a company/deal: delete, or keep detached? |
+| ID     | Question                                                                                                                                                                                                  |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Q-W2-1 | Are new server-only endpoints (export/erase) acceptable in a `0.1.x` patch, or do they require a minor (Changesets bump type)?                                                                            |
+| Q-W2-2 | `crmEraseContact` default for activity records also linked to a company/deal: delete, or keep detached?                                                                                                   |
 | Q-W2-3 | Should erasure emit a distinct event (`contact.erased`) or reuse `contact.deleted` (ADR 0027: an event needs its emitter)? Recommendation: reuse `contact.deleted` (ids only) to avoid a contract change. |
-| Q-W2-4 | Is rewriting immutable timeline entries (T-04 A / T-05 A) acceptable as an erasure-only exception? |
-| Q-W2-5 | For Legal (WP-01): are dangling opaque ids (T-04, T-05) acceptable residue after erasure? |
+| Q-W2-4 | Is rewriting immutable timeline entries (T-04 A / T-05 A) acceptable as an erasure-only exception?                                                                                                        |
+| Q-W2-5 | For Legal (WP-01): are dangling opaque ids (T-04, T-05) acceptable residue after erasure?                                                                                                                 |
