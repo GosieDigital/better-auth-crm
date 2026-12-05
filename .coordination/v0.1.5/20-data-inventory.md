@@ -226,7 +226,7 @@ payload) are then kept by a default prune (`canceled` needs
 - `crmActivity.properties.{from,to}` of `crm.{contact,company,deal}.owner_changed`
   and `properties.userId` of `crm.contact.linked/unlinked`
   (`src/core/activity-log.ts:63-79`; written e.g. at
-  `src/modules/contacts/service.ts:328-334,576-581`). Evidence that ids are
+  `src/modules/contacts/service.ts:327-334,567-572`). Evidence that ids are
   stored: `tests/integration/companies.test.ts:530`. No test covers them
   after user deletion.
 - Tracked `properties` may hold anything the app put there (FT).
@@ -264,7 +264,7 @@ Test webhook (`crmTestWebhook`) sends only `{webhookId}`
 
 `before*`/`after*` hooks receive frozen copies of inputs and records
 (`src/core/hooks.ts:31-45,140-150`); `contact.beforeDelete/afterDelete`
-receive the contact **with attributes** (`src/modules/contacts/service.ts:802-806,833`).
+receive the contact **with attributes** (`src/modules/contacts/service.ts:801-805,833`).
 Hook context has no database handle (`hooks.ts:119-133`). Data leaving
 through hooks/handlers is under the deployer's control (Assumption: outside
 the library's responsibility, for Legal).
