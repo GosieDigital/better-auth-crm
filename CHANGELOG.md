@@ -1,5 +1,29 @@
 # @gosiedigital/better-auth-crm
 
+## 0.1.4
+
+### Patch Changes
+
+- c21fad8: **Fixed (webhooks, roadmap P-15):** a contact create with `linkedUserId` or a `crmLinkContactUser` that lost a concurrent link of the same user was undone after its commit, but a dispatcher run between the commit and the undo could already deliver its `contact.created` / `contact.linked` events for a contact or link that no longer existed. These two operations now write their outbox events held (not due for one `webhooks.leaseMs`, locked like a dispatcher claim) and release them once the post-commit check passes; an undo deletes them while still held. If the request dies before releasing them, the hold expires and the events are delivered (at least once). No schema change.
+- c21fad8: **Fixed (webhooks):** `crmPruneWebhookEvents` no longer stops at old events that it must keep (for example events of `failed` deliveries pruned without `includeFailed`). Before, when the oldest `limit` candidate events were all kept, every call re-read them and newer, deletable events were never reached. Candidates are now scanned with keyset pagination (`updatedAt`, then `id`), kept events are skipped, and the references of each page are read in one query instead of one query per event.
+  
+  - New optional input `cursor` and result field `cursor`. Without `cursor`, a call scans until it has deleted `limit` events or reached the end, and `hasMore` is `true` only when it deleted rows, so existing loops on `hasMore` keep ending. Passing the previous result's `cursor` back bounds each call to `limit` examined events; `cursor` is `null` once the scan reached the end. A malformed cursor is `400 INVALID_CURSOR`.
+  - Pending (queued, retrying, leased or held) rows and events with a remaining delivery are still never deleted.
+  - **Schema:** new `(status, updatedAt)` indexes on `crmOutbox` and `crmWebhookDelivery` for the prune scans. Run your migration tool (`npx @better-auth/cli migrate` / `generate`) to create them; without them pruning still works, only slower. Like every compound CRM index, they are created on Better Auth ≥ 1.7 only (on MongoDB lazily by the adapter); on Better Auth 1.6, add them manually if pruning is slow.
+- c21fad8: **Record version counter (schema change: run the Better Auth migration).** Contacts, companies, deals, activity records, notes, tags, custom attribute definitions and segments have a new `version` column: `0` when created, incremented by every CRM write of the record. Lifecycle hook guards compare it instead of `updatedAt` (ADR 0037).
+  
+  - **Fixed:** a write that changed a record in the same millisecond as a `before*` hook loaded it was not detected. Guarded writes now answer `409 RECORD_CONFLICT` for any write since the hook saw the record, and also when a reference the hook saw (`companyId`, `ownerUserId`, …) was cleared because the referenced record or user was deleted.
+  - **Fixed:** guarded writes, webhook secret rotation and delivery retry no longer compare stored dates, so a database that stores whole seconds no longer turns them into conflicts.
+  - **Migration:** run `npx @better-auth/cli migrate` (or `generate` for Prisma / Drizzle) after upgrading. The column is nullable, so it can be added to existing tables on Better Auth 1.6 and 1.7; existing rows need no backfill: they hold `NULL` (Better Auth 1.6; on MongoDB the field is simply missing) or `0` (Better Auth 1.7 fills the default), and either counts as a version of its own until the first write. Verified by upgrading 0.1.3 databases to 0.1.4 on SQLite, PostgreSQL 16, MySQL 8.4 and MongoDB 7, with Better Auth 1.6.35 and 1.7.28.
+  - Records, event payloads and webhook payloads include `version` (`number | null`, read-only). The record types gain `version?: number | null`.
+  - Writes that bypass the CRM must increment `version` to be detected by hook guards; changing `updatedAt` alone is no longer enough.
+- c21fad8: **Webhook security hardening (0.1.4).** No API or schema changes in this part; stricter by default.
+  
+  - **SSRF: IPv4-translated IPv6 bypass fixed.** Webhook URLs and DNS answers such as `[::ffff:0:7f00:1]` (IPv4-translated loopback) or `[::ffff:0:a9fe:a9fe]` (cloud metadata) were accepted. IPv6 is now classified by allowlist: only global unicast `2000::/3` can pass, minus Teredo/IETF, documentation (`2001:db8::/32`, `3fff::/20`) and 6to4. IPv4-compatible, IPv4-translated, NAT64, SRv6 and unallocated addresses are refused. IPv4-mapped addresses are still judged as their IPv4 address. Addresses with an IPv6 zone identifier, and ambiguous IPv4 spellings such as `010.0.0.1`, are refused. IPv6 parsing now goes through the WHATWG URL parser's canonical form.
+  - **SSRF: the connected peer is checked.** The default Node transport now also classifies `socket.remoteAddress` once connected and closes the socket before any request byte is written, in addition to the guarded DNS lookup.
+  - **`verifyCrmWebhookSignature` never throws for its input.** An empty or missing secret used to throw `DataError: Zero-length key is not supported`, and a header array a `TypeError`. These now return `false`. A `NaN`, infinite or negative `toleranceSeconds`, or an invalid `now`, used to disable the replay-window check; they now reject every request. Only well-formed `v1=<64 hex>` entries are compared (constant time, every entry), and signature headers over 4,096 characters are rejected. `signCrmWebhookPayload` throws a `TypeError` (without the secret) for an empty secret.
+  - **Docs.** The edge `crmFetchWebhookTransport` limitations (no DNS or connected-address validation, so no DNS-rebinding protection) and the NAT64 limitation are stated explicitly, and the dependency-free Node verification example in the webhooks guide now rejects empty secrets and malformed timestamps.
+
 ## 0.1.3
 
 ### Patch Changes
