@@ -1,6 +1,6 @@
 {
   "name": "@gosiedigital/better-auth-crm",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Headless, framework-agnostic and database-agnostic CRM / customer relationship layer for Better Auth.",
   "keywords": [
     "better-auth",
