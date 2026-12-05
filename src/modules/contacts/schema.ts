@@ -1,7 +1,13 @@
 import type { DBFieldAttribute } from "better-auth/db";
 import type { CrmSchema } from "../../core/compat";
 import type { ResolvedCrmOptions } from "../../core/options";
-import { CRM_MODELS, lifecycleStageField, scopeField, timestampFields } from "../../core/schema";
+import {
+  CRM_MODELS,
+  lifecycleStageField,
+  scopeField,
+  timestampFields,
+  versionField,
+} from "../../core/schema";
 
 /**
  * A contact is an **independent CRM record**: a person the CRM tracks, who
@@ -53,6 +59,7 @@ export function contactFields(options: ResolvedCrmOptions) {
           } satisfies DBFieldAttribute,
         }
       : {}),
+    ...versionField(),
     ...timestampFields(),
   } satisfies Record<string, DBFieldAttribute>;
 }

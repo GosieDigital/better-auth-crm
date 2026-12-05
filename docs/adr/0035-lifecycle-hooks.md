@@ -10,6 +10,8 @@
   hooks until their contract was settled.
 - **Amended** before release (still 0.1.3): operation hooks (decision 2) and
   optimistic concurrency after before-hooks (decision 8).
+- **Superseded in part** by [ADR 0037](0037-record-version-counter.md)
+  (0.1.4): decision 8 compares an integer `version` instead of `updatedAt`.
 
 ## Context
 

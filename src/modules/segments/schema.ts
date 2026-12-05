@@ -1,5 +1,5 @@
 import type { CrmSchema } from "../../core/compat";
-import { CRM_MODELS, scopeField, timestampFields } from "../../core/schema";
+import { CRM_MODELS, scopeField, timestampFields, versionField } from "../../core/schema";
 
 /**
  * `crmSegment` (ADR 0033): a named query-model filter over one record type,
@@ -21,6 +21,7 @@ export function segmentSchema(): CrmSchema {
           required: false,
           references: { model: "user", field: "id", onDelete: "set null" },
         },
+        ...versionField(),
         ...timestampFields(),
       },
       indexes: [{ fields: ["scopeId", "entityType"] }],

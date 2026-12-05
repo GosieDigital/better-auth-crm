@@ -1,7 +1,13 @@
 import type { DBFieldAttribute } from "better-auth/db";
 import type { CrmSchema } from "../../core/compat";
 import type { ResolvedCrmOptions } from "../../core/options";
-import { CRM_MODELS, lifecycleStageField, scopeField, timestampFields } from "../../core/schema";
+import {
+  CRM_MODELS,
+  lifecycleStageField,
+  scopeField,
+  timestampFields,
+  versionField,
+} from "../../core/schema";
 
 /**
  * A CRM company is an independent CRM entity (a company, customer
@@ -30,6 +36,7 @@ export function companyFields(options: ResolvedCrmOptions) {
       index: true,
       references: { model: "user", field: "id", onDelete: "set null" },
     },
+    ...versionField(),
     ...timestampFields(),
   } satisfies Record<string, DBFieldAttribute>;
 }

@@ -198,7 +198,9 @@ await authClient.crm.contact.unlinkUser({ contactId });
   and returns `409 USER_ALREADY_LINKED`, with no event and no timeline entry.
   Of two racing requests, the second to commit always backs off. Rarely both
   do, and neither link remains: retry. Between commit and undo, a concurrent
-  reader can briefly see both links.
+  reader can briefly see both links. Webhooks never see them: the events of
+  these writes are held in the outbox until the check passes, and deleted
+  with an undo ([webhooks.md › Limitations](webhooks.md#limitations)).
 - Only the contact row changes; the user is read for existence only.
 
 ### Delete

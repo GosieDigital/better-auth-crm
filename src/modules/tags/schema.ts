@@ -1,6 +1,6 @@
 import type { CrmSchema } from "../../core/compat";
 import type { ResolvedCrmOptions } from "../../core/options";
-import { CRM_MODELS, scopeField, timestampFields } from "../../core/schema";
+import { CRM_MODELS, scopeField, timestampFields, versionField } from "../../core/schema";
 
 const createdAt = {
   type: "date",
@@ -41,6 +41,7 @@ export function tagSchema(options: ResolvedCrmOptions): CrmSchema {
         slug: { type: "string", required: true, index: true },
         color: { type: "string", required: false },
         description: { type: "string", required: false },
+        ...versionField(),
         ...timestampFields(),
       },
       indexes: [{ fields: ["scopeId", "slug"], unique: true }],

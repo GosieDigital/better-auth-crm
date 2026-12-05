@@ -138,7 +138,7 @@ export async function POST(request: Request) {
     body,
     timestamp: request.headers.get("x-crm-timestamp"),
     signature: request.headers.get("x-crm-signature"),
-    toleranceSeconds: 300, // default
+    toleranceSeconds: 300, // default; must be a finite number >= 0
   });
   if (!valid) return new Response("invalid signature", { status: 401 });
 
@@ -149,13 +149,30 @@ export async function POST(request: Request) {
 }
 ```
 
-Without the package (Node):
+`verifyCrmWebhookSignature` never throws for its input. It returns `false`
+for a missing, empty or non-string secret, a non-string body, a missing or
+malformed `X-CRM-Timestamp` (anything but 1–12 decimal digits), a missing,
+malformed or oversized (over 4,096 characters) `X-CRM-Signature`, a timestamp
+outside the tolerance in either direction, and for an invalid
+`toleranceSeconds` (negative, `NaN`, infinite, not a number) or `now`. A
+misconfiguration therefore rejects every request rather than disabling the
+replay check. Only well-formed `v1=<64 lower-case hex digits>` entries are
+compared, each one in constant time. `signCrmWebhookPayload` throws a
+`TypeError` for an empty secret; neither function ever includes a secret in
+an error.
+
+Without the package (Node). Keep the same checks: Node's `createHmac`
+accepts an empty key, so an empty secret would make every signature
+forgeable, and `Number()` of a malformed timestamp is `NaN`, which passes a
+`> 300` comparison:
 
 ```ts
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-function verify(secret: string, rawBody: string, timestamp: string, header: string) {
-  if (Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
+function verify(secret: string, rawBody: string, timestamp: unknown, header: unknown) {
+  if (!secret || typeof timestamp !== "string" || typeof header !== "string") return false;
+  if (!/^\d{1,12}$/.test(timestamp)) return false;
+  if (!(Math.abs(Date.now() / 1000 - Number(timestamp)) <= 300)) return false;
   const expected = Buffer.from(
     "v1=" + createHmac("sha256", secret).update(`${timestamp}.${rawBody}`).digest("hex"),
   );
@@ -174,6 +191,15 @@ How the receiver should respond:
 - **Do not rely on order.** A retried event can arrive after a later one.
 - **Answer `429` or `503` with `Retry-After`** to slow the sender down. The
   value is honored up to `retry.maxDelayMs`.
+- **Re-read before acting on `contact.created` / `contact.linked` if you
+  must stay exact.** When two requests link the same user concurrently, the
+  losing one is undone right after its commit. Since 0.1.4 its events are
+  held until that check (one `leaseMs`, default 60 s) and deleted with the
+  undo, so normally nothing is sent. Only a request that stalls for longer
+  than `leaseMs` between its commit and its undo can still have its event
+  delivered for a contact or link that no longer exists. Held events count
+  as `pending` in `crmGetWebhookStats` until they are released. Details:
+  [webhooks.md › Limitations](../architecture/webhooks.md#limitations).
 
 ## 4. Run the dispatcher
 
@@ -291,8 +317,12 @@ export default {
 ```
 
 `crmFetchWebhookTransport` cannot check the addresses a host name resolves
-to. Elsewhere, use it only behind an egress proxy that blocks private
-networks.
+to, nor the address it finally connects to, so it does not prevent DNS
+rebinding by itself. It still refuses non-public IP literals and internal host
+names, and never follows redirects. Elsewhere (Vercel Edge, Deno Deploy, …),
+use it only where the platform cannot reach private networks or behind an
+egress proxy that blocks them. On Node, Bun and Deno with Node compatibility,
+keep the default transport.
 
 ### Low-latency dispatch after writes
 
@@ -341,7 +371,7 @@ crm({
   already counts in `retrying`, and `lastAttemptAt` can be the time of a
   claim whose outcome is not recorded yet.
 - **Clean up:** call the server-only `auth.api.crmPruneWebhookEvents({ body:
-  { olderThanSeconds?, includeFailed?, limit?, scopeId? } })` from a
+  { olderThanSeconds?, includeFailed?, limit?, scopeId?, cursor? } })` from a
   scheduled job. It deletes, in batches of at most `limit` (default 500, at
   most 1000) per table:
   - `succeeded` deliveries unchanged for `olderThanSeconds` (default 30
@@ -351,11 +381,11 @@ crm({
 
   Pending events and deliveries (queued, retrying or leased by a dispatcher)
   are never deleted, and neither is the event of a kept delivery, so manual
-  retry keeps working. Repeat while the result's `hasMore` is `true`; it is
-  `true` only when the call deleted rows from a full batch, so the loop ends.
-  Old events kept for failed deliveries are examined first: prune those
-  deliveries with `includeFailed` (or retry them) so that newer events are
-  reached. See the
+  retry keeps working. Kept events are skipped, so they do not hold newer
+  events back. Repeat while the result's `hasMore` is `true`, passing the
+  result's `cursor` back as `cursor` so each call does bounded work and
+  continues where the previous one stopped; the loop ends with or without
+  the cursor. See the
   [integration guide](integration.md#dispatch-pending-deliveries).
 
 ## Local development

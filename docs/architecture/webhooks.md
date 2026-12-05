@@ -241,10 +241,26 @@ and update, and again on every attempt:
   credentials or a fragment are rejected, and URLs are limited to 2,048
   characters.
 - IP-literal hosts in any notation URL parsing accepts (`2130706433`,
-  `0x7f.1`, `[::ffff:127.0.0.1]`) are classified. Loopback, private (RFC
-  1918, ULA), link-local (including cloud metadata `169.254.169.254`), CGNAT,
-  multicast, reserved, documentation, benchmarking, NAT64 and 6to4 ranges are
-  refused, as are IPv4-mapped IPv6 forms of all of these.
+  `0x7f.1`, `[::ffff:127.0.0.1]`) are classified. Addresses are normalized
+  first: IPv4 hosts by the WHATWG URL parser, IPv6 addresses (from URLs and
+  from DNS) through the same parser's canonical form, then expanded to eight
+  groups, so every spelling of an address is classified the same way.
+  - **IPv4:** loopback, "this network" `0.0.0.0/8`, private (RFC 1918),
+    link-local (including cloud metadata `169.254.169.254`), CGNAT,
+    multicast, reserved/broadcast, documentation, benchmarking, IETF protocol
+    assignments and the 6to4 relay anycast range are refused.
+  - **IPv6 is an allowlist** (since 0.1.4): only global unicast `2000::/3`
+    can pass. Everything outside it is refused — `::`, `::1`,
+    IPv4-compatible `::a.b.c.d`, IPv4-translated `::ffff:0:a.b.c.d` (SIIT),
+    NAT64 `64:ff9b::/96` and `64:ff9b:1::/48`, discard `100::/64`, ULA,
+    link-local, site-local, multicast and unallocated space. Inside
+    `2000::/3`, `2001::/23` (including Teredo), `2001:db8::/32`, `3fff::/20`
+    (documentation) and 6to4 `2002::/16` are refused.
+  - **IPv4-mapped** `::ffff:a.b.c.d` is judged as the IPv4 address it maps
+    to, because that is where the operating system connects.
+  - An address with an IPv6 **zone identifier** (`fe80::1%eth0`) is refused,
+    and anything that is not an unambiguous address (for example
+    `010.0.0.1`, octal or decimal?) is refused rather than guessed.
 - Rejected host names: `localhost`, single-label names, and the suffixes
   `.localhost`, `.local`, `.internal`, `.intranet`, `.lan` and `.home.arpa`.
 - **DNS validation at connection time.** The default Node transport resolves
@@ -253,6 +269,16 @@ and update, and again on every attempt:
   validated. A DNS rebinding answer between validation and connection
   therefore has no effect. Every request uses a fresh connection
   (`agent: false`).
+- **The connected peer is checked too** (since 0.1.4). Once the socket
+  connects, the default transport classifies `socket.remoteAddress` — the
+  address the kernel actually connected to — and destroys the socket if it
+  is non-public, before any byte of the HTTP request (headers, signature,
+  payload) is written. For `https:`, only the TLS ClientHello (which carries
+  the host name) has been sent by then. This covers paths that bypass the
+  guarded `lookup`, such as IP-literal hosts and runtimes that handle
+  `lookup` differently. If the process sends requests through an HTTP proxy,
+  the connected peer is the proxy, which is refused when it is on a private
+  network; a public proxy must enforce the policy itself.
 - Redirects are never followed. A `3xx` is a failed attempt, so neither the
   payload nor the signature reaches another destination.
 - The response body is never read: the connection is closed after the status
@@ -267,11 +293,16 @@ development and tests only.
 
 **Runtimes without `node:http`.** On Cloudflare Workers, Vercel Edge and
 similar runtimes, pass `transport: crmFetchWebhookTransport()`. It applies the
-URL rules and never follows redirects (`redirect: "manual"`). It **cannot**
-check resolved addresses, because `fetch` resolves DNS itself. Use it only
-where the platform does not route to private networks, or behind an egress
-proxy that enforces this. A custom `transport` must also apply the policy;
-see `CrmWebhookTransport`.
+URL rules (including every IP-literal rule above) and never follows redirects
+(`redirect: "manual"`). It **cannot** give the default transport's
+guarantees, and this library does not claim them for it: `fetch` resolves DNS
+and opens the connection itself, so neither the resolved addresses nor the
+address finally connected to can be checked, and DNS rebinding is not
+prevented. This is a limitation of the `fetch` API, not something a later
+release can fix inside the transport. Use it only where the platform does not
+route to private networks (Cloudflare Workers do not), or behind an egress
+proxy that enforces this. On Node, keep the default transport. A custom
+`transport` must also apply the policy; see `CrmWebhookTransport`.
 
 ## Authorization and scope isolation
 
@@ -314,6 +345,9 @@ batches, through the adapter's ordinary `findMany` and conditional
    `includeFailed`) and `updatedAt` older than `olderThanSeconds`.
 2. Outbox events with `status` in `processed` (plus `failed` with
    `includeFailed`), equally old, that no remaining delivery references.
+   They are scanned with keyset pagination (`updatedAt`, then `id`; the
+   shared `findCrmPage`, pages of at most 100), and each page's references
+   are read with one `outboxId IN (…)` query instead of one query per event.
 
 Every delete repeats the status and age conditions, so a row that changed
 between the read and the delete (for example a delivery a manual retry put
@@ -323,11 +357,23 @@ depends on them. An event is kept while any delivery references it, because
 a retry reads the payload from it. Concurrent prune calls and dispatchers are
 safe: the worst case is a call that deletes fewer rows than it read.
 
-`hasMore` is `true` only when a full batch also deleted rows, so a caller
-that loops on it always stops. Candidates are read oldest first without a
-cursor: old events kept for failed deliveries (without `includeFailed`) are
-read again on every call and can hold newer events back until those
-deliveries are retried or pruned.
+Kept events are skipped, not counted against the batch, so they never hold
+newer events back (before 0.1.4, a first page made only of events kept for
+failed deliveries stopped every call there). Termination and bounds:
+
+- Without `cursor`, a call scans from the oldest candidate until it has
+  deleted `limit` events or reached the end. `hasMore` is `true` only when
+  the call deleted rows, so a loop on it always stops (the 0.1.3 contract).
+  The cost: such a call may read every kept event before reaching an
+  eligible one.
+- With `cursor` (opaque, from the previous result), a call examines at most
+  `limit` events after the previous position, so the work per call is
+  bounded. `hasMore` is `true` until the scan's end (`cursor: null`), and
+  every call advances the cursor, so this loop stops too.
+
+One pass sees each candidate once. An event kept during a pass is examined
+again by the next pass. The `(status, updatedAt)` indexes of both tables
+serve these scans; the scope condition is a filter on top.
 
 `crmGetWebhookStats` (server-only) reads counts per status, the oldest
 pending row of each table, the latest activity timestamps and the ten most
@@ -343,31 +389,41 @@ queries. It is a snapshot, not a consistent view across tables.
 - **Pruning is explicit.** Finished rows stay until
   `crmPruneWebhookEvents` deletes them (see [Retention](#retention)). Nothing
   is pruned automatically.
-- **A rare race can deliver an event for an undone contact write.** This
-  is a concurrency edge case, not normal webhook behavior. "One linked
-  contact per user per scope" has no portable unique index, so two
-  concurrent requests that link the same user (a contact create with
-  `linkedUserId`, or `crmLinkContactUser`) can both commit. Each commit
-  stores its `contact.created` or `contact.linked` event with the write, in
-  the same transaction, as usual. Right after its commit, each request
-  checks for such a duplicate. The losing request then undoes its write in a
-  **separate, later transaction**: it deletes the created contact, or clears
-  the link, and deletes its outbox rows (`src/modules/contacts/service.ts`,
-  `discard` in `src/core/event-writer.ts`). That undo is not part of the
-  original write transaction. If a dispatcher run fans out the event in the
-  few milliseconds between the two transactions:
-  - If the event was already delivered, the receiver has an event for a
-    contact or link that no longer exists. No compensating event is sent.
-  - If it was not yet delivered, its outbox row is gone. The delivery ends
-    `failed` with `event no longer available` and appears in
-    `recentFailures`, and a manual retry fails the same way.
+- **Events of a contact write that may be undone are held** (0.1.4,
+  roadmap P-15). "One linked contact per user per scope" has no portable
+  unique index, so two concurrent requests that link the same user (a
+  contact create with `linkedUserId`, or `crmLinkContactUser`) can both
+  commit. Right after its commit, each request checks for such a duplicate,
+  and the losing request undoes its write in a **separate, later
+  transaction**. Before 0.1.4 its `contact.created` / `contact.linked` events
+  were due as soon as the write committed, so a dispatcher run between the
+  two transactions could deliver them for a contact or link that the undo
+  then removed (reproduced deterministically in
+  `tests/integration/contact-link-outbox.test.ts`). Now these two operations
+  write their outbox rows **held**:
+  - `availableAt` is one lease (`webhooks.leaseMs`) after the event, and the
+    row holds the writer's lock token, like a dispatcher's claim. No
+    dispatcher fans it out while the request decides.
+  - When the check passes, the request releases the rows (`availableAt` back
+    to the event's time, lock token cleared) before it returns.
+  - When it has to undo, it deletes the rows in the undo transaction, while
+    they are still held. Nothing is delivered, then or later.
+  - If the request dies between the commit and the release, nothing is lost:
+    the hold expires like a lease and the events are delivered (at least
+    once). The write then also stands, so the event matches the data.
 
-  It needs two concurrent links of the same user (which needs `contact:link`)
-  and a dispatcher run inside that window. Receivers that must stay
-  consistent can re-read the contact through the API before acting on
-  `contact.created` or `contact.linked`.
+  What remains: if the undo itself starts only after the hold expired (an
+  undo more than `leaseMs` after the commit), a dispatcher may already have
+  delivered the event. The undo then still deletes the outbox row, and an
+  undelivered delivery of it ends `failed` with `event no longer available`.
+  In-process `events` handlers are not affected: they run only after the
+  check.
 - **No ordering guarantee and no exactly-once.** See above.
-- **`crmFetchWebhookTransport` has no DNS validation.** See above.
+- **`crmFetchWebhookTransport` has no DNS or connected-address
+  validation.** See above. It does not prevent DNS rebinding.
+- **NAT64/DNS64 networks.** The default policy refuses `64:ff9b::/96`, so on
+  an IPv6-only host behind NAT64, webhook hosts that only have synthesized
+  AAAA records cannot be reached unless they also have a native address.
 - **MySQL** stores dates as `timestamp(3)`, which ends in 2038, like every
   other CRM date.
 - **Better Auth `databaseHooks`** are not involved. CRM writes do not go

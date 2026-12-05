@@ -14,7 +14,12 @@ import {
   findCrmScopedPage,
 } from "../../core/access";
 import { CRM_ACTIVITY_TYPES, recordActivity } from "../../core/activity-log";
-import { assertCrmRecordUnchanged, updateCrmRecordIf } from "../../core/compare-and-set";
+import {
+  assertCrmRecordUnchanged,
+  type CrmVersionGuard,
+  updateCrmRecordIf,
+  writeCrmRecordIf,
+} from "../../core/compare-and-set";
 import { CRM_ERROR_CODES } from "../../core/errors";
 import { type CrmEventWriter, crmEventWriter } from "../../core/event-writer";
 import type { CrmEventMap } from "../../core/events";
@@ -226,23 +231,25 @@ async function recordStageChanged(
 
 /**
  * Sets a contact's `linkedUserId` to `to`, only while it still holds
- * `expected` (the value the link or unlink was authorized against).
+ * `from` (the value the link or unlink was authorized against) and, with
+ * `expected` (a hook saw the contact), is otherwise unchanged.
  * Deleted meanwhile → `404 CONTACT_NOT_FOUND`; changed → `409 LINK_CONFLICT`.
  */
 function setLinkedUserIf(
   trx: Pick<DBTransactionAdapter, "update" | "findOne">,
   access: CrmAccess,
-  contactId: string,
-  expected: string | null,
+  loaded: StoredContact,
+  from: string | null,
   to: string | null,
-  unchangedSince?: Date,
+  expected?: CrmVersionGuard,
 ): Promise<StoredContact> {
   return updateCrmRecordIf<StoredContact>(trx, {
     model: CRM_MODELS.contact,
-    where: [{ field: "id", value: contactId }, ...crmScopeWhere(access)],
+    where: [{ field: "id", value: loaded.id }, ...crmScopeWhere(access)],
     update: { linkedUserId: to },
-    guard: { field: "linkedUserId", expected },
-    unchangedSince,
+    guard: { field: "linkedUserId", expected: from },
+    expected,
+    loaded,
     notFound: CRM_ERROR_CODES.CONTACT_NOT_FOUND,
     conflict: CRM_ERROR_CODES.LINK_CONFLICT,
   });
@@ -288,7 +295,9 @@ export async function createContact(
   const stage = lifecycle ? (data.lifecycleStage ?? lifecycle.defaultStage) : undefined;
   const { lifecycleStage: _ignored, attributes: _attributes, ...fields } = data;
 
-  const events = crmEventWriter(access);
+  // With a linked user, the write may still be undone after its commit (P-15
+  // check below): its events are held until then (core/event-writer.ts).
+  const events = crmEventWriter(access, { hold: data.linkedUserId !== undefined });
   const contact = await events.transaction(async (trx) => {
     // Re-check every referenced record inside the write (concurrent deletes).
     for (const user of users) await assertCrmScopeUser(access, user, trx);
@@ -344,8 +353,8 @@ export async function createContact(
   ) {
     // A concurrent request linked the same user (P-15): undo this create
     // entirely, so the failed request leaves nothing behind. No event was
-    // emitted (its outbox rows go with the contact) and the id was never
-    // returned.
+    // emitted or dispatched: its outbox rows are still held, and go with the
+    // contact. The id was never returned.
     await access.adapter.transaction(async (trx: DBTransactionAdapter) => {
       await events.discard(trx);
       await applyCrmDeleteActions(trx, access.options, {
@@ -361,6 +370,7 @@ export async function createContact(
     throw userAlreadyLinked();
   }
 
+  await events.release();
   await runCrmAfterHooks(access, "contact", "afterCreate", { contact });
   await events.emit();
   return contact;
@@ -541,7 +551,8 @@ export async function updateContact(
         where: [{ field: "id", value: current.id }, ...crmScopeWhere(access)],
         update,
         guard: stageChanged ? { field: "lifecycleStage", expected: from } : undefined,
-        unchangedSince: crmHookGuard(access, "contact", "beforeUpdate", current),
+        expected: crmHookGuard(access, "contact", "beforeUpdate", current),
+        loaded: current,
         notFound: CRM_ERROR_CODES.CONTACT_NOT_FOUND,
         conflict: CRM_ERROR_CODES.STAGE_CONFLICT,
       });
@@ -635,9 +646,11 @@ export async function linkContactUser(
     contact: before,
     userId: data.userId,
   });
-  const unchangedSince = crmHookGuard(access, "contact", "beforeLinkUser", current);
+  const expected = crmHookGuard(access, "contact", "beforeLinkUser", current);
 
-  const events = crmEventWriter(access);
+  // The link may still be undone after its commit (P-15 check below): its
+  // events are held until then (core/event-writer.ts).
+  const events = crmEventWriter(access, { hold: true });
   const { contact: linked, entry } = await events.transaction(async (trx) => {
     // Re-checked at the write: concurrent user deletion or membership removal,
     // and a concurrent link of the same user to another contact.
@@ -646,14 +659,7 @@ export async function linkContactUser(
     // Compare-and-set: the link was authorized against an unlinked contact,
     // so it applies only while the contact is still unlinked — a concurrent
     // link is never overwritten (409 LINK_CONFLICT).
-    const contact = await setLinkedUserIf(
-      trx,
-      access,
-      current.id,
-      null,
-      data.userId,
-      unchangedSince,
-    );
+    const contact = await setLinkedUserIf(trx, access, current, null, data.userId, expected);
     const entry = await recordActivity(trx, access.options, {
       scopeId: access.scopeId,
       contactId: contact.id,
@@ -673,22 +679,26 @@ export async function linkContactUser(
 
   if (!(await isOnlyLinkedContact(access, linked.id, data.userId))) {
     // A concurrent request linked the same user to another contact (P-15):
-    // undo this link, and its timeline entry, while it is still in place.
-    await access.adapter.transaction(async (trx) => {
+    // undo this link, its timeline entry and its (still held) events, while
+    // it is still in place.
+    const undone = await access.adapter.transaction(async (trx) => {
       const byId = [{ field: "id", value: linked.id }, ...crmScopeWhere(access)];
-      const latest = await trx.findOne<{ linkedUserId: string | null }>({
+      const latest = await trx.findOne<{ linkedUserId: string | null; version?: unknown }>({
         model: CRM_MODELS.contact,
         where: byId,
       });
       if (latest?.linkedUserId !== data.userId) {
         // Already changed or deleted: this link's event stays recorded.
-        return;
+        return false;
       }
       await events.discard(trx);
-      await trx.updateMany({
+      // Clears only this request's link, and counts as a write (version).
+      await writeCrmRecordIf(trx, {
         model: CRM_MODELS.contact,
-        where: [...byId, { field: "linkedUserId", value: data.userId }],
+        where: byId,
         update: { linkedUserId: null },
+        guard: { field: "linkedUserId", expected: data.userId },
+        loaded: latest,
       });
       if (entry) {
         await trx.delete({
@@ -696,10 +706,14 @@ export async function linkContactUser(
           where: [{ field: "id", value: entry.id }, ...crmScopeWhere(access)],
         });
       }
+      return true;
     });
+    // Not undone (the link already changed): its events are final.
+    if (!undone) await events.release();
     throw userAlreadyLinked();
   }
 
+  await events.release();
   await runCrmAfterHooks(access, "contact", "afterLinkUser", {
     contact: linked,
     userId: data.userId,
@@ -737,14 +751,14 @@ export async function unlinkContactUser(
     contact: before,
     userId: previous,
   });
-  const unchangedSince = crmHookGuard(access, "contact", "beforeUnlinkUser", current);
+  const expected = crmHookGuard(access, "contact", "beforeUnlinkUser", current);
 
   const events = crmEventWriter(access);
   const unlinked = await events.transaction(async (trx) => {
     // Compare-and-set: unlinking was authorized against the link to
     // `previous`; a link changed meanwhile (e.g. to another user) is never
     // cleared by this request (409 LINK_CONFLICT).
-    const contact = await setLinkedUserIf(trx, access, current.id, previous, null, unchangedSince);
+    const contact = await setLinkedUserIf(trx, access, current, previous, null, expected);
     await recordActivity(trx, access.options, {
       scopeId: access.scopeId,
       contactId: contact.id,
@@ -791,13 +805,13 @@ export async function deleteContact(
       ? await attachRecordAttributes(access, "contact", contact)
       : contact;
   await crmBeforeDelete(access, "contact", deleted);
-  const unchangedSince = crmHookGuard(access, "contact", "beforeDelete", contact);
+  const expected = crmHookGuard(access, "contact", "beforeDelete", contact);
   const events = crmEventWriter(access);
   await events.transaction(async (trx: DBTransactionAdapter) => {
     await assertCrmRecordUnchanged(trx, {
       model: CRM_MODELS.contact,
       where: [{ field: "id", value: contact.id }, ...crmScopeWhere(access)],
-      unchangedSince,
+      expected,
       notFound: CRM_ERROR_CODES.CONTACT_NOT_FOUND,
     });
     await applyCrmDeleteActions(trx, access.options, {

@@ -1,7 +1,13 @@
 import { APIError } from "better-auth/api";
 import type { DBTransactionAdapter } from "better-auth/types";
-import { enqueueCrmOutboxEvent, readScopeWebhooks } from "../modules/webhooks/outbox";
+import {
+  type CrmOutboxHold,
+  enqueueCrmOutboxEvent,
+  readScopeWebhooks,
+  releaseCrmOutboxHold,
+} from "../modules/webhooks/outbox";
 import type { StoredWebhook } from "../modules/webhooks/records";
+import { createLockToken } from "../modules/webhooks/records";
 import type { CrmAccess } from "./access";
 import { CRM_ERROR_CODES } from "./errors";
 import {
@@ -47,6 +53,12 @@ interface RecordedEvent {
  *   Handler failures are logged, never thrown (as before 0.1.3).
  * - `discard` removes the outbox rows of the recorded events, for writes that
  *   are undone by a compensating transaction after commit.
+ * - With `{ hold: true }` (writes that may be undone after commit, roadmap
+ *   P-15), the outbox rows are written **held**: not due for one dispatcher
+ *   lease (`webhooks.leaseMs`) and locked with the writer's token, so no
+ *   dispatcher delivers them before the writer has decided. `release` makes
+ *   them due once the write is final; `discard` deletes them with the undo.
+ *   If the writer dies in between, the hold expires and they are delivered.
  */
 export interface CrmEventWriter {
   transaction<T>(fn: (trx: DBTransactionAdapter) => Promise<T>): Promise<T>;
@@ -56,12 +68,18 @@ export interface CrmEventWriter {
     payload: CrmEventMap[E],
   ): Promise<void>;
   discard(trx: DBTransactionAdapter): Promise<void>;
+  /** Makes held outbox rows due now (see `{ hold: true }`). Never throws. */
+  release(): Promise<void>;
   emit(): Promise<void>;
 }
 
-export function crmEventWriter(access: CrmAccess): CrmEventWriter {
+export function crmEventWriter(
+  access: CrmAccess,
+  options: { hold?: boolean } = {},
+): CrmEventWriter {
   const recorded: RecordedEvent[] = [];
   const webhooks = access.options.webhooks;
+  const holdToken = options.hold && webhooks ? createLockToken() : undefined;
   // The scope's webhooks, read once per transaction attempt.
   let cache: { trx: DBTransactionAdapter; rows: Promise<StoredWebhook[]> } | undefined;
 
@@ -93,7 +111,10 @@ export function crmEventWriter(access: CrmAccess): CrmEventWriter {
       let queued = false;
       if (webhooks) {
         if (cache?.trx !== trx) cache = { trx, rows: readScopeWebhooks(trx, access.scopeId) };
-        queued = (await enqueueCrmOutboxEvent(trx, await cache.rows, meta, payload)) !== null;
+        const hold: CrmOutboxHold | undefined = holdToken
+          ? { until: new Date(meta.createdAt.getTime() + webhooks.leaseMs), token: holdToken }
+          : undefined;
+        queued = (await enqueueCrmOutboxEvent(trx, await cache.rows, meta, payload, hold)) !== null;
       }
       recorded.push({ event, payload, meta, queued });
     },
@@ -106,6 +127,25 @@ export function crmEventWriter(access: CrmAccess): CrmEventWriter {
         model: CRM_MODELS.outbox,
         where: [{ field: "eventId", operator: "in", value: ids }],
       });
+    },
+
+    async release() {
+      const held = recorded.filter((entry) => entry.queued);
+      if (!holdToken || held.length === 0) return;
+      try {
+        await releaseCrmOutboxHold(access.adapter, {
+          eventIds: held.map((entry) => entry.meta.id),
+          token: holdToken,
+          // The events' own time, so they keep their place in the queue.
+          availableAt: new Date(Math.min(...held.map((entry) => entry.meta.createdAt.getTime()))),
+        });
+      } catch (error) {
+        // The write is committed and final; only the delivery waits for the hold to expire.
+        access.logger?.warn?.(
+          "[crm] webhooks: held events could not be released; they are dispatched when the hold expires",
+          error,
+        );
+      }
     },
 
     async emit() {

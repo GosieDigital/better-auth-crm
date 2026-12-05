@@ -199,14 +199,15 @@ export async function updateSegment(
   }
   const changes = Object.keys(update);
   if (changes.length === 0) return current;
-  const unchangedSince = crmHookGuard(access, "segment", "beforeUpdate", current);
+  const expected = crmHookGuard(access, "segment", "beforeUpdate", current);
   const events = crmEventWriter(access);
   const segment = await events.transaction(async (trx) => {
     const row = await updateCrmRecordIf<StoredSegment>(trx, {
       model: CRM_MODELS.segment,
       where: [{ field: "id", value: current.id }, ...crmScopeWhere(access)],
       update,
-      unchangedSince,
+      expected,
+      loaded: current,
       notFound: CRM_ERROR_CODES.SEGMENT_NOT_FOUND,
     });
     const segment = toSegment(row);
@@ -234,13 +235,13 @@ export async function deleteSegment(
   });
   const deleted = toSegment(segment as StoredSegment);
   await crmBeforeDelete(access, "segment", deleted);
-  const unchangedSince = crmHookGuard(access, "segment", "beforeDelete", deleted);
+  const expected = crmHookGuard(access, "segment", "beforeDelete", deleted);
   const events = crmEventWriter(access);
   await events.transaction(async (trx: DBTransactionAdapter) => {
     await assertCrmRecordUnchanged(trx, {
       model: CRM_MODELS.segment,
       where: [{ field: "id", value: segment.id }, ...crmScopeWhere(access)],
-      unchangedSince,
+      expected,
       notFound: CRM_ERROR_CODES.SEGMENT_NOT_FOUND,
     });
     await applyCrmDeleteActions(trx, access.options, {
