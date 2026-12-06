@@ -284,8 +284,12 @@ linked to the contact, when the contact still exists:
   did. They are `0` with `"keep"`, without the activities module, and when the
   contact no longer exists. On such a call `0` means that no records **could
   be found**, not that none existed (see "Contacts already deleted").
-- The changes run in the delete's transaction (in the `"best-effort"` outbox
-  mode: before the contact row is deleted), and they record the usual events:
+- The changes run in the delete's transaction, before the contact row is
+  deleted, in both outbox modes. With an adapter without real transactions
+  (possible only in the `"best-effort"` mode) the steps run in order without
+  rollback: a failure can leave some records already deleted or redacted
+  while the contact still exists; the call fails, and a repeat completes the
+  rest. They record the usual events:
   `activity.deleted` (ids only) and `activity.updated` (the redacted record
   and the changed field names, never the previous text).
 - Hooks: every affected record's `activity` `beforeDelete` / `beforeUpdate`
@@ -298,7 +302,8 @@ linked to the contact, when the contact still exists:
   the records that existed when the call started. `"keep"` is the supported
   way to keep records. The `afterDelete` /
   `afterUpdate` hooks run after the commit (in process, with the records as
-  they were).
+  they were). An after-hook that stores or forwards the previous text keeps
+  the erased data alive: do not persist it.
 - **Contacts already deleted.** `crmDeleteContact`, and every delete before
   0.1.5, detaches the records from the contact, so a later `crmEraseContact`
   with that id cannot find them and changes none of them; their text stays

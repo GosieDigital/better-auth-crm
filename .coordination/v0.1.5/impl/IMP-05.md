@@ -136,3 +136,23 @@ Mutation checks (each reverted):
 | `CRM_TEST_ADAPTERS=postgres pnpm test` (PostgreSQL 16.15, local)                     | 85 files (2 skipped); 2466 passed, 21 skipped |
 | `pnpm test:types`                                                                    | 14 files, 95 passed                           |
 | `pnpm lint` / `pnpm typecheck`                                                       | clean / pass                                  |
+
+## IMP-05-R1 (Legal §23.1) — docs only
+
+- **MUST (A04-M1):** the changeset's "receivers act on `contact.deleted`"
+  is replaced by "a receiver learns of the deletion only if its webhook
+  subscribes to `contact.deleted` (or `"*"`)". `grep` over `docs/`,
+  `.changeset/` and `README.md` finds no other unqualified form (the hits in
+  `docs/legal/privacy-requirements-v0.1.5.md` are Legal's own quotes).
+- **S1:** checked in `deleteContactErasing`: the record step runs inside
+  `events.transaction` (wrapping `adapter.transaction`) before
+  `applyCrmDeleteActions` and the contact delete, in both outbox modes. The
+  `"transactional"` mode refuses adapters without real transactions; in
+  `"best-effort"` mode such an adapter runs the steps in order without
+  rollback. `contacts.md` and the changeset now say the same, including what
+  a failure leaves behind (some records erased, contact still present, call
+  fails) and that a repeat completes it (records still linked are found
+  again; redacted ones are already detached, deleted ones gone).
+- **S2:** both texts add that an after-hook storing or forwarding the
+  previous text keeps the erased data alive and must not persist it.
+- No `src/` or test change.
