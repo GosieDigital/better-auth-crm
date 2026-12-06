@@ -34,6 +34,7 @@
 |              | [privacy.md](guides/privacy.md)                                           | Privacy guide for integrators: roles, requests from data subjects, consent and restriction recipes |
 |              | [erasure.md](guides/erasure.md)                                           | Erasing a person: what is deleted, kept and left to you                                            |
 |              | [retention.md](guides/retention.md)                                       | Retention and scheduled pruning                                                                    |
+|              | [scope-purge.md](guides/scope-purge.md)                                   | Deleting or returning all CRM data of one scope                                                    |
 |              | [releasing.md](guides/releasing.md)                                       | Manual release process and one-time repository setup                                               |
 | Roadmap      | [mvp-completion-plan.md](roadmap/mvp-completion-plan.md)                  | MVP gap analysis and PR sequence to 0.1.0 (historical, completed)                                  |
 |              | [0.1.2-quality-plan.md](roadmap/0.1.2-quality-plan.md)                    | 0.1.2 audit findings, hypotheses and work packages                                                 |

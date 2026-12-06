@@ -111,5 +111,7 @@ contacts deleted before 0.1.5, go away ([erasure.md](erasure.md)).
 - **Notes, activity records and attribute values** hold free text and
   whatever your attribute definitions allow. Review them as part of your
   own retention periods.
+- To delete all CRM data of one scope, for example when a customer leaves,
+  see [scope-purge.md](scope-purge.md).
 - See the [data inventory](../legal/data-inventory.md) for every stored
   field.

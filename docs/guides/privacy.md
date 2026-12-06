@@ -451,6 +451,9 @@ application uses contacts for outreach or passes them to other systems.
 each kind of data and schedule the prune job:
 [retention.md](retention.md#nothing-is-pruned-unless-you-schedule-it).
 
+When a customer organization that is one scope leaves, and its CRM data
+must be deleted or returned, follow [scope-purge.md](scope-purge.md).
+
 ## 7. Webhooks: recipients and transfers
 
 Every webhook receives copies of personal data. For each receiver:
