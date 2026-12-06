@@ -3247,6 +3247,180 @@ Q-05 in three changesets and `erasure.md:299`; ADR-0038. The LOW items, Q01 on t
 and D02 with CI follow at release time. No HIGH or MEDIUM finding remains
 open apart from P03, which waits only on its marker.
 
+## R24. Audit of IMP-11 (`docs/guides/scope-purge.md`; content `8fac3d9`, head `7976a32`, D-84)
+
+Pinned worktree at `7976a32`. No `src` file changed since `75f9a40`
+(R23). Re-checked at `cab3f8d` (D-86, IMP-12 submitted): the D10 lines
+in both guides are unchanged, IMP-12's new read in `privacy.md` passes a
+`limit`, and my probes pass 10/10 there. My probes are in `tests/audit/imp11-scope-purge-probes.test.ts`.
+They run the guide's block through `tests/helpers/guide-code.ts`, and
+wrap the adapter where a probe has to inject a failure or a write. Each
+probe asserts the behaviour I observed (`OBSERVED`), so that it fails once
+the behaviour is corrected.
+
+### R24.1 What is correct
+
+- **Model coverage.** The 13 scoped models and the 5 link models together
+  are exactly the 18 `CRM_MODELS` (`src/core/schema.ts:12`). The link
+  models have no `scopeId` (`tags/schema.ts:50-105`,
+  `deals/schema.ts:55-75`), so they can only be reached through the
+  records they link, as the guide says.
+- **Order.** Links are deleted first, then deliveries before stored events
+  and webhooks, values before definitions, and the subject rows (notes,
+  timeline, records) before contacts, companies and deals. This matches
+  every `references` declaration (`cascade` / `set null`). It also works
+  where the database enforces none of them.
+- **No reach into another scope.** In every probe and on every adapter,
+  every row left after purging `tenant-a` belongs to `tenant-b`, id for
+  id. That includes 501 bulk contacts with tags. Link rows are found by
+  ids of the scope's own records. Tag assignments and deal links are
+  scope-checked in the services, so a link never joins two scopes.
+- **"Not one transaction; rerun continues": verified.** I injected a
+  failure at the `crmContact` delete (after links, deals and the rest were
+  gone), then a second one in the link phase (`crmDealContact`). Purge
+  rejected both times. A third run left zero rows of the scope, and
+  `tenant-b` was unchanged. This holds on every adapter.
+- **Disabled modules.** With only contacts and tags enabled, `scopeRows`
+  reads `crmContact`, `crmTag` and `crmContactTag`, and the purge skips
+  everything else and completes.
+- **Hooks and events.** The purge calls only `adapter.deleteMany`, so it
+  runs no CRM hook and writes no event, as stated. The §5 citation
+  resolves (`relationships.test.ts:337`).
+- **DX's test** runs the guide's block as written. It covers one row per
+  model in two scopes, coverage of all `CRM_MODELS`, zero rows by scope and
+  by prior id, the other scope unchanged, and idempotency. It passes on
+  PostgreSQL 16, MySQL 8.4 and MongoDB 7 (R24.4); DX had run only default
+  and PostgreSQL.
+
+### R24.2 New finding AUD-015-D10 (MEDIUM): reads without `limit` return at most 100 rows
+
+- **Requirement.**
+  - IMP-11 / LEG-011 (R-08): `scopeRows` reads every CRM row of the scope,
+    so it can be returned to the customer (Art. 28(3)(g)), and it is the
+    step 4 check.
+  - IMP-09 / F-10: `recipientsAfterErasure` lists the recipients to inform
+    (Art. 17(2), 19).
+- **Affected code.** These are documentation recipes; there is no `src`
+  change.
+  - `docs/guides/scope-purge.md` `scopeRows`, link phase: `adapter.findMany({ model, where: [{ field, operator: "in", value: ids… }] })`
+    passes no `limit`.
+  - `docs/guides/privacy.md` `recipientsAfterErasure`, delivery read
+    (around line 161): same pattern.
+  - Better Auth falls back to `options.advanced.database.defaultFindManyLimit ?? 100`
+    (`@better-auth/core/dist/db/adapter/factory.mjs:608`, 1.7.28).
+
+  Each call therefore returns at most 100 rows, with no sign that more
+  exist. The id lists are chunked to 500 and 100, but one chunk can match
+  far more link or delivery rows than that.
+- **Evidence.** These are the OBSERVED values on every adapter:
+
+  | Probe                                                                       | sqlite | memory | PG 16 | MySQL 8.4 | Mongo 7 |
+  | --------------------------------------------------------------------------- | ------ | ------ | ----- | --------- | ------- |
+  | `scopeRows` contactTag rows, of 502 stored                                  | 184    | 102    | 102   | 102       | 102     |
+  | `recipientsAfterErasure` deliveries, of 120 stored (2 webhooks × 60 events) | 100    | 100    | 100   | 100       | 100     |
+
+  The purge itself is not affected. Its id reads page with an explicit
+  `limit`, and `deleteMany` has none. After the purge no row of the scope
+  is left; the paging probe checks every model.
+- **Reproduction.**
+  - Scope purge: 501 contacts tagged with one tag, then
+    `scopeRows("tenant-a")[crmContactTag].length` (expected 502).
+  - Privacy recipe: two `"*"` webhooks, 60 contact updates, dispatch, then
+    `crmEraseContact` and `recipientsAfterErasure` (expected 120).
+- **Impact.** Both readouts are silently incomplete.
+  - A deployer returning a leaving customer's data hands over part of its
+    tag and deal links.
+  - The step 4 check can show fewer leftover link rows than there are.
+    After a completed purge the lists are empty either way, so this does
+    not hide a failed purge's main rows.
+  - The F-10 recipe lists at most 100 deliveries per 100 erased events.
+    With more than one webhook, some recipients that received the person's
+    data are missing from the list the deployer uses to notify them.
+
+  There is no defect in the library's own calls: `src` has no `findMany`
+  without `limit` (I checked mechanically).
+- **My own miss.** I accepted the recipient lookup in R23.2 after checking
+  the wrapper fix, with one webhook. D08's own criterion (the `{ json }`
+  wrapper) stays met, and D08 stays closed. This is a separate defect.
+- **Corrective action.**
+  1. Page every link and delivery read with an explicit `limit` and
+     `offset` (with `sortBy: id`), looping until a short page, as the
+     scoped reads already do.
+  2. Add a test case with more than 100 matching rows per chunk to
+     `scope-purge-guide.test.ts` and `privacy-guide-recipes.test.ts`, run
+     from the guides' blocks.
+  3. Optional: a guard test that rejects a `findMany(` without `limit` in
+     a `docs/**/*.md` `ts` block.
+- **Re-audit.** I invert my two probes: `scopeRows` returns 502 and the
+  recipients equal the stored delivery rows. They must pass on all five
+  adapters. I also check that the DX tests fail when the paging is
+  removed.
+- **Blocking:** yes (MEDIUM). Both guides carry a legal-facing claim
+  ("reads every CRM row of the scope"; the recipient list).
+
+### R24.3 New finding AUD-015-D11 (LOW): a link row written during the purge can stay behind, unseen by the check
+
+- **Requirement.** Guide §1: "A write during the purge can leave rows
+  behind; the check in step 4 finds them."
+- **Affected text.** `scope-purge.md` §1 and §4. Link rows are found only
+  through their parent records.
+- **Evidence.** My probe wraps the adapter: after the link phase, at the
+  first scoped delete, it writes a `crmContactTag` row of a scope contact
+  and tag. It then runs the step 4 check.
+
+  | Adapter                    | Step 4 check empty | Link row left                                |
+  | -------------------------- | ------------------ | -------------------------------------------- |
+  | sqlite, PG 16              | yes                | 0 (the database's FK cascade removed it)     |
+  | memory, MySQL 8.4, Mongo 7 | yes                | **1**, referencing a deleted contact and tag |
+
+  MySQL's result is for the schema as the repo's test harness creates it.
+- **Impact.** On those adapters the check reports success while a row
+  linking a deleted contact and tag remains. It holds two ids and a date,
+  and no other personal data. A rerun cannot find it either, because its
+  parents are gone. The guide's own precondition (stop all writes) avoids
+  it. That is why this is LOW.
+- **Corrective action.** Reword §1. On databases that do not cascade
+  foreign keys (MongoDB and, as tested, MySQL), a link row written during
+  the purge can remain where neither the check nor a rerun finds it, so
+  stopping writes is required, not advisable. Alternatively, add an
+  optional orphan scan of the five link tables.
+- **Re-audit.** I read the text; my probe stays as is (observed
+  behaviour).
+
+### R24.4 Test evidence (`7976a32`)
+
+| Run                                                                       | Result                                                                             |
+| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `pnpm -s typecheck`                                                       | 0 `error TS`                                                                       |
+| default suite (without my new probe file)                                 | 2813 passed, 21 skipped; type errors: none (matches DX)                            |
+| `scope-purge-guide.test.ts` + my probes (6 + 10 per run, memory included) | 16/16 on PostgreSQL 16, MySQL 8.4 and MongoDB 7; 10/10 probes on sqlite and memory |
+
+### R24.5 Verdict and status
+
+**IMP-11: NOT APPROVED.** The procedure is correct:
+
+- it is complete over the 18 models;
+- the deletion order is correct;
+- it never reaches another scope;
+- a rerun after a failure completes it.
+
+D10 must be fixed in both guides. D11 needs a sentence.
+
+| Item                             | State                                                          |
+| -------------------------------- | -------------------------------------------------------------- |
+| AUD-015-D10 (MEDIUM)             | **New**, open: `scope-purge.md` and `privacy.md` (R24.2)       |
+| AUD-015-D11 (LOW)                | **New**, open (R24.3)                                          |
+| AUD-015-D08 (MEDIUM)             | Stays CLOSED (its own criterion is met; the new defect is D10) |
+| AUD-015-P03 (MEDIUM)             | Open only for the Q-03 markers                                 |
+| AUD-015-A04 (LOW)                | Pending Q-04                                                   |
+| AUD-015-D02, P05, P06, Q01 (LOW) | Open (unchanged)                                               |
+
+**v0.1.5 stays NOT APPROVABLE:**
+
+- D10 (MEDIUM) is open;
+- the seven D-47 PENDING markers are not resolved;
+- the release-commit checks have not run.
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
