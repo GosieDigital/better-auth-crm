@@ -676,6 +676,66 @@ This acceptance:
 - **LOW:** A02, D02, D05 (item 3), D06, P02, P04, P05, P06, Q01.
 - **Closed:** G01, D03, D04, Q02.
 
+### R3.4 Re-check of Legal WP-06b and the `60-` update (`3b3150e`, `fe99bff`, `f9d1c12`)
+
+**AUD-015-A02.** I checked legal §16.6 against `CRM_EVENT_SOURCES` in
+`src/core/events.ts`, which defines 34 event types. All 34 are classified.
+
+- `contact.created/updated/linked/unlinked` are in scope.
+- `note.*` and `activity.*` are in scope when they carry the contact's id.
+- The id-only events, the deal, company, tag and attribute events, and
+  `lifecycle.stageChanged` are out of scope.
+- `segment.*` is "out of R-01, documented residue". Three conditions under
+  R-02 / VETO-LEG-001 item 7 cover it: R-02 names the residue, including the
+  outbox copies; R-02 gives the update/delete-then-prune procedure; and the
+  R-13 guidance recommends filters on ids, tags or attributes.
+
+This is the Legal decision A02 asked for. I make no applicability judgement
+on it.
+
+Two of the three acceptance criteria remain:
+
+1. `30-` §3.2 (lines 108-112) still reads "Legal to classify `segment.*`".
+   It must cite §16.6. The M-4 row (line 407) must say "segment filters
+   **and their outbox copies**".
+2. The classification test over `CRM_EVENT_SOURCES` must pass (W1).
+
+**A02 stays open (LOW)** until both are met. The open item is
+documentation and test only. No design decision is outstanding.
+
+**AUD-015-D05 item 3.** The legal §9 R-01 row (line 434) now names:
+
+- all three audit tests: round 0 "AUD-015-P01"; round 1 "AUD-015-P01
+  (extended)" and "AUD-015-P08";
+- T-ERASE-OUTBOX (`30-` §3.6), the M-3 tests and the A01 concurrency test;
+- every adapter kind, in both outbox modes.
+
+Items 1, 2 and 4 were verified in R3.2. **D05 is CLOSED.**
+
+**AUD-015-A01 (legal part).** Legal §16.2 point 5 now allows only an
+attempt already past its final pre-send check (AQ-02). This matches the
+`30-` §3.3 design. **A01 stays open (MEDIUM)** until it is implemented and
+its concurrency test passes.
+
+**`60-` after `f9d1c12`.** Rows A01/A02 in §11 and the Mission-001 row in §12
+are updated. The D06 items are not yet applied:
+
+- TECH-003/004 are still swapped in M-05.
+- §12 still says "2 complete" and "D05 (in correction)".
+
+D06 stays open (LOW, non-blocking). The R3.3 verdict is unchanged.
+
+**Open findings after R3.4.**
+
+| Severity | Findings                                                    |
+| -------- | ----------------------------------------------------------- |
+| HIGH     | P01 (veto ACTIVE, conditional), P08                         |
+| MEDIUM   | A01 (design and legal resolved), D01, P03                   |
+| LOW      | A02 (docs and test only), D02, D06, P02, P04, P05, P06, Q01 |
+| Closed   | G01, D03, D04, D05, Q02                                     |
+
+**v0.1.5 stays NOT APPROVABLE.**
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
