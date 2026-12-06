@@ -47,5 +47,5 @@ Legal's and are not changed here.
 | AUD-015-D11                | LOW      | R-08               | CLOSED (§R26)                                        |
 | AUD-015-D12, D13           | LOW      | R-16, R-12         | CLOSED (§R27)                                        |
 | AUD-015-P03                | MEDIUM   | R-07               | Open only for the Q-03 markers                       |
-| AUD-015-A04                | LOW      | R-02               | Q-04 decided (D-100); re-review after IMP-16         |
+| AUD-015-A04                | LOW      | R-02               | CLOSED (Auditor R30, D-121)                          |
 | AUD-015-D02, P05, P06, Q01 | LOW      | R-03, R-12, IMP-14 | Open; Q01 needs CI or release-commit evidence (Q-02) |
