@@ -736,6 +736,33 @@ D06 stays open (LOW, non-blocking). The R3.3 verdict is unchanged.
 
 **v0.1.5 stays NOT APPROVABLE.**
 
+### R3.5 Re-check of D06 (`d0c9a52`)
+
+I checked `60-` at `d0c9a52` against `22-` and the code.
+
+- **§11 M-05:** TECH-003 is now "retention engine" and TECH-004 is now
+  "consent records". This matches `22-` lines 111-112.
+- **Event families:** they are proper code spans, for example
+  `` `contact.*` `` at line 143.
+- **Wording:** there are no "critical" remnants.
+- **A01 row:** it carries "Medium (design resolved; open until
+  implemented)".
+- **§12:** it lists rounds 0–3, D05 as closed, A02 with DX, and Mission 001
+  as accepted.
+- **`crmDealContact.role`:** it is noted as short free text (line 71).
+
+**AUD-015-D06 is CLOSED.**
+
+| Severity | Open findings                       |
+| -------- | ----------------------------------- |
+| HIGH     | P01 (veto ACTIVE, conditional), P08 |
+| MEDIUM   | A01, D01, P03                       |
+| LOW      | A02, D02, P02, P04, P05, P06, Q01   |
+
+**Closed:** G01, D03, D04, D05, D06, Q02.
+
+**v0.1.5 stays NOT APPROVABLE.**
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
