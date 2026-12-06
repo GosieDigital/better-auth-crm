@@ -2441,3 +2441,20 @@ wording, not the content:
 No new veto. These items are Shoulds in the register (R-11, R-12, R-16,
 R-17) and not VETO-LEG-001 conditions. The (d) text is a Must for the
 correctness of the guide's own recipe.
+
+### 30.1 I-12-M1 wording and the send check (2026-12-06)
+
+1. **DX's wording is accepted.** It is more accurate than mine. The silent
+   path is the send check, which lets former objectors and restricted
+   contacts through immediately. A saved segment fails with
+   `409 SEGMENT_INVALID` until its filter changes or the flag is defined
+   again, and then includes them. The content of the Must is unchanged:
+   never delete the two definitions while in use, `attribute:delete` for
+   administrators only, and migrate before retiring.
+2. **IMP-09-F3: agreed.** Under Art. 18(2) a restricted contact may, apart
+   from storage, be processed only on the listed grounds, and marketing is
+   not one of them. The send check must therefore refuse it, whatever the
+   consent. That is a gap in a recipe I accepted (§27.2, §28.1), now
+   corrected. Nothing more is needed beyond the test assertion. The guide's
+   lead sentence should say "Check the flags", in the plural, so it covers
+   restriction as well as objection; it already does.
