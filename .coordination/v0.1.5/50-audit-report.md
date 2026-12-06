@@ -2537,6 +2537,80 @@ approve:
 **v0.1.5 stays NOT APPROVABLE.** The P01 veto still waits on D01 and
 IMP-13.
 
+## R17. Re-audit of IMP-06-R1 (AUD-015-A09; content `8c9ab30`, head `0c019e1`, D-56)
+
+Pinned worktree at `8c9ab30`. The `src` diff against `3f79491` is
+`export.ts` only: `crmExportUrl` became `crmExportOrigin`, which returns
+`new URL(v).origin`, or `null` for an opaque origin (`"null"`), a non-URL
+or a non-string. It is the only caller in `webhookSections`; no reference
+to the old name is left in `src`, `docs`, `tests` or `.changeset`.
+
+**Tests.**
+
+- `contact-export.test.ts` and my `imp06-export-probes.test.ts`: 56/56 on
+  the default kinds, PostgreSQL 16, MySQL 8.4 and MongoDB 7.
+- Full default suite at `8c9ab30`: 2598 passed, 21 skipped (the same 21),
+  no type errors, exit 0.
+- The helper table pins exact values: path, query and fragment, user info,
+  a port, `/services/T0/B0/<token>`, a bare origin, `data:` (opaque → `null`),
+  invalid input and `undefined`. A separate test checks that no path,
+  query, fragment or user-info part survives a URL that has all of them.
+  The two end-to-end recipient assertions now expect the bare origin.
+- **Mutation, mine.** I put the path back (`origin + pathname`): 14 of 56
+  fail, my probe 1 among them on each adapter. This matches DX's figure.
+
+**Probe 1.** DX's inversion (`.not.toContain(PATH_TOKEN)`) would also pass
+if the field were `null`. The integration tests pin the exact origin, so
+this was not a gap. Still, the probe is mine, so I tightened it in this
+commit:
+
+- the title now says the token does not reach the export;
+- it asserts `url` is exactly `https://hooks.example.com`;
+- it asserts the whole serialized export does not contain the token.
+
+It passes on every adapter (6/6 each).
+
+**Docs (Legal §24.2 Must).** `contacts.md` says the origin only, why the
+path is left out (it can carry a receiver's credential), that an origin
+alone may not identify the recipient, and that the deployer names the
+organization or category. erasure.md §4 says "id, origin and description,
+never the full URL". The changeset says the same. **Met.**
+
+**AUD-015-A09 (MEDIUM): CLOSED.** All three re-audit criteria from R14 are
+met: origin only in code, probe 1 inverted, and the docs updated.
+
+**AUD-015-P04 (LOW): CLOSED.** The code criteria were met in R14, the O-1
+part in R16, and A09 now.
+
+**The field name `url`: my recommendation, not a condition.** I recommend
+renaming it to `origin` **before release**:
+
+- The API is new in v0.1.5, so the rename costs nothing now. After the
+  release it is a breaking change.
+- A field called `url` invites a consumer to treat it as the endpoint,
+  which it no longer is.
+- My probe accessor can change with it; no assertion changes.
+
+If the maintainer keeps `url`, the docs and JSDoc state "origin only",
+which is sufficient. **A09 does not depend on this choice.**
+
+**Nits (no finding).**
+
+- `privacy-requirements-v0.1.5.md:1842` still proposes a future recipient
+  record with "origin and path". §24.2 supersedes §24 Q8, so the future
+  F-11 record should also keep the origin only. This is for Legal when it
+  next touches the section.
+- **Residual risk (accepted by Legal §24.2):** a credential carried in the
+  host name, such as a per-tenant subdomain token, is still part of the
+  origin and is exported. I note it in the residual-risk register; no
+  action for v0.1.5.
+
+**ADR 0038.** The `<!-- PENDING: ADR-0038 -->` marker is noted. It is the
+third marker under the D-47 gate, with Q-03 and Q-05.
+
+**v0.1.5 stays NOT APPROVABLE.** The P01 veto still waits on D01
+(IMP-08-R2: the R16 citations, L-1…L-3) and IMP-13.
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
