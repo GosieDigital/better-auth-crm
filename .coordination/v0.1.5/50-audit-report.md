@@ -3088,6 +3088,165 @@ met, AUD-015-P01 can be closed, and the conditional veto lifted.
 
 Legal's review of IMP-13 (M-5, C-1…C-3) runs separately.
 
+## R23. Re-audit of IMP-09-R2 (D08, D09) and IMP-13-R1 (P01 (6)); head `75f9a40`, D-80
+
+Pinned worktree at `75f9a40`. The commits after it up to `ce40ac6` (D-81)
+change only `.coordination/` and `docs/legal/`, so this audit covers the
+code, tests and user documentation at `ce40ac6`. No `src` file changed
+since `dc61514` (R22).
+
+### R23.1 My probe harness (DX change to `tests/audit/imp09-privacy-guide-probes.test.ts`)
+
+- **Cause confirmed.** At `dc61514` my file gave 13 `error TS` in
+  `pnpm -s typecheck` (for example `Property 'crmCreateWebhook' does not
+  exist…`). Casting the whole options object to `never` erased the plugin's
+  endpoint types. `pnpm -s lint` did not catch it; I now run typecheck
+  before I commit probes.
+- **The change.** DX casts only `hooks` (`hooks: (hooks ?? {}) as never`)
+  and leaves the options typed. That fixes the cause and nothing else.
+- **Assertions intact.** I read the diff. Both probes are inverted as R21
+  required:
+  - Probe 1 unwraps `{ json }` and asserts that the found deliveries equal
+    the stored truth, `succeeded` included.
+  - Probe 2 adds the six veto hooks and asserts that the three calls
+    reject with `CONTACT_RESTRICTED`, `linkedUserId` stays `null`, and the
+    `contactTag` and `dealContact` counts stay 0.
+
+  **Accepted.**
+
+### R23.2 D08: the F-10 recipe (`docs/guides/privacy.md` §4)
+
+- **Text.** The recipe now unwraps the stored `{ json: "<text>" }` before
+  it reads `erased`. Its comment names the wrapper and says that the shape
+  may change in a minor release. The compiled copy in
+  `tests/type-tests/privacy-guide.test-d.ts` is identical, and
+  `docs-examples.test.ts` keeps it so.
+- **The runtime test runs the guide's own block.** `tests/helpers/guide-code.ts`:
+  - `guideBlock` reads the Markdown file and requires exactly one
+    ` ```ts ` block containing the marker.
+  - `runGuideCode` transpiles that block with `typescript` and evaluates
+    it, passing in the names it uses (`auth`, `CRM_MODELS`, …).
+
+  So no copy can drift from the text.
+- **The test asserts** that the subject's recipients are found (webhook id,
+  `succeeded` with `deliveredAt`) and that another contact gives `[]`.
+- **Mutation.** I reverted the unwrap in `privacy.md` only, back to the R21
+  text. The test fails on sqlite and memory (2 failed). Restored.
+- **On every adapter.** Run R23.5 below: the test and my probe 1 pass on
+  PostgreSQL 16, MySQL 8.4 and MongoDB 7.
+
+**AUD-015-D08 CLOSED.**
+
+### R23.3 D09: restriction hooks (`privacy.md` §5)
+
+- **Text.** The recipe adds `beforeLinkUser`, `beforeUnlinkUser`, tag
+  `beforeAssign`/`beforeUnassign` and deal
+  `beforeLinkContact`/`beforeUnlinkContact`.
+  - The guide says the tag and deal hooks get only the contact's id. This
+    is true: `tags/service.ts:352-353` passes `{ tag, entityType, entityId }`,
+    and `hooks.ts:252` passes `{ deal, contactId, role }`.
+  - So the guide reads the mark from storage. Its `isRestricted` carries
+    the "shape may change" caveat and handles 1/0 booleans.
+- **The runtime test** runs the guide's block through `runGuideCode`, and
+  takes the hooks from the options the block passes to `crm`. It asserts:
+  - the six refusals: adding to a fresh restricted contact, removing from
+    a contact restricted after linking;
+  - storage unchanged: link, tag and deal-link counts, and `linkedUserId`;
+  - the same calls succeed for an unrestricted contact;
+  - delete and erase stay possible.
+- **Mutations of the guide text,** each restored after the run:
+
+  | Mutation                                                         | Result                                                    |
+  | ---------------------------------------------------------------- | --------------------------------------------------------- |
+  | `isRestricted` always returns `false` (tag and deal hooks inert) | test fails (2 failed)                                     |
+  | `beforeUnlinkUser` condition never true                          | test fails                                                |
+  | `beforeLinkUser` condition never true                            | test fails                                                |
+  | a hook name misspelt                                             | fails at start-up (`CrmConfigurationError: unknown hook`) |
+
+- **Delete and erase.** The guide states that the recipe deliberately does
+  not block them, and gives the Art. 18(1)(b)/(c) caution. It offers a
+  `beforeDelete` veto, and a test proves that this veto stops both
+  `crmDeleteContact` and `crmEraseContact` until it is lifted. Whether the
+  caution is legally sufficient is Legal's call (Legal accepted it in
+  §28.1); the behaviour it describes is accurate.
+- **Nit (no finding).** "The hooks cover only the calls named above" is
+  accurate. The list of what they do not stop could also name the
+  cascades that change a restricted contact without any contact call:
+  - deleting its company sets `companyId` to null
+    (`companies/service.ts:358`);
+  - deleting a tag or deal removes its assignments or links;
+  - deleting the linked Better Auth user clears `linkedUserId`
+    (`core/user-cleanup.ts`).
+
+  Suggested addition: "…or changes caused by deleting its company, a tag,
+  a deal or its linked user."
+
+**AUD-015-D09 CLOSED.**
+
+### R23.4 IMP-13-R1 and AUD-015-P01 (6)
+
+- **R22.3 sentence.** It is present verbatim in
+  `.changeset/upgrade-notes-0-1-5.md` under "New warning log". It is true:
+  no `src` file changed since R22, and there is still no start-up check of
+  existing webhooks.
+- **Nit (b).** `contact-delete-erases-webhook-events.md` now says "In
+  either mode, the call fails with `500 CONTACT_ERASURE_FAILED`". This
+  matches R22.2.
+- **Nit (c).** The upgrade note says the marker sits "inside the same
+  `{ json: "…" }` wrapper as every stored payload". This is true (R22.4).
+- **Legal I-13-M1.** "Never expose it/them on a route without your own
+  authentication, authorization and, for requests from data subjects,
+  identity verification" now appears in the upgrade note and in the
+  `contact-data-export` and `contact-delete-erases-webhook-events`
+  changesets. It is consistent with the code (server-only, no route, no
+  `authorize`; R5) and with privacy.md §4.
+- **Relative links (F-14).** These are kept, as the maintainer decided.
+  `changeset-citations.test.ts` still resolves every link and anchor
+  (green in R23.5). My R22.4 note about the npm CHANGELOG remains a
+  suggestion only.
+- **No forbidden claim.** The claims guard covers `.changeset`, and it
+  passes.
+
+With R22.3 met, every P01 re-audit criterion (1)–(6) is met (R18, R22,
+R23).
+
+**AUD-015-P01 CLOSED. My conditional veto on P01 is lifted.** This
+satisfies VETO-LEG-001 condition (1) from the audit side. Whether the veto
+lifts is recorded by Legal and the Orchestrator.
+
+### R23.5 Test evidence (`75f9a40`)
+
+| Run                                                                | Result                                                                      |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------- |
+| `pnpm -s typecheck`                                                | 0 `error TS`                                                                |
+| default (sqlite and memory), `pnpm -s vitest run`                  | 2799 passed, 21 skipped; type errors: none                                  |
+| PostgreSQL 16 (`CRM_TEST_ADAPTERS=postgres`)                       | 2799 passed, 21 skipped                                                     |
+| MySQL 8.4                                                          | 2799 passed, 21 skipped                                                     |
+| MongoDB 7                                                          | 2799 passed, 21 skipped (Mongo counters: 17,712 inserts, 6,199 commits)     |
+| `privacy-guide-recipes` and my IMP-09 probes, verbose, per adapter | all 7 pass on PostgreSQL, MySQL and MongoDB (each run also includes memory) |
+
+The default count matches DX's reported 2799/21. The three DB runs are my own at the commit of the
+Orchestrator's run 13 (started, no result recorded in `01-status.md` at
+`ce40ac6`); run 13 should give the same counts.
+
+### R23.6 Status after R23
+
+| Item                             | State                                                     |
+| -------------------------------- | --------------------------------------------------------- |
+| AUD-015-P01 (HIGH)               | **CLOSED** (R23.4); conditional veto lifted               |
+| AUD-015-D08 (MEDIUM)             | **CLOSED** (R23.2)                                        |
+| AUD-015-D09 (LOW)                | **CLOSED** (R23.3)                                        |
+| AUD-015-P03 (MEDIUM)             | Open only for the Q-03 marker                             |
+| AUD-015-A04 (LOW)                | Pending Q-04                                              |
+| AUD-015-D02, P05, P06, Q01 (LOW) | Open (unchanged)                                          |
+| RR-20 option D                   | Audit criteria met; acceptance (Q-05) is the maintainer's |
+
+**v0.1.5 stays NOT APPROVABLE** until the D-47 PENDING markers are resolved. At
+`75f9a40` there are seven: Q-03 in `retention.md:70` and `privacy.md:186`;
+Q-05 in three changesets and `erasure.md:299`; ADR-0038. The LOW items, Q01 on the release commit
+and D02 with CI follow at release time. No HIGH or MEDIUM finding remains
+open apart from P03, which waits only on its marker.
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
