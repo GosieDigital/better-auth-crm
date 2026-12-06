@@ -11,7 +11,11 @@ import { repoRoot } from "../helpers/repo-files";
  * removing a test breaks this test instead of silently orphaning the doc.
  */
 
-const GUIDES = ["docs/guides/erasure.md", "docs/guides/retention.md"];
+const GUIDES = [
+  "docs/guides/erasure.md",
+  "docs/guides/retention.md",
+  "docs/architecture/security.md",
+];
 
 /** Joins soft-wrapped lines so a citation split over lines is still found. */
 function flatten(text: string): string {

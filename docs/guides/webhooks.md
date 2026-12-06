@@ -88,6 +88,11 @@ Auth's logger, with the webhook id and the event names only. The
 subscription is stored as given. Subscribe such webhooks to
 `contact.deleted`, or tell the receiver about erasures another way.
 
+Each receiver keeps its own copy of what it was sent. Erasing a contact in
+the CRM does not reach that copy: the receiver must delete it when it gets
+`contact.deleted`. See the [erasure guide](erasure.md) and, for how long
+the CRM keeps stored events, the [retention guide](retention.md).
+
 Check the endpoint by sending a signed `webhook.test` request. Nothing is
 stored:
 

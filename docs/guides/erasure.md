@@ -147,6 +147,13 @@ you need it.
   contact's id, and timeline `properties` that keep a deleted Better Auth
   user's id.
 - **Activity records detached by an earlier delete** (section 6).
+- **Names you chose**: tag names, pipeline and stage names, and custom
+  attribute definitions are kept, and events such as
+  `lifecycle.stageChanged` and `tag.assigned` keep them. They should never
+  name a person; if one does, rename it.
+- **Ids of deleted Better Auth users** inside timeline `properties` and
+  stored events (see "References to Better Auth users" in
+  [security.md](../architecture/security.md#references-to-better-auth-users)).
 - **Better Auth's data**: the linked user, sessions and accounts.
 - **Your application's own tables, logs and backups.**
 

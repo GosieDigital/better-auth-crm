@@ -196,6 +196,15 @@ passed its final pre-send check when the delete committed; that attempt's
 outcome is discarded and it is never retried. Receivers learn of the
 deletion from `contact.deleted`.
 
+**Receivers are recipients of personal data.** Every event that was
+delivered left a copy with its receiver; erasing the stored event does not
+erase that copy. The delivery rows record which webhook received which
+event, until they are pruned or the webhook is deleted (deleting a webhook
+deletes its delivery rows), so keep your own record of past recipients if
+you need it. A receiver outside your organization, or outside the EU/EEA,
+can be a recipient or a transfer you must account for. See the
+[erasure guide](../guides/erasure.md#4-receivers).
+
 ### Retries
 
 | Outcome                                | Next state                                                                      |

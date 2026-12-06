@@ -11,11 +11,14 @@
    - **Server-only endpoints** (path-less, `SERVER_ONLY_METADATA`) are
      trusted. They are reachable only through `auth.api.*` in server code.
      Operations such as `track` from a backend job or bulk imports belong
-     here. Today that is `crmTrackActivity`
-     ([ADR 0028](../adr/0028-server-only-activity-tracking.md)): it skips the
-     policy, takes `scopeId` from trusted code and must never be wrapped in an
-     unauthenticated route by the application. Every other operation is an
-     HTTP endpoint.
+     here: `crmTrackActivity`
+     ([ADR 0028](../adr/0028-server-only-activity-tracking.md)),
+     `crmEraseContact`, `crmExportContactData`, `crmDispatchWebhooks`,
+     `crmPruneWebhookEvents` and `crmGetWebhookStats`. They skip the policy,
+     take `scopeId` from trusted code, and must never be wrapped in a route
+     by the application without its own authentication and authorization:
+     an erase or export behind an open route would let anyone erase or read
+     any contact of the scope. Every other operation is an HTTP endpoint.
 3. **Native vocabulary.** Actions are Better Auth access-control statements
    (`crmStatements`), so applications can reuse `createAccessControl` roles.
    A role-based policy can delegate to a Better Auth role (sketch):
@@ -198,7 +201,11 @@ users configure. [webhooks.md](webhooks.md) has the full model. In short:
 - **Secrets.** A webhook's secret is generated server-side (256 bits),
   returned once, and stored encrypted (AES-256-GCM with an HKDF key derived
   from Better Auth's secret). It is never part of a read, list, log or error.
-  Rotation supports a grace period.
+  Rotation supports a grace period. **Changing Better Auth's `secret` makes
+  every stored webhook secret unreadable** (decryption fails closed,
+  `tests/unit/webhook-signing.test.ts` › "fails closed with another key or
+  tampered data"), so deliveries can no longer be signed: rotate each
+  webhook's secret, or recreate the webhooks, after changing it.
 - **Signatures.** `X-CRM-Signature: v1=HMAC-SHA256(secret, timestamp.body)`.
   `verifyCrmWebhookSignature` compares in constant time and enforces a
   timestamp tolerance against replays. It returns `false` — never throws —
@@ -213,6 +220,70 @@ users configure. [webhooks.md](webhooks.md) has the full model. In short:
   its scope, so grant `webhook:create` and `webhook:update` only to roles
   trusted with all of the scope's CRM data. The dispatcher
   (`crmDispatchWebhooks`) has no HTTP route.
+
+## Personal data: the library's part and yours
+
+The CRM stores personal data in ordinary database columns (see the
+[data inventory](../legal/data-inventory.md)).
+
+**What the library does:**
+
+- Error responses carry fixed codes and messages, never field values or
+  database messages (`tests/integration/contact-erasure.test.ts` › "failure
+  injection: a database error during the erasure is a fixed 500 without
+  PII, and a repeat completes").
+- Its own log lines carry ids, event names and error class names, never
+  field values: delivery errors are sanitized reasons, an export failure
+  logs the error class only (`tests/integration/contact-export.test.ts` ›
+  "an unexpected failure is 500 CONTACT_EXPORT_FAILED; nothing of the data
+  or the database message is logged"), and the webhook subscription
+  warning names the webhook id and event names only
+  (`tests/integration/webhook-erasure-warning.test.ts` › "warns once with
+  the webhook id and the in-scope event names only"). Errors thrown by your
+  own hooks and event handlers are passed to the logger as error objects,
+  and can hold whatever your code put in them.
+- Webhook secrets are encrypted; everything else is stored as plain
+  columns.
+- Erasure, export and retention: see [erasure.md](../guides/erasure.md)
+  and [retention.md](../guides/retention.md).
+
+**What you must do:**
+
+- Encrypt the database at rest and its backups, and use TLS between your
+  server and the database.
+- Keep Better Auth's `secret` secret and stable (see Webhooks above).
+- Decide who may call the server-only operations, and never expose them
+  without your own authentication and authorization.
+- Protect your logs: your hooks, handlers and the database driver can log
+  data.
+- Delete or limit backups and copies outside the database according to
+  your retention periods.
+
+## References to Better Auth users
+
+Operators are people too: the CRM stores their user ids in these fields.
+Deleting a Better Auth user clears every reference to it and deletes no CRM
+data (`tests/integration/relationships.test.ts` › "deleting a Better Auth
+user clears every CRM reference to it and deletes no CRM data").
+
+| Field                                                   | On user delete                     |
+| ------------------------------------------------------- | ---------------------------------- |
+| `crmContact.linkedUserId`                               | set to `null`; the contact is kept |
+| `crmContact.ownerUserId`                                | set to `null`                      |
+| `crmCompany.ownerUserId`                                | set to `null`                      |
+| `crmDeal.ownerUserId`                                   | set to `null`                      |
+| `crmActivityRecord.ownerUserId`                         | set to `null`                      |
+| `crmActivity.actorUserId`                               | set to `null`                      |
+| `crmNote.authorUserId`                                  | set to `null`; the note is kept    |
+| `crmSegment.createdByUserId`                            | set to `null`                      |
+| `crmWebhook.createdByUserId`                            | set to `null`                      |
+| user ids inside timeline `properties` and stored events | **kept**                           |
+
+The ids kept inside timeline `properties` and stored webhook events are
+opaque, but they still refer to the person while you hold other data about
+them. If you must remove them, find them by the user id. The data an
+operator created (notes, records, timeline entries) stays when their user
+is deleted; if a request concerns that operator, find it by their user id.
 
 ## Rate limiting
 

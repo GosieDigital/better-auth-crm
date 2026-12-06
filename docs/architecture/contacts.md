@@ -230,6 +230,10 @@ the erasure with `crmEraseContact` (below).
 
 ### Completing an erasure (`crmEraseContact`, server-only)
 
+The step-by-step procedure, with what the CRM does and does not erase, is
+in the [erasure guide](../guides/erasure.md); retention periods are in the
+[retention guide](../guides/retention.md).
+
 ```ts
 await auth.api.crmEraseContact({
   body: { contactId, scopeId, activityRecords: "erase" }, // or "keep"; default "erase"
@@ -333,6 +337,10 @@ prove that the intended person was erased. Pass the id of the record that was
 actually deleted, and check the counts.
 
 ### Exporting a contact's data (`crmExportContactData`, server-only)
+
+An export reads every stored webhook event of the scope, like an erasure;
+the cost and how pruning bounds it are in the
+[erasure guide](../guides/erasure.md#9-cost-and-scale).
 
 ```ts
 const data = await auth.api.crmExportContactData({
