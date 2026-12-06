@@ -8,7 +8,7 @@ const auth = betterAuth({ plugins: [crm({ webhooks: true })] });
 
 const DAY = 86_400;
 
-export async function pruneWebhookEvents() {
+async function pruneWebhookEvents() {
   let hasMore = true;
   while (hasMore) {
     const result = await auth.api.crmPruneWebhookEvents({
