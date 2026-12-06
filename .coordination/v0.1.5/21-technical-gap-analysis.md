@@ -1,5 +1,7 @@
 # v0.1.5 — Technical privacy gap analysis (WP-02, deliverables 2 and 3)
 
+> **Superseded (2026-12-06)** by [22-technical-gap-matrix.md](22-technical-gap-matrix.md) (WP-04). Kept for history; findings are mapped in 22 §4 and corrected in 22 §5. Do not cite these IDs in new work.
+
 Owner: DX Engineer · Status: **draft for review (WP-03)** · Date: 2026-12-05 ·
 Baseline: `v0.1.4` (`2533f41`). Companion: [20-data-inventory.md](20-data-inventory.md).
 

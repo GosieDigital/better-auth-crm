@@ -1,5 +1,7 @@
 # v0.1.5 — Technical gap analysis (WP-02)
 
+> **Superseded (2026-12-06)** by [22-technical-gap-matrix.md](22-technical-gap-matrix.md) (WP-04). Kept for history; findings are mapped in 22 §4 and corrected in 22 §5. Do not cite these IDs in new work.
+
 Owner: DX Engineer · Status: **draft, for WP-03 review** · Date: 2026-12-05
 
 - **Analysis only.** No production code has been changed. This is not an
