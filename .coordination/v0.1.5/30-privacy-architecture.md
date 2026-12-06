@@ -102,16 +102,16 @@ the only company/deal events that refer to a contact are
 Unlinked`, `tag.assigned/unassigned`, `contact.deleted`. Also, by the same
 reasoning (ids and stage names only; DX classification, accepted by Legal §16.1 AQ-03): `lifecycle.stageChanged` (`events.ts:27-36`).
 
-**Remaining event types (AUD-015-A02).** DX proposal, verified in the
-payload types: `company.*`, `deal.created/updated/won/lost/deleted`,
-`activity.deleted`, `note.deleted`, `tag.created/updated/deleted`,
-`attribute.*` and `segment.deleted` hold no contact field and no contact id
-→ **out**. `segment.created/updated` carry the `filter`, which can contain a
-literal value such as an e-mail but never a structural contact reference, so
-a structural match cannot find it; their stored rows are a documented
-residue (TGAP-21). **Legal to classify `segment.*`** (A02); if "in", it
-needs a different mechanism (value match against the erased contact's
-fields), which this design does not include.
+**Every event type is classified** in legal register §16.6 (AUD-015-A02,
+closed): in scope are `contact.created/updated/linked/unlinked`, and
+`note.created/updated` and `activity.created/updated/tracked` whose
+`contactId` is the contact. All other types are out, including
+`segment.created/updated/deleted`. Those are a **documented residue**: a
+filter can hold a literal value such as an e-mail, which structural matching
+cannot find. R-02 must state that the stored segment and its earlier
+`segment.*` outbox copies keep it, and give the procedure (update or delete
+the segment, then prune). The R-13 guide recommends id-, tag- or
+attribute-based filters. Segment-aware erasure is future work (BL-15).
 
 A unit test over `CRM_EVENT_SOURCES` (`events.ts:306`) requires every event
 type to be classified in or out, so a future event cannot escape the
@@ -259,7 +259,11 @@ Every adapter kind, both outbox modes:
   96`), and "AUD-015-P08" (`:174`). Each runs in both outbox modes and on
   every adapter kind in CI. P02, P05 and P06 stay until R-06, R-02 and R-12
   are decided.
-- Matcher classification test over `CRM_EVENT_SOURCES`.
+- **Classification test (AUD-015-A02, W1):** all 34 event types of
+  `CRM_EVENT_SOURCES` (`src/core/events.ts:306`) are classified exactly as
+  in legal §16.6. It fails when a type is added without a classification,
+  and checks the matcher's in/out decision for each type with a sample
+  payload.
 
 Effort **M** (routine, dispatcher changes, tests on the matrix).
 
@@ -396,16 +400,16 @@ Legal reviewed this design (register §16, 2026-12-06): **no new veto**. W1 +
 W2 (erasure part) + W3 would lift VETO-LEG-001 if built as designed plus the
 items below. Final R-01 wording: register §16.2; §3.3–§3.5 here meet it.
 
-| Item        | Condition                                                                                                                                                                                                                               | Where                                                                                                       | Package          |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------- |
-| AQ-01 / M-2 | Marker keeps `subject { type, id }`                                                                                                                                                                                                     | §3.3                                                                                                        | W1               |
-| AQ-02       | No awaited I/O after the pre-send check; outcome discarded, never retried; ADR 0038 and R-02 state the window; test                                                                                                                     | §3.3, §3.6                                                                                                  | W1, W2           |
-| AQ-04       | `"keep"` is a documented retention exception (Art. 17(3)(b)/(e)), never called erasure; a hook veto fails the whole call                                                                                                                | §4                                                                                                          | W5               |
-| AQ-06       | Export is raw material; references to other people stay separate fields                                                                                                                                                                 | §5                                                                                                          | W6               |
-| M-1         | Export lists recipients per event (webhook id, URL or description, delivery status, `deliveredAt`)                                                                                                                                      | §5                                                                                                          | W6               |
-| M-3         | Two more tests: late in-scope event after the final pass; erasure during a fan-out lease                                                                                                                                                | §3.6                                                                                                        | W1               |
-| M-4         | R-02 lists: out-of-scope events incl. `lifecycle.stageChanged`; the AQ-02 window; the residuals, recommending transactional mode; delivered data; G-1 if W5 does not ship; other subjects' text; segment filters; H-4; linked user kept | docs                                                                                                        | W2               |
-| M-5         | The changeset's erasure wording is a named deliverable, reviewed by Legal                                                                                                                                                               | release material                                                                                            | W1               |
-| M-6         | `maxRecords` configurable, with a documented manual fallback                                                                                                                                                                            | §5                                                                                                          | W6               |
-| M-7         | Matrix rows for LEG-010 and LEG-016                                                                                                                                                                                                     | `22` TGAP-34, 35                                                                                            | —                |
-| AUD-015-A01 | Missed row fanned out inside the commit window                                                                                                                                                                                          | Attempt-time subject check in the final pre-send check; contact delete before the re-scan; concurrency test | §3.3, §3.4, §3.6 | W1  |
+| Item        | Condition                                                                                                                                                                                                                                                                                    | Where                                                                                                       | Package          |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------- |
+| AQ-01 / M-2 | Marker keeps `subject { type, id }`                                                                                                                                                                                                                                                          | §3.3                                                                                                        | W1               |
+| AQ-02       | No awaited I/O after the pre-send check; outcome discarded, never retried; ADR 0038 and R-02 state the window; test                                                                                                                                                                          | §3.3, §3.6                                                                                                  | W1, W2           |
+| AQ-04       | `"keep"` is a documented retention exception (Art. 17(3)(b)/(e)), never called erasure; a hook veto fails the whole call                                                                                                                                                                     | §4                                                                                                          | W5               |
+| AQ-06       | Export is raw material; references to other people stay separate fields                                                                                                                                                                                                                      | §5                                                                                                          | W6               |
+| M-1         | Export lists recipients per event (webhook id, URL or description, delivery status, `deliveredAt`)                                                                                                                                                                                           | §5                                                                                                          | W6               |
+| M-3         | Two more tests: late in-scope event after the final pass; erasure during a fan-out lease                                                                                                                                                                                                     | §3.6                                                                                                        | W1               |
+| M-4         | R-02 lists: out-of-scope events incl. `lifecycle.stageChanged`; the AQ-02 window; the residuals, recommending transactional mode; delivered data; G-1 if W5 does not ship; other subjects' text; segment filters and their outbox copies (legal §16.6 conditions 1–2); H-4; linked user kept | docs                                                                                                        | W2               |
+| M-5         | The changeset's erasure wording is a named deliverable, reviewed by Legal                                                                                                                                                                                                                    | release material                                                                                            | W1               |
+| M-6         | `maxRecords` configurable, with a documented manual fallback                                                                                                                                                                                                                                 | §5                                                                                                          | W6               |
+| M-7         | Matrix rows for LEG-010 and LEG-016                                                                                                                                                                                                                                                          | `22` TGAP-34, 35                                                                                            | —                |
+| AUD-015-A01 | Missed row fanned out inside the commit window                                                                                                                                                                                                                                               | Attempt-time subject check in the final pre-send check; contact delete before the re-scan; concurrency test | §3.3, §3.4, §3.6 | W1  |
