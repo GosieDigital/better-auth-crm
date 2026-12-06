@@ -1,0 +1,26 @@
+[
+  {
+    "name": "crmOutbox_scopeId_createdAt_idx",
+    "sql": "CREATE INDEX \"crmOutbox_scopeId_createdAt_idx\" on \"crmOutbox\" (\"scopeId\", \"createdAt\")"
+  },
+  {
+    "name": "crmOutbox_scopeId_idx",
+    "sql": "CREATE INDEX \"crmOutbox_scopeId_idx\" on \"crmOutbox\" (\"scopeId\")"
+  },
+  {
+    "name": "crmOutbox_status_availableAt_idx",
+    "sql": "CREATE INDEX \"crmOutbox_status_availableAt_idx\" on \"crmOutbox\" (\"status\", \"availableAt\")"
+  },
+  {
+    "name": "crmOutbox_status_updatedAt_idx",
+    "sql": "CREATE INDEX \"crmOutbox_status_updatedAt_idx\" on \"crmOutbox\" (\"status\", \"updatedAt\")"
+  },
+  {
+    "name": "sqlite_autoindex_crmOutbox_1",
+    "sql": null
+  },
+  {
+    "name": "sqlite_autoindex_crmOutbox_2",
+    "sql": null
+  }
+]

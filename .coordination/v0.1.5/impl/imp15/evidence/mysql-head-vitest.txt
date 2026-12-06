@@ -1,0 +1,15 @@
+
+ RUN  v5.1.2 /home/user/better-auth-crm
+
+(node:6864) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+stderr | tests/unit/zz-imp15.test.ts > IMP-15 mysql head
+[2m2026-12-06T18:58:41.414Z[0m [33mWARN[0m [1m[Better Auth]:[0m [better-auth] Base URL is not set. Set the baseURL option or BETTER_AUTH_URL env, or use a dynamic baseURL with allowedHosts for multi-host setups. Without it the origin is derived from the incoming request, and callbacks and redirects may not work correctly.
+
+·
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  18:58:40
+   Duration  158.26s (tests 100%)
+

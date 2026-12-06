@@ -1,0 +1,7 @@
+outbox rows before: 200000
+plan: toBeCreated=0 toBeAdded=0
+erase before migration: 15826 ms; outbox selects 6800; result {"success":true,"contactDeleted":false,"eventsErased":31,"deletedEventRecorded":false,"activityRecordsDeleted":0,"activityRecordsRedacted":0,"activityRecords":"erase"}
+migration ran in 106 ms
+erase after migration (1st): 2213 ms; outbox selects 6800; result {"success":true,"contactDeleted":false,"eventsErased":31,"deletedEventRecorded":false,"activityRecordsDeleted":0,"activityRecordsRedacted":0,"activityRecords":"erase"}
+erase after migration (2nd): 2311 ms; outbox selects 6800; result {"success":true,"contactDeleted":false,"eventsErased":31,"deletedEventRecorded":false,"activityRecordsDeleted":0,"activityRecordsRedacted":0,"activityRecords":"erase"}
+outbox rows after: 200000

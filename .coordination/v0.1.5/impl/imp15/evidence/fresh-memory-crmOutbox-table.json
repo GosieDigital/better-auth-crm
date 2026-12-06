@@ -1,0 +1,68 @@
+{
+  "fields": {
+    "scopeId": {
+      "type": "string",
+      "required": true,
+      "index": true
+    },
+    "eventId": {
+      "type": "string",
+      "required": true,
+      "unique": true
+    },
+    "event": {
+      "type": "string",
+      "required": true
+    },
+    "payload": {
+      "type": "json",
+      "required": true
+    },
+    "status": {
+      "type": "string",
+      "required": true
+    },
+    "attempts": {
+      "type": "number",
+      "required": true,
+      "defaultValue": 0
+    },
+    "availableAt": {
+      "type": "date",
+      "required": true
+    },
+    "lockToken": {
+      "type": "string",
+      "required": false
+    },
+    "lastError": {
+      "type": "string",
+      "required": false
+    },
+    "createdAt": {
+      "type": "date",
+      "required": true,
+      "input": false,
+      "defaultValue": "[function]"
+    },
+    "updatedAt": {
+      "type": "date",
+      "required": true,
+      "input": false,
+      "defaultValue": "[function]",
+      "onUpdate": "[function]"
+    }
+  },
+  "indexes": [
+    {
+      "fields": ["status", "availableAt"]
+    },
+    {
+      "fields": ["status", "updatedAt"]
+    },
+    {
+      "fields": ["scopeId", "createdAt"]
+    }
+  ],
+  "modelName": "crmOutbox"
+}

@@ -1,0 +1,51 @@
+## select `primary`.* from (select * from `crmOutbox` where `crmOutbox`.`scopeId` = ? order by `createdAt` asc limit ?) as `primary` order by `createdAt` asc
+params: ["s05",102]
+-> Sort: `primary`.createdAt  (cost=4417..4417 rows=102) (actual time=24.2..24.2 rows=102 loops=1)
+    -> Table scan on primary  (cost=4335..4339 rows=102) (actual time=24.1..24.1 rows=102 loops=1)
+        -> Materialize  (cost=4335..4335 rows=102) (actual time=24.1..24.1 rows=102 loops=1)
+            -> Limit: 102 row(s)  (cost=4325 rows=102) (actual time=23.5..23.5 rows=102 loops=1)
+                -> Sort: crmOutbox.createdAt, limit input to 102 row(s) per chunk  (cost=4325 rows=12356) (actual time=23.5..23.5 rows=102 loops=1)
+                    -> Index lookup on crmOutbox using crmOutbox_scopeId_idx (scopeId='s05')  (cost=4325 rows=12356) (actual time=0.0322..20.7 rows=10000 loops=1)
+
+
+## select `primary`.* from (select * from `crmOutbox` where (`crmOutbox`.`scopeId` = ? and `crmOutbox`.`createdAt` = ?) order by `id` asc limit ?) as `primary` order by `id` asc
+params: ["s05","2026-01-01T00:00:00.000Z",101]
+-> Sort: `primary`.id  (cost=3304..3304 rows=101) (actual time=29.8..29.8 rows=3 loops=1)
+    -> Table scan on primary  (cost=3223..3226 rows=101) (actual time=29.8..29.8 rows=3 loops=1)
+        -> Materialize  (cost=3223..3223 rows=101) (actual time=29.8..29.8 rows=3 loops=1)
+            -> Limit: 101 row(s)  (cost=3213 rows=101) (actual time=0.0359..29.7 rows=3 loops=1)
+                -> Filter: (crmOutbox.createdAt = TIMESTAMP'2026-01-01 00:00:00')  (cost=3213 rows=1236) (actual time=0.0346..29.7 rows=3 loops=1)
+                    -> Index lookup on crmOutbox using crmOutbox_scopeId_idx (scopeId='s05')  (cost=3213 rows=12356) (actual time=0.0315..28.1 rows=10000 loops=1)
+
+
+## select `primary`.* from (select * from `crmOutbox` where (`crmOutbox`.`scopeId` = ? and `crmOutbox`.`createdAt` > ?) order by `createdAt` asc limit ?) as `primary` order by `createdAt` asc
+params: ["s05","2026-01-01T00:00:00.000Z",99]
+-> Sort: `primary`.createdAt  (cost=3590..3590 rows=99) (actual time=21.4..21.4 rows=99 loops=1)
+    -> Table scan on primary  (cost=3511..3514 rows=99) (actual time=21.3..21.3 rows=99 loops=1)
+        -> Materialize  (cost=3511..3511 rows=99) (actual time=21.3..21.3 rows=99 loops=1)
+            -> Limit: 99 row(s)  (cost=3501 rows=99) (actual time=21.2..21.2 rows=99 loops=1)
+                -> Sort: crmOutbox.createdAt, limit input to 99 row(s) per chunk  (cost=3501 rows=12356) (actual time=21.2..21.2 rows=99 loops=1)
+                    -> Filter: (crmOutbox.createdAt > TIMESTAMP'2026-01-01 00:00:00')  (cost=3501 rows=12356) (actual time=0.034..19 rows=9997 loops=1)
+                        -> Index lookup on crmOutbox using crmOutbox_scopeId_idx (scopeId='s05')  (cost=3501 rows=12356) (actual time=0.0246..17.8 rows=10000 loops=1)
+
+
+## select `primary`.* from (select * from `crmOutbox` where (`crmOutbox`.`scopeId` = ? and `crmOutbox`.`createdAt` = ? and `crmOutbox`.`id` > ?) order by `id` asc limit ?) as `primary` order by `id` asc
+params: ["s05","2026-01-01T00:00:33.000Z","o5_100",101]
+-> Sort: `primary`.id  (cost=3651..3651 rows=101) (actual time=24.5..24.5 rows=2 loops=1)
+    -> Table scan on primary  (cost=3570..3574 rows=101) (actual time=24.5..24.5 rows=2 loops=1)
+        -> Materialize  (cost=3570..3570 rows=101) (actual time=24.5..24.5 rows=2 loops=1)
+            -> Limit: 101 row(s)  (cost=3560 rows=101) (actual time=0.0283..24.5 rows=2 loops=1)
+                -> Filter: ((crmOutbox.createdAt = TIMESTAMP'2026-01-01 00:00:33') and (crmOutbox.scopeId = 's05') and (crmOutbox.id > 'o5_100'))  (cost=3560 rows=694) (actual time=0.0271..24.5 rows=2 loops=1)
+                    -> Index range scan on crmOutbox using PRIMARY over ('o5_100' < id)  (cost=3560 rows=69414) (actual time=0.0151..19.6 rows=49996 loops=1)
+
+
+## select `primary`.* from (select * from `crmOutbox` where (`crmOutbox`.`scopeId` = ? and `crmOutbox`.`event` = ?) order by `createdAt` asc limit ?) as `primary` order by `createdAt` asc
+params: ["s05","contact.deleted",102]
+-> Sort: `primary`.createdAt  (cost=3305..3305 rows=102) (actual time=18..18 rows=0 loops=1)
+    -> Table scan on primary  (cost=3223..3227 rows=102) (actual time=18..18 rows=0 loops=1)
+        -> Materialize  (cost=3223..3223 rows=102) (actual time=18..18 rows=0 loops=1)
+            -> Limit: 102 row(s)  (cost=3213 rows=102) (actual time=17.9..17.9 rows=0 loops=1)
+                -> Sort: crmOutbox.createdAt, limit input to 102 row(s) per chunk  (cost=3213 rows=12356) (actual time=17.9..17.9 rows=0 loops=1)
+                    -> Filter: (crmOutbox.`event` = 'contact.deleted')  (cost=3213 rows=12356) (actual time=17.9..17.9 rows=0 loops=1)
+                        -> Index lookup on crmOutbox using crmOutbox_scopeId_idx (scopeId='s05')  (cost=3213 rows=12356) (actual time=0.024..17.1 rows=10000 loops=1)
+

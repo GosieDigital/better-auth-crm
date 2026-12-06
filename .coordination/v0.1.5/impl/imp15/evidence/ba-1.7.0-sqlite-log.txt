@@ -1,0 +1,4 @@
+migrate: plan mentions scopeId_createdAt: true; statements: 110
+migrate: indexes after: [{"name":"crmOutbox_scopeId_createdAt_idx"},{"name":"crmOutbox_scopeId_idx"},{"name":"crmOutbox_status_availableAt_idx"},{"name":"crmOutbox_status_updatedAt_idx"},{"name":"sqlite_autoindex_crmOutbox_1"},{"name":"sqlite_autoindex_crmOutbox_2"}]
+plan: plan mentions scopeId_createdAt: true; statements: 1
+plan: indexes after: [{"name":"crmOutbox_scopeId_idx"},{"name":"crmOutbox_status_availableAt_idx"},{"name":"crmOutbox_status_updatedAt_idx"},{"name":"sqlite_autoindex_crmOutbox_1"},{"name":"sqlite_autoindex_crmOutbox_2"}]

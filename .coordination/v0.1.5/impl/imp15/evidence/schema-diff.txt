@@ -1,0 +1,10 @@
+468d5ddb6ce22c5ada8f3d98a3b9fc73350b5ca39fc66e743ee5666af47a4e23  v0.1.4.json
+1541db74e123f4570a1d6a0363961258de0127721a7709921e1414eed028307b  head.json
+1165a1166,1171
+>       },
+>       {
+>         "fields": [
+>           "scopeId",
+>           "createdAt"
+>         ]
+exit=1

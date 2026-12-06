@@ -1,0 +1,2 @@
+erase after rollback (adapter recreates the index): 8479 ms; outbox selects 6800; result {"success":true,"contactDeleted":false,"eventsErased":31,"deletedEventRecorded":false,"activityRecordsDeleted":0,"activityRecordsRedacted":0,"activityRecords":"erase"}
+outbox rows: 200000
