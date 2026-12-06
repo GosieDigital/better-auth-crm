@@ -308,6 +308,15 @@ every stored event of the scope, so its time still grows with the number
 of events the scope retains, and pruning still matters. Measured effect:
 [upgrading guide](upgrading.md#what-was-measured).
 
+**Without the index, the figures above are not an upper bound when other
+scopes share the table.** The time can also depend on the other scopes
+stored in the same `crmOutbox` table: one scope of 10,000 events in a
+table of 20 scopes (200,000 events) took 145 s on MySQL and 14 s on
+PostgreSQL, one run each, against about 10 s and 1.2 s above for a table
+holding that one scope ([upgrading guide](upgrading.md#what-was-measured)).
+If several customers share one database, create the index before you rely
+on these figures.
+
 ## 10. Erase a person, step by step
 
 1. Verify the requester's identity before you act. The CRM does not
