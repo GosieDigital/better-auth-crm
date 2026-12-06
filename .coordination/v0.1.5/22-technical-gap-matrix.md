@@ -102,6 +102,15 @@ W1 + the erasure part of W2 + W3 (claims). **All Musts** (R-01, R-02, R-03,
 R-13, R-14): W1 + W2 (R-02 part) + W3 + W4. Estimated **M–L** in total. No
 schema migration in W1–W10 (`30-privacy-architecture.md` §8).
 
+**Scope conflicts for a maintainer decision (AUD-015-G01):**
+
+| Conflict            | Earlier proposal                 | This register                                                   | Why                                                                            |
+| ------------------- | -------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Consent records     | 02 TECH-004: `crmConsent` table  | docs recipe in v0.1.5 (W10, R-11); model in backlog (BL-06)     | LEG-014 / legal §7.2: no mandatory library feature; consent-vs-erasure is open |
+| Retention engine    | 02 TECH-003: `crmApplyRetention` | docs (W2) + `failedOlderThanSeconds` (W8); timeline prune BL-03 | LEG-004 met by docs; Q-L-06: no silent deletion; values are the maintainer's   |
+| Privacy audit table | 02 TECH-005: `crmAuditEvent`     | backlog BL-09                                                   | no LEG/R item requires it                                                      |
+| Ids-only payloads   | 02 TECH-006 / 21 T-07            | backlog BL-02                                                   | best practice (F-4), not an R-item                                             |
+
 ## 3.1 Requirement → finding → package (AUD-015-G01)
 
 | Req  | Priority (legal) | Findings                        | Package | Acceptance test (legal §9 / audit)                         |
