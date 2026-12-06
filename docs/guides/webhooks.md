@@ -104,10 +104,10 @@ recorded the event; the field is absent on every other path, including
 `crmDeleteContact`. Its absence does not mean that the receiver may keep
 the contact's data, nor that no erasure request exists, and telling
 recipients of an erasure remains the controller's duty (GDPR Art. 19).
-A receiver can get `contact.deleted` twice for one contact, first without
-`reason` and later with it, in either order: handle the event
-idempotently and treat the one with `reason` as the erasure signal, not as
-an error ([erasure guide
+A receiver can get `contact.deleted` more than once for one contact,
+without `reason` and with it, in either order: handle every one
+idempotently; the one with `reason` is not an error, and the one without
+it is not a request to keep the data ([erasure guide
 §4](erasure.md#reason-erasure-on-contactdeleted)).
 
 Check the endpoint by sending a signed `webhook.test` request. Nothing is

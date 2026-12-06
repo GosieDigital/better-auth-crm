@@ -172,18 +172,21 @@ Since 0.1.5, `contact.deleted` carries `{ contactId, scopeId, reason?:
   duty, also for receivers that are not subscribed to `contact.deleted`
   (above).
 
-**A receiver can get `contact.deleted` twice for one contact.** When a
+**A receiver can get `contact.deleted` more than once for one contact.** When a
 contact was deleted with `crmDeleteContact` and its `contact.deleted` is
 still stored, a later `crmEraseContact` with that id records a second
-`contact.deleted`, this time with `reason: "erasure"`. It does so once: a
-repeated call records nothing more. The two events arrive in either order;
+`contact.deleted`, this time with `reason: "erasure"`. A repeated call
+records nothing more while that event is still stored in the outbox. Once
+pruning has removed it ([retention guide](retention.md)), a repeated
+`crmEraseContact` records and delivers another `contact.deleted` with
+`reason`. The events arrive in either order;
 delivery order is not guaranteed (`tests/integration/contact-deleted-reason.test.ts`
 › "crmEraseContact after crmDeleteContact: a stored event without reason →
 a second one with reason (D-105, R-31-S1)" and "case 2 in the other order:
 the event with reason arrives first, the one without it on a later retry
 (D-105)"). Receivers must already be idempotent (at-least-once delivery):
-handle both, and treat the one with `reason` as the erasure signal, not as
-an error.
+handle every one of them. The one with `reason` is not an error, and the
+one without it is not a request to keep the data.
 
 Delivery rows show which webhook received which event; the export lists
 them as recipients, by `webhookId`, `origin` (scheme, host, port) and

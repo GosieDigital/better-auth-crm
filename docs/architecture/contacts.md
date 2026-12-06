@@ -257,8 +257,9 @@ changed.
   webhook events and writes a `contact.deleted` event with
   `reason: "erasure"` to the outbox unless the scope already has one with
   that reason for the id (`contactDeleted: false`). After a
-  `crmDeleteContact`, receivers can therefore get `contact.deleted` twice,
-  once without and once with `reason`, in either order ([erasure guide
+  `crmDeleteContact`, receivers can therefore get `contact.deleted` more
+  than once, without and with `reason`, in either order (again after
+  pruning removed the event with `reason`) ([erasure guide
 §4](../guides/erasure.md#reason-erasure-on-contactdeleted)). As for every event,
   the outbox stores it only when an enabled webhook of the scope subscribes
   to `contact.deleted` (or `"*"`). In-process `events` handlers are not

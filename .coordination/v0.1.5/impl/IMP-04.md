@@ -475,3 +475,16 @@ Mutations (each run, then reverted):
 | MySQL 8.4 (`run-matrix.sh`)                                 | 101 files passed, 2 skipped; 2900 passed, 21 skipped                                                                                                                               |
 | MongoDB 7 (`run-matrix.sh`)                                 | 101 files passed, 2 skipped; 2900 passed, 21 skipped                                                                                                                               |
 | `vitest run tests/unit tests/docs` after the last doc edits | 39 files, 1449 passed                                                                                                                                                              |
+
+## IMP-04-F1 (Legal §33 R-33-S1/S2, Auditor R29 D18; D-113, D-114)
+
+Docs only, no changeset of its own (D-24): it edits the existing ones.
+
+| Item    | Change                                                                                                                                                                                                                                                                                                                                                     |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R-33-S1 | "treat the one with `reason` as the erasure signal" replaced in `.changeset/contact-deleted-erasure-reason.md`, the upgrade notes, the webhooks guide and erasure §4: handle every event; the one with `reason` is not an error, and the one without it is not a request to keep the data                                                                  |
+| R-33-S2 | webhooks guide: "first without `reason` and later with it, in either order" → "without `reason` and with it, in either order"                                                                                                                                                                                                                              |
+| D18     | erasure §4 and the changeset: a repeated call records nothing more only while the erasure event is still stored; after pruning, a repeated `crmEraseContact` records and delivers another `contact.deleted` with `reason` (observed by `tests/audit/imp04-reason-probes.test.ts`). "twice" → "more than once" there and in `docs/architecture/contacts.md` |
+
+Checks: lint 0 (same 1 pre-existing size warning), unit/docs tests 1449
+passed, typecheck 0, default suite 2930 passed / 21 skipped (102 files; includes the Auditor's probes). Docs only: no adapter run needed for the text, the source is unchanged since IMP-16 (7cc1611).
