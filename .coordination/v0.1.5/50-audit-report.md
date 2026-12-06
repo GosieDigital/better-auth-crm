@@ -5099,6 +5099,20 @@ recorded, not raised:
 It is now part of the release-commit run (T-CLAIMS). At the tip,
 `claims-guard`: 87 / 87.
 
+### R34.5 Addendum: follow-up `b26567e` (tip `6c20bed`)
+
+This commit is test-only. It adds two fail-closed fixtures, and both
+expect a finding:
+
+- a CHANGELOG with a `## 0.1.5` section and no `## 0.1.4` heading;
+- a CHANGELOG with no headings at all.
+
+Both are cases of the "heading missing" branch that R34.1 describes. They
+add regression coverage and change no behaviour. The production scan is
+unchanged. At the merged tip, `claims-guard` passes 89 / 89.
+
+**IMP-19 (`5b712b5` + `b26567e`): approved.**
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
