@@ -826,8 +826,9 @@ response ready to hand over; fields that reference other people (operator
 >    contact delete, for every in-scope row visible to that transaction.
 > 3. **Best-effort mode:** the call reports success only when every in-scope
 >    row that existed when its final pass ran has been redacted. On any
->    failure it reports failure, never success. Repeating the call completes
->    the erasure.
+>    failure it reports failure, never success. Repeating the call, or the
+>    documented recovery call named in the error (§17.6), completes the
+>    erasure.
 > 4. **Both modes:** fan-out **and every delivery attempt** check that the
 >    in-scope event's contact still exists in the scope. If it does not,
 >    no deliveries are created or no request is sent, and the event is
@@ -1092,3 +1093,50 @@ P0). Coulds (R-11, R-12, R-17) are P2, which matches.
   IMP-04, IMP-08 (erasure part) and IMP-13 are implemented and reviewed, and
   IMP-14 evidence exists. VETO-LEG-002 stays armed; IMP-01 implements its
   guard.
+
+### 17.6 Recovery after a best-effort failure (DX question on IMP-02)
+
+**Case.** In best-effort mode the final outbox pass fails **after** the
+contact delete has committed. Repeating `crmDeleteContact` returns 404, so
+"repeating the call" cannot complete the erasure. The leftover rows are never
+sent (attempt-time subject check, §16.2 point 4), but they stay stored
+unredacted until a dispatch touches them, and failed or processed rows are
+never touched.
+
+**Decision: the proposed recovery satisfies §16.2 point 3.** The law asks
+that the controller can complete the erasure without undue delay; it does
+not require the same call. Conditions (the Orchestrator's four plus four):
+
+1. (a) The failure is reported as failure, never success.
+2. (b) The fixed error code and the docs name the recovery call
+   (`crmEraseContact` with the deleted id).
+3. (c) A test covers failure, then recovery, in best-effort mode on the
+   adapter matrix.
+4. (d) Scope isolation holds when no contact row exists: only that scope's
+   outbox rows are examined and changed; the scope comes from trusted input.
+5. (e) The recovery makes sure `contact.deleted` (R-14) exists for that
+   contact. If the failed call never recorded it, the recovery records it.
+   A duplicate is acceptable; a missing one is not.
+6. (f) The recovery obeys point 3 itself: failure on partial completion,
+   idempotent.
+7. (g) The recovery path ships in 0.1.5 together with IMP-02. Because
+   VETO-LEG-001 needs a complete erasure path, at least this part of
+   IMP-05 becomes a **release condition** for lifting the veto, even if the
+   rest of IMP-05 were dropped.
+8. (h) R-02 (IMP-08) documents the failure and the recovery.
+
+**Benefit and new documentation condition: legacy residue.** Contacts
+deleted under 0.1.4 or earlier left full payloads in the outbox. The
+attempt-time check only protects rows that are still sent; `processed` and
+`failed` rows from those deletions keep the data until pruned. The same
+recovery call, run with an old contact id, redacts them. The upgrade notes
+(IMP-13) and R-02 (IMP-08) must tell deployers that:
+
+- outbox rows of contacts deleted before 0.1.5 are not redacted
+  automatically;
+- they can be removed by pruning (`includeFailed`, or
+  `failedOlderThanSeconds`) or redacted per known deleted contact id with
+  `crmEraseContact`.
+
+This is a documentation condition for VETO-LEG-001 (R-02 accuracy), not a
+migration requirement.
