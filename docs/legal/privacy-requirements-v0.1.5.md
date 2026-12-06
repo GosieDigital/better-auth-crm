@@ -1769,3 +1769,23 @@ reviews".
   response" (§14.3).
 
 No new veto. IMP-06 is not a VETO-LEG-001 condition.
+
+### 23.2 Re-check IMP-05-R1 (`021f08f`, 2026-12-06)
+
+**§23.1 is satisfied. No Must remains.**
+
+- **A04-M1 (Must):** closed. The changeset now ends "a receiver learns of
+  the deletion only if its webhook subscribes to `contact.deleted` (or
+  `"*"`)". DX found no other unqualified form in `docs/`, `.changeset/` or
+  the README; T-CLAIMS on the release commit confirms it.
+- **S1:** closed. Both texts say the same: in the delete's transaction,
+  before the contact row is deleted, in both outbox modes. For an adapter
+  without real transactions, they state what a failure leaves behind (some
+  records erased while the contact still exists), that the call fails, and
+  that a repeat completes the rest. This meets R-01 point 3 by analogy.
+  The Orchestrator's code reference is noted; I did not read the code.
+- **S2:** closed in both texts.
+
+**For IMP-13:** the changeset still says "No migration is needed". That
+holds only if the maintainer does not choose option A (index) under Q-05
+(§22). I re-check it with the final release text.
