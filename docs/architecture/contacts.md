@@ -318,6 +318,103 @@ nothing was stored, `eventsErased: 0`. Success for an unknown id does not
 prove that the intended person was erased. Pass the id of the record that was
 actually deleted, and check the counts.
 
+### Exporting a contact's data (`crmExportContactData`, server-only)
+
+```ts
+const data = await auth.api.crmExportContactData({
+  body: { contactId, scopeId, maxRecords: 10_000 }, // maxRecords optional
+});
+// → { format: "better-auth-crm/contact-export", version: 1, exportedAt,
+//     scopeId, complete, limits: { maxRecords }, contact, company, tags,
+//     deals, notes, timeline, activityRecords, webhookEvents,
+//     erasedEventCount, erasedEvents, sections }
+```
+
+A read-only export of what the CRM stores about one contact, as JSON
+(structured and machine-readable). It is **raw material** for your answer
+to an access or portability request (GDPR Art. 15 and 20, and similar
+laws), not a response ready to hand over. Before you send anything:
+
+- verify the requester's identity before you call it (see the privacy
+  guide, IMP-09);
+- add the data listed under "Not in the export";
+- review the output for other people's data: notes and records can mention
+  others, and fields such as `authorUserId` name your operators;
+- name the recipients (below).
+
+Server-only, like `crmEraseContact`: `auth.api` only, no HTTP route, no
+client method, and the `authorize` policy is not consulted. Trusted server
+code names the scope (`scopeId`), and only that scope's rows are read. A
+contact of another scope and an id that never existed both answer
+`404 CONTACT_NOT_FOUND`, identically. Any other failure answers
+`500 CONTACT_EXPORT_FAILED`; repeat the call. The library never logs the
+export's content. The output is personal data: deliver it securely.
+
+**What is in it**
+
+| Field             | Contents                                                                                                                                                    |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `contact`         | the contact record with its custom attributes (`attributes`, by key), including `linkedUserId` and `ownerUserId`                                            |
+| `company`         | the contact's company: `companyId` and `name`                                                                                                               |
+| `tags`            | the contact's tags: `tagId` and `name`                                                                                                                      |
+| `deals`           | each linked deal: `dealId`, the contact's `role`, `name`, `pipeline`, `stage`, `status`, `amount`, `currency`, `expectedCloseDate`, `closedAt`              |
+| `notes`           | notes about the contact, with `authorUserId`                                                                                                                |
+| `timeline`        | timeline entries whose `contactId` is the contact, with `actorUserId` and `properties` as stored                                                            |
+| `activityRecords` | activity records linked to the contact, with `ownerUserId` and their tags                                                                                   |
+| `webhookEvents`   | stored webhook events about the contact (the set `crmEraseContact` would erase): `eventId`, `event`, `createdAt`, `status`, the stored `data`, `recipients` |
+| `erasedEvents`    | events about the contact whose data was already erased: `eventId`, `event`, `createdAt`, `recipients` only; `erasedEventCount` counts them                  |
+
+- **Recipients.** Each event lists the webhooks it went or goes to:
+  `webhookId`, `url` (origin and path only; a query string, fragment or
+  credentials are removed, as they can hold secrets), `description`,
+  `deliveryStatus` and `deliveredAt`. Deleting a webhook deletes its
+  delivery rows, and pruning deletes old ones: such deliveries are no
+  longer listed, so keep your own record of past recipients if you delete
+  webhooks or prune. These are technical endpoints: in your answer,
+  name the organization or category of recipient behind each one.
+- **Other people.** References to other people stay in their own fields
+  (`authorUserId`, `actorUserId`, `ownerUserId`, ids inside `properties`),
+  never merged into the contact's data, so you can filter them.
+- **No deduplication.** Every stored event is listed with its data, so
+  older values (for example before a correction) stay visible.
+
+**Size and completeness.** Each list section (`notes`, `timeline`,
+`activityRecords`, `webhookEvents`, `erasedEvents`) holds at most
+`maxRecords` rows, oldest first (default 10,000, no upper limit). A longer
+section is cut, and its `sections.<name>.truncated` is `true` and
+`complete` is `false`; the call never fails because of size. **A truncated
+export is not a complete answer:** repeat it with a higher `maxRecords`, or
+complete the section by hand with the list APIs.
+
+**Consistency.** The sections are read one after another, not as one
+snapshot. A record changed during the export can appear in one state in one
+section and in another state elsewhere; `exportedAt` is the start time. A
+repeat gives a consistent view if nothing changes in between.
+
+**Not in the export (search yourself).** The CRM cannot attribute these to
+the contact, or they are not stored by it:
+
+- Notes and activity records on deals or companies (not on the contact),
+  even if they mention the person.
+- Events that carry ids only (`deal.contactLinked`, `deal.contactUnlinked`,
+  `tag.assigned`, `tag.unassigned`, `lifecycle.stageChanged`, `*.deleted`),
+  and events about companies, deals or definitions.
+- Segment filters that name the person (an e-mail address or a name).
+- Activity records detached by an earlier `crmDeleteContact` (they no
+  longer name the contact; see "Contacts already deleted").
+- Timeline entries of deals or companies that name the contact's id only
+  inside `properties` (for example earlier deal links).
+- Deal descriptions, deal owners and deal custom attributes, and every field
+  of the company other than its name.
+- Tags on companies and Tags on deals.
+- Better Auth's own data: the user, sessions and accounts of a linked user
+  (`linkedUserId`). Add them yourself. If the person is also one of your
+  operators, the data they created as an operator (notes, records,
+  timeline entries with their user id) is personal data about them too:
+  find it by their user id.
+- Your application's own tables, logs, and data already delivered to
+  webhook receivers.
+
 ### When a Better Auth user is deleted
 
 Contacts are never deleted with a user. `linkedUserId` and `ownerUserId` are

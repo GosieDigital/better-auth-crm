@@ -96,6 +96,17 @@ export const eraseContactInputSchema = z.object({
   activityRecords: z.enum(["erase", "keep"]).optional(),
 });
 
+/**
+ * Input of the server-only `crmExportContactData` (IMP-06). `scopeId` is
+ * trusted input, validated by `crmTrustedAccess`. `maxRecords` limits each
+ * list section (default 10,000, no upper cap; legal §24 Q1).
+ */
+export const exportContactDataInputSchema = z.object({
+  scopeId: idSchema.optional(),
+  contactId: idSchema,
+  maxRecords: z.number().int().positive().optional(),
+});
+
 export const linkContactUserInputSchema = z.object({ contactId: idSchema, userId: idSchema });
 
 export const unlinkContactUserInputSchema = z.object({ contactId: idSchema });

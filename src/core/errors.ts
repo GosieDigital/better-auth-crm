@@ -96,6 +96,7 @@ export const CRM_ERROR_CODES = defineCrmErrorCodes({
   WEBHOOK_EVENT_ERASED: "The event's data was erased; it can no longer be delivered",
   CONTACT_ERASURE_FAILED:
     "The contact's stored webhook events could not be completely erased; complete the erasure with crmEraseContact",
+  CONTACT_EXPORT_FAILED: "The contact's data could not be exported; repeat the export",
   WEBHOOK_OUTBOX_NOT_ATOMIC:
     "The database adapter does not run transactions, so webhook events cannot be recorded atomically",
   INVALID_HOOK_RESULT: "A lifecycle hook returned invalid input",

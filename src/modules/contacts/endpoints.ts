@@ -7,6 +7,7 @@ import type { ContactStageOf } from "../../core/lifecycle/types";
 import type { CrmPage } from "../../core/listing";
 import type { ResolvedCrmOptions } from "../../core/options";
 import { queryInputSchema } from "../../core/query/schema";
+import { type CrmContactExport, exportContactData } from "./export";
 import {
   type CrmEraseContactResult,
   createContact,
@@ -30,6 +31,7 @@ import {
   createContactInputSchema,
   deleteContactInputSchema,
   eraseContactInputSchema,
+  exportContactDataInputSchema,
   getContactInputSchema,
   linkContactUserInputSchema,
   listContactsInputSchema,
@@ -150,6 +152,19 @@ export function createContactEndpoints<M>(options: ResolvedCrmOptions) {
       async (ctx): Promise<CrmEraseContactResult> => {
         const { scopeId, ...data } = ctx.body;
         return eraseContact(crmTrustedAccess(ctx, options, scopeId), data);
+      },
+    ),
+    /**
+     * Server-only (no HTTP route, no client method), read-only: the data the
+     * CRM holds about a contact as JSON (IMP-06, legal §24). Trusted code
+     * names the scope; the `authorize` policy is not consulted. Raw material
+     * for an access or portability answer, not that answer.
+     */
+    crmExportContactData: createAuthEndpoint(
+      { method: "POST", body: exportContactDataInputSchema, metadata: SERVER_ONLY_METADATA },
+      async (ctx): Promise<CrmContactExport> => {
+        const { scopeId, ...data } = ctx.body;
+        return exportContactData(crmTrustedAccess(ctx, options, scopeId), data);
       },
     ),
   };

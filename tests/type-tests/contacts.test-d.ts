@@ -102,4 +102,16 @@ describe("contact endpoint types", () => {
     client.crm.contact.create({ firstName: "Ada", lifecycleStage: "vip" });
     client.crm.contact.linkUser({ contactId: "c", userId: "u" });
   });
+
+  it("keeps the server-only erase and export calls off the client (RR-11)", () => {
+    const client = createAuthClient({ plugins: [crmClient<typeof models>()] });
+    expectTypeOf(client.crm.contact).not.toHaveProperty("export");
+    expectTypeOf(client.crm.contact).not.toHaveProperty("exportData");
+    expectTypeOf(client.crm.contact).not.toHaveProperty("erase");
+    expectTypeOf(client.crm).not.toHaveProperty("exportContactData");
+    // Present on the server API, with trusted input only.
+    auth.api.crmExportContactData({ body: { contactId: "c", scopeId: "s", maxRecords: 5 } });
+    // @ts-expect-error maxRecords is a number
+    auth.api.crmExportContactData({ body: { contactId: "c", maxRecords: "5" } });
+  });
 });
