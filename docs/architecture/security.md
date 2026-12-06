@@ -266,22 +266,29 @@ Deleting a Better Auth user clears every reference to it and deletes no CRM
 data (`tests/integration/relationships.test.ts` › "deleting a Better Auth
 user clears every CRM reference to it and deletes no CRM data").
 
-| Field                                                   | On user delete                     |
-| ------------------------------------------------------- | ---------------------------------- |
-| `crmContact.linkedUserId`                               | set to `null`; the contact is kept |
-| `crmContact.ownerUserId`                                | set to `null`                      |
-| `crmCompany.ownerUserId`                                | set to `null`                      |
-| `crmDeal.ownerUserId`                                   | set to `null`                      |
-| `crmActivityRecord.ownerUserId`                         | set to `null`                      |
-| `crmActivity.actorUserId`                               | set to `null`                      |
-| `crmNote.authorUserId`                                  | set to `null`; the note is kept    |
-| `crmSegment.createdByUserId`                            | set to `null`                      |
-| `crmWebhook.createdByUserId`                            | set to `null`                      |
-| user ids inside timeline `properties` and stored events | **kept**                           |
+| Field                                                   | On user delete                     | Declared in                        |
+| ------------------------------------------------------- | ---------------------------------- | ---------------------------------- |
+| `crmContact.linkedUserId`                               | set to `null`; the contact is kept | `src/modules/contacts/schema.ts`   |
+| `crmContact.ownerUserId`                                | set to `null`                      | `src/modules/contacts/schema.ts`   |
+| `crmCompany.ownerUserId`                                | set to `null`                      | `src/modules/companies/schema.ts`  |
+| `crmDeal.ownerUserId`                                   | set to `null`                      | `src/modules/deals/schema.ts`      |
+| `crmActivityRecord.ownerUserId`                         | set to `null`                      | `src/modules/activities/schema.ts` |
+| `crmActivity.actorUserId`                               | set to `null`                      | `src/modules/activities/schema.ts` |
+| `crmNote.authorUserId`                                  | set to `null`; the note is kept    | `src/modules/notes/schema.ts`      |
+| `crmSegment.createdByUserId`                            | set to `null`                      | `src/modules/segments/schema.ts`   |
+| `crmWebhook.createdByUserId`                            | set to `null`                      | `src/modules/webhooks/schema.ts`   |
+| user ids inside timeline `properties` and stored events | **kept**                           | `src/core/activity-log.ts` (types) |
+
+Each "set to `null`" is the field's declared
+`references: { model: "user", onDelete: "set null" }`, applied by the CRM's
+`user.delete.after` database hook once Better Auth has deleted the user
+(`src/plugin.ts`).
 
 The ids kept inside timeline `properties` and stored webhook events are
 opaque, but they still refer to the person while you hold other data about
-them. If you must remove them, find them by the user id. The data an
+them. If you must remove them, the privacy guide has a recipe for the
+timeline ([section 10](../guides/privacy.md#10-operators-who-are-also-data-subjects));
+stored events go when you prune them. The data an
 operator created (notes, records, timeline entries) stays when their user
 is deleted; if a request concerns that operator, find it by their user id.
 

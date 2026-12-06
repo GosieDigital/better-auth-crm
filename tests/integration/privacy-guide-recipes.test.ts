@@ -56,6 +56,7 @@ function guideRestrictionHooks(holder: Holder): unknown {
 
 const plugin = (hooks: unknown) =>
   crm({
+    companies: true,
     customAttributes: true,
     segments: true,
     activities: true,
@@ -77,12 +78,17 @@ describe.each(getTestKinds())("privacy guide recipes on %s", (kind) => {
     const owner = await world.signUp("owner@example.com");
     const api = world.auth.api;
     const headers = owner.headers;
+    const attributeIds: Record<string, string> = {};
     for (const attribute of [
       { key: "email_marketing_consent", label: "E-mail marketing consent", type: "boolean" },
       { key: "marketing_objection", label: "Objected to direct marketing", type: "boolean" },
       { key: "processing_restricted", label: "Processing restricted", type: "boolean" },
     ] as const) {
-      await api.crmCreateAttribute({ body: { entityType: "contact", ...attribute }, headers });
+      const created = await api.crmCreateAttribute({
+        body: { entityType: "contact", ...attribute },
+        headers,
+      });
+      attributeIds[attribute.key] = created.id;
     }
     const contact = (firstName: string, attributes: Record<string, boolean | null>) =>
       api.crmCreateContact({ body: { firstName, attributes }, headers });
@@ -91,7 +97,7 @@ describe.each(getTestKinds())("privacy guide recipes on %s", (kind) => {
         body: { contactId, attributes: { processing_restricted: true } },
         headers,
       });
-    return { world, owner, api, headers, contact, restrict };
+    return { world, owner, api, headers, contact, restrict, attributeIds };
   }
 
   it("the recipient lookup finds the webhook that received an erased contact's event", async () => {
@@ -327,5 +333,98 @@ describe.each(getTestKinds())("privacy guide recipes on %s", (kind) => {
         code: "CONTACT_NOT_FOUND",
       });
     }
+  });
+
+  it("the user-id scrub removes a deleted user's id from every timeline entry and keeps the entries", async () => {
+    const { world, owner, api, headers, contact } = await setup();
+    const operator = await world.signUp("operator@example.com");
+    const c = await contact("Linked", {});
+    await api.crmUpdateContact({ body: { contactId: c.id, ownerUserId: operator.id }, headers });
+    await api.crmLinkContactUser({ body: { contactId: c.id, userId: operator.id }, headers });
+    await api.crmTrackActivity({
+      body: {
+        contactId: c.id,
+        type: "handover",
+        properties: { by: operator.id, team: [operator.id, owner.id], note: "kept" },
+      },
+    });
+    await world.deleteUser(operator.id);
+    const timeline = () =>
+      world.db.findMany<{ id: string; properties: unknown }>({ model: CRM_MODELS.activity });
+    const text = (rows: { properties: unknown }[]) => JSON.stringify(rows.map((r) => r.properties));
+    const before = await timeline();
+    // The residue the guide describes: the deleted user's id is still there.
+    expect(text(before)).toContain(operator.id);
+
+    const { scrubUserIdFromTimeline } = runGuideCode(
+      guideBlock(GUIDE, "function scrubUserIdFromTimeline"),
+      { auth: world.auth, CRM_MODELS },
+      ["scrubUserIdFromTimeline"],
+    ) as { scrubUserIdFromTimeline: (userId: string) => Promise<number> };
+    expect(await scrubUserIdFromTimeline(operator.id)).toBeGreaterThanOrEqual(3);
+
+    const after = await timeline();
+    expect(after.map((r) => r.id).sort()).toEqual(before.map((r) => r.id).sort());
+    expect(text(after)).not.toContain(operator.id);
+    expect(text(after)).toContain(owner.id);
+    expect(text(after)).toContain("[deleted user]");
+    expect(text(after)).toContain("kept");
+    // Nothing left to change: a repeat is a no-op.
+    expect(await scrubUserIdFromTimeline(operator.id)).toBe(0);
+  });
+
+  it("deleting a company, tag, deal, user or the attribute still changes a restricted contact", async () => {
+    const { world, owner, api, headers, restrict, attributeIds } = await setup();
+    const operator = await world.signUp("operator@example.com");
+    const company = await api.crmCreateCompany({ body: { name: "Acme" }, headers });
+    const c = await api.crmCreateContact({
+      body: { firstName: "R", companyId: company.id, ownerUserId: operator.id },
+      headers,
+    });
+    await api.crmLinkContactUser({ body: { contactId: c.id, userId: owner.id }, headers });
+    const tag = await api.crmCreateTag({ body: { name: "vip" }, headers });
+    await api.crmAssignTag({
+      body: { tagId: tag.id, entityType: "contact", entityId: c.id },
+      headers,
+    });
+    const deal = await api.crmCreateDeal({ body: { name: "D" }, headers });
+    await api.crmLinkDealContact({ body: { dealId: deal.id, contactId: c.id }, headers });
+    await restrict(c.id);
+
+    await api.crmDeleteCompany({ body: { companyId: company.id }, headers });
+    await api.crmDeleteTag({ body: { tagId: tag.id }, headers });
+    await api.crmDeleteDeal({ body: { dealId: deal.id }, headers });
+    await world.deleteUser(operator.id);
+    await world.deleteUser(owner.id);
+
+    const stored = await world.db.findOne<{
+      companyId: string | null;
+      linkedUserId: string | null;
+      ownerUserId: string | null;
+    }>({ model: CRM_MODELS.contact, where: [{ field: "id", value: c.id }] });
+    expect(stored?.companyId ?? null).toBeNull();
+    expect(stored?.linkedUserId ?? null).toBeNull();
+    expect(stored?.ownerUserId ?? null).toBeNull();
+    const links = (model: string) =>
+      world.db.count({ model, where: [{ field: "contactId", value: c.id }] });
+    expect(await links(CRM_MODELS.contactTag)).toBe(0);
+    expect(await links(CRM_MODELS.dealContact)).toBe(0);
+    // Still restricted until the attribute itself is deleted …
+    const mark = () =>
+      world.db.count({
+        model: CRM_MODELS.attributeValue,
+        where: [
+          { field: "contactId", value: c.id },
+          { field: "definitionId", value: attributeIds.processing_restricted as string },
+        ],
+      });
+    expect(await mark()).toBe(1);
+    // … which deletes the mark (the caller is a second operator: the owner is gone).
+    const admin = await world.signUp("admin@example.com");
+    await api.crmDeleteAttribute({
+      body: { attributeId: attributeIds.processing_restricted as string },
+      headers: admin.headers,
+    });
+    expect(await mark()).toBe(0);
   });
 });

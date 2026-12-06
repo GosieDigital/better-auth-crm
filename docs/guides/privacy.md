@@ -53,10 +53,21 @@ CRM stores names, contact details, free text (notes, activity records,
 descriptions) and custom attribute values as ordinary database columns,
 and copies of contact data in stored webhook events until they are pruned.
 
-- **Special categories of data** (health, religion, political opinions and
-  the like; GDPR Art. 9) get no special handling in the CRM. Do not put them
-  in free-text fields or custom attributes unless you have assessed that
-  you may, and how you protect them.
+- **Special categories of data** (health, religion, political opinions,
+  trade-union membership and the like; GDPR Art. 9) and **data about
+  children** get no special handling in the CRM: no separate storage, no
+  extra protection, no marking. Do not store them unless you have a basis
+  under Art. 9(2) (for children, unless you have assessed that you may),
+  and decide how you protect them. They usually arrive through free text,
+  which the CRM stores as written:
+  - notes (`content`) and activity records (`title`, `description`);
+  - the `description` of contacts, companies, deals, tags and segments, a
+    contact's `jobTitle`, and deal and tag names;
+  - custom attribute values, and the attribute definitions you create
+    (a `diagnosis` attribute invites health data);
+  - timeline `properties` written with `crmTrackActivity`;
+  - copies of all of these in stored webhook events, until they are
+    pruned.
 - **Your operators are people too.** Their Better Auth user ids are stored
   in the fields listed in
   [References to Better Auth users](../architecture/security.md#references-to-better-auth-users)
@@ -442,8 +453,22 @@ beforeDelete veto stops both crmDeleteContact and crmEraseContact").
 The hooks cover only the calls named
 above, made through the CRM's API. They do not stop reads, exports, notes
 and activity records about the contact, `crmTrackActivity`, or your own
-code reading the database. Apply the same exclusion wherever your
-application uses contacts for outreach or passes them to other systems.
+code reading the database. Nor do they stop the changes the CRM makes to a
+restricted contact because another record is deleted
+(`tests/integration/privacy-guide-recipes.test.ts` › "deleting a company,
+tag, deal, user or the attribute still changes a restricted contact"):
+
+- deleting the contact's company clears its `companyId`;
+- deleting a tag removes it from the contact;
+- deleting a deal removes the contact's link to it;
+- deleting the linked or owning Better Auth user clears `linkedUserId` or
+  `ownerUserId`;
+- deleting the `processing_restricted` attribute definition deletes the
+  mark itself, from every contact.
+
+Guard those deletes in your own code if they matter to you. Apply the same
+exclusion wherever your application uses contacts for outreach or passes
+them to other systems.
 
 ## 6. Retention
 
@@ -494,8 +519,62 @@ Deleting their Better Auth user clears those references and keeps the data
 they created (`tests/integration/relationships.test.ts` › "deleting a
 Better Auth user clears every CRM reference to it and deletes no CRM
 data"). To find what an operator wrote (for an access request, for
-example), search by their user id before you delete the user; ids inside
-timeline `properties` and stored events are kept.
+example), search by their user id before you delete the user.
+
+Ids inside timeline `properties` and stored webhook events are **kept**
+when the user is deleted. The built-in timeline entries that hold one are
+`crm.contact.linked` and `crm.contact.unlinked` (`userId`) and
+`crm.contact.owner_changed`, `crm.company.owner_changed` and
+`crm.deal.owner_changed` (`from`, `to`); entries your code writes with
+`crmTrackActivity` hold whatever you put in `properties`. To remove the id
+from the timeline, replace it in every entry
+(`tests/integration/privacy-guide-recipes.test.ts` › "the user-id scrub
+removes a deleted user's id from every timeline entry and keeps the
+entries"):
+
+```ts
+// Reads and updates stored rows directly; the shape may change in a minor release.
+async function scrubUserIdFromTimeline(userId: string, replacement = "[deleted user]") {
+  const { adapter } = await auth.$context;
+  const replace = (value: unknown): unknown => {
+    if (value === userId) return replacement;
+    if (Array.isArray(value)) return value.map(replace);
+    if (value && typeof value === "object") {
+      return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, replace(v)]));
+    }
+    return value;
+  };
+  const page = 500;
+  let changed = 0;
+  for (let offset = 0; ; offset += page) {
+    const rows = await adapter.findMany<{ id: string; properties: unknown }>({
+      model: CRM_MODELS.activity,
+      sortBy: { field: "id", direction: "asc" },
+      limit: page,
+      offset,
+    });
+    for (const row of rows) {
+      const stored =
+        typeof row.properties === "string" ? JSON.parse(row.properties) : row.properties;
+      if (!JSON.stringify(stored ?? null).includes(JSON.stringify(userId))) continue;
+      await adapter.update({
+        model: CRM_MODELS.activity,
+        where: [{ field: "id", value: row.id }],
+        update: { properties: replace(stored) },
+      });
+      changed++;
+    }
+    if (rows.length < page) return changed;
+  }
+}
+```
+
+It reads every timeline entry of every scope, so run it as a background
+job. The replacement is a string, so code that reads the built-in types
+still gets a string where it expects one. Stored webhook events also hold
+the id (for example in owner fields and in `contact.linked`); they are
+not rewritten, and go when you prune them
+([retention.md](retention.md#prune-the-outbox-on-a-schedule)).
 
 ## 11. Company records in Austria
 

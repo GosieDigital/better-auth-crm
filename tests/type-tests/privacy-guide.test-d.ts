@@ -122,6 +122,41 @@ async function recipientsAfterErasure(scopeId: string, contactId: string) {
   return deliveries;
 }
 
+// Reads and updates stored rows directly; the shape may change in a minor release.
+async function scrubUserIdFromTimeline(userId: string, replacement = "[deleted user]") {
+  const { adapter } = await auth.$context;
+  const replace = (value: unknown): unknown => {
+    if (value === userId) return replacement;
+    if (Array.isArray(value)) return value.map(replace);
+    if (value && typeof value === "object") {
+      return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, replace(v)]));
+    }
+    return value;
+  };
+  const page = 500;
+  let changed = 0;
+  for (let offset = 0; ; offset += page) {
+    const rows = await adapter.findMany<{ id: string; properties: unknown }>({
+      model: CRM_MODELS.activity,
+      sortBy: { field: "id", direction: "asc" },
+      limit: page,
+      offset,
+    });
+    for (const row of rows) {
+      const stored =
+        typeof row.properties === "string" ? JSON.parse(row.properties) : row.properties;
+      if (!JSON.stringify(stored ?? null).includes(JSON.stringify(userId))) continue;
+      await adapter.update({
+        model: CRM_MODELS.activity,
+        where: [{ field: "id", value: row.id }],
+        update: { properties: replace(stored) },
+      });
+      changed++;
+    }
+    if (rows.length < page) return changed;
+  }
+}
+
 // Contacts that may receive marketing e-mail: consent given, no objection,
 // processing not restricted. Set the two flags to true or clear them (null),
 // never to false: "not flagged" is then a top-level isNull, which matches a
@@ -227,6 +262,10 @@ describe("privacy guide examples", () => {
         },
       },
     });
+  });
+
+  it("user-id scrub of the timeline", () => {
+    expectTypeOf(scrubUserIdFromTimeline).returns.resolves.toBeNumber();
   });
 
   it("recipients after an erasure", () => {
