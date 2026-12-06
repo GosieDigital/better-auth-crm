@@ -2474,3 +2474,113 @@ The new text is accepted, and it corrects a basis of my §29 acceptance.
   would have been an incomplete return, and under Art. 15(1)(c) an
   incomplete recipient list. This is now fixed.
 - IMP-09-F3 is in the send check (§30.1).
+
+## 31. Maintainer decisions D-100: legal pre-check (2026-12-06)
+
+The Orchestrator asked whether any decision in D-100 (`ff0047b`) raises a
+legal concern before DX writes the text. None of the decisions is
+objected to. One decision (Q-03 D) needs a documentation Must, and several
+need wording guards. Source checked: `src/modules/contacts/service.ts`
+(the `crmEraseContact` recovery path).
+
+### 31.1 Q-03 D: `reason?: "erasure"` on `contact.deleted`
+
+The field itself is acceptable. It helps a controller tell recipients of
+an erasure (GDPR Art. 17(2), Art. 19) without a new event type, and it
+reveals no more than the event already does.
+
+**Concern.** Receivers may read a missing `reason` as "this was not an
+erasure, the data may be kept". That reading is wrong in three cases:
+
+1. A controller can answer an erasure request with `crmDeleteContact` and
+   handle the remaining records itself; the event then has no `reason`.
+2. If a contact was deleted with `crmDeleteContact` and its
+   `contact.deleted` event is still stored, a later `crmEraseContact`
+   finds that event and records no new one (`service.ts`, recovery path:
+   `if (!stored)`). Receivers never see `reason: "erasure"` for that
+   contact.
+3. A receiver that was not subscribed when the event was recorded never
+   gets it (A04-M1).
+
+**R-31-M1 (Must, docs: erasure guide, webhooks guide, changeset).** State
+that `reason: "erasure"` means only that the event was recorded by
+`crmEraseContact`. Its absence does not mean that the receiver may keep
+the contact's data, nor that no erasure request exists. Telling recipients
+of an erasure remains the controller's duty (Art. 19); the field is a
+help, not a notification under that article. Name case 2.
+
+**R-31-M2 (Must, docs and types).** Never describe a `contact.deleted`
+without `reason` as "not erased" or "soft"; never describe
+`crmDeleteContact` as complete erasure (maintainer, Q-03 A). Describe the
+field as optional and absent on every other path, so receivers built for
+0.1.4 keep working.
+
+**R-31-S1 (Should, technical: for DX and the Auditor, not a legal
+requirement).** Consider whether case 2 should record a second
+`contact.deleted` with `reason: "erasure"`. This is a design decision, not
+mine; R-31-M1 is sufficient without it.
+
+### 31.2 Q-03 A: delete versus erase wording
+
+Accepted. Wording guard: `crmDeleteContact` also erases the contact's
+stored events, so "pending contact events may not be delivered" applies
+to both calls. Write "after a contact is deleted or erased", not "after
+erasure", where the sentence covers both.
+
+### 31.3 Q-03 B: retention values
+
+Accepted; this matches §22 and D-19. Guards: the values stay "recommended
+starting point, not mandatory; no law fixes a period" (current
+`retention.md` wording), and no text may imply that using them makes a
+deployment compliant.
+
+### 31.4 Q-03 C: no first-class consent
+
+Accepted. This matches the §27 P5 blocks. Musts for IMP-17:
+
+- Keep the four concepts apart: legal basis (Art. 6), marketing consent or
+  permission (Art. 7; for e-mail also national rules such as § 7 UWG in
+  Germany, § 174 TKG 2021 in Austria, Art. 3(1)(o) UWG in Switzerland),
+  communication preferences, and evidence and history of consent or
+  withdrawal.
+- State that a mutable custom attribute is not, on its own, evidence of
+  consent under Art. 7(1): it holds the current state, not who consented
+  to what text, when and how, or when consent was withdrawn. The deployer
+  keeps that evidence elsewhere.
+- Under CCPA/CPRA, an opt-out of sale or sharing is not consent and is not
+  stored by the CRM; do not suggest otherwise.
+
+### 31.5 Q-04: re-enable warning
+
+Accepted. Guards: the warning is advisory; A04-M1 (docs) remains the
+Must. The warning text must not say that the receiver "will be notified"
+or "is compliant" once subscribed. Suggested text:
+`webhook <id> is enabled and receives contact data, but is not subscribed
+to "contact.deleted": it is not told when a contact is deleted or erased`.
+The upgrade note must tell operators to review v0.1.4 subscriptions by
+hand (maintainer).
+
+### 31.6 Q-05: outbox index and migration
+
+Accepted. Legal relevance is limited to release text:
+
+- "No migration is needed" must disappear from every file. That is now a
+  check for VETO-LEG-001 condition (4) (T-CLAIMS).
+- Until the migration has run, erasure and export still work but are not
+  faster. The upgrade notes must say so; the L-M1 and L-M2 texts (§22)
+  stay true and stay in.
+- Do not claim the index makes erasure "fast" or "scalable" beyond what
+  the measurements in IMP-15 show. The index orders by scope and time; it
+  does not find a contact's events, so erasure still reads the scope's
+  whole outbox unless IMP-15 shows otherwise.
+
+### 31.7 ADR 0038 and release authorization
+
+ADR 0038: accepted in principle. It must carry R-31-M1 in substance, and
+replace the "no schema change" constraint with the index.
+
+Lifting VETO-LEG-001 does not authorize a release. The maintainer has
+authorized a draft PR only (no merge, tag, publish or announcement). My
+lift decision will say so.
+
+No veto change. VETO-LEG-001 condition (4) is unchanged.
