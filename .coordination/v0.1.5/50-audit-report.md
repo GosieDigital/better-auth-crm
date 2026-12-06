@@ -1666,6 +1666,126 @@ pass (44 tests).
 (IMP-08) and IMP-13. Still to audit: IMP-10, then IMP-04-A, IMP-05,
 IMP-06, IMP-08, IMP-12 and IMP-13.
 
+## R8. Audit of IMP-10 (published data inventory, R-04; `31409a9` + `a19c182`)
+
+Audited commit: `a19c182`. Against `653eed2` (R7), it changes only
+`docs/legal/data-inventory.md` and `impl/IMP-10.md`. The inventory test
+(`31409a9`) is already in `653eed2`, so it ran in my R7 matrix on all three
+databases. Legal's re-check of the §21 changes is Legal's, and is not
+replaced by this audit.
+
+### R8.1 The test (`tests/unit/data-inventory.test.ts`)
+
+- **Derived, not hand-listed.** It builds `crm()` with every module, all
+  lifecycle models and webhooks, and reads `plugin.schema`. It asserts 18
+  models, so a new model forces an update.
+- **Comparison.** Missing fields, stale fields, stale sections and
+  duplicates are each checked. The four fixture tests show the parser is
+  not blind to prose or to another model's table.
+- **Schema overrides.** `CrmSchemaOverrides` only renames models and fields
+  (`modelName`, `fields`); it adds none. Default names are therefore the
+  right basis. The inventory does not say that renamed deployments use
+  other names. This is a nit, not a finding.
+- **Mutation 1.** I added `nickname` to `src/modules/contacts/schema.ts`.
+  The test fails with `missing`. I restored the file.
+- **Mutation 2.** I blanked the category and both delete-effect cells of the
+  `crmContact.jobTitle` row. **All 7 tests still pass.** → AUD-015-A06.
+
+### R8.2 Facts checked against code
+
+- **Reference columns.** A throwaway script compared each of the 36
+  `references` in the schema (target model and `onDelete`) with the
+  "On contact delete" and "On user delete" columns. All are consistent:
+  - every user reference is `set null`, and the doc says "set to `null`";
+  - `cascade` contact references match "deleted";
+  - `crmActivityRecord.contactId` is `set null`, and the doc says
+    "unlinked".
+- **User-delete hook** (`plugin.ts:215-224`). It calls
+  `clearDeletedUserReferences` → `applyCrmDeleteActions` with
+  `scopeId: null`. That is "every scope", derived from the schema, and it
+  does not read JSON. Confirmed.
+- **Event payload table.** It matches `CRM_EVENT_ERASURE_SCOPE`
+  (`core/erasure.ts`): 9 types are erased with the contact and 25 are out,
+  34 in all. Every family is listed.
+- **Other spot checks, confirmed:**
+  - `properties` is limited to 16 KiB (`activities/validation.ts:120`);
+  - signing secrets are encrypted with AES-256-GCM (`webhooks/schema.ts:8`);
+  - `crmListContacts` is `GET` with an `email` query
+    (`contacts/endpoints.ts:97`);
+  - the retention text matches `maintenance.ts` after IMP-07;
+  - the activity-record caveat (P02), the deal-timeline `contactId` (P05)
+    and user ids inside JSON (P06) are stated as residues;
+  - the A04 behaviour ("learns of the deletion only if its webhook
+    subscribes to `contact.deleted`") is stated twice. This is the Legal
+    I-M1 text. Whether it resolves A04 is Legal's decision (IMP-02-F2).
+- **Claims.** A case-insensitive scan finds no compliance, GDPR,
+  certification or guarantee wording. The "not legal advice" sentence is
+  present. `docs/legal/**` is outside T-CLAIMS by design, which is why I
+  checked it by hand.
+
+**AUD-015-A06 (LOW): the inventory test does not require a classification.**
+
+- **Requirement:** R-04 / backlog IMP-10: a field added "without inventory
+  entry" must fail. An entry without a category or delete effect is not an
+  entry.
+- **Affected code:** `tests/unit/data-inventory.test.ts`, `tableFields`. It
+  reads only the first column.
+- **Evidence:** mutation 2 above.
+- **Impact:** a future field can be "inventoried" with an empty or made-up
+  category, and CI stays green. The published inventory would then
+  misinform deployers.
+- **Corrective action:**
+  - For every per-model row, assert that the category cell starts with
+    legend codes (`DI`, `CD`, `FT`, `PR`, `—`, comma-separated, optional
+    parenthetical or prefix text such as "a copy of the event:");
+  - assert that both effect cells are non-empty;
+  - assert that every Common-fields row has a category;
+  - add a fixture for each case.
+- **Re-audit:** mutation 2 fails.
+
+**AUD-015-A07 (LOW, editorial): two statements in "Data outside the database"
+are broader than the code.**
+
+- **Requirement:** R-04 (an accurate inventory). These are facts, not legal
+  applicability.
+- **Evidence and affected text:**
+  1. "Webhook receivers get the payloads above over HTTPS." With
+     `webhooks.allowHttp: true` (`webhooks/network.ts:219`), `http:` URLs are
+     accepted. A custom `webhooks.transport` sends however it is written.
+  2. "The plugin writes … error classes or codes to the Better Auth logger."
+     `core/event-writer.ts:147` (releasing held events) and
+     `core/mongodb.ts:46` (index preparation) pass the raw error object.
+     These operations carry ids and index names, not record values, so the
+     "not record values" part holds. "Classes or codes" is too narrow.
+- **Impact:** deployers may understate transport exposure when HTTP is
+  enabled.
+- **Corrective action:** add "(HTTP if you set `webhooks.allowHttp`; your
+  own `transport` decides for itself)". Change the log sentence to "ids,
+  event names, error classes or codes, and the errors of the plugin's own
+  database operations".
+- **Re-audit:** the text is changed. Legal should see it, because the
+  receiver paragraph is Legal I-M2 text.
+
+### R8.3 Tests
+
+| Run                                                                         | Result                                                                                                                           |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `tests/unit/data-inventory.test.ts` and `claims-guard.test.ts` at `a19c182` | 2 files, 79 passed                                                                                                               |
+| Full matrix                                                                 | Not re-run: the diff from `653eed2` is documentation only, and R7.3 covers `653eed2` on all three databases, including this test |
+
+### R8.4 Verdict
+
+- **IMP-10: APPROVED WITH FINDINGS.** A06 and A07 are both LOW and open.
+- R-04 (TGAP-13, RR-14) is met in substance:
+  - all 18 models and every field are listed;
+  - the delete effects are verified against the schema and the hooks;
+  - the 0.1.5 erasure behaviour is described correctly.
+- Approval of the reader-facing text stays with Legal's §21 re-check.
+- IMP-06 may consume the inventory as planned (R4 §2.2 item 3). The A06 fix
+  makes it a safer source.
+
+**v0.1.5 stays NOT APPROVABLE** (the P01 veto: D01/IMP-08 and IMP-13).
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
