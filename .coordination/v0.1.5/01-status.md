@@ -5,21 +5,21 @@
 Restriction: no major code changes in this mission. Exit criterion: Auditor
 has reviewed the consolidated assessment; all vetoes documented.
 
-| #   | Deliverable                        | File                                                     | Owner                           | Status                             |
-| --- | ---------------------------------- | -------------------------------------------------------- | ------------------------------- | ---------------------------------- |
-| 1   | Project Baseline                   | `00-project-baseline.md`                                 | Orchestrator (+DX verification) | done                               |
-| 2   | Data Inventory                     | `20-data-inventory.md`                                   | DX                              | in progress (WP-02)                |
-| 3   | Data Flow Map                      | `20-data-inventory.md` § data flows                      | DX                              | in progress (WP-02)                |
-| 4   | Legal Applicability Matrix         | `10-legal-assessment.md`                                 | Legal                           | revision (WP-01b: primary sources) |
-| 5   | Legal Requirements Matrix          | `10-legal-assessment.md`                                 | Legal                           | revision (WP-01b)                  |
-| 6   | Technical Gap Matrix               | `21-technical-gap-analysis.md` / `02-dx-gap-analysis.md` | DX                              | in progress (WP-02)                |
-| 7   | Privacy Architecture Proposal      | `30-privacy-architecture.md`                             | DX (WP-04)                      | pending                            |
-| 8   | Security Assessment                | `31-security-assessment.md`                              | DX (WP-04), verified by Auditor | pending                            |
-| 9   | Risk Register                      | `40-risk-register.md`                                    | Orchestrator                    | pending                            |
-| 10  | Prioritized Implementation Roadmap | `41-roadmap-v0.1.5.md` (+ `42-future-backlog.md`)        | Orchestrator                    | pending                            |
-| 11  | Independent Audit Report           | `50-audit-report.md`                                     | Auditor (WP-05)                 | pending                            |
-| 12  | Decision Log                       | this file                                                | Orchestrator                    | ongoing                            |
-| —   | Consolidated assessment            | `60-mission-001-assessment.md`                           | Orchestrator                    | pending                            |
+| #   | Deliverable                        | File                                                     | Owner                           | Status                                                       |
+| --- | ---------------------------------- | -------------------------------------------------------- | ------------------------------- | ------------------------------------------------------------ |
+| 1   | Project Baseline                   | `00-project-baseline.md`                                 | Orchestrator (+DX verification) | done                                                         |
+| 2   | Data Inventory                     | `20-data-inventory.md`                                   | DX                              | done (WP-04 corrections)                                     |
+| 3   | Data Flow Map                      | `20-data-inventory.md` § data flows                      | DX                              | done (WP-04)                                                 |
+| 4   | Legal Applicability Matrix         | `10-legal-assessment.md`                                 | Legal                           | revision (WP-01b: primary sources)                           |
+| 5   | Legal Requirements Matrix          | `10-legal-assessment.md`                                 | Legal                           | revision (WP-01b)                                            |
+| 6   | Technical Gap Matrix               | `21-technical-gap-analysis.md` / `02-dx-gap-analysis.md` | DX                              | done (WP-04: `22-technical-gap-matrix.md`; 02/21 superseded) |
+| 7   | Privacy Architecture Proposal      | `30-privacy-architecture.md`                             | DX (WP-04)                      | done; Legal review WP-06                                     |
+| 8   | Security Assessment                | `31-security-assessment.md`                              | DX (WP-04), verified by Auditor | done; audit round 2                                          |
+| 9   | Risk Register                      | `40-risk-register.md`                                    | Orchestrator                    | draft done                                                   |
+| 10  | Prioritized Implementation Roadmap | `41-roadmap-v0.1.5.md` (+ `42-future-backlog.md`)        | Orchestrator                    | draft done; needs maintainer decisions M-01…M-04             |
+| 11  | Independent Audit Report           | `50-audit-report.md`                                     | Auditor (WP-05)                 | pending                                                      |
+| 12  | Decision Log                       | this file                                                | Orchestrator                    | ongoing                                                      |
+| —   | Consolidated assessment            | `60-mission-001-assessment.md`                           | Orchestrator                    | pending                                                      |
 
 Baseline re-verified for Mission 001: `origin/main` = tag `v0.1.4` = `2533f41`;
 branch differs from the tag only under `.coordination/`.
