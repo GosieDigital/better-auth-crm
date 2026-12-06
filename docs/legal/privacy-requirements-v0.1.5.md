@@ -663,17 +663,18 @@ applicability matrix.
 
 ## 13. Future improvements (documented separately, not 0.1.5 scope)
 
-| ID  | Item                                                                           | Class |
-| --- | ------------------------------------------------------------------------------ | ----- |
-| F-1 | Consent & communication-preference records with suppression in queries         | PROD  |
-| F-2 | Timeline pruning by `occurredAt` (server-only)                                 | PROD  |
-| F-3 | `crmPurgeScope` server-only endpoint                                           | PROD  |
-| F-4 | Minimal webhook payload mode (ids only)                                        | BP    |
-| F-5 | `sensitive` flag on custom attribute definitions, excluded from webhooks       | BP    |
-| F-6 | Automatic scrub of user ids from timeline properties on user deletion          | PROD  |
-| F-7 | Processing-restriction flag enforced by services                               | PROD  |
-| F-8 | Threat model, security review, pentest (S-01, S-02, S-05)                      | BP    |
-| F-9 | `contact.deleted` to every webhook that received an erased event (§19, A04-C1) | BP    |
+| ID   | Item                                                                                                       | Class |
+| ---- | ---------------------------------------------------------------------------------------------------------- | ----- |
+| F-1  | Consent & communication-preference records with suppression in queries                                     | PROD  |
+| F-2  | Timeline pruning by `occurredAt` (server-only)                                                             | PROD  |
+| F-3  | `crmPurgeScope` server-only endpoint                                                                       | PROD  |
+| F-4  | Minimal webhook payload mode (ids only)                                                                    | BP    |
+| F-5  | `sensitive` flag on custom attribute definitions, excluded from webhooks                                   | BP    |
+| F-6  | Automatic scrub of user ids from timeline properties on user deletion                                      | PROD  |
+| F-7  | Processing-restriction flag enforced by services                                                           | PROD  |
+| F-8  | Threat model, security review, pentest (S-01, S-02, S-05)                                                  | BP    |
+| F-9  | `contact.deleted` to every webhook that received an erased event (§19, A04-C1)                             | BP    |
+| F-12 | Export of erased events and their recipients by marker `subject.id` for an already-deleted contact (§24.2) | BP    |
 
 ---
 
@@ -1928,3 +1929,32 @@ four additions.**
    not inform a reader.
 
 No new veto.
+
+### 24.2 Q8 narrowed to the origin (AUD-015-A09, D-50, 2026-12-06)
+
+**Accepted:** recipients are exported as origin (scheme, host, port),
+`webhookId` and `description`. The path is dropped, with no opt-in.
+
+- GDPR Art. 15(1)(c) asks for "recipients or categories of recipient", not
+  endpoints. The origin and the deployer's description identify the
+  recipient at least as well as the path. The deployer's own `crmWebhook`
+  row still holds the full URL.
+- Handing over a working credential would harm the receiver and the
+  deployer (Art. 32). Art. 15(4) also allows withholding what would
+  adversely affect the rights of others. The path is not personal data of
+  the requester.
+- **Must (docs), raised from the §24 Q8 Should:** the export docs say the
+  path is left out because it can carry a credential, and that the deployer
+  names the recipient, meaning its organization or category, in its answer.
+  The origin alone (for example a shared automation host) may not identify
+  the recipient.
+
+**Erased-events-only export for a deleted contact (Auditor note (2)):** not
+reopened for v0.1.5. §24.1 (2) stands: export first, then erase; after an
+erasure, use the deployer's own query of the delivery rows. Recorded as a
+**Could** for the future (F-12): an export of erased events and their
+recipients by `subject.id`. It needs no schema change.
+
+Auditor note (1), where recipient history is limited by prune age, is
+covered in IMP-08 item 16. It belongs with the F-11 advice to keep your own
+record of recipients.

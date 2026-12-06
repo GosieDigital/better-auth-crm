@@ -2335,6 +2335,42 @@ The skips are the same 21 as in R11.3.
 **v0.1.5 stays NOT APPROVABLE.** The P01 veto still waits on D01
 (IMP-08) and IMP-13.
 
+## R15. Re-audit of IMP-05-F1 (AUD-015-A08, P02 rename; code `ea92974`)
+
+Diff against my last pinned head `6cb30ea`: `docs/architecture/contacts.md`,
+the `eraseContact` JSDoc (comments only in `service.ts`), the changeset,
+`tests/audit/privacy-erasure-evidence.test.ts` and the coordination files.
+There is no code change, so no new test run was needed: R14.4 covers the
+code.
+
+**A08.**
+
+- The contacts.md failure paragraph names all three failures:
+  `500 CONTACT_ERASURE_FAILED`, `409 RECORD_CONFLICT` and the hook veto.
+- A new bullet states that in best-effort mode the stored events are erased
+  before (and after) the transaction. A call that fails after the
+  pre-check can leave the contact and its records in place with the events
+  already erased and their deliveries canceled. A repeat completes it.
+- It states that the transactional mode rolls back. This matches probe 3,
+  which observed `createdErased === (mode === "best-effort")`.
+- It states that a veto writes nothing, in both modes.
+- The JSDoc and the changeset say the same, and both cite my probe 3.
+  **CLOSED.** The changeset wording stays with Legal and IMP-13.
+
+**P02 rename.**
+
+- Only the `describe` title and a 3-line comment changed; the assertions
+  are unchanged, checked in the diff.
+- It is now a documented-behaviour test of `crmDeleteContact`, not
+  inverted, as R4.2 asks. **Accepted.**
+- **AUD-015-P02 stays OPEN** only for the citation in the IMP-08 / IMP-13
+  (H-2) docs.
+
+**Editorial note for IMP-13.** The changeset entry
+`contact-delete-erases-webhook-events.md` is a single very long paragraph.
+I recommend splitting it into short points before release, for
+readability. This is not a finding.
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
