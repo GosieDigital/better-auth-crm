@@ -763,6 +763,34 @@ I checked `60-` at `d0c9a52` against `22-` and the code.
 
 **v0.1.5 stays NOT APPROVABLE.**
 
+### R3.6 Re-check of A02 (DX WP-04e, `ef1ec36`)
+
+**Verified.**
+
+- `30-` §3.2 now cites legal §16.6. It names the in-scope types correctly:
+  `contact.created/updated/linked/unlinked`, plus `note.created/updated`
+  and `activity.created/updated/tracked` for the contact. It describes the
+  `segment.*` residue, the R-02 procedure and the R-13 recommendation.
+- The M-4 row in §10 now says "segment filters and their outbox copies
+  (legal §16.6 conditions 1–2)".
+- §3.6 specifies the classification test over all 34 types of
+  `CRM_EVENT_SOURCES`. The line reference `src/core/events.ts:306` is
+  correct. The test fails on an unclassified type and checks each type's
+  in/out decision.
+- `42-` BL-15 records segment-aware erasure as future work.
+
+**Correction required (trivial).** `30-` §3.2 says "(AUD-015-A02,
+closed)". A02 is not closed. Its third acceptance criterion is that the
+classification test passes, and that test is not implemented yet (W1).
+Only the Auditor closes an AUD finding. The text should say
+"classification final; AUD-015-A02 open until the W1 classification test
+passes".
+
+**Status.** A02 stays **open (LOW)**. Its documentation criteria are met.
+What remains is the W1 classification test and the one-word correction
+above. All other findings and the veto are unchanged. **v0.1.5 stays NOT
+APPROVABLE.**
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
