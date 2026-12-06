@@ -2812,3 +2812,38 @@ re-enable warning fires only for a webhook that was disabled. The docs'
   accurate.
 
 No veto change.
+
+### 32.7 IMP-15-F2 (`9ec180f`, 2026-12-06): R-32-M1 met
+
+I re-reviewed the restated R-32-M1 (§32.6) in the upgrading guide ("What
+was measured"), erasure guide §9 and the upgrade notes' first known
+limitation.
+
+1. **Not an upper bound.** Met, as a bold lead in §9 and the opening
+   sentence of "What was measured".
+2. **145 s, one run, with its data shape.** Met. The text gives 20 × 10,000
+   rows and every `createdAt` shared by three events, stored exactly equal.
+3. **Cause as shown, and ties in ordinary use.** Met. Ties are named as the
+   cause, with the read counts (about 6,800 against about 100). The text
+   says "imports, bulk updates and batch jobs … do not assume that your
+   outbox has none". The unique-timestamp run rules out the other scopes
+   as the cause, which corrects the F1 text.
+4. **Index first, on every database.** Met. The text adds that even with
+   the index the time grows with the number of events and with the ties,
+   and that no duration is promised.
+
+Also checked:
+
+- "Little difference" is gone everywhere. The MongoDB row is the
+  Auditor's clean, labelled run (about 68–70 s without the index, 9 s
+  with it). That corrects my §32.1 tick.
+- On Better Auth 1.6 with MongoDB, the text states plainly that no index
+  exists and gives the `mongosh` step.
+- No internal RR ids remain in the release docs.
+
+**For the Auditor, not a legal requirement.** §9 says its own figures
+"were measured with few `createdAt` ties". I have not verified that
+against the seed of those earlier runs.
+
+§32.5 is replaced by this section. The IMP-15 release text is accepted
+from the legal side. No veto change.
