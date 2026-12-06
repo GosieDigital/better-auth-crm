@@ -2340,3 +2340,43 @@ VETO-LEG-001 remains **active**. The only conditions left are (1) the
 Auditor's closure of P01 and (4) T-CLAIMS and T-EGRESS passing on the
 release commit. When both are reported, I issue the lift decision with the
 release commit hash.
+
+## 29. IMP-11 review: scope purge (R-08, LEG-011) (2026-12-06)
+
+Reviewed `docs/guides/scope-purge.md` at `8fac3d9` (prose; I did not run the
+guide test).
+
+**Verdict: accepted. No Must.** The guide states its limits honestly:
+
+- it is not one transaction;
+- no hooks run, no events are written and no notice goes to receivers;
+- a write during the purge can leave rows, which the verification step
+  finds;
+- it is "information, not legal advice";
+- it makes no compliance claim.
+
+The "does not reach" list covers Better Auth data, delivered copies,
+backups and replicas, and the deployer's own tables and copies.
+
+**Processor framing: correct, with two precisions (Should).** GDPR
+Art. 28(3)(g) obliges the processor to delete **or return**, at the
+**controller's choice**, all personal data after the end of the services,
+and to delete existing copies, unless Union or Member State law requires
+storage. Suggested sentence: "If you run the CRM for that customer as its
+processor, your contract usually requires you, at the customer's choice, to
+return or delete its data at the end of the service and to delete existing
+copies, unless a law requires you to keep them (GDPR Art. 28(3)(g))."
+
+**Further Shoulds:**
+
+- **Receivers (step 1 or 2):** the purge sends no notice. Before purging,
+  give the customer (the controller) the list of webhook receivers from the
+  delivery rows read in step 2, so it can tell them (Art. 19 is the
+  controller's duty, §19).
+- **Better Auth users (step 5):** "under your own rules" should add: "as the
+  customer's processor, the end-of-service deletion usually covers users who
+  belong only to that customer, too".
+- **Backups (step 5):** add "State in your contract how long backups keep
+  the data", because Art. 28(3)(g) also covers existing copies.
+
+No new veto. R-08 is a Should and not a VETO-LEG-001 condition.
