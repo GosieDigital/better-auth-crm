@@ -2380,3 +2380,64 @@ copies, unless a law requires you to keep them (GDPR Art. 28(3)(g))."
   the data", because Art. 28(3)(g) also covers existing copies.
 
 No new veto. R-08 is a Should and not a VETO-LEG-001 condition.
+
+## 30. IMP-12 review: special categories, user-id residue, issue templates, restriction cascades (2026-12-06)
+
+Reviewed at `a1e774e`:
+
+- the privacy guide's new §2 and §10 text and the §5 cascade list;
+- `.github/ISSUE_TEMPLATE/*`;
+- the `SECURITY.md` paragraph.
+
+I did not run the tests.
+
+**Verdict: accepted, with one Must (d) and three Shoulds.**
+
+**(a) LEG-015, special categories and children: accepted.** The
+free-text locations are complete against the data inventory.
+
+- **Should:** add criminal convictions and offences (GDPR Art. 10), which
+  may only be processed under official authority or where Union or Member
+  State law authorizes it. They reach a CRM through the same free text.
+
+**(b) LEG-013 / R-12 / R-16, user-id residue and scrub: accepted.**
+
+- The residue is named per built-in entry type.
+- The recipe is labelled as direct row access.
+- Stored events are stated as not rewritten and pruned instead.
+- **Should:** say when to run it. The id alone is pseudonymous. Scrubbing
+  matters where the id can still be linked to the person, for example in
+  your logs, backups or another system. Running the scrub is your decision,
+  and it alters an otherwise unchanged timeline. Without this, deployers
+  may think it is always required, or never.
+
+**(c) R-17, issue forms and SECURITY.md: accepted.**
+
+- **Should:** `blank_issues_enabled: true` lets a reporter skip the form,
+  including its personal-data warning and checkbox. Set it to `false`, or
+  rely on the `CONTRIBUTING`/`SECURITY.md` text and accept that gap.
+
+**(d) Deleting the `processing_restricted` definition: yes, warn more
+strongly (Must).** It is more serious than the other cascades:
+
+1. It removes the restriction mark from every contact at once. The outreach
+   segment of §5 filters on `isNull`, so restricted contacts silently
+   re-enter outreach.
+2. The same holds for the `marketing_objection` definition. Deleting it
+   puts every contact that objected to direct marketing back into marketing
+   segments. That would breach Art. 21(3), whose "shall no longer be
+   processed" is unconditional.
+
+**Required text** (§5, next to the cascade list, emphasized). Adjust the
+wording, not the content:
+
+> **Never delete the `processing_restricted` or `marketing_objection`
+> attribute definitions while they are in use.** Deleting a definition
+> deletes its values from every contact: restricted contacts and people who
+> objected to direct marketing then fall back into your outreach segments,
+> silently. Grant `attribute:delete` only to administrators, and if you
+> retire these flags, move them to their replacement first.
+
+No new veto. These items are Shoulds in the register (R-11, R-12, R-16,
+R-17) and not VETO-LEG-001 conditions. The (d) text is a Must for the
+correctness of the guide's own recipe.
