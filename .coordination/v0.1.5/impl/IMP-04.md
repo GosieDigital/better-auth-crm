@@ -307,3 +307,82 @@ without `CRM_PERF=1`: default `pnpm test` goes from 13 to **21 skipped**.
 | `psql … -f plan2.sql` (scratch schema `imp04a`, dropped afterwards)                    | plans and scan times above                |
 | `CRM_PERF=1 CRM_TEST_ADAPTERS=postgres pnpm exec vitest run tests/perf/erasure-phases` | 8 passed (postgres + memory)              |
 | `CRM_PERF=1 pnpm exec vitest run tests/perf/erasure-phases -t sqlite`                  | 4 passed, 4 skipped (memory filtered out) |
+
+## Option A — evidence required by the Auditor if the maintainer approves it (Q-05)
+
+Recorded by the Orchestrator from the Auditor's message of 2026-12-06 (no
+decision yet; D-33):
+
+1. Declaration through the Better Auth plugin schema API, proven on the
+   generated schema of every adapter (Kysely PG/MySQL/SQLite, Mongo, memory);
+   consider `(scopeId, createdAt, id)` for keyset ties; MySQL index name ≤ 64
+   characters.
+2. Baseline fixture and `schema-baseline.test.ts` updated (not deleted or
+   skipped); `impl/schema-diff.sh` shows exactly one delta (the index); a
+   mutation (extra field) still fails.
+3. Generated migration per adapter; upgrade on a populated v0.1.4 database
+   (PG, MySQL, SQLite) then the suite; rollback (drop index) with v0.1.4 and
+   v0.1.5 code; build cost/lock guidance (PG `CONCURRENTLY`, MySQL online DDL).
+4. Plans after the change: PG/MySQL `EXPLAIN` of page and tie queries (index,
+   no full sort); Mongo `executionStats` (IXSCAN, examined ≈ returned); MySQL
+   `UPDATE`/`data_locks` check.
+5. `CRM_PERF=1` erasure-latency and erasure-phases on all three databases,
+   near-linear scaling vs the RR-20 numbers.
+6. Full matrix at the submission commit; every "no schema change / no
+   migration" text corrected (impl/IMP-02, IMP-07, docs, changeset), shown to
+   be caught by T-CLAIMS; IMP-13 upgrade note states a migration is required.
+7. Re-audit scope: schema-invariance claims of §R5/§R6 re-checked; approved
+   erasure code needs no re-review if no other src logic changes.
+
+Option B = resubmission of IMP-02+03. Option D = RR-20 documented residual
+risk with a scale limit; needs Legal's view on Art. 12(3) timing (asked).
+
+## Orchestrator verification on MySQL and MongoDB (IMP-04-A, 2026-12-06)
+
+**Phase split** (`tests/perf/erasure-phases.test.ts` at `7bdb87b`, IMP-14
+containers, same machine as above; each run 1 file, 4 passed, 4 skipped
+(memory filtered), exit 0). One run per row, 20 target rows:
+
+| Database       | Mode          | Retained rows | Total ms | Outside tx: reads / ms | Inside tx: reads / ms, writes / ms | Transaction ms |
+| -------------- | ------------- | ------------- | -------- | ---------------------- | ---------------------------------- | -------------- |
+| MySQL 8.4.13   | best-effort   | 1,000         | 207      | 64 / 174               | 1 / 2, 3 / 5                       | 13             |
+| MySQL 8.4.13   | best-effort   | 10,000        | 10,092   | 559 / 10,013           | 1 / 27, 3 / 4                      | 35             |
+| MySQL 8.4.13   | transactional | 1,000         | 128      | 54 / 111               | 1 / 1, 3 / 6                       | 12             |
+| MySQL 8.4.13   | transactional | 10,000        | 9,644    | 528 / 9,575            | 1 / 25, 3 / 4                      | 34             |
+| MongoDB 7.0.48 | best-effort   | 1,000         | 272      | 70 / 237               | 1 / 3, 3 / 5                       | 15             |
+| MongoDB 7.0.48 | best-effort   | 10,000        | 7,276    | 474 / 7,204            | 1 / 19, 3 / 4                      | 29             |
+| MongoDB 7.0.48 | transactional | 1,000         | 246      | 53 / 225               | 1 / 3, 3 / 5                       | 15             |
+| MongoDB 7.0.48 | transactional | 10,000        | 8,705    | 476 / 8,638            | 1 / 20, 3 / 6                      | 33             |
+
+Result: on MySQL and MongoDB too, more than 99 % of the time at 10,000 rows
+is the discovery scan outside the transaction. The delete transaction lasts
+29–35 ms at 10,000 rows (12–15 ms at 1,000); the in-transaction re-scan is
+one read (19–27 ms at 10,000 rows) and grows with N, but stays in the tens of
+ms at the tested size.
+
+**MySQL plans and locks** (scratch model, not the Better Auth-generated
+DDL: a `mysql:8.4` container with `crmOutbox` / `crmWebhookDelivery` built
+from `tests/fixtures/plugin-schema-v0.1.4.json` — same indexed columns and
+indexes, approximate column types; 10,000 outbox rows and one pending
+delivery each in one scope; container removed afterwards):
+
+- Page query `WHERE scopeId=? AND createdAt>? ORDER BY createdAt LIMIT 101`:
+  `Index lookup using ix_scope` → `Filter` → `Sort … limit input to 101`
+  over ~4,883 estimated rows — the full-scope read + sort that IMP-04-A
+  describes.
+- `UPDATE crmOutbox … WHERE id IN (…) AND scopeId=?`: `key: PRIMARY`,
+  `type: range`, 3 rows.
+- `UPDATE crmWebhookDelivery … WHERE outboxId IN (…) AND scopeId=? AND
+  status='pending'`: `key: ix_ob` (outboxId).
+- `performance_schema.data_locks` inside an open transaction after both
+  updates: `crmOutbox` PRIMARY `X,REC_NOT_GAP` × 3 (the erased rows only);
+  `crmWebhookDelivery` `ix_ob` `X` × 3 and `X,GAP` × 3, PRIMARY
+  `X,REC_NOT_GAP` × 3; table `IX` on both. Running the page query in the
+  same transaction added **no** locks (consistent non-locking read).
+
+Conclusion: DX's lock analysis holds on MySQL 8.4 for this model. The
+dispatcher and concurrent writers in the scope can wait only on the erased
+outbox rows and on the delivery `outboxId` entries/gaps of the erased
+events, for the transaction's tens of ms — not for the seconds of the scan.
+MongoDB `explain("executionStats")` was not run; the phase split above is the
+MongoDB evidence.

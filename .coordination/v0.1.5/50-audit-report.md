@@ -1492,6 +1492,335 @@ Neither approval lifts a veto. VETO-LEG-001 belongs to Legal. My
 conditional veto on P01 now waits only on D01 (IMP-08) and the release
 text (IMP-13). **v0.1.5 stays NOT APPROVABLE.**
 
+## R7. Re-audit of IMP-02-F1 (AUD-015-A03) and audit of IMP-07 (`653eed2`)
+
+Audited commit: `653eed2`, which contains IMP-07 (`534bb91`). Diff against
+the approved `e6d700f`. In `src/`, the diff touches only
+`src/core/event-writer.ts`, `src/modules/contacts/service.ts`,
+`src/modules/webhooks/maintenance.ts` and
+`src/modules/webhooks/validation.ts`.
+
+### R7.1 IMP-02-F1 (AUD-015-A03)
+
+**Code review.**
+
+- `event-writer.ts`: `record()` now returns `Promise<boolean>`, which is
+  `true` only when the outbox write stored a row. When the subscription
+  gate (`outbox.ts:93-104`) declines, it returns `false`.
+- `service.ts`, live path (`deleteContactErasing`, about line 888):
+  `deletedEventRecorded` is the result of that write.
+- `service.ts`, recovery path (about line 1013): the same, and it no longer
+  calls `events.emit()`. In-process handlers are therefore notified once,
+  by the delete itself.
+- Unchanged against `e6d700f`: the scan, redaction, dispatch guards and the
+  H-1 ordering. The `CrmEraseContactResult` JSDoc (`service.ts:946`) and
+  `docs/architecture/contacts.md:252-260` state the handler semantics and
+  the meaning of `deletedEventRecorded`. `eventsErased` is now described as
+  "matched", as R6.1 (3) recommended.
+
+**Inverted reproduction (DX, in my file
+`tests/audit/imp02-erasure-probes.test.ts:226-274`).**
+
+- The three calls return `deletedEventRecorded: false` (the first with
+  `contactDeleted: true`, the two repeats with `false`).
+- The outbox holds only `contact.created`.
+- The in-process handler ran exactly once, for the delete.
+
+**The inversion is accepted.**
+
+- It keeps the original scenario: one receiver subscribed only to
+  `contact.created`, three calls.
+- It asserts the corrected behaviour on all three observables: the flag,
+  the outbox and the handler count.
+- The positive case (`deletedEventRecorded: true` when the row is stored)
+  is covered by `tests/integration/contact-erasure.test.ts:864`, `:1027`
+  and `:1165`.
+
+**Trade-off noted, no finding.** Recovery for a contact deleted before
+0.1.5 no longer notifies in-process handlers. They were notified by the
+v0.1.4 delete, and the change is documented. This was option 2 of the
+corrective action.
+
+### R7.2 IMP-07 (`failedOlderThanSeconds`, R-07)
+
+**Code review (`maintenance.ts:235-358`, `validation.ts:105-111`).**
+
+- **Validation.** The input is a Zod integer from 0 to
+  `maxPruneAgeSeconds`, the same bounds as `olderThanSeconds`. It adds no
+  error code and no personal data; the result holds counts only.
+- **Deliveries.** There are two queries that share `limit`: `succeeded`
+  rows at `cutoff`, then `failed`/`canceled` rows at `failedCutoff`. Each
+  `deleteCounted` repeats its own status and age `where`, so a row that
+  changes status in between is not deleted.
+- **Outbox.** One keyset scan up to the later of the two cutoffs. `isDue`
+  holds each row to its own status's age, and `unreferencedEvents` is
+  unchanged (F-4). Deletes are split by status, each with its own `where`.
+  `pending` rows are never candidates.
+- **Termination.** The cursor advances, and the loop stops on an empty page
+  or at `limit`. The DX paging test and my probes confirm it.
+- **Scan cost.** With a short dead-letter age, the scan also reads
+  `processed` rows that are not yet due. This costs time but does not
+  affect correctness. With `cursor`, it is bounded by `limit`.
+
+**Evidence run.**
+
+- `tests/integration/webhooks.test.ts -t "failedOlderThanSeconds|prune"`:
+  30 passed (sqlite and memory).
+- The IMP-07 commit removes no test line (`git diff` on `tests/`: 0 lines
+  removed), so the existing prune tests are unchanged.
+- All 8 cases in the `impl/IMP-07.md` table were read and match the claims.
+  This includes the shorter-age case (`webhooks.test.ts:1265-1273`).
+
+**My probes (`tests/audit/imp07-prune-probes.test.ts`, `de949fa`).**
+
+| Probe                                                                                                  | Result                                                                                                                                              |
+| ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1: `includeFailed` with `limit: 1`. An older `failed` delivery and a newer `succeeded` one, at day 40. | IMP-07 deletes the `succeeded` row first. Repeated calls empty both tables.                                                                         |
+| 2: `failedOlderThanSeconds` 1 d against `olderThanSeconds` 30 d.                                       | At day 2 the dead letter goes and its `processed` event, with the payload, stays. At day 31 the event goes. This confirms the documented semantics. |
+
+**Mutation check.** Probe 1 against the pre-IMP-07 `maintenance.ts`
+(`534bb91~1`) fails with `expected ['succeeded'] to deeply equal
+['failed']` on both kinds. This proves the ordering change below. The file
+was restored afterwards, and `git status` was clean.
+
+**AUD-015-A05 (LOW, new): default-path ordering changed under `limit`.**
+
+- **Requirement:** D-19 and the R4.2 P03 criterion ("without the option,
+  behaviour is byte-identical to v0.1.4"). `impl/IMP-07.md` makes the same
+  claim: "the default behaviour is unchanged".
+- **Affected code:** `maintenance.ts`, `deliveryGroups`. With
+  `includeFailed: true` and no `failedOlderThanSeconds`, finished rows are
+  now queried before dead letters. v0.1.4 used one query ordered by
+  `updatedAt`.
+- **Evidence:** probe 1 and the mutation check above.
+- **Impact:**
+  - Within one limited call, older dead letters are deleted after newer
+    finished rows.
+  - Totals converge, and `hasMore` stays correct.
+  - An operator who calls once per run with a small `limit` and ignores
+    `hasMore` can keep dead letters (and the payloads of their events)
+    past the configured age, while finished rows keep arriving faster than
+    `limit`.
+  - The existing tests do not exercise this ordering, so they cannot catch
+    it.
+- **Corrective action, either:**
+  - keep the single `updatedAt`-ordered query when `failedOlderThanSeconds`
+    is unset; or
+  - document the order and the need to loop on `hasMore` (IMP-08), and
+    correct the "unchanged" claim in `impl/IMP-07.md`.
+- **Re-audit:** probe 1 is inverted (first option), or the documentation
+  and the corrected evidence are submitted (second option).
+
+**Shorter dead-letter age: observation, no finding.** The payload of an
+event behind a dead letter stays until `olderThanSeconds`. This is tested,
+and stated in `docs/api/webhooks.md`. With the recommended 90 d / 30 d
+(D-19) it does not arise. IMP-08 should repeat it next to the recommended
+periods.
+
+### R7.3 Tests and database matrix (`653eed2`)
+
+My own runs, in a pinned worktree:
+
+| Run                         | Files           | Passed | Skipped |
+| --------------------------- | --------------- | ------ | ------- |
+| Default (sqlite and memory) | —               | 2340   | 13      |
+| PostgreSQL 16               | 82 (+1 skipped) | 2340   | 13      |
+| MySQL 8.4                   | 82 (+1 skipped) | 2340   | 13      |
+| MongoDB 7 (replica set)     | 82 (+1 skipped) | 2340   | 13      |
+
+The MongoDB transaction counter was non-zero (13,184 inserts, 4,689
+transactions), so the transactional mode really ran.
+
+**Skips, listed by name** (PostgreSQL run with `--reporter=verbose`; the
+default run matches):
+
+- 8 × `tests/perf/erasure-latency.test.ts`, 4 per kind, gated by
+  `CRM_PERF=1` (RR-20, P1).
+- 5 pre-existing v0.1.4 skips:
+  - `custom-attributes`: one test, memory race;
+  - `lifecycle-cas`: two tests, `it.runIf(kind === "memory")`, so they
+    skip on every non-memory kind. This corrects my earlier "sqlite"
+    wording;
+  - `version-counter`: two tests, memory.
+
+**No other skip.** `pnpm -s lint` reports 0 findings, and all audit probes
+pass (44 tests).
+
+### R7.4 Verdicts
+
+| Finding                    | Verdict                                                                                                                                                                                                                                                                                                                                                              |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **AUD-015-A03** (LOW)      | **CLOSED.** The re-audit criteria are met: the reproduction is inverted (inversion accepted), the flag is `false` when nothing was stored, and the handler semantics are documented. It passes on every adapter.                                                                                                                                                     |
+| **AUD-015-A04** (LOW)      | **Open**, waiting for the Legal decision (IMP-02-F2).                                                                                                                                                                                                                                                                                                                |
+| **AUD-015-A05** (LOW, new) | **Open.** See R7.2.                                                                                                                                                                                                                                                                                                                                                  |
+| **AUD-015-P03** (MEDIUM)   | **Code criteria met.** Failed rows older than the age are removed, with their outbox rows once nothing references them; pending, retrying and newer failed rows are untouched. This holds on every adapter, with the A05 caveat about "byte-identical". **P03 stays OPEN** until the IMP-08 guide states the periods (D-19) and cites the test, and A05 is resolved. |
+
+**Package verdicts.**
+
+- **IMP-02-F1: APPROVED** at `653eed2`. The IMP-02+03 approval (R6) is
+  maintained.
+- **IMP-07: APPROVED WITH FINDING** A05 (LOW). The fix can be a one-line
+  restore of the default path, or documentation.
+
+**v0.1.5 stays NOT APPROVABLE.** The P01 veto is still waiting on D01
+(IMP-08) and IMP-13. Still to audit: IMP-10, then IMP-04-A, IMP-05,
+IMP-06, IMP-08, IMP-12 and IMP-13.
+
+## R8. Audit of IMP-10 (published data inventory, R-04; `31409a9` + `a19c182`)
+
+Audited commit: `a19c182`. Against `653eed2` (R7), it changes only
+`docs/legal/data-inventory.md` and `impl/IMP-10.md`. The inventory test
+(`31409a9`) is already in `653eed2`, so it ran in my R7 matrix on all three
+databases. Legal's re-check of the §21 changes is Legal's, and is not
+replaced by this audit.
+
+### R8.1 The test (`tests/unit/data-inventory.test.ts`)
+
+- **Derived, not hand-listed.** It builds `crm()` with every module, all
+  lifecycle models and webhooks, and reads `plugin.schema`. It asserts 18
+  models, so a new model forces an update.
+- **Comparison.** Missing fields, stale fields, stale sections and
+  duplicates are each checked. The four fixture tests show the parser is
+  not blind to prose or to another model's table.
+- **Schema overrides.** `CrmSchemaOverrides` only renames models and fields
+  (`modelName`, `fields`); it adds none. Default names are therefore the
+  right basis. The inventory does not say that renamed deployments use
+  other names. This is a nit, not a finding.
+- **Mutation 1.** I added `nickname` to `src/modules/contacts/schema.ts`.
+  The test fails with `missing`. I restored the file.
+- **Mutation 2.** I blanked the category and both delete-effect cells of the
+  `crmContact.jobTitle` row. **All 7 tests still pass.** → AUD-015-A06.
+
+### R8.2 Facts checked against code
+
+- **Reference columns.** A throwaway script compared each of the 36
+  `references` in the schema (target model and `onDelete`) with the
+  "On contact delete" and "On user delete" columns. All are consistent:
+  - every user reference is `set null`, and the doc says "set to `null`";
+  - `cascade` contact references match "deleted";
+  - `crmActivityRecord.contactId` is `set null`, and the doc says
+    "unlinked".
+- **User-delete hook** (`plugin.ts:215-224`). It calls
+  `clearDeletedUserReferences` → `applyCrmDeleteActions` with
+  `scopeId: null`. That is "every scope", derived from the schema, and it
+  does not read JSON. Confirmed.
+- **Event payload table.** It matches `CRM_EVENT_ERASURE_SCOPE`
+  (`core/erasure.ts`): 9 types are erased with the contact and 25 are out,
+  34 in all. Every family is listed.
+- **Other spot checks, confirmed:**
+  - `properties` is limited to 16 KiB (`activities/validation.ts:120`);
+  - signing secrets are encrypted with AES-256-GCM (`webhooks/schema.ts:8`);
+  - `crmListContacts` is `GET` with an `email` query
+    (`contacts/endpoints.ts:97`);
+  - the retention text matches `maintenance.ts` after IMP-07;
+  - the activity-record caveat (P02), the deal-timeline `contactId` (P05)
+    and user ids inside JSON (P06) are stated as residues;
+  - the A04 behaviour ("learns of the deletion only if its webhook
+    subscribes to `contact.deleted`") is stated twice. This is the Legal
+    I-M1 text. Whether it resolves A04 is Legal's decision (IMP-02-F2).
+- **Claims.** A case-insensitive scan finds no compliance, GDPR,
+  certification or guarantee wording. The "not legal advice" sentence is
+  present. `docs/legal/**` is outside T-CLAIMS by design, which is why I
+  checked it by hand.
+
+**AUD-015-A06 (LOW): the inventory test does not require a classification.**
+
+- **Requirement:** R-04 / backlog IMP-10: a field added "without inventory
+  entry" must fail. An entry without a category or delete effect is not an
+  entry.
+- **Affected code:** `tests/unit/data-inventory.test.ts`, `tableFields`. It
+  reads only the first column.
+- **Evidence:** mutation 2 above.
+- **Impact:** a future field can be "inventoried" with an empty or made-up
+  category, and CI stays green. The published inventory would then
+  misinform deployers.
+- **Corrective action:**
+  - For every per-model row, assert that the category cell starts with
+    legend codes (`DI`, `CD`, `FT`, `PR`, `—`, comma-separated, optional
+    parenthetical or prefix text such as "a copy of the event:");
+  - assert that both effect cells are non-empty;
+  - assert that every Common-fields row has a category;
+  - add a fixture for each case.
+- **Re-audit:** mutation 2 fails.
+
+**AUD-015-A07 (LOW, editorial): two statements in "Data outside the database"
+are broader than the code.**
+
+- **Requirement:** R-04 (an accurate inventory). These are facts, not legal
+  applicability.
+- **Evidence and affected text:**
+  1. "Webhook receivers get the payloads above over HTTPS." With
+     `webhooks.allowHttp: true` (`webhooks/network.ts:219`), `http:` URLs are
+     accepted. A custom `webhooks.transport` sends however it is written.
+  2. "The plugin writes … error classes or codes to the Better Auth logger."
+     `core/event-writer.ts:147` (releasing held events) and
+     `core/mongodb.ts:46` (index preparation) pass the raw error object.
+     These operations carry ids and index names, not record values, so the
+     "not record values" part holds. "Classes or codes" is too narrow.
+- **Impact:** deployers may understate transport exposure when HTTP is
+  enabled.
+- **Corrective action:** add "(HTTP if you set `webhooks.allowHttp`; your
+  own `transport` decides for itself)". Change the log sentence to "ids,
+  event names, error classes or codes, and the errors of the plugin's own
+  database operations".
+- **Re-audit:** the text is changed. Legal should see it, because the
+  receiver paragraph is Legal I-M2 text.
+
+### R8.3 Tests
+
+| Run                                                                         | Result                                                                                                                           |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `tests/unit/data-inventory.test.ts` and `claims-guard.test.ts` at `a19c182` | 2 files, 79 passed                                                                                                               |
+| Full matrix                                                                 | Not re-run: the diff from `653eed2` is documentation only, and R7.3 covers `653eed2` on all three databases, including this test |
+
+### R8.4 Verdict
+
+- **IMP-10: APPROVED WITH FINDINGS.** A06 and A07 are both LOW and open.
+- R-04 (TGAP-13, RR-14) is met in substance:
+  - all 18 models and every field are listed;
+  - the delete effects are verified against the schema and the hooks;
+  - the 0.1.5 erasure behaviour is described correctly.
+- Approval of the reader-facing text stays with Legal's §21 re-check.
+- IMP-06 may consume the inventory as planned (R4 §2.2 item 3). The A06 fix
+  makes it a safer source.
+
+**v0.1.5 stays NOT APPROVABLE** (the P01 veto: D01/IMP-08 and IMP-13).
+
+## R9. Notes: IMP-14 run 5 and Legal §22 on RR-20 (as relayed by the Orchestrator)
+
+**IMP-14 run 5 at `a19c182`** (Orchestrator):
+
+- PostgreSQL 16.16, MySQL 8.4.13 and MongoDB 7.0.48: 2340 passed, 13
+  skipped and 0 failed on each, with the same skip names as run 4.
+- This corroborates my own R7.3 matrix. It is a second, independent run;
+  it does not replace mine.
+
+**RR-20, option D (Legal §22, D-36).** I take note of Legal's position. The
+legal acceptability of the timing is Legal's decision, not mine. If the
+maintainer chooses D, the audit criteria for closing RR-20 as a documented
+residual risk are:
+
+1. **L-M1, L-M2 and L-M3 in IMP-08.**
+   - **L-M1:** state the measured growth figures and their source
+     (`tests/perf/erasure-latency.test.ts`, `erasure-phases.test.ts`, with
+     the command and the `CRM_PERF=1` gate), the super-linear behaviour on
+     MySQL and MongoDB, and the 10,000-rows-per-scope tested limit. The
+     figures must be reproducible by me.
+   - **L-M2:** say that a timeout is not success, and how to repeat the
+     call until it succeeds or move it to a background job. This must agree
+     with the `500 CONTACT_ERASURE_FAILED` behaviour verified in R5 and R6.
+   - **L-M3:** say that scheduled pruning must **loop on `hasMore`**.
+2. **L-M3 depends on AUD-015-A05.** A05 is the ordering under `limit`
+   (IMP-07-F1). Pruning must still bound the outbox when a caller loops on
+   `hasMore`. With F1, the v0.1.4 ordering is restored. I will verify both
+   together.
+3. **Release record.** RR-20 appears in the release risk register with its
+   owner (the maintainer) and the scale limit.
+
+If the maintainer chooses option A, the criteria sent to the Orchestrator
+on 2026-12-06 apply instead: declaration, baseline, migration, query plans,
+performance, matrix and claims.
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
