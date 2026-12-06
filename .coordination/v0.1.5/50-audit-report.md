@@ -1,13 +1,14 @@
-# v0.1.5 — Independent Audit Report, Round 1 (Mission 001, WP-05)
+# v0.1.5 — Independent Audit Report, Rounds 1–2 (Mission 001, WP-05 / WP-05b)
 
 - **Auditor:** Independent Security, Privacy & Quality Auditor
 - **Date:** 2026-12-06
 - **Audited revision:** `feature/v0.1.5-privacy-compliance` at `674718a`.
   It differs from `v0.1.4` (`2533f41`) only in documentation and audit
   tests. **No source change.**
+- **Round 2:** 2026-12-06 at `991fa83`; see the section "ROUND 2" (it supersedes round 1 and its addenda where they differ).
 - **Round 0:** `.coordination/v0.1.5-independent-audit.md`. Its finding IDs
   are kept.
-- **Not yet available:** `22-technical-gap-matrix.md`,
+- **Not yet available at round 1:** `22-technical-gap-matrix.md`,
   `30-privacy-architecture.md`, `31-security-assessment.md`, `40-…`,
   `41-…`, `60-…`. They will be audited in round 2.
 
@@ -335,6 +336,273 @@ Open findings after this addendum:
 - **HIGH:** P01 (veto), P08.
 - **MEDIUM:** G01, D03, P03, D01.
 - **LOW:** P02, P04, P05, P06, D02, Q01.
+
+## ROUND 2 (WP-05b, 2026-12-06)
+
+The sections from here on are the **round 2** audit at `991fa83`, which
+contains every Mission 001 deliverable. Sections 1–10 above are round 1 and
+its addenda, kept unchanged as the record. Where they differ, round 2
+supersedes them.
+
+## R2.1 Summary
+
+- **Scope audited.** `22-`, `20-` (corrected), `30-`, `31-`, `40-`, `41-`,
+  `42-`, and `01-` (status, decisions, vetoes). Outside `.coordination/`,
+  the branch still differs from `v0.1.4` in only 4 files (the legal
+  register, `docs/README.md` and the two audit tests). **There is no source
+  change**, so this round audits analysis and design, not an
+  implementation.
+- **Method.** I verified each document's factual claims myself:
+  - I sampled code citations in `22-` and `31-`: payload paths in
+    `events.ts`, `lifecycle.stageChanged`, the dynamic import in the
+    transport, `hooks.ts:614`, `outbox.ts` (124 lines), and the deal types.
+  - All 15 test files that `22-` and `31-` cite as evidence exist.
+  - I ran `pnpm audit` (`31-` lists it as not assessed), the full suite,
+    lint and typecheck (§R2.7).
+- **Result.** The documents are accurate and now traceable. **G01 is
+  closed.** Two new design findings concern the planned erasure
+  (A01 MEDIUM, A02 LOW), plus one documentation-accuracy finding (D05
+  LOW). Nothing is implemented, so P01 and P08 stay open and the
+  conditional veto stays active.
+- **Mission 001 assessment: acceptable on conditions** (§R2.6). The
+  consolidated assessment `60-mission-001-assessment.md`, which the exit
+  criterion names, does not exist yet; I must review it before Mission 001
+  closes.
+- **v0.1.5 release: not approvable.** There is no implementation.
+
+## R2.2 Verdict per deliverable (1–12)
+
+| #   | Deliverable                     | Verdict                        | Basis                                                                                                                                                                                                                                                                                                                                                         |
+| --- | ------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Project Baseline                | **Accepted**                   | Unchanged since round 1. D05 item 1: a stale sentence in `01-` says the branch differs only under `.coordination/`.                                                                                                                                                                                                                                           |
+| 2   | Data Inventory                  | **Accepted**                   | Covers all 18 models. The wrong `outbox.ts` line citations are corrected (`:33-34`, `:86-111`, verified). Round-1 comment still open (LOW, D05): `crmCompanyTag` and `crmDealTag` are only implicit.                                                                                                                                                          |
+| 3   | Data Flow Map                   | **Accepted**                   | The post-erasure delivery flow is now covered (TGAP-03; `30-` §3.3).                                                                                                                                                                                                                                                                                          |
+| 4   | Legal Applicability Matrix      | **Not assessed on the merits** | Mandate §7: no binding applicability decision by the auditor. Source discipline verified (D04 closed). Status row in `01-` is stale (D05).                                                                                                                                                                                                                    |
+| 5   | Legal Requirements Matrix       | **Accepted**                   | R-01…R-17 are testable and mapped to LEG IDs. §9.1 and §9.2 resolve D02 (spec) and the legal part of D03. Event classification is incomplete (A02, pending WP-06).                                                                                                                                                                                            |
+| 6   | Technical Gap Matrix (`22-`)    | **Accepted**                   | One register (TGAP-01…33, W1…W10), a supersession map from `02-` and `21-`, R → TGAP → W → test (§3.1), and scope conflicts listed for a maintainer decision (§3). Facts sampled and correct. **Closes G01.**                                                                                                                                                 |
+| 7   | Privacy Architecture (`30-`)    | **Accepted with findings**     | Meets round-1 §5 criteria 1–4: bounded in-transaction work (§3.4), lease and best-effort behaviour (§3.3, §3.5), structural matching (§3.2), server-only, scope taken from the loaded row, export excludes other subjects (AQ-06 to Legal), no new egress. Findings A01 (missed-row window) and A02 (unclassified events). AQ-01…AQ-06 depend on Legal WP-06. |
+| 8   | Security Assessment (`31-`)     | **Accepted with comments**     | Authorization of every new surface, tenant isolation including the join tables without `scopeId`, and migration safety (no schema change) are covered with evidence. The dependency audit it skipped was run by the auditor: clean. S-R4 understates the leak (D05). A01 is not in its risk list.                                                             |
+| 9   | Risk Register (`40-`)           | **Accepted**                   | Every open AUD finding traces to an RR row; P0 ordering matches severity. Add A01 and A02 (§R2.6).                                                                                                                                                                                                                                                            |
+| 10  | Roadmap (`41-`)                 | **Accepted**                   | Release gates require P01 and P08 closure through the inverted round-0 and round-1 tests, CI on all adapters, T-CLAIMS and T-EGRESS. No docs-only lift (D-11). Maintainer decisions M-01…M-04 are explicit; nothing speculative is scheduled without approval (D-04).                                                                                         |
+| 11  | Independent Audit Report        | This document                  | Status in `01-` still reads "pending" (D05).                                                                                                                                                                                                                                                                                                                  |
+| 12  | Decision Log / veto registry    | **Accepted with comments**     | D-11 and D-12 are accurate; the P01/P08 registry row was verified in round 1. Stale status rows (D05).                                                                                                                                                                                                                                                        |
+| —   | Consolidated assessment (`60-`) | **Not submitted**              | Required by the Mission 001 exit criterion (§R2.6, condition 1).                                                                                                                                                                                                                                                                                              |
+
+## R2.3 Veto status (round 2)
+
+| Veto                | Status                  | Note                                                                                                                                                                                                                                                                   |
+| ------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AUD-015-P01 (+ P08) | **ACTIVE, conditional** | Unchanged. There is no implementation. The planning is sound: the roadmap's W1 and release gates 1–2 match the acceptance criteria. Closure needs the code, the inverted P01, P01-extended and P08 tests on every adapter kind in both outbox modes, and A01 resolved. |
+| VETO-LEG-001        | Active (Legal)          | Lift condition (d), the best-effort wording, depends on WP-06.                                                                                                                                                                                                         |
+| VETO-LEG-002        | Armed, not triggered    | Verified: no source change and no new egress planned (`30-` §8). T-EGRESS must match the **specifier strings** (TGAP-16: the transport uses a dynamic `import(specifier)`, so a static-import check would pass vacuously). `22-` already specifies this.               |
+| New audit veto      | **None**                | A01 is a design-stage finding. It becomes release-blocking only if W1 is implemented without resolving it.                                                                                                                                                             |
+
+## R2.4 Findings: round-2 status and new findings
+
+### Status changes
+
+| ID          | Sev.   | Round-2 status                                                     | Evidence                                                                                                                                                                                                                                  |
+| ----------- | ------ | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AUD-015-G01 | —      | **Closed (verified)**                                              | `22-` §1–§4: single register, supersession map, R → TGAP → W → test, scope conflicts routed to M-01.                                                                                                                                      |
+| AUD-015-D03 | MEDIUM | (b) **resolved**; (a) design **resolved subject to A01** and AQ-02 | `22-` §3.1 and `30-` §3.6 require inverting round-0 P01, round-1 P01-extended and P08 in both modes on every adapter. `30-` §3.3–§3.5 define states, leases and best-effort semantics. The legal R-01 row still names only round-0 (D05). |
+| AUD-015-P01 | HIGH   | Open (veto); planning resolved                                     | W1, gates 1–2.                                                                                                                                                                                                                            |
+| AUD-015-P08 | HIGH   | Open; planning resolved                                            | W1 (redaction, cancellation, retry guard `409 WEBHOOK_EVENT_ERASED`).                                                                                                                                                                     |
+| AUD-015-D01 | MEDIUM | Open; planned W2 (R-02)                                            | —                                                                                                                                                                                                                                         |
+| AUD-015-P03 | MEDIUM | Open; planned W2 docs + W8 (needs M-01, M-03)                      | `30-` §6 rejects a silent default flip (Q-L-06); additive `failedOlderThanSeconds`.                                                                                                                                                       |
+| AUD-015-D02 | LOW    | Open until T-CLAIMS runs in CI (W3)                                | —                                                                                                                                                                                                                                         |
+| AUD-015-P02 | LOW    | Open; W5 if approved (AQ-04 Legal)                                 | —                                                                                                                                                                                                                                         |
+| AUD-015-P04 | LOW    | Open; W6 if approved (AQ-06 Legal)                                 | —                                                                                                                                                                                                                                         |
+| AUD-015-P05 | LOW    | Open; documented as residue (W2)                                   | —                                                                                                                                                                                                                                         |
+| AUD-015-P06 | LOW    | Open; W10 (R-12)                                                   | —                                                                                                                                                                                                                                         |
+| AUD-015-Q01 | LOW    | Open; release gate 4 (CI on all adapters)                          | —                                                                                                                                                                                                                                         |
+
+### AUD-015-A01 — The missed-row guard runs only at fan-out, leaving a send-after-erasure window (MEDIUM, design)
+
+- **Requirement:** R-01, legal §9.2 ("no send of erased data may start
+  after the erasure has completed"), `30-` §3.4 ("a missed row is never
+  sent").
+- **Affected design:** `30-` §3.4, "Missed rows" and the fan-out guard;
+  `30-` §3.3, dispatcher changes 1–2.
+- **Sequence (design analysis; no code exists to run):**
+  1. The erasure transaction runs its in-transaction re-scan (§3.4 step
+     2a).
+  2. A concurrent write W records an in-scope event R about the same
+     contact (for example `contact.updated` or `note.created`) and commits
+     **after** that re-scan statement and **before** the erasure commits.
+     The re-scan cannot see R: under snapshot isolation (MongoDB, MySQL
+     `REPEATABLE READ`), or because the statement ran earlier (PostgreSQL
+     `READ COMMITTED`).
+  3. A dispatcher fans R out **before** the erasure commits. The fan-out
+     guard finds the contact still present, so deliveries are created.
+  4. The erasure commits. R was never matched, so its payload is not the
+     marker and its deliveries are not canceled.
+  5. A later attempt passes the marker check (no marker) and the pre-send
+     lease check (own lease), then **sends the erased data after the
+     erasure completed.** A retrying delivery keeps doing so until it
+     succeeds.
+- **Precondition likelihood:** low. It needs a concurrent write on the same
+  contact and a dispatcher run inside the erasure's commit window. It is
+  most plausible on adapters without foreign keys (MongoDB, memory, SQLite
+  without FK enforcement), where a `note.created` insert does not conflict
+  with the contact delete. This is **not** the AQ-02 / S-R10 window, which
+  concerns an attempt already past its pre-send check.
+- **Required corrective action (in `30-` before W1 starts), either:**
+  - (a) Extend the subject guard to **attempt time**: immediately before
+    sending a delivery of an in-scope event, check that the event's contact
+    exists (one indexed `findOne`), and apply the §3.3 redaction if it does
+    not. Or:
+  - (b) Show that the window cannot occur on any supported adapter, for
+    example by writing the contact row (delete or version bump) **before**
+    the in-transaction re-scan so that concurrent writers serialize, **and**
+    covering the adapters without foreign keys.
+
+  Recommendation: (a), as defence in depth, with (b) where it is cheap.
+- **Acceptance:** a concurrency test, with fake adapter hooks as in
+  `contact-link-outbox.test.ts`, that commits an in-scope event between the
+  re-scan and the erasure commit and fans it out in that window. After the
+  erasure commits, no send contains the data, and the event is redacted.
+  Run on every adapter kind. Add the risk to `31-` §6 and `40-`.
+
+### AUD-015-A02 — Some event types are classified neither in nor out of R-01 scope (LOW; depends on Legal WP-06)
+
+- **Evidence:** `30-` §3.2 and legal §9.2 classify `contact.*`, `note.*`,
+  `activity.*`, `deal.contactLinked/Unlinked`, `tag.assigned/unassigned`
+  and `lifecycle.stageChanged`. They do not classify:
+  - `segment.created/updated`, whose payload includes `filter`
+    (`events.ts:126-130`). A filter can hold the erased contact's literal
+    email (TGAP-21, inventory §2.9);
+  - `attribute.*`;
+  - `tag.created/updated`.
+- **Assessment:** `30-` proposes a classification test over
+  `CRM_EVENT_SOURCES`, so nothing can escape silently, but the decision is
+  missing. Segments are the only real question: their stored row is a
+  documented residue (R-02), and Legal should say whether the outbox copy
+  is treated the same way. A structural match on a contact cannot find an
+  email inside a filter, so "in scope" would need a different mechanism.
+- **Acceptance:** Legal classifies `segment.*`; `30-` §3.2 lists every
+  event type; the classification test passes.
+
+### AUD-015-D05 — Stale or understated statements in the deliverables (LOW)
+
+1. `01-status.md`:
+   - The sentence "branch differs from the tag only under `.coordination/`"
+     is wrong: `docs/legal/`, `docs/README.md` and `tests/audit/` differ.
+   - Deliverables 4 and 5 show "revision (WP-01b)" although Legal is at
+     WP-01d.
+   - Deliverable 11 shows "pending".
+2. `31-` §3 and §6 (S-R4) describe the leak as "re-sent by retry" only.
+   They omit the automatic re-send (P01-extended) and P08, which `40-` RR-01
+   and RR-02 state correctly.
+3. Legal register R-01 row (§9): the test column names only the round-0
+   test. `22-` and `30-` carry the full list, but the canonical row should
+   reference it.
+4. `20-` §2.7: `crmCompanyTag` and `crmDealTag` are still only implicit
+   (round-1 comment).
+
+**Acceptance:** each corrected.
+
+### Auditor's correction to round 1
+
+Round 1, §4.2, reported "sampled 12 claims, all correct" for the inventory.
+The **substance** of those claims was correct. But the inventory's
+`outbox.ts` line citations (`:195-197`, `:255-285`, `:262-266`) pointed past
+the end of a 124-line file, and my sample did not check those references.
+The DX Engineer found and fixed this (`22-` §5); I verified the fix in this
+round. From this round on, I check line references as well as substance.
+
+## R2.5 Security review (round 2)
+
+- **Authorization and tenant isolation.**
+  - No source change. The v0.1.4 controls in `22-` TGAP-40…49 are backed
+    by tests that exist and pass (§R2.7).
+  - The design keeps every new bulk operation server-only.
+  - It takes the scope from the loaded contact row, never from input.
+  - It reads join tables only after the parent passed its scope check.
+  - These are required tests in `30-` §3.6 and §5, and `31-` §1.2.
+- **New attack surface introduced by the design.**
+  - The HTTP `crmDeleteContact` gains an outbox discovery scan, so its cost
+    grows with the scope's retained outbox (S-R8 / RR-20). It is bounded by
+    rate limiting and pruning, and must be measured in W1 (TGAP-28).
+  - `409 WEBHOOK_EVENT_ERASED` is scope-checked like the retry it guards
+    and carries a fixed message. It reveals only that this scope's own
+    delivery was erased.
+- **Dependencies.** `pnpm audit` and `pnpm audit --prod` at `991fa83`: **no
+  known vulnerabilities**. That covers the advisory database only, not a
+  supply-chain review.
+- **Not assessed (unchanged):** penetration test, threat model (RR-26 /
+  BL-14), cryptographic review of the secret derivation, and the Better
+  Auth core.
+
+## R2.6 Can the Mission 001 assessment be accepted?
+
+**Yes, conditionally.** The deliverables are accurate, traceable and
+evidence-based enough to serve as the Mission 001 assessment and as the
+basis for the maintainer's scope decision (M-01…M-04). Acceptance becomes
+final when:
+
+1. **`60-mission-001-assessment.md` exists and I have reviewed it.** This
+   is the stated exit criterion. It must report:
+   - the open findings with their severities as in §R2.4;
+   - the active conditional veto;
+   - the Legal-dependent items (AQ-01…AQ-06, A02, VETO-LEG-001 (d));
+   - that no implementation has been audited.
+2. **A01** is added to `30-` §3.4 as a design change, or to `41-` W1 and
+   `40-` as an open design item that must be closed before W1 is accepted.
+3. **D05** is corrected.
+4. **Legal WP-06** outcomes are recorded. Until then, the items that depend
+   on them stay open and are not counted as resolved.
+
+This acceptance concerns the **assessment** only. It approves no
+implementation and says nothing about v0.1.5 release readiness, which
+stays **not approvable**.
+
+## R2.7 Test evidence (round 2, at `991fa83` merged into the audit branch)
+
+| Check                             | Result                                                                                                                                                  |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm lint`                       | pass                                                                                                                                                    |
+| `pnpm typecheck`                  | pass                                                                                                                                                    |
+| `pnpm test` (SQLite + memory)     | 74 files, **2000 passed, 5 skipped, 0 failed**, type tests clean. That is the 1992 baseline tests plus 8 audit tests, consistent with no source change. |
+| `tests/audit`                     | 8 passed: the defects P01, P01-extended, P02, P05, P06 and P08 still reproduce, plus 1 positive verification                                            |
+| `pnpm audit`, `pnpm audit --prod` | no known vulnerabilities                                                                                                                                |
+| PostgreSQL, MySQL, MongoDB        | not run by the auditor (Q01)                                                                                                                            |
+
+## R2.8 Findings that depend on Legal WP-06
+
+- A02 (classification of `segment.*`).
+- D03(a) residual (AQ-02, the check-to-send window).
+- P02 (AQ-04).
+- P04 (AQ-06).
+- The outbox redaction design choice (AQ-01).
+- `lifecycle.stageChanged` out of scope (AQ-03).
+- VETO-LEG-001 lift condition (d).
+
+I will re-check these once WP-06 is merged.
+
+## R2.9 Addendum: Legal WP-06 (`ae30aa9`) and D-13 (`105058f`)
+
+WP-06 was merged while round 2 was being written. I re-checked the
+WP-06-dependent items (§R2.8) against `docs/legal/privacy-requirements-v0.1.5.md`
+§9.2, §15 and §16, `41-` §1.1 and `01-` D-13.
+
+| Item                | WP-06 outcome                                                                                                                                                                                                      | Audit status                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AQ-01 redact        | Accepted. Should: the marker keeps `subject {type, id}` (M-2).                                                                                                                                                     | Recorded. M-2 does not conflict with R-01 ("marker holds no personal data"): Legal treats the opaque id as acceptable (§14.2 point 2).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| AQ-02 window        | Accepted with conditions (no awaited I/O after the check; outcome discarded; documented; tested).                                                                                                                  | Recorded. Covers only the window **after** a successful pre-send check, so it does not cover A01.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| AQ-03, AQ-04, AQ-06 | Accepted.                                                                                                                                                                                                          | Recorded. P02 → W5 (not needed for the lift). P04 → W6 with M-1 (recipients) and M-6.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| AUD-015-D03         | Final R-01 wording §16.2.                                                                                                                                                                                          | **Closed (verified).** Legal part §16.2; acceptance spec `22-` §3.1 and `30-` §3.6, plus M-3. The remaining design gap is tracked only as **A01**.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| VETO-LEG-001 (d)    | Done for the design; to be re-checked against the code.                                                                                                                                                            | Recorded.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| **AUD-015-A01**     | §16.2 point 4 relies on the fan-out guard ("a row missed by step 1 … is never sent"). §16.2 states that "the design in `30` §3.3–§3.5 meets this wording". M-3(a) tests an event written **after** the final pass. | **Open; finding sharpened.** The A01 sequence (a missed row fanned out **before** the erasure commits, then attempted after) breaks §16.2 **point 5**, "no delivery attempt of an in-scope event starts after the call has returned". So, on that point, the design does **not** meet the final R-01 wording. M-3(a) would not detect it: the row must be fanned out inside the commit window. The required action and acceptance in §R2.4 stand. In addition, M-3(a) must include the variant "fanned out before the erasure commits, attempted after". **Legal should correct the "meets this wording" statement, or condition it on A01.** If W1 is implemented without resolving A01, I will treat it as a release-blocking veto finding under P01. |
+| **AUD-015-A02**     | WP-06 does not classify `segment.*`, `attribute.*` or `tag.created/updated`.                                                                                                                                       | **Open (LOW).** Still needs a Legal classification of `segment.*`; the R-02 list (M-4) includes stored segment filters but not their outbox copies.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| §R2.6 condition 4   | WP-06 recorded in D-13 and `41-` §1.1.                                                                                                                                                                             | **Met.** Conditions 1–3 remain.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| M-7 (Legal)         | `22-` lacks rows for LEG-010 and LEG-016.                                                                                                                                                                          | Agreed. I verified that `22-` §3.1 maps R-items only and has no LEG-010 or LEG-016 row. Traceability stays closed (G01) because both are documentation-only, but the DX Engineer should add the rows.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+
+**Updated open findings.**
+
+- **HIGH:** P01 (veto), P08.
+- **MEDIUM:** A01, D01, P03.
+- **LOW:** A02, D02, D05, P02, P04, P05, P06, Q01.
+- **Closed:** G01, D03, D04, Q02.
 
 ## Sources (external, for the citation spot-check)
 
