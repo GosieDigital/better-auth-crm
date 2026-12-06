@@ -100,8 +100,11 @@ indexes:
 - `crmTag (scopeId, slug)`
 - `crmDealContact (dealId, contactId)`
 
-Also, `crmActivity` timeline indexes and `crmDeal (pipeline, stage)` are not
-created, so those queries are slower on large tables. Single-column `unique`
+Also, `crmActivity` timeline indexes, `crmDeal (pipeline, stage)` and
+`crmOutbox (scopeId, createdAt)` (0.1.5, used by erasure and export) are not
+created, so those queries are slower on large tables. Installing 0.1.5 does
+not create the outbox index on 1.6: create it by hand
+([upgrading](../guides/upgrading.md#better-auth-16-create-the-index-by-hand)). Single-column `unique`
 and `index` flags work on 1.6.
 
 **Mitigation:** the assignment services (to be implemented) must check for an

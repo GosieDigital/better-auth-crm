@@ -11,3 +11,6 @@
 {"adapter":"memory","mode":"transactional","retainedRows":1000,"targetRows":20,"totalMs":110,"outsideTransaction":{"outboxReads":11,"outboxReadMs":72,"writes":0,"writeMs":0},"insideTransaction":{"outboxReads":1,"outboxReadMs":0,"writes":3,"writeMs":2},"transactions":1,"transactionMs":18}
 {"adapter":"memory","mode":"best-effort","retainedRows":1000,"targetRows":20,"runs":3,"deleteMsMedian":106,"recoveryMsMedian":96,"deleteMs":[120,101,106],"recoveryMs":[96,97,70]}
 {"adapter":"memory","mode":"transactional","retainedRows":10000,"targetRows":20,"totalMs":7965,"outsideTransaction":{"outboxReads":101,"outboxReadMs":6447,"writes":0,"writeMs":0},"insideTransaction":{"outboxReads":1,"outboxReadMs":2,"writes":3,"writeMs":15},"transactions":1,"transactionMs":152}
+{"adapter":"memory","mode":"best-effort","retainedRows":10000,"targetRows":20,"runs":3,"deleteMsMedian":5158,"recoveryMsMedian":5494,"deleteMs":[7887,5158,4726],"recoveryMs":[6266,5494,4936]}
+{"adapter":"memory","mode":"transactional","retainedRows":1000,"targetRows":20,"runs":3,"deleteMsMedian":80,"recoveryMsMedian":78,"deleteMs":[80,89,72],"recoveryMs":[78,93,56]}
+{"adapter":"memory","mode":"transactional","retainedRows":10000,"targetRows":20,"runs":3,"deleteMsMedian":4849,"recoveryMsMedian":4890,"deleteMs":[5734,4849,4552],"recoveryMs":[4991,4890,4758]}

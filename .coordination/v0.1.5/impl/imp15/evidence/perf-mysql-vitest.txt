@@ -1,3 +1,9 @@
 
  RUN  v5.1.2 /home/user/better-auth-crm
 
+
+ Test Files  2 passed (2)
+      Tests  16 passed (16)
+   Start at  19:42:39
+   Duration  95.25s (tests 99%, import 1%)
+

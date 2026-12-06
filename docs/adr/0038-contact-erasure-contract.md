@@ -20,8 +20,11 @@ what one call erases, what it leaves, and how to finish the rest.
 
 Constraints:
 
-- No schema change in a patch release, and no database-specific SQL
-  ([ADR 0004](0004-database-agnostic.md)).
+- No database-specific SQL ([ADR 0004](0004-database-agnostic.md)). The
+  only schema change is one index declared through Better Auth's plugin
+  schema, `crmOutbox (scopeId, createdAt)` (maintainer decision on Q-05,
+  option A); no table or column changes
+  ([upgrading guide](../guides/upgrading.md#014--015-one-new-outbox-index)).
 - Delivery rows must stay: they are the only record of which receiver got
   which event.
 - Not every adapter has real transactions.

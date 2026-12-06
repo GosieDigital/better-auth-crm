@@ -56,8 +56,16 @@ export function webhookSchema(): CrmSchema {
         lastError: { type: "string", required: false },
         ...timestampFields(),
       },
-      // Dispatcher: due events. Pruning: old finished events, oldest first.
-      indexes: [{ fields: ["status", "availableAt"] }, { fields: ["status", "updatedAt"] }],
+      indexes: [
+        // Dispatcher: due events. Pruning: old finished events, oldest first.
+        { fields: ["status", "availableAt"] },
+        { fields: ["status", "updatedAt"] },
+        // Erasure and export (0.1.5, D-104): the scan of one scope's events
+        // in `createdAt` order (`findCrmContactEventIds`). The single-column
+        // `scopeId` index stays. Better Auth 1.6 ignores table-level indexes:
+        // there the deployer creates it by hand (docs/guides/upgrading.md).
+        { fields: ["scopeId", "createdAt"] },
+      ],
     },
     [CRM_MODELS.webhookDelivery]: {
       fields: {

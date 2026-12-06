@@ -28,7 +28,7 @@ export const auth = betterAuth({
 
 Then run Better Auth's migration, as in
 [getting started](getting-started.md). It adds `crmWebhook`, `crmWebhookDelivery` and `crmOutbox`.
-MongoDB needs no migration.
+On MongoDB the adapter creates the collections on first write; with Better Auth 1.7 their indexes are created when the application starts ([upgrading](upgrading.md#better-auth-17-on-mongodb)).
 
 The options and their defaults:
 

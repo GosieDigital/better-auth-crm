@@ -1,0 +1,5 @@
+DB: mongodb | MongoDB 7.0.48
+ Test Files  100 passed | 2 skipped (102)
+      Tests  2872 passed | 21 skipped (2893)
+Type Errors  no errors
+mongo inserts: 21160 commits: 6858

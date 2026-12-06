@@ -296,11 +296,17 @@ To keep it bounded, prune the outbox on a schedule, looping while
 pruning limits both the stored copies and the time an erasure or export
 takes.
 
-<!-- PENDING: Q-05 -->
-**Recommended, pending maintainer confirmation:** an index on
-`crmOutbox` (`scopeId`, `createdAt`) removes the re-read of the whole scope
-for each page (cause analysed in IMP-04). Whether the library adds it, or
-documents it for you to add, is not decided yet.
+**The outbox index (0.1.5).** The scan reads the scope's events through
+the index `crmOutbox_scopeId_createdAt_idx` on `crmOutbox` (`scopeId`,
+`createdAt`). The figures above were measured without it. Better Auth 1.7
+creates it with its migration (on MongoDB, when the application starts);
+on Better Auth 1.6 you create it by hand
+([upgrading guide](upgrading.md#014--015-one-new-outbox-index)). Before it
+exists, erasure and export work but are not faster. With it, each page is
+read in index order instead of being sorted again; the scan still reads
+every stored event of the scope, so its time still grows with the number
+of events the scope retains, and pruning still matters. Measured effect:
+[upgrading guide](upgrading.md#what-was-measured).
 
 ## 10. Erase a person, step by step
 
