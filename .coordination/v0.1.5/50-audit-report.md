@@ -5180,6 +5180,110 @@ longer than 191 characters fail on MySQL":
   that both new known-limitation bullets reach CHANGELOG.md unchanged.
   The release-commit checks D02, P05, P06 and Q01 remain.
 
+## R36. Best-effort erasure on an adapter without transactions: hooks and handlers can be skipped (DX observation, verified)
+
+The Orchestrator asked me, after CI run 47702392188, to verify DX's
+observation independently and to make no `src` change. My probe is
+`tests/audit/besteffort-nontx-probes.test.ts`. I ran it on Better Auth
+1.6.0 SQLite, in a local copy built like `scripts/compat.sh`, and on
+Better Auth 1.7 with SQLite, memory, PG 16, MySQL 8.4 and Mongo 7.
+
+### R36.1 Result
+
+| Adapter                              | Real transactions | Delete result                              | Hook and handler after the delete | After `crmEraseContact` recovery | PII in the outbox after recovery | Stored `contact.deleted` |
+| ------------------------------------ | ----------------- | ------------------------------------------ | --------------------------------- | -------------------------------- | -------------------------------- | ------------------------ |
+| 1.6.0 SQLite                         | no                | 500 `CONTACT_ERASURE_FAILED`, contact gone | **none**                          | **none**                         | none                             | 2                        |
+| 1.7 SQLite, memory, PG, MySQL, Mongo | yes               | 500 `CONTACT_ERASURE_FAILED`, contact gone | `hook`, `event` (once)            | unchanged (once)                 | none                             | 2                        |
+
+The probe makes the first outbox update fail once the contact row is
+gone. It patches only the endpoint adapter object, so with real
+transactions the failure lands in the final pass after commit.
+
+**DX's observation is real.** The cause, in
+`src/modules/contacts/service.ts` `deleteContactErasing`:
+
+1. On an adapter without transactions, `events.transaction` hands out the
+   adapter itself.
+2. `trx.delete` of the contact is therefore final at once.
+3. If `erasure.eraseIn(trx)` then fails (the next step inside the
+   callback), the error leaves the function. The H-1 code (afterDelete
+   hooks, then `events.emit()`) runs only on a failure in the final pass
+   after the transaction.
+4. The recovery path never notifies in-process consumers. Its own
+   documentation says so: "never by a recovery call".
+
+So neither the afterDelete hooks nor the in-process `contact.deleted`
+handlers ever run for that contact.
+
+**What still holds:**
+
+- The caller gets `500 CONTACT_ERASURE_FAILED`, never success.
+- The recovery erases every stored copy.
+- Webhook receivers get `contact.deleted`: the delete recorded it before
+  the failing step, and the recovery adds one with `reason`.
+
+### R36.2 New finding
+
+#### AUD-015-D21 (LOW, text required before release; code deferred): on an adapter without transactions, a best-effort erasure failure inside the delete step skips afterDelete hooks and in-process handlers for good, but erasure guide §7 says they "ran once, with the failed call"
+
+- **Requirement.** Release text must be accurate (T-CLAIMS). Legal §18.3
+  H-1 requires that after-delete consumers learn of a committed delete.
+- **Affected text and code.**
+  - `docs/guides/erasure.md` §7: "The in-process `contact.deleted` handler
+    and the `afterDelete` hooks ran once, with the failed call; the
+    recovery does not call them again". This is true only when the adapter
+    runs real transactions.
+  - `src/modules/contacts/service.ts` `deleteContactErasing`: `eraseIn`,
+    and also `events.record`, which fail after `trx.delete` without a real
+    transaction.
+- **Scope.** Only `webhooks.outbox: "best-effort"` on an adapter without
+  real transactions. Per `better-auth-compatibility.md`, that is every
+  Better Auth 1.6 Kysely setup without `transaction: true` (the 1.6 SQL
+  databases by default), or a custom adapter without transactions. It
+  needs a database error in that step. With transactions, or in the
+  default transactional mode, the path is unreachable.
+- **Pre-existing part.** The compatibility doc already says that without
+  transactions a failure can leave part of a write. 0.1.5 adds a new
+  failure point (`eraseIn`) and the H-1 claim that does not hold here.
+- **Reproduction.** `tests/audit/besteffort-nontx-probes.test.ts` on
+  Better Auth 1.6.0: `seen` stays `[]` after the delete and after the
+  recovery (R36.1).
+- **Impact.** A deployer who uses `afterDelete` or a `contact.deleted`
+  handler to erase or notify outside the CRM never gets the call. That
+  means data outside the CRM, or Art. 19 notification of in-process
+  recipients. The guide tells them the call already happened, so they have
+  no reason to repeat it. Low likelihood (a database error in one step, on
+  1.6 in best-effort mode), but privacy-relevant and silent after a
+  successful recovery.
+- **Corrective action.**
+  - **Text, before release:** qualify §7. For example: "With an adapter
+    that runs transactions. Without transactions (for example Better Auth
+    1.6 Kysely without `transaction: true`), a failure can come after the
+    contact row is gone and before the hooks run; then neither the
+    `afterDelete` hooks nor the in-process `contact.deleted` handlers run,
+    and the recovery does not run them. Run that after-delete work for the
+    id yourself". A grep finds no other restatement in `docs`, `.changeset` or README
+    (only §7, lines 281–285).
+  - **Code, maintainer decision, not for this release unless decided:**
+    run the H-1 notification also when the in-transaction step fails after
+    the row is gone on an adapter without transactions, or have the
+    recovery notify when no earlier notification happened.
+- **Re-audit criteria.**
+  - No text states unconditionally that hooks and handlers ran with the
+    failed call.
+  - The qualification names the condition (no real transactions) and the
+    deployer's action.
+  - My probe keeps passing unchanged, or is inverted with a code fix.
+
+### R36.3 Status
+
+- Item (1), DX's 1.6 gating `f6b5270`: not pushed yet. I will review it on
+  arrival against: no weakened assertion, and each skip gated only on
+  atomic semantics.
+- D21 is open (LOW, text). It must be corrected before the release
+  candidate, or carried as an explicit known limitation the maintainer
+  accepts.
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
