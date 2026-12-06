@@ -2987,6 +2987,107 @@ It does not name these calls.
 **v0.1.5 stays NOT APPROVABLE.** The P01 veto waits on (6) IMP-13, and the
 D-47 PENDING markers remain (the guide adds a Q-03 marker in §5).
 
+## R22. Audit of IMP-13, the release text (`3bf3f04`, D-75); and check of `5fd372a`
+
+### R22.1 `5fd372a` (ADR 0038 §26.2, `query.md`)
+
+- **ADR 0038:** the paragraph now carries my R20 wording exactly ("those
+  with a delivery still pending are erased by the next dispatcher run; all
+  others only by repeating the call (or by pruning)"). It agrees with the
+  dispatcher. **Accepted.**
+- **`query.md`:** an attribute `isNull` inside an `or` is rejected with
+  `400 INVALID_QUERY`. This matches `engine.ts` (`invalid()` →
+  `BAD_REQUEST`, `INVALID_QUERY`). "Top level" still needs "or in the
+  filter's top-level `and`" (R21 nit, routed in IMP-09-R2).
+
+### R22.2 IMP-13: what I checked (pinned worktree at `3bf3f04`)
+
+Five changesets, including the new `upgrade-notes-0-1-5.md`, and the new
+`tests/unit/changeset-citations.test.ts`.
+
+**Tests.** The full default suite at `3bf3f04` gives 2782 passed, 21
+skipped (the same 21), no type errors, exit 0. This reproduces DX's
+figure.
+
+**Claims against v0.1.4 and the code.**
+
+| Claim                                                                                                                      | Evidence                                                                                                                                                       | Verdict      |
+| -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| "No API is removed"                                                                                                        | Every `export` declaration in `src` at `v0.1.4` (648) still exists at `3bf3f04`; no endpoint is removed; `src/index.ts` is unchanged                           | **Correct**  |
+| New error codes: `CONTACT_ERASURE_FAILED`, `WEBHOOK_EVENT_ERASED`, `CONTACT_EXPORT_FAILED`                                 | `src/core/errors.ts` diff against `v0.1.4`: exactly these three are added                                                                                      | **Correct**  |
+| DX's correction: `500 CONTACT_ERASURE_FAILED` does not depend on the outbox mode                                           | `erasing()` wraps `discover()` before the transaction and `eraseIn(trx)` inside it in both modes; the failure-injection test runs under `describe.each(modes)` | **Verified** |
+| Activity records: "records created after this hook pre-check are erased without a before-hook"                             | `contact-erasure-activity-records.test.ts:413`                                                                                                                 | Correct      |
+| `crmEraseContact` stores `contact.deleted` only if a webhook subscribes                                                    | `outbox.ts:101` (subscription gating); the `deletedEventRecorded` JSDoc                                                                                        | Correct      |
+| Warning log: webhook id and event names only; not for `"*"` or `contact.deleted` subscribers                               | R11 (A04-S1)                                                                                                                                                   | Correct      |
+| Best-effort: a failure after the pre-check can leave the contact with events erased; a repeat completes                    | my R13 probe 3; erasure guide §7                                                                                                                               | Correct      |
+| A failure after the commit is reported after the `afterDelete` hooks and the handler                                       | `service.ts:921–939`; test H-1                                                                                                                                 | Correct      |
+| Export, prune and warning changesets                                                                                       | R14, R17, R19 (export), R7/R11 (prune), R11 (warning)                                                                                                          | Correct      |
+| Known limitations (whole-scope read, recipient history bounded by retention, receivers, `crmDeleteContact` keeps the text) | erasure guide §4, §6, §9; privacy guide §4                                                                                                                     | Correct      |
+
+**The checks guard the text.** I ran three mutations on
+`upgrade-notes-0-1-5.md` and restored the file each time:
+
+| Mutation                                             | Result                        |
+| ---------------------------------------------------- | ----------------------------- |
+| a broken anchor (`#8-contacts-deleted-before-0-1-5`) | 1 of 138 fails                |
+| one bullet's citation removed                        | 1 of 137 fails                |
+| "This release makes you GDPR compliant." added       | 1 of 138 fails (claims guard) |
+
+**Forbidden claims.** None. The claims guard covers `.changeset/`, as the
+third mutation shows.
+
+**PENDING markers.** Q-05 appears in three changesets, next to "No
+migration is needed". This is consistent with D-47.
+
+### R22.3 What is missing for P01 (6)
+
+The P01 (6) criterion is that the changeset and upgrade note describe the
+behaviour change without a forbidden claim. R18 added the R11 subscription
+note to it.
+
+- **Met:** the behaviour change of `crmDeleteContact`, the precedence of
+  erasure over at-least-once delivery, the outbox modes, retry `409`, the
+  new server-only APIs, legacy residue, and receivers.
+- **Not yet met: the R11 note.** The upgrade note says the new warning is
+  logged by `crmCreateWebhook` and `crmUpdateWebhook`. It does not say that
+  **webhooks created under 0.1.4 are never checked** (R11.2 gap 1: there is
+  no start-up check). An upgrading deployer reads "you will be warned" and
+  is not warned for the webhooks it already has.
+
+  Required: one sentence in the upgrade note, for example:
+
+  > Existing webhooks are not checked: review the subscriptions of webhooks
+  > created before 0.1.5 and add `contact.deleted` where they receive
+  > contact data ([erasure guide §4](docs/guides/erasure.md#4-receivers)).
+
+### R22.4 Nits (no finding)
+
+- **Outbox modes bullet.** In `contact-delete-erases-webhook-events.md` it
+  attaches `500 CONTACT_ERASURE_FAILED` to the best-effort mode only. DX
+  verified, and I confirmed (R22.2), that it is mode-independent; in
+  `"transactional"` mode the delete rolls back. Say "in either mode".
+- **"Code that reads stored outbox rows directly finds the erasure
+  marker".** The marker sits inside the same `{ json: "<text>" }` wrapper
+  as every payload (unchanged since v0.1.4). Saying so prevents the D08
+  mistake.
+- **Relative links.** `package.json` `files` ships `CHANGELOG.md` but not
+  `docs/`, so the CHANGELOG's relative `docs/…` links resolve only on
+  GitHub. Consider absolute links pinned to the release tag.
+- **Editorial.** The R15 suggestion (shorter points) has been applied.
+
+### R22.5 Verdict
+
+**IMP-13: accurate; one sentence missing (R22.3).** With it, P01 (6) is
+met, AUD-015-P01 can be closed, and the conditional veto lifted.
+
+**v0.1.5 stays NOT APPROVABLE** until:
+
+- the R22.3 sentence is added and I verify it;
+- IMP-09-R2 (D08, D09) is accepted;
+- the D-47 PENDING markers (Q-03, Q-05, ADR-0038) are resolved.
+
+Legal's review of IMP-13 (M-5, C-1…C-3) runs separately.
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
