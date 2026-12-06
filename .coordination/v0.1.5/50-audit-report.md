@@ -5284,6 +5284,117 @@ handlers ever run for that contact.
   candidate, or carried as an explicit known limitation the maintainer
   accepts.
 
+## R37. AUD-015-D21 amended after Legal §38; Remedy A against Remedy B
+
+Legal §38 (`4bb1c4c`) rules DX's observation blocking under VETO-LEG-001.
+Whether it blocks legally is Legal's decision. My R36 verification is
+separate from DX's R-38-M1 test: it is my own probe, my own injection and
+my own adapter set.
+
+### R37.1 Affected text, corrected
+
+My R36 grep missed the changeset because its wording differs. D21's
+affected text is:
+
+- `docs/guides/erasure.md` §7, lines 281–285: "ran once, with the failed
+  call; the recovery does not call them again".
+- `.changeset/contact-delete-erases-webhook-events.md` line 20: "A failure
+  after the delete has committed is reported only after the `afterDelete`
+  hooks and the in-process `contact.deleted` handler have run".
+  - On an adapter without transactions, the delete "commits" when
+    `trx.delete` runs, and then this statement is false.
+- The same changeset, line 11: "In-process handlers are notified by the
+  delete only, never again by a recovery". This is accurate, but on the
+  same path it means they are never notified at all.
+
+### R37.2 Severity: raised to MEDIUM
+
+The reason is one I did not weigh in R36. **The caller cannot tell the two
+cases apart.** Both return `500 CONTACT_ERASURE_FAILED` with the contact
+gone:
+
+- with transactions, or a failure in the final pass: hooks and handlers
+  ran;
+- without transactions, a failure in the delete step: they did not run.
+
+The release text tells the deployer it is always the first case. A
+deployer who follows the docs therefore never repeats their after-delete
+work. Likelihood stays low (1.6 in best-effort mode, plus a database error
+in one step). Impact on data outside the CRM is direct.
+
+### R37.3 Remedy A (docs) against Remedy B (src fix)
+
+**Remedy A: docs only.** A text that closes D21 must:
+
+1. qualify the release text above (erasure §7 and changeset lines 11 and
+   20) with the condition: adapters without real transactions, for
+   example Better Auth 1.6 Kysely without `transaction: true`;
+2. state that after `CONTACT_ERASURE_FAILED` on such an adapter, the
+   caller cannot know whether the hooks and handlers ran. The deployer
+   must then run their after-delete work for that id themselves, and make
+   it idempotent, because it may already have run;
+3. recommend `transaction: true` on 1.6, or the transactional outbox,
+   which makes the path unreachable;
+4. add a known-limitation entry to the upgrade notes;
+5. add a backlog item for Remedy B.
+
+- **Pro:** no `src` change at the end of the cycle; no regression risk;
+  the D21 probe stays green unchanged.
+- **Con:** it moves an invariant (a committed delete always notifies
+  in-process consumers) onto every deployer of an affected setup, as a
+  manual duty triggered by an error code that does not say which case
+  occurred.
+
+**Remedy B: src fix.** The smallest change I can see in
+`deleteContactErasing`:
+
+1. Note when `trx.delete` has run on a `trx` that is the adapter itself.
+   The plugin already uses this test at startup (`src/plugin.ts:202`).
+2. If the callback then throws, run the existing H-1 branch (afterDelete
+   hooks with their errors logged, then `events.emit()`) before
+   rethrowing.
+
+Care points:
+
+- If `events.record` itself failed, the buffered in-process
+  `contact.deleted` may be missing. The fix must make sure the handler
+  still gets it, or document that sub-case.
+- An afterDelete hook that throws must not hide the erasure error (the
+  existing H-1 test).
+- With real transactions nothing may change. The H-1 tests and my probe
+  cover that.
+
+Pros and cons:
+
+- **Pro:** it restores the documented contract, so the release text
+  becomes true without a qualification. It is small and local, and my
+  probe gives the inverted test for free: on 1.6 SQLite `seen` becomes
+  `["hook", "event"]`.
+- **Con:** a `src` change after the freeze.
+  - It needs Legal's and my re-review.
+  - It needs the full matrix, including the 1.6.0 and release-1.6 CI
+    jobs, because only they exercise the path.
+  - It needs new tests for the record-failure sub-case.
+
+**My view.** Both are acceptable to me for closing D21. **B is the better
+fix**, because the alternative leaves deployers with a duty they cannot
+detect from the error. **A is acceptable** only if it carries all five
+points above, especially point 2. A text that only says "may not run"
+without telling the deployer what to do does not close D21. The choice
+is the maintainer's.
+
+**Re-audit criteria:**
+
+- Under A: points 1–5 are present and consistent across the three places;
+  the probe stays unchanged and green.
+- Under B:
+  - the probe inverted: on 1.6 SQLite `seen` is `["hook", "event"]` after
+    the failed delete and unchanged after the recovery;
+  - a test for a failure of `events.record` after the delete;
+  - the existing H-1 tests unchanged;
+  - full matrix and both 1.6 CI jobs green;
+  - the text corrected only where the behaviour changed.
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
