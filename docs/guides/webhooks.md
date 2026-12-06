@@ -82,10 +82,15 @@ every event, including ones a later configuration adds.
 If a webhook receives events that carry a contact's data
 (`contact.created`/`updated`/`linked`/`unlinked`, `note.created`/`updated`,
 `activity.created`/`updated`/`tracked`) but is subscribed to neither
-`contact.deleted` nor `"*"`, it is not told when that contact is erased.
-`crmCreateWebhook` and `crmUpdateWebhook` then log a warning through Better
-Auth's logger, with the webhook id and the event names only. The
-subscription is stored as given. Subscribe such webhooks to
+`contact.deleted` nor `"*"`, it is not told when that contact is deleted
+or erased. `crmCreateWebhook` and `crmUpdateWebhook` then log a warning
+through Better Auth's logger, with the webhook id and the event names only.
+`crmUpdateWebhook` also logs one, with the webhook id only, when it
+re-enables a disabled webhook whose stored subscription is like that. The
+subscription is stored as given: nothing is added and the request is not
+rejected. Webhooks created before 0.1.5 are checked only when they are
+re-enabled or their events are updated, so review their subscriptions by
+hand. Subscribe such webhooks to
 `contact.deleted`, or tell the receiver about erasures another way.
 
 Each receiver keeps its own copy of what it was sent. Erasing a contact in

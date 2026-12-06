@@ -136,7 +136,12 @@ or `"*"`:
   or to `"*"`. Creating or updating a webhook that receives contact data
   without one of these logs a warning
   (`tests/integration/webhook-erasure-warning.test.ts` › "warns once with
-  the webhook id and the in-scope event names only").
+  the webhook id and the in-scope event names only"), and so does
+  re-enabling a disabled webhook with such a stored subscription (same
+  file › "warns once, with the webhook id only, when a disabled webhook
+  with an unsafe stored subscription is re-enabled"). Webhooks created
+  before 0.1.5 are not checked otherwise: review their subscriptions by
+  hand.
 - A webhook that was disabled or deleted, or that was re-subscribed so it
   no longer receives `contact.deleted`, after it received the contact's
   data, gets no `contact.deleted` either.

@@ -101,23 +101,33 @@ function validEvents(
 /**
  * A04-S1 (legal §19, AUD-015-A04; R-14): a webhook that receives events
  * with a contact's data but is subscribed to neither `contact.deleted` nor
- * `"*"` is not told when that contact is erased. Warns through Better Auth's
- * logger with the webhook id and the event names only (never the URL, the
- * description or the secret). A warning only: what is stored and delivered
- * does not change, and a failing logger does not change the outcome.
+ * `"*"` is not told when that contact is deleted or erased. Warns through
+ * Better Auth's logger with the webhook id and the event names only (never
+ * the URL, the description or the secret). A warning only: what is stored
+ * and delivered does not change, and a failing logger does not change the
+ * outcome.
+ *
+ * `reenabled` (IMP-16, maintainer Q-04, legal §31.5): the webhook was
+ * switched from disabled to enabled and the request did not set its events;
+ * the stored subscription is checked, and the text is Legal's.
  */
 function warnIfErasureNotSubscribed(
   access: CrmAccess,
   webhookId: string,
   events: readonly CrmWebhookEventSelector[],
+  reenabled = false,
 ): void {
   if (events.includes("*") || events.includes("contact.deleted")) return;
   const inScope = events.filter((event) => isCrmContactSubjectEvent(event));
   if (inScope.length === 0) return;
+  const notTold =
+    'is not subscribed to "contact.deleted": it is not told when a contact is deleted or erased';
   try {
     access.logger?.warn(
-      `[crm] webhook ${webhookId} receives events with contact data (${inScope.join(", ")}) ` +
-        `but is not subscribed to "contact.deleted": it is not notified when a contact is erased`,
+      reenabled
+        ? `[crm] webhook ${webhookId} is enabled and receives contact data, but ${notTold}`
+        : `[crm] webhook ${webhookId} receives events with contact data (${inScope.join(", ")}) ` +
+            `but ${notTold}`,
     );
   } catch {
     // Logging must not change the outcome of the request.
@@ -203,7 +213,9 @@ export async function listWebhooks(
  * Changes a webhook's URL, events, description or enabled state. Needs
  * `webhook:update`. Disabling cancels its pending deliveries (status
  * `canceled`, re-queueable with `crmRetryWebhookDelivery`), and no events
- * are recorded for it while it is disabled.
+ * are recorded for it while it is disabled. Logs the A04-S1 warning when
+ * the request sets events, or re-enables a disabled webhook, and the
+ * subscription lacks `contact.deleted` (see `warnIfErasureNotSubscribed`).
  */
 export async function updateWebhook(
   access: CrmAccess,
@@ -265,6 +277,10 @@ export async function updateWebhook(
   });
   const webhook = toWebhook(row);
   if (events !== undefined) warnIfErasureNotSubscribed(access, webhook.id, webhook.events);
+  // IMP-16 (Q-04): re-enabled without new events: check what is stored.
+  else if (update.enabled === true) {
+    warnIfErasureNotSubscribed(access, webhook.id, webhook.events, true);
+  }
   return webhook;
 }
 
