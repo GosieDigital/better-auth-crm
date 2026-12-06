@@ -2178,6 +2178,163 @@ next to "records created after the pre-check".
 **v0.1.5 stays NOT APPROVABLE.** The P01 veto still waits on D01
 (IMP-08) and IMP-13.
 
+## R14. Audit of IMP-06 (`crmExportContactData`; code `468e91e`, head `6cb30ea`)
+
+Audited commit: `6cb30ea`, pinned. The changes in `src/`:
+
+- `contacts/export.ts`, new, 444 lines;
+- `contacts/endpoints.ts`, `contacts/validation.ts`;
+- `core/errors.ts`: `CONTACT_EXPORT_FAILED`.
+
+Criteria: R4.2 P04, R4.3 item 4 (derived completeness) and item 5
+(authorization), and Legal §24.
+
+### R14.1 Code review
+
+**Server-only and read-only.**
+
+- The endpoint uses `SERVER_ONLY_METADATA` and `crmTrustedAccess`, with no
+  `authorize` call, like `crmEraseContact`.
+- The client type test (`contacts.test-d.ts:106-111`) shows that the client
+  has no export method.
+- No write calls exist in `export.ts`.
+
+**Scope.**
+
+- `loadContact` uses `id + scopeId eq` plus a row re-check, so an unknown
+  id and an id of another scope give the same `404 CONTACT_NOT_FOUND`.
+- Every section (`section`, `webhookSections`, `scopedById`, deliveries)
+  filters by scope and re-checks each row.
+- The join tables (`contactTag`, `dealContact`, `activityRecordTag`) have
+  no `scopeId`. They are read only by the ids of the scope-checked contact
+  and records, and the rows they point to (tags, deals) are read with the
+  scope again.
+
+**Truncation.**
+
+- Each list section keeps at most `maxRecords + 1` rows and reports
+  `truncated`. The top-level `complete` is the AND over all sections.
+- `erasedEventCount` counts every erased event, beyond the cap.
+- `maxRecords` must be a positive integer; there is no upper cap, which is
+  acceptable for a server-only call.
+
+**Errors and logs.**
+
+- An unexpected error becomes `500 CONTACT_EXPORT_FAILED`. The log line
+  holds the error's class name only, not the message, content or contact
+  id.
+- `APIError`s (the 404) pass through unchanged.
+
+**Completeness (R4.3 item 4).** The test pins the store list to the `###`
+sections of `data-inventory.md`, so a new store forces an export or
+exclusion decision. Each exclusion must appear in the docs. Fields are
+exported as raw rows, so new fields appear automatically. Accepted.
+
+**O-1: cost.**
+
+- `webhookSections` pages through the scope's whole outbox (`createdAt`
+  ascending) and matches in memory. `maxRecords` does not bound this scan.
+  It is the RR-20 cost class.
+- This is **acceptable for v0.1.5 under the same D-36 terms**, if IMP-08
+  (item 10) states three things:
+  - the export reads the scope's whole outbox;
+  - `maxRecords` limits the output, not the scan;
+  - the call is best run as a background job.
+- If the maintainer chooses option A for RR-20, the index also serves this
+  scan.
+
+### R14.2 Probes (`tests/audit/imp06-export-probes.test.ts`)
+
+| Probe                                                                                                       | Result, every kind                                                                                                             |
+| ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Webhook URL `https://hooks.example.com/services/T0/B0/<token>`                                              | The **token is in the export** (`recipients[].url`). See A09.                                                                  |
+| `crmDealContact` and `crmContactTag` rows of this contact pointing at a deal and a tag of **another scope** | Not exported: `deals: []`, `tags: []`, and no foreign text.                                                                    |
+| 3 erased events, `maxRecords: 1`                                                                            | `erasedEventCount: 3`, one erased event listed, `sections.erasedEvents` is `{ count: 1, truncated: true }`, `complete: false`. |
+
+**Mutation.** `scopedById` without the scope filter: the join probe fails
+(2 failed).
+
+**AUD-015-A09 (MEDIUM, security): webhook credentials carried in the URL
+path are exported.**
+
+- **Requirement:**
+  - Legal §24 Q8, whose reason for stripping the query is that it "can
+    carry secrets";
+  - the confidentiality of the deployer's credentials. This is my security
+    remit, not a legal applicability question.
+- **Affected code:** `crmExportUrl` (`export.ts:203-211`) keeps
+  `origin + pathname`.
+- **Evidence:** probe 1.
+- **Impact:**
+  - Common receivers authenticate by a secret in the path, such as
+    incoming-webhook URLs of chat tools and catch-hook URLs of automation
+    services. The plugin's signature does not protect them, because those
+    receivers do not verify it.
+  - The export is built to be handed to the data subject. A deployer who
+    forwards it, even after review, discloses a working credential: the
+    holder can post to that endpoint.
+- **Corrective action:**
+  - export the **origin only** (scheme, host, port), keeping `webhookId`
+    and `description`. §24 Q8 itself says Art. 15(1)(c) asks for recipients
+    or categories, not endpoints. Alternatively, export the path only on an
+    explicit opt-in.
+  - Update the `crmExportUrl` tests and the docs.
+  - Legal confirms the narrowed Q8.
+- **Re-audit:** probe 1 is inverted (no token, origin only), and the docs
+  and Legal's note are present.
+
+### R14.3 The DX items sent to Legal: code-level aspects
+
+1. **A deleted webhook takes its delivery rows with it**
+   (`crmWebhookDelivery.webhookId`, `onDelete: cascade`), so past
+   recipients are lost.
+   - Without a schema change, there are two ways to keep the history:
+     - `crmDeleteWebhook` disables instead of deleting;
+     - it refuses while delivery rows exist, with an explicit `force`.
+   - Keeping the rows after the delete would need `set null` plus a URL
+     snapshot, which is a schema change.
+   - `crmPruneWebhookEvents` also deletes delivery rows by age, so recipient
+     history is bounded by the retention anyway. IMP-08 should say so.
+2. **A deleted contact gives 404, so the recipients of its erased events
+   cannot be listed.**
+   - The erasure markers carry `subject.id`, and the export already matches
+     erased rows with the IMP-02 matcher.
+   - A "contact not found, erased events only" mode, listing `eventId`,
+     event name and recipients for an id, is implementable without a schema
+     change, using the same scope filter.
+   - Whether it is required is Legal's decision (Art. 15(1)(c) for a person
+     already erased).
+
+### R14.4 Tests and matrix (`6cb30ea`, my own runs, with my probes)
+
+| Run                         | Files           | Passed | Skipped |
+| --------------------------- | --------------- | ------ | ------- |
+| Default (sqlite and memory) | —               | 2532   | 21      |
+| PostgreSQL 16               | 88 (+2 skipped) | 2532   | 21      |
+| MySQL 8.4                   | 88 (+2 skipped) | 2532   | 21      |
+| MongoDB 7 (replica set)     | 88 (+2 skipped) | 2532   | 21      |
+
+All four runs exit 0. The MongoDB transaction counter is 6,126. The totals
+are the DX 2514 plus my IMP-05 probes (12) and my IMP-06 probes (6).
+
+The skips are the same 21 as in R11.3.
+
+### R14.5 Verdicts
+
+| Finding                       | Verdict                                                                                                                                                                                                                                                   |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **AUD-015-P04** (LOW)         | **Code criteria met:** completeness, truncation (explicit flag), isolation, server-only, and an export after erasure (markers only, verified by the DX erased-events test and my probe 3). **Stays OPEN** until A09 is resolved and IMP-08 documents O-1. |
+| **AUD-015-A09** (MEDIUM, new) | **Open.**                                                                                                                                                                                                                                                 |
+
+**Package verdicts.**
+
+- **IMP-06: NOT APPROVED** while A09 is open. The rest of the package is
+  sound, and A09 needs only a small change plus Legal's confirmation. This
+  is not a veto on the release beyond the open finding.
+
+**v0.1.5 stays NOT APPROVABLE.** The P01 veto still waits on D01
+(IMP-08) and IMP-13.
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
