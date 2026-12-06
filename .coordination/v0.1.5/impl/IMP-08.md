@@ -108,6 +108,10 @@ D07 re-audit mutations (each reverted; `git status` clean afterwards):
 
 Not done: optional item (4) `describe › it` nesting check.
 
+R18 (optional, done): titles inside `describe.skipIf(…)(…)` and `describe.runIf(…)(…)` count as inactive, like `describe.skip`; self-test extended.
+
+IMP-08-R3 (D-60): ADR 0038 failure sentence replaced with Legal §26.1 text (`dee16d7`).
+
 ## Evidence checking
 
 `tests/unit/erasure-contract-docs.test.ts` parses every citation

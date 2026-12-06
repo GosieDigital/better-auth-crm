@@ -66,8 +66,14 @@ const INACTIVE = new Set(["skip", "todo", "fails", "skipIf", "runIf"]);
 function titles(file: string): Set<string> {
   const source = stripComments(readFileSync(join(repoRoot, file), "utf8"));
   const skipped: [number, number][] = [];
-  for (const m of source.matchAll(/\bdescribe\.(?:skip|todo)\s*\(/g)) {
-    const open = (m.index as number) + m[0].length - 1;
+  for (const m of source.matchAll(/\bdescribe\.(skip|todo|skipIf|runIf)\s*\(/g)) {
+    let open = (m.index as number) + m[0].length - 1;
+    // `describe.skipIf(cond)(name, fn)`: the suite is the second call. A
+    // conditional suite may not run, so it is no evidence (Auditor R18).
+    if (m[1] === "skipIf" || m[1] === "runIf") {
+      open = source.indexOf("(", closingParen(source, open) + 1);
+      if (open < 0) continue;
+    }
     skipped.push([open, closingParen(source, open)]);
   }
   const found = new Set<string>();
@@ -167,6 +173,8 @@ describe("IMP-08 evidence checker", () => {
         '// it("commented", () => {});',
         '/* it("block", () => {}); */',
         'describe.skip("off", () => { it("inside skipped describe", () => {}); });',
+        'describe.skipIf(true)("maybe", () => { it("inside skipIf describe", () => {}); });',
+        'describe.runIf(flag())("maybe2", () => { it("inside runIf describe", () => {}); });',
       ].join("\n"),
     );
     const set = titles(relative(repoRoot, file));
