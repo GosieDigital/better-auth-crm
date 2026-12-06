@@ -1488,3 +1488,79 @@ true. Otherwise rows can outlive the ages the deployer set. The retention
 docs (IMP-08) say so next to the D-19 "nothing is pruned unless scheduled"
 statement. Restoring the v0.1.4 order when the new option is unset is a
 technical matter. I have no objection.
+
+## 22. RR-20: erasure latency with a large outbox, if the maintainer chooses option D (2026-12-06)
+
+Question from the Orchestrator, for the Auditor. Evidence:
+`.coordination/v0.1.5/impl/IMP-04.md`, Orchestrator runs at `2123e8c` and
+IMP-04-A. These are measurements reported by others; I did not repeat them.
+With 10,000 retained outbox rows in the scope, one erasure takes 7–9 s on
+MySQL 8.4 and MongoDB 7 and about 1.7 s on PostgreSQL 16. On MySQL and
+MongoDB the cost grows by 27–75× for 10× the rows. The discovery scan runs
+outside the transaction, so in transactional mode the transaction stays
+short.
+
+### 22.1 Is the timing acceptable?
+
+**Yes. The duration of one call is not the legal issue.**
+
+- GDPR Art. 12(3): the controller acts on a request "without undue delay
+  and in any event within one month", extendable by two further months.
+  The period covers the whole response, including identity verification and
+  the controller's own process. Seconds, or even minutes, per call do not
+  approach it.
+- Comparable periods: DSG-CH Art. 25(7)[u] 30 days for access requests;
+  CCPA § 1798.130(a)(2)[u] 45 days, extendable once by 45 days. The same
+  reasoning applies.
+- Art. 17(1) "without undue delay" is also met. A delay caused by a
+  computation that finishes is not "undue".
+
+**The real risk is an erasure that cannot finish.** The cost grows faster
+than linearly, roughly quadratically on MySQL. A larger retained outbox
+could push one call past a limit of the deployer's runtime: an HTTP request
+timeout, a serverless function limit, or a database statement timeout. If
+that happens on every attempt, repeating the call (R-01 point 3, §17.6) no
+longer completes the erasure. The library would then no longer offer a
+working way to erase (LEG-003).
+
+Mitigations already in place:
+
+- R-01 point 4: rows that were not redacted are never sent.
+- An interrupted call does not report success.
+
+So the residual is stored copies, not new disclosure.
+
+### 22.2 Decision
+
+Option D is **legally acceptable**, as a documented residual risk (RR-20),
+**provided** the IMP-08 Musts below are met. Option A (additive index) is
+the better privacy-by-design choice (Art. 25: it keeps erasure usable at
+any scale). I recommend it as **Should**, but it is not a legal condition.
+The choice between A and D is the maintainer's (Q-05).
+
+If D is chosen, IMP-08 (R-02 / R-07 docs) **must**:
+
+- **L-M1 (cost and scale limit):** state that erasure time grows with the
+  number of stored webhook events in the scope, faster than linearly on
+  MySQL and MongoDB. Give the measured values as indications, with the
+  machine caveat. State the tested scale limit: measured up to 10,000
+  retained rows per scope, with nothing said about larger sizes.
+- **L-M2 (no silent failure):** state that an erasure cut off by a timeout
+  has not succeeded. The caller must not treat a timeout as success, and
+  must repeat the call (or use the `crmEraseContact` recovery path) until it
+  reports success. Deployers should run erasure where it is not cut off,
+  for example in a background job rather than in a short HTTP request.
+- **L-M3 (keeping it bounded):** state that scheduled pruning
+  (`crmPruneWebhookEvents`, looping while `hasMore`) keeps the retained
+  outbox, and with it the erasure time, bounded. Put this next to the D-19
+  "nothing is pruned unless scheduled" statement.
+
+The docs must not promise a duration or describe erasure as instant.
+
+If A is chosen: every "no schema change" statement must be corrected
+(Auditor item 6). IMP-13 must say a migration is needed. I review that text
+under IMP-13. No other legal condition applies.
+
+No new veto. RR-20 should be recorded as a residual risk with the L-M1
+scale limit, owner maintainer, and reviewed when outbox size is measured
+beyond 10,000 rows.
