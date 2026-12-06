@@ -2611,6 +2611,135 @@ third marker under the D-47 gate, with Q-03 and Q-05.
 **v0.1.5 stays NOT APPROVABLE.** The P01 veto still waits on D01
 (IMP-08-R2: the R16 citations, L-1…L-3) and IMP-13.
 
+## R18. Re-audit of IMP-08-R2 (D01, D07, L-M1, Legal L-1/L-2; content `e737aa6`, merge `91b8f22`, D-59)
+
+Pinned worktree at `e737aa6`. There is no `src` change against `8c9ab30`.
+
+**What changed:**
+
+- docs: `erasure.md`, `webhooks.md`, `contacts.md` and ADR 0038;
+- tests: `relationships.test.ts`, with two assertions added and none removed (diff checked);
+- the checker, `tests/unit/erasure-contract-docs.test.ts`.
+
+**Test evidence.**
+
+- Full default run with a JSON reporter: 2698 passed, 21 skipped (the same
+  21), exit 0.
+- All 44 cited tests in the four guides passed, and none was skipped. The
+  `it.each` template "a %s veto…" expands to 8 passing tests.
+- The changed `relationships.test.ts`: 15/15 on PostgreSQL 16, MySQL 8.4
+  and MongoDB 7.
+
+### R18.1 AUD-015-D01 (MEDIUM): CLOSED
+
+The four citations from R16.1 now point at tests that prove their rows.
+
+- **Company/deal notes and records** cite `relationships.test.ts` ›
+  "deleting a contact applies exactly the declared actions".
+  - The seed creates one note per subject (contact, company, deal).
+  - The new assertions require the company note and the deal note to remain
+    (count 1).
+  - The test already asserted that the shared activity record keeps its
+    company and deal, with only `contactId` cleared.
+- **Deal/company timeline** cites the AUD-015-P05 test and
+  `src/core/activity-log.ts`.
+- **Segments** cite `src/modules/segments/schema.ts`. I checked it: its
+  only reference is `createdByUserId` → `user`. The classification test
+  remains for the `segment.*` events.
+- **Another scope** now cites the `contacts.test.ts` delete test as well
+  as test (d).
+
+The R4.2 D01 criterion is met: every store, each row citing the test that
+proves it, every citation run, and the checker green.
+
+### R18.2 AUD-015-D07 (LOW): CLOSED, with one residual
+
+I repeated my mutations myself on the pinned worktree. I restored every
+file afterwards, and `git status` was clean.
+
+| Mutation (cited deals test / store table)       | Result                   |
+| ----------------------------------------------- | ------------------------ |
+| `it.skip(`                                      | 1 of 160 fails           |
+| `// it(` (line comment)                         | 1 of 160 fails           |
+| `/* it( … */` (block comment, new)              | 1 of 160 fails           |
+| enclosing `describe.skip(` (new)                | 1 of 160 fails           |
+| `it.skipIf(true)(` (new)                        | 1 of 160 fails           |
+| empty evidence cell, and a citation without `›` | 2 of 158 fail            |
+| enclosing **`describe.skipIf(true)(`** (new)    | **160/160 pass: missed** |
+
+- **Closure.** The three re-audit criteria of R16.2 are met, so **D07 is
+  CLOSED**.
+- **Residual, a nit; no finding reopened.**
+  - **`describe.skipIf(...)` / `describe.runIf(...)` are not detected**
+    as skipped regions. Only `describe.skip`/`.todo` are.
+  - **A runtime `ctx.skip()` cannot be seen statically.** Many cited
+    erasure tests use one (`runnable(mode)`).
+  - **The malformed-citation check covers only the §2 store table**, not
+    prose citations.
+- **How these are covered today.** The release matrix's skip count is
+  pinned and every skip is enumerated (the same 21 since R14.4). My
+  JSON-reporter check confirms that no cited test is skipped.
+- **Recommendation for DX (optional).** Treat `describe.skipIf`/`.runIf`
+  like `describe.skip`.
+- **Check (4), the `describe › it` nesting, was not done.** It was
+  optional, and I accept that.
+
+### R18.3 L-M1 (and Legal L-3): met. RR-20 option D audit criteria: all met
+
+- **The new table.** §9 now has a MySQL 8.4 and MongoDB 7 table (worst
+  cases):
+  - at 10,000 rows: MySQL 10,092 / 9,644 ms, MongoDB 7,276 / 8,705 ms;
+  - its source is named (`tests/perf/erasure-phases.test.ts`, with the
+    adapter variable);
+  - it says more than 99 % of the time is the search before the
+    transaction, and gives the transaction's own time.
+- **Against the source.** The figures match `impl/IMP-04.md` lines 349–355
+  exactly.
+- **Against my own measurement.** My R10 run (5.7–7.0 s at 10,000 rows) is
+  below these worst cases, so the docs do not understate. My R10 split
+  (above 99 % in the scan, 19–28 ms in the transaction) agrees.
+- **RR-20.** L-M1, L-M2, L-M3 and the register entry are now all met
+  (R16.4 and this section). **The audit criteria for closing RR-20 under
+  option D are met.** Accepting the residual risk and the index question
+  (Q-05, its PENDING marker) remain the maintainer's decision.
+
+### R18.4 Legal L-1 and L-2
+
+- **L-1: met.**
+  - `webhooks.md` now says a receiver learns of the deletion only if its
+    webhook subscribes to `contact.deleted` (or `"*"`). erasure.md §4
+    says the same.
+  - The new A04-M1 guard scans `README.md`, `.changeset/` and `docs/`
+    (except `docs/legal/`) and fails on an unqualified sentence. Its
+    self-test flags the old sentence.
+- **L-2: met.**
+  - ADR 0038 now carries Legal's text. `contacts.md` is scoped to "a call
+    that fails before the delete".
+- **Nit for Legal (precision only).** The ADR's "erased by a repeat or the
+  next dispatcher run" is right as an "or". The dispatcher redacts only
+  events it still fans out or attempts. An event already delivered before
+  the failure keeps its stored copy until a repeat, as DX's code note says.
+  "Never sent" means never sent again. erasure.md §7 (repeat
+  `crmEraseContact`) gives the correct action, so no change is required.
+
+### R18.5 Effect
+
+| Item                 | State                                                                                             |
+| -------------------- | ------------------------------------------------------------------------------------------------- |
+| AUD-015-D01 (MEDIUM) | **CLOSED**                                                                                        |
+| AUD-015-D07 (LOW)    | **CLOSED** (residual nit R18.2)                                                                   |
+| RR-20 option D       | Audit criteria met; acceptance and Q-05 remain with the maintainer                                |
+| AUD-015-P01 (HIGH)   | Criteria (1)–(5) met; **(6) IMP-13 outstanding; the veto stays ACTIVE**                           |
+| AUD-015-P03 (MEDIUM) | Open only for the Q-03 marker                                                                     |
+| IMP-08               | **Approved** for content; three PENDING markers remain (Q-03, Q-05, ADR-0038) under the D-47 gate |
+
+**P01's D01 part is satisfied.** The conditional veto now waits only on
+P01 (6): the changeset and the upgrade note (IMP-13), including the
+subscription upgrade note from R11.
+
+**v0.1.5 stays NOT APPROVABLE** until IMP-13 and the PENDING markers are
+resolved.
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
