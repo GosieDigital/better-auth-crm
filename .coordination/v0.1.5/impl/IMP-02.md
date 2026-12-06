@@ -249,6 +249,17 @@ without the `contact.deleted` recording, 4 runs fail.
 
 ## Rework IMP-02-R1 (legal §18, D-29)
 
+All items below land in commit `c0c4576` (TECH-115). §18.5: the **Should** (result
+counts) was taken, together with the Must.
+
+**H-1 per outbox mode.** Only the `"best-effort"` mode has an erasure step
+after the commit (`finalPass`). In the `"transactional"` mode every erasure
+step runs inside the delete transaction, so a failure rolls the delete back:
+nothing is committed, and no hook or handler should run. The existing test
+"failure injection: a database error during the erasure is a fixed 500 without PII, and a repeat completes" (the contact still exists afterwards)
+covers that case for both modes. The H-1 tests are therefore registered for
+best-effort only, on every adapter in the matrix.
+
 | Item                                        | Change                                                                                                                                                                                                                                                                                   | Evidence (`tests/integration/contact-erasure.test.ts`)                                                                                                                                                                      |
 | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | H-1 (Must) handlers miss `contact.deleted`  | `deleteContact`, best-effort: a `finalPass` failure is caught; the `afterDelete` hooks run and `events.emit()` delivers the committed `contact.deleted`, then the failure is thrown. A throwing hook in that case is logged by class name only and does not replace the erasure failure. | "H-1 (legal §18.3) …": hook and handler each called once by the failed call; recovery adds no second call; one `contact.deleted` row. "H-1: a throwing afterDelete hook …": still `500 CONTACT_ERASURE_FAILED`, handler ran |
