@@ -1062,6 +1062,94 @@ soon as they are submitted. I accept these deviations:
 
 My acceptance of the deviations does not depend on D-18.
 
+### R4.7 My database matrix run (AUD-015-Q01 evidence)
+
+I started the databases with the CI flags from `ci.yml`:
+
+- `dockerd` in my container;
+- images from `mirror.gcr.io`, because Docker Hub rate-limited the pulls;
+- MongoDB as the `rs0` replica set, with the CI WiredTiger option and its
+  data on tmpfs. Without tmpfs, MongoDB panicked twice on directory sync
+  in this VM (WT_PANIC in `__posix_directory_sync`, exit 14). That is an
+  environment fault, not a code fault, so I discarded both of those runs.
+
+Command: `CRM_TEST_ADAPTERS=<adapter> pnpm vitest run`, in a clean worktree
+at `24faaee`.
+
+| Adapter                    | Files | Passed | Skipped | Failed | Note                                         |
+| -------------------------- | ----- | ------ | ------- | ------ | -------------------------------------------- |
+| PostgreSQL 16.16           | 76    | 2076   | 5       | 0      |                                              |
+| MySQL 8.4.13               | 76    | 2076   | 5       | 0      |                                              |
+| MongoDB 7.0.48 replica set | 76    | 2076   | 5       | 0      | 11,567 inserts, 4,125 committed transactions |
+
+The audit evidence tests are in this run, so P01, P01-extended and P08
+reproduce on every database. This independently confirms the
+Orchestrator's IMP-14 run 0. **Q01 stays open** until the same holds for
+the release commit, with the erasure tests inverted.
+
+### R4.8 Re-audit of IMP-01 (rework `ef41663`)
+
+**Against my criteria (§R4.6):**
+
+- **Audit test inverted in place.** All 14 cases in
+  `tests/audit/imp01-guard-bypass.test.ts` now expect a finding. The
+  fixtures are unchanged. The setext case counts the span error as a
+  finding.
+- **Positive fixtures.** Each case is also a positive fixture in
+  `egress-guard.test.ts` or `claims-guard.test.ts`.
+- **Scanned set.** It now lists `SECURITY.md`, `CONTRIBUTING.md` and the
+  comments of `src/**/*.ts` (TypeScript scanner).
+- **My mutation checks.** Each of these fails the guard, then is reverted:
+  - a JSDoc "GDPR compliant" in `src/core/events.ts` (T-CLAIMS);
+  - `globalThis["fetch"]` in `src/core/events.ts` (T-EGRESS);
+  - "GDPR compliant" in `SECURITY.md` (T-CLAIMS).
+- **Runs at `ef41663`:**
+  - guard and audit files: 130/130;
+  - `pnpm lint` and `pnpm typecheck`: pass;
+  - full suite (SQLite and memory): 79 files, 2217 passed, 5 skipped.
+
+**Second-round probes.** I ran fresh cases, not the ones the rework
+targeted, to check for overfitting.
+
+Caught:
+
+- destructuring from `globalThis`;
+- `self?.fetch`;
+- `GDPR-<em>compliant</em>`;
+- "fully **erased**" wrapped over two lines.
+
+Not caught:
+
+- the `Function` constructor through `.constructor` (sync or async);
+- an alias of `process`, or `globalThis.process.getBuiltinModule`;
+- `import("data:text/javascript,…")`;
+- `node:vm` and `node:worker_threads` with `eval: true`;
+- text inside an HTML comment between "GDPR" and "compliant";
+- `{@link GDPR} compliant`.
+
+All of these are deliberate obfuscation. They are not patterns a
+contributor writes by accident. A static scan cannot be complete against
+them, and code review stays part of the R-10 control.
+
+**Recommendations (non-blocking, cheap).**
+
+- Add `vm` and `worker_threads` to the module list.
+- Flag `data:` and `blob:` specifiers in `import()`.
+- Flag identifiers aliasing `process`.
+- Drop HTML comment content rather than only the delimiters.
+- State in `impl/IMP-01.md` known limitations that T-EGRESS is a
+  regression guard, not a sandbox.
+
+**Verdicts.**
+
+- **AUD-015-Q03 is CLOSED.** All of its re-audit criteria are met.
+- **AUD-015-D02** is met except "runs in CI". It stays open (LOW) only
+  until T-CLAIMS runs in CI on the branch (Q-02).
+- **IMP-01: APPROVED.** The approval covers the test-only package at
+  `ef41663`.
+
+This approval lifts no veto. VETO-LEG-002 is Legal's.
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
