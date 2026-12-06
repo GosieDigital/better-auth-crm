@@ -3050,3 +3050,77 @@ I-13-M1 sentence, linked to privacy guide §4. No veto change.
 
 No veto change. This was the last planned text change. VETO-LEG-001 now
 waits only on the release-commit run (a)–(c) of §35.5.
+
+## 37. VETO-LEG-001: lift decision (2026-12-06)
+
+**Decision: VETO-LEG-001 is LIFTED for commit
+`624ba54a800e4bf7873fc9ca7579ac5df3caa714`** (head of
+`feature/v0.1.5-privacy-compliance`, draft PR #41), on the terms below.
+
+### 37.1 Conditions
+
+| #   | Condition (§18.7, restated)                                     | Status and evidence                             |
+| --- | --------------------------------------------------------------- | ----------------------------------------------- |
+| 1   | Auditor closes AUD-015-P01 / P08                                | **Met**: Auditor R23                            |
+| 2   | IMP-08 erasure contract passes Legal review                     | **Met**: §26.1, D-63                            |
+| 3   | IMP-13 changeset and upgrade notes pass Legal review            | **Met**: §28, D-80; later release text: §31–§36 |
+| 4   | T-CLAIMS and T-EGRESS pass on the release commit; Q-05 resolved | **Met**: §37.2                                  |
+
+### 37.2 Evidence for condition (4)
+
+- **Orchestrator run (§35.5 steps a–c).**
+  - (a) A detached worktree of `624ba54`: the full suite passed (2,967
+    tests, 21 skipped, no type errors), and so did T-CLAIMS with T-EGRESS
+    (154 of 154).
+  - (b) A second throwaway worktree after `changeset version`, with the
+    generated CHANGELOG (`## 0.1.5` at line 3): T-CLAIMS with T-EGRESS
+    passed, 154 of 154. Nothing was committed and there is no version bump
+    on the branch.
+- **My own check.** I ran `tests/unit/claims-guard.test.ts` and
+  `tests/unit/egress-guard.test.ts` on a tree whose only difference from
+  `624ba54` is this register (`git diff --stat 624ba54 HEAD`), and the
+  guard excludes the register. Result: 2 files and 154 tests passed, no
+  type errors. All IMP-19 cases passed, including the fail-closed fixture,
+  `docs/legal/data-inventory.md` being covered, and the register exclusion.
+  A `grep` finds "No migration is needed" only in the accurate 0.1.3
+  CHANGELOG entry, in the test file and in this register.
+- **Package contents** (DX, `pnpm pack --dry-run`): `CHANGELOG.md`,
+  `LICENSE`, `package.json`, `README.md` and `dist/*`. This register and
+  `.coordination/` are not shipped.
+
+### 37.3 What this decision does not do
+
+1. **It does not authorize a merge, tag, npm publish, publication or
+   announcement.** The maintainer has authorized a draft PR only (D-100).
+   A release needs the maintainer's own decision.
+2. **It covers only `624ba54`.** Under the standing rule (§35.5), any
+   later change needs a fresh run of steps (a)–(c) before this lift
+   covers it. That means changes to `README.md`, `CHANGELOG.md`,
+   `.changeset/`, `docs/**`, `SECURITY.md`, or to code that sends data
+   out.
+3. **It does not replace other gates.** CI run 47702392188, the adapter
+   matrix (PostgreSQL 16, MySQL 8.4, MongoDB 7) and the Auditor's verdict
+   on IMP-15-F4 were still pending when this was written. This decision
+   does not depend on them, and it does not vouch for them. If any of them
+   leads to a change in release text or egress code, point 2 applies.
+4. **It is not a statement that the product, or any deployment, is
+   legally compliant.** It says only that the release materials of
+   `624ba54` meet the testable requirements in this register. Whether a
+   deployment complies depends on how the deployer uses it: legal basis,
+   retention periods, recipients, identity checks, contracts, and data
+   outside the CRM (see the deployer responsibilities in ADR 0038 and the
+   guides). Applicability of GDPR, BDSG, DSG-AT, DSG-CH and CCPA/CPRA has
+   to be decided per deployment.
+5. **It is not legal advice.** Citations marked `[u]` in the guides are
+   not verified against official sources (risk RR-21). The open questions
+   Q-L-01 to Q-L-07 (`10-legal-assessment.md`) remain open. Before
+   publishing, the maintainer should have qualified counsel review the
+   guides' legal statements, at least `docs/guides/privacy.md` §1–§5 and
+   the `[u]` citations.
+
+### 37.4 Other vetoes
+
+- **VETO-LEG-002** (telemetry or any new outbound transmission the
+  deployer has not configured) stays **armed, not triggered**. T-EGRESS
+  passes at `624ba54`. Any change to egress code triggers it for review.
+- No new veto is raised.
