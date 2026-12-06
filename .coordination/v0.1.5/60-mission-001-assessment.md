@@ -27,8 +27,8 @@ recommendation · **[Q]** open question.
   job is to make compliant operation possible (legal register §3).
 - **[T]** The library has strong controls (deny-by-default authorization,
   structural scope isolation, Zod validation, SSRF-hardened signed webhooks,
-  encrypted webhook secrets, no PII in errors) but **one critical privacy
-  defect**: a deleted contact's full record stays in the webhook outbox and is
+  encrypted webhook secrets, no PII in errors) but **one high-severity
+  privacy defect**: a deleted contact's full record stays in the webhook outbox and is
   **re-sent** to receivers (manual retry, automatic retry, events queued
   before deletion), and no existing call can remove pending/retrying payloads
   (AUD-015-P01, P08; reproduced by executable tests in `tests/audit/`).
@@ -68,7 +68,7 @@ recommendation · **[Q]** open question.
 | `crmCompany`             | phone (sole traders), description                                      | —                                                                                 | owner set null                                |
 | `crmOutbox.payload`      | **full copies** of contact/note/activity records                       | **kept and re-sendable** (P01, P08)                                               | —                                             |
 | `crmWebhookDelivery`     | `lastError` sanitized (no PII, tested)                                 | kept with outbox                                                                  | —                                             |
-| Tag/deal join tables     | ids only                                                               | cascade                                                                           | —                                             |
+| Tag/deal join tables     | ids only (except `crmDealContact.role`: short free text)               | cascade                                                                           | —                                             |
 | Logs                     | app-thrown errors from hooks/event handlers may be logged (TGAP-24)    | —                                                                                 | —                                             |
 
 ## 4. Data flow analysis (full: `20-…` data flows, `30-…` §3)
@@ -119,15 +119,15 @@ recommendation · **[Q]** open question.
   payloads, restriction/consent recipes, logging, e-mail in GET URLs, user
   cleanup robustness, issue templates).
 
-## 7. Critical findings
+## 7. Highest-severity findings (HIGH / MEDIUM, P0)
 
-| ID                    | Finding                                                                                         | Evidence                                                                                                                                                                                   | Impact                                                                          | Sev.   | Prio | Resp.      | Action                            | Related                                  |
-| --------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- | ------ | ---- | ---------- | --------------------------------- | ---------------------------------------- |
-| AUD-015-P01           | Deleted contact's PII kept in `crmOutbox` and re-sent (manual + automatic retry, queued events) | `src/modules/contacts/service.ts:793-834`, `webhooks/service.ts:394-435`, `dispatcher.ts:231-327`; tests `tests/audit/privacy-erasure-evidence.test.ts`, `privacy-round1-evidence.test.ts` | Erasure incomplete; erased data sent to third parties after an honoured request | High   | P0   | DX         | W1                                | R-01, R-14, LEG-003, VETO-LEG-001, RR-01 |
-| AUD-015-P08           | No call removes pending/retrying payloads; prune skips them                                     | `webhooks/maintenance.ts:235-237`; round-1 test                                                                                                                                            | Docs-only remedy impossible (D-11)                                              | High   | P0   | DX         | W1                                | R-01, RR-02                              |
-| AUD-015-A01           | Event fanned out inside the erasure commit window sends after erasure                           | `50-…` §R2, `30-…` §3.4                                                                                                                                                                    | W1 as designed would not meet R-01 point 5                                      | Medium | P0   | DX + Legal | attempt-time subject check + test | R-01, RR-27                              |
-| AUD-015-D01 / TGAP-07 | Documented erasure contract omits outbox copies                                                 | `docs/architecture/security.md:27-39`                                                                                                                                                      | Integrators believe erasure is complete                                         | Medium | P0   | DX (docs)  | W2 (R-02)                         | RR-05                                    |
-| TGAP-05               | Best-effort mode: clean-up not atomic with delete                                               | `30-…` §3.5                                                                                                                                                                                | Partial erasure possible                                                        | Medium | P0   | DX         | W1 second pass, fail on partial   | R-01, RR-03                              |
+| ID                    | Finding                                                                                         | Evidence                                                                                                                                                                                   | Impact                                                                          | Sev.                                                        | Prio | Resp.      | Action                            | Related                                  |
+| --------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- | ----------------------------------------------------------- | ---- | ---------- | --------------------------------- | ---------------------------------------- |
+| AUD-015-P01           | Deleted contact's PII kept in `crmOutbox` and re-sent (manual + automatic retry, queued events) | `src/modules/contacts/service.ts:793-834`, `webhooks/service.ts:394-435`, `dispatcher.ts:231-327`; tests `tests/audit/privacy-erasure-evidence.test.ts`, `privacy-round1-evidence.test.ts` | Erasure incomplete; erased data sent to third parties after an honoured request | High                                                        | P0   | DX         | W1                                | R-01, R-14, LEG-003, VETO-LEG-001, RR-01 |
+| AUD-015-P08           | No call removes pending/retrying payloads; prune skips them                                     | `webhooks/maintenance.ts:235-237`; round-1 test                                                                                                                                            | Docs-only remedy impossible (D-11)                                              | High                                                        | P0   | DX         | W1                                | R-01, RR-02                              |
+| AUD-015-A01           | Event fanned out inside the erasure commit window sends after erasure                           | `50-…` §R2, `30-…` §3.4                                                                                                                                                                    | W1 as designed would not meet R-01 point 5                                      | Medium (design resolved, `95b3de1`; open until implemented) | P0   | DX + Legal | attempt-time subject check + test | R-01, RR-27                              |
+| AUD-015-D01 / TGAP-07 | Documented erasure contract omits outbox copies                                                 | `docs/architecture/security.md:27-39`                                                                                                                                                      | Integrators believe erasure is complete                                         | Medium                                                      | P0   | DX (docs)  | W2 (R-02)                         | RR-05                                    |
+| TGAP-05               | Best-effort mode: clean-up not atomic with delete                                               | `30-…` §3.5                                                                                                                                                                                | Partial erasure possible                                                        | Medium                                                      | P0   | DX         | W1 second pass, fail on partial   | R-01, RR-03                              |
 
 ## 8. Risk assessment (canonical: `40-risk-register.md`, RR-01…28)
 
@@ -140,8 +140,8 @@ recommendation · **[Q]** open question.
 ## 9. Recommended architecture (canonical: `30-privacy-architecture.md`)
 
 - **Shared erasure routine** inside `crmDeleteContact` (and the server-only
-  `crmEraseContact`): structurally match in-scope payloads (contact._, note._,
-  activity.* about the contact; id-only events out of scope), **redact** them
+  `crmEraseContact`): structurally match in-scope payloads (`contact.*`, `note.*`,
+  `activity.*` about the contact; id-only events out of scope), **redact** them
   keeping `subject {type, id}`, cancel pending/retrying deliveries, take over
   dispatcher leases; fan-out guard, pre-send lease check, **attempt-time
   subject check** (A01); retry of an erased delivery → `409`; in-flight
@@ -177,7 +177,7 @@ green; T-CLAIMS and T-EGRESS pass; accurate changeset.
 | M-02  | Patch 0.1.5 vs minor 0.2.0 (additive server-only APIs)                                                                                                                                                           | Maintainer                         |
 | M-03  | Retention values (Legal suggests 30 d finished / ≤ 90 d failed)                                                                                                                                                  | Maintainer                         |
 | M-04  | Erasure signal: optional `reason: "erasure"` on `contact.deleted` vs new event                                                                                                                                   | Maintainer                         |
-| M-05  | Scope conflicts from the DX draft (TECH-003 consent, -004 retention engine, -005 audit table, -006 ids-only payloads) — `22` §3                                                                                  | Maintainer                         |
+| M-05  | Scope conflicts from the DX draft (TECH-003 retention engine, -004 consent records, -005 audit table, -006 ids-only payloads) — `22` §3                                                                          | Maintainer                         |
 | Q-01  | Confirm working branch `feature/v0.1.5-privacy-compliance` (session default was `claude/peaceful-davinci-eblfvn`)                                                                                                | Maintainer                         |
 | OQ-07 | CRA / Product Liability Directive status of the maintainer                                                                                                                                                       | Owner / counsel                    |
 | OQ-08 | Verify `[u]` citations against official texts                                                                                                                                                                    | Legal / counsel                    |
@@ -186,15 +186,15 @@ green; T-CLAIMS and T-EGRESS pass; accurate changeset.
 
 ## 12. Audit status
 
-| Item           | Status                                                                                                                                                                                                       |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Rounds         | 0, 1 (+3 addenda), 2 complete (`50-audit-report.md`)                                                                                                                                                         |
-| Closed         | G01, D03, D04, Q02, P01-registry correction                                                                                                                                                                  |
-| Open HIGH      | P01, P08 (conditional veto, active)                                                                                                                                                                          |
-| Open MEDIUM    | A01, P03, D01                                                                                                                                                                                                |
-| Open LOW       | A02, D02 (until T-CLAIMS runs in CI), D05 (in correction), P02, P04, P05, P06, Q01                                                                                                                           |
-| Mission 001    | acceptable on conditions: (1) this document reviewed — **pending**; (2) A01 in 30 (`95b3de1`), 40/41, legal §16.2 (`3b3150e`) — done; (3) D05 items 1 (`8739fd4`), 2 and 4 (`95b3de1`), 3 (`3b3150e`) — done |
-| v0.1.5 release | **not approvable** (no implementation)                                                                                                                                                                       |
+| Item           | Status                                                                                                                                  |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Rounds         | 0, 1 (+3 addenda), 2, 3 (exit review) complete (`50-audit-report.md`)                                                                   |
+| Closed         | G01, D03, D04, D05, Q02, P01-registry correction                                                                                        |
+| Open HIGH      | P01, P08 (conditional veto, active)                                                                                                     |
+| Open MEDIUM    | A01 (design resolved, open until implemented), P03, D01                                                                                 |
+| Open LOW       | A02 (docs + classification test, DX), D02 (until T-CLAIMS runs in CI), D06 (editorial; fixed in this revision), P02, P04, P05, P06, Q01 |
+| Mission 001    | **ACCEPTED** by the Auditor (round 3, `9924464`) as the exit-criterion document; approves no implementation, lifts no veto              |
+| v0.1.5 release | **not approvable** (no implementation)                                                                                                  |
 
 ## 13. Veto registry (summary of `01-status.md`)
 
