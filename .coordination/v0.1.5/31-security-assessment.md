@@ -28,14 +28,14 @@ penetration test, no dependency audit.
 
 ### 1.2 Authorization of every new v0.1.5 surface (from 30 §2)
 
-| Surface                                    | Reachable over HTTP?                     | Identity / policy                                         | Scope                                                                            | Required tests                                                                   |
-| ------------------------------------------ | ---------------------------------------- | --------------------------------------------------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Outbox redaction inside `crmDeleteContact` | yes (existing endpoint)                  | unchanged: `contact:delete` on the contact; no new action | the deleted contact's own `scopeId` (read from the loaded row, never from input) | other contact and other scope untouched (30 §3.6)                                |
-| `crmEraseContact`                          | **no** (`SERVER_ONLY_METADATA`)          | `crmTrustedAccess`, policy not consulted (ADR 0028)       | explicit; required when a resolver is configured (`access.ts:144-170`)           | no HTTP route (like `crmTrackActivity`); cross-scope id → `404`, nothing changed |
-| `crmExportContactData`                     | **no**                                   | as above                                                  | as above                                                                         | no HTTP route; second contact and other scope excluded                           |
-| Retry guard (`crmRetryWebhookDelivery`)    | yes (existing)                           | unchanged: `webhook:retry`                                | unchanged (`service.ts:399-414`)                                                 | marker payload → `409 WEBHOOK_EVENT_ERASED`, fixed message                       |
-| Dispatcher marker / lease / fan-out guards | no (server-only `crmDispatchWebhooks`)   | trusted                                                   | each row's own `scopeId` (as today, `dispatcher.ts:277-303`)                     | concurrency tests (30 §3.6)                                                      |
-| `failedOlderThanSeconds` (prune)           | no (server-only `crmPruneWebhookEvents`) | trusted                                                   | all scopes, as prune today                                                       | prune tests extended                                                             |
+| Surface                                                           | Reachable over HTTP?                     | Identity / policy                                         | Scope                                                                            | Required tests                                                                   |
+| ----------------------------------------------------------------- | ---------------------------------------- | --------------------------------------------------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Outbox redaction inside `crmDeleteContact`                        | yes (existing endpoint)                  | unchanged: `contact:delete` on the contact; no new action | the deleted contact's own `scopeId` (read from the loaded row, never from input) | other contact and other scope untouched (30 §3.6)                                |
+| `crmEraseContact`                                                 | **no** (`SERVER_ONLY_METADATA`)          | `crmTrustedAccess`, policy not consulted (ADR 0028)       | explicit; required when a resolver is configured (`access.ts:144-170`)           | no HTTP route (like `crmTrackActivity`); cross-scope id → `404`, nothing changed |
+| `crmExportContactData`                                            | **no**                                   | as above                                                  | as above                                                                         | no HTTP route; second contact and other scope excluded                           |
+| Retry guard (`crmRetryWebhookDelivery`)                           | yes (existing)                           | unchanged: `webhook:retry`                                | unchanged (`service.ts:399-414`)                                                 | marker payload → `409 WEBHOOK_EVENT_ERASED`, fixed message                       |
+| Dispatcher marker / lease / fan-out / attempt-time subject guards | no (server-only `crmDispatchWebhooks`)   | trusted                                                   | each row's own `scopeId` (as today, `dispatcher.ts:277-303`)                     | concurrency tests (30 §3.6)                                                      |
+| `failedOlderThanSeconds` (prune)                                  | no (server-only `crmPruneWebhookEvents`) | trusted                                                   | all scopes, as prune today                                                       | prune tests extended                                                             |
 
 No new permission action is added in the recommended scope. **If** export
 or erasure is later exposed over HTTP (BL-11), note S-R7: a policy written
@@ -117,8 +117,7 @@ columns and types.
 - **S-R3.** Rotating Better Auth's own secret makes stored webhook secrets
   undecryptable (A, follows from the key derivation): operational, should
   be documented if not already.
-- **S-R4 (privacy).** Erased PD in outbox rows is re-sent by a manual retry
-  (TGAP-01/02, AUD-015-P01). Open until R-01.
+- **S-R4 (privacy).** Erased PD in outbox rows is re-sent **automatically** (a retrying delivery, or an event still queued at deletion: AUD-015-P01 extended, `tests/audit/privacy-round1-evidence.test.ts:80,96`) and by a **manual** retry; no existing call removes a pending or retrying payload (AUD-015-P08, `:174`). Previously described as manual retry only (AUD-015-D05 item 2). TGAP-01…03. Open until R-01 (W1).
 
 ## 4. Error and log hygiene
 
@@ -155,19 +154,20 @@ columns and types.
 
 ## 6. Residual risk register (technical)
 
-| ID    | Risk                                                                                                                               | Likelihood | Impact | Treatment                                     |
-| ----- | ---------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ | --------------------------------------------- |
-| S-R1  | Custom scope resolver trusts a client header                                                                                       | Low        | High   | Deployer; documented warning                  |
-| S-R2  | DNS rebinding with the `fetch` transport                                                                                           | Low        | Medium | Deployer; documented                          |
-| S-R3  | Better Auth secret rotation breaks webhook secrets (A)                                                                             | Low        | Medium | Verify, then document                         |
-| S-R4  | Erased PD re-sent by retry                                                                                                         | Medium     | High   | **R-01 (P0)**                                 |
-| S-R5  | PD in logged application errors                                                                                                    | Medium     | Low    | Document                                      |
-| S-R6  | E-mail / names in URLs and cursors                                                                                                 | Medium     | Low    | Document                                      |
-| S-R7  | New actions auto-granted by catch-all policies                                                                                     | Medium     | Medium | Server-only export; changeset note if HTTP    |
-| S-R8  | Delete latency grows with retained outbox after R-01; discovery runs outside the transaction, in-transaction work O(M+N) (30 §3.4) | Low        | Low    | Pruning; measure (TGAP-28)                    |
-| S-R10 | Check-to-send window: an attempt that passed its pre-send check just before an erasure commits still sends (30 §3.3)               | Low        | Medium | Legal AQ-02; outcome discarded, never retried |
-| S-R11 | Server-only erase or export wired to an unauthenticated route by app code                                                          | Low        | High   | Deployer; R-13 / R-15 docs                    |
-| S-R9  | No threat model, external review or pentest (S-01, S-02, S-05)                                                                     | —          | —      | Backlog (F-8)                                 |
+| ID    | Risk                                                                                                                                                   | Likelihood | Impact | Treatment                                                                                          |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- | ------ | -------------------------------------------------------------------------------------------------- |
+| S-R1  | Custom scope resolver trusts a client header                                                                                                           | Low        | High   | Deployer; documented warning                                                                       |
+| S-R2  | DNS rebinding with the `fetch` transport                                                                                                               | Low        | Medium | Deployer; documented                                                                               |
+| S-R3  | Better Auth secret rotation breaks webhook secrets (A)                                                                                                 | Low        | Medium | Verify, then document                                                                              |
+| S-R4  | Erased PD re-sent automatically (retrying or queued deliveries) and by manual retry; no existing call removes pending payloads (AUD-015-P01 ext., P08) | High       | High   | **R-01 / W1 (P0)**                                                                                 |
+| S-R5  | PD in logged application errors                                                                                                                        | Medium     | Low    | Document                                                                                           |
+| S-R6  | E-mail / names in URLs and cursors                                                                                                                     | Medium     | Low    | Document                                                                                           |
+| S-R7  | New actions auto-granted by catch-all policies                                                                                                         | Medium     | Medium | Server-only export; changeset note if HTTP                                                         |
+| S-R8  | Delete latency grows with retained outbox after R-01; discovery runs outside the transaction, in-transaction work O(M+N) (30 §3.4)                     | Low        | Low    | Pruning; measure (TGAP-28)                                                                         |
+| S-R10 | Check-to-send window: an attempt that passed its pre-send check just before an erasure commits still sends (30 §3.3)                                   | Low        | Medium | Legal AQ-02; outcome discarded, never retried                                                      |
+| S-R11 | Server-only erase or export wired to an unauthenticated route by app code                                                                              | Low        | High   | Deployer; R-13 / R-15 docs                                                                         |
+| S-R12 | Missed in-scope event fanned out inside the erasure's commit window (AUD-015-A01)                                                                      | Low        | High   | Attempt-time subject check (30 §3.3 item 2 (iii)); contact delete before re-scan; concurrency test |
+| S-R9  | No threat model, external review or pentest (S-01, S-02, S-05)                                                                                         | —          | —      | Backlog (F-8)                                                                                      |
 
 ## 7. Not assessed
 
