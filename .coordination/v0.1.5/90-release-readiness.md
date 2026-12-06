@@ -1,6 +1,6 @@
 # v0.1.5 — Release Readiness Report (Mission 002, deliverable 11)
 
-> **Status:** DRAFT, as of D-102 (2026-12-06). Owner: Orchestrator. It is
+> **Status:** DRAFT, as of D-107 (2026-12-06). Owner: Orchestrator. It is
 > updated at each gate and finalised only on the release-candidate commit.
 > This report is not a legal certification, and v0.1.5 makes no claim of
 > compliance with any law.
@@ -22,25 +22,25 @@ release would still be blocked by the items in §1.
 | B-3 | ~~AUD-015-D10 (MEDIUM)~~                                                                          | —                   | CLOSED (§R26, D-99)                                                                |
 | B-4 | ~~Re-audit of IMP-11-R1, IMP-09-F2/F3, IMP-12-F1~~                                                | —                   | CLOSED: approved (§R26, §R27, D-99)                                                |
 | B-5 | AUD-015-Q01 / D02: evidence on the release commit and in CI                                       | Auditor             | CI on PR #41 green on the release commit; IMP-14 run on the release commit         |
-| B-6 | IMP-15 outbox index and migrations: the 11 Q-05 evidence items                                    | DX → Auditor        | Independent review of every item (D-100)                                           |
+| B-6 | IMP-15 outbox index and migrations: the 11 Q-05 evidence items; RR-21 (D-107)                     | DX → Auditor        | Independent review of every item (D-100); maintainer view on RR-21                 |
 | B-7 | IMP-04 `reason: "erasure"`; IMP-16 re-enable warning; IMP-18 ADR 0038 Accepted                    | DX → Legal, Auditor | Implementation, tests, Legal acceptance, independent audit (AUD-015-A04 re-review) |
 | B-8 | Release authorisation                                                                             | Maintainer          | Explicit authorisation to merge, tag and publish (not given)                       |
 
 ## 2. Maintainer decisions (resolved, D-100)
 
-| Question                      | Decision                                                                              |
-| ----------------------------- | ------------------------------------------------------------------------------------- |
-| Q-01                          | Release candidate stays on `feature/v0.1.5-privacy-compliance` (base `2533f41`)       |
-| Q-02                          | Draft PR approved, never merged: PR #41 (D-101)                                       |
-| Q-03 A                        | `crmDeleteContact` change ships as a patch, with the documented delivery consequences |
-| Q-03 B                        | 30 / 90 days as recommended documentation values, not plugin defaults                 |
-| Q-03 C                        | No first-class consent storage in v0.1.5 (future backlog BL-06)                       |
-| Q-03 D                        | Optional `reason?: "erasure"` on `contact.deleted`, only from `crmEraseContact`       |
-| Q-04                          | Keep the warning; add a re-enable warning; advisory only                              |
-| Q-05                          | Add `crmOutbox (scopeId, createdAt, id)`; migration required                          |
-| ADR 0038                      | Approved in principle; Accepted once updated                                          |
-| F-14                          | Open, non-blocking release step (tag-pinned links)                                    |
-| `blank_issues_enabled: false` | Orchestrator ruling (D-87), not reversed by the maintainer                            |
+| Question                      | Decision                                                                                     |
+| ----------------------------- | -------------------------------------------------------------------------------------------- |
+| Q-01                          | Release candidate stays on `feature/v0.1.5-privacy-compliance` (base `2533f41`)              |
+| Q-02                          | Draft PR approved, never merged: PR #41 (D-101)                                              |
+| Q-03 A                        | `crmDeleteContact` change ships as a patch, with the documented delivery consequences        |
+| Q-03 B                        | 30 / 90 days as recommended documentation values, not plugin defaults                        |
+| Q-03 C                        | No first-class consent storage in v0.1.5 (future backlog BL-06)                              |
+| Q-03 D                        | Optional `reason?: "erasure"` on `contact.deleted`, only from `crmEraseContact`              |
+| Q-04                          | Keep the warning; add a re-enable warning; advisory only                                     |
+| Q-05                          | Add an outbox index; amended to `crmOutbox (scopeId, createdAt)` (D-104); migration required |
+| ADR 0038                      | Approved in principle; Accepted once updated                                                 |
+| F-14                          | Open, non-blocking release step (tag-pinned links)                                           |
+| `blank_issues_enabled: false` | Orchestrator ruling (D-87), not reversed by the maintainer                                   |
 
 ## 3. What is done (with evidence)
 
