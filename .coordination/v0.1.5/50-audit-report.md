@@ -5029,6 +5029,90 @@ reviewed it as well:
 
 No new finding. **IMP-18 including F1: approved.**
 
+## R34. Audit of IMP-19 (`5b712b5`): T-CLAIMS guard for "No migration is needed"
+
+The change is test-only: `tests/unit/claims-guard.test.ts`. I checked it
+against Legal §35.5 and against the files T-CLAIMS scans.
+
+### R34.1 Scope as implemented
+
+- **The phrase:** `/\bno migration is needed\b/giu`. It runs after the
+  shared `normaliseClaimText`, which unwraps links, strips tags,
+  emphasis and entities and collapses whitespace. It runs on the text both
+  with and without HTML comments.
+- **Files scanned:** the same set as T-CLAIMS (`scannedDocuments`):
+  - README, CHANGELOG, SECURITY and CONTRIBUTING;
+  - every `.md` under `.changeset` and `docs`;
+  - comments in `src/**/*.ts`;
+  - `package.json` description and keywords.
+- **Exclusions:** only `docs/legal/privacy-requirements-v0.1.5.md`. A test
+  confirms that this file is scanned, so the exclusion is real. The
+  general `docs/legal/` exemption and the allowlist markers do not apply;
+  fixtures show this.
+- **CHANGELOG:**
+  - It is checked from the top to the first line that is exactly
+    `## 0.1.4`.
+  - If that line is missing, the whole file is checked, and the
+    legitimate 0.1.3 occurrence (CHANGELOG line 56) then fails the test.
+    This is fail closed, as required.
+  - CRLF line endings take the same fail-closed path.
+  - A changeset body cannot produce an exact `## 0.1.4` line inside the
+    new section, because `changeset version` indents continuation lines.
+
+### R34.2 Independent mutations
+
+Each mutation was restored afterwards.
+
+| Mutation                                                                                  | Expected | Result  |
+| ----------------------------------------------------------------------------------------- | -------- | ------- |
+| Phrase appended to `upgrading.md`, wrapped over two lines with emphasis and double spaces | fail     | fail    |
+| Phrase in a new `## 0.1.5` section at the top of CHANGELOG                                | fail     | fail    |
+| `## 0.1.4` heading renamed (`## 0.1.4 (2026-11-30)`): fail closed                         | fail     | fail    |
+| Changeset with `is&nbsp;needed`                                                           | fail     | fail    |
+| Changeset with `No [migration](x.md) is needed`                                           | fail     | fail    |
+| Changeset with a raw U+00A0 between words                                                 | fail     | fail    |
+| Phrase in a comment in `src/index.ts`                                                     | fail     | fail    |
+| Unmodified tree                                                                           | pass     | 87 / 87 |
+
+My first CHANGELOG mutation was a no-op: I matched `# Changelog`, but the
+file starts with `# @gosiedigital/better-auth-crm`. I redid it with a
+correct insertion, and the result in the table is from that rerun. DX's
+four mutations cover the scope rules; mine cover normalisation and
+placement.
+
+### R34.3 Observations (no finding)
+
+The guard checks the exact phrase, as Legal scoped it. These limits are
+recorded, not raised:
+
+- **Equivalent wording.** "No schema change", "no migrations are
+  required" and similar are not checked. I grepped every scanned file
+  outside the register. The only hits are in released CHANGELOG sections:
+  0.1.4 line 7 ("No schema change", true for that fix) and 0.1.3 line 56.
+  No changeset, guide, README or `src` comment contains one.
+- **String literals.** Strings in `src` are not scanned, only comments.
+  A grep finds the phrase in no `src` string.
+
+### R34.4 Verdict
+
+**IMP-19: approved.** It meets Legal §35.5 and fails closed as required.
+It is now part of the release-commit run (T-CLAIMS). At the tip,
+`claims-guard`: 87 / 87.
+
+### R34.5 Addendum: follow-up `b26567e` (tip `6c20bed`)
+
+This commit is test-only. It adds two fail-closed fixtures, and both
+expect a finding:
+
+- a CHANGELOG with a `## 0.1.5` section and no `## 0.1.4` heading;
+- a CHANGELOG with no headings at all.
+
+Both are cases of the "heading missing" branch that R34.1 describes. They
+add regression coverage and change no behaviour. The production scan is
+unchanged. At the merged tip, `claims-guard` passes 89 / 89.
+
+**IMP-19 (`5b712b5` + `b26567e`): approved.**
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
