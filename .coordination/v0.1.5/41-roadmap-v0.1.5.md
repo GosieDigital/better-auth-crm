@@ -24,6 +24,29 @@ v0.1.5 can be called ready only when (system prompt §11, audit §7):
    (T-CLAIMS) and describes erasure behaviour accurately.
 6. VETO-LEG-002 stays untriggered (T-EGRESS passes).
 
+### 1.1 Legal WP-06 additions (`docs/legal/privacy-requirements-v0.1.5.md` §16)
+
+VETO-LEG-001 is lifted by W1 + W2 (erasure part) + W3 **only if additionally**:
+
+- **M-3** two more W1 tests: a row written concurrently with the erasure is
+  never sent (residual row); erasure during a dispatcher fan-out lease.
+- **M-4** R-02 erasure docs contain the contents list of §16; R-02 recommends
+  the transactional outbox mode.
+- **M-5** the v0.1.5 changeset is a named deliverable, reviewed by Legal.
+
+Design decisions accepted by Legal: AQ-01 redact (marker keeps
+`subject {type, id}`, Art. 19); AQ-02 check-to-send window (no awaited I/O
+after the check, outcome discarded and never retried, documented, tested);
+AQ-03 `lifecycle.stageChanged` out of scope; AQ-04 server-only
+`crmEraseContact` meets R-06 (`"keep"` documented as a retention exception);
+AQ-06 export includes whole records, other people's references kept
+separate. Final R-01 wording: §16.2. W5 is **not** required for the lift.
+
+Further findings for Phase B / matrix: **M-1** W6 export must list recipients
+(webhook, status, `deliveredAt`; Art. 15(1)(c)); **M-6** configurable
+`maxRecords` for export; **M-7** `22` lacks rows for LEG-010 and LEG-016
+(DX to add).
+
 ## 2. Phases and packages
 
 Ordering follows dependencies and priority. Effort from `22` §3.
