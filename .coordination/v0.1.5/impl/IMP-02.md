@@ -12,6 +12,12 @@ M-3 (a)/(b), F-1 (design compatible) · TGAP-01, 02, 04, 05 · AUD-015-P01
 TECH-110 (matcher + classification), TECH-111 (erasure routine), TECH-112
 (dispatcher guards), TECH-113 (retry 409).
 
+Audit unit (D-26): **IMP-02+03**, one submission: this file covers the
+erasure routine (IMP-02), the dispatch guards (IMP-03), the event
+classification test (A02) and the recovery path (D-27). IMP-04 keeps the
+R-14 signal (F-1 `reason`), the latency measurement and
+`test:types`/`check:package`.
+
 ## Approach (as designed in `30` §3.2–§3.5)
 
 1. **Classification and matcher** (`src/core/erasure.ts`).
