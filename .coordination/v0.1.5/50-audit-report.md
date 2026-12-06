@@ -84,7 +84,8 @@ No new veto is raised in this round.
 | AUD-015-P06 | LOW      | New, confirmed (= T-05, H-4) | Timeline JSON keeps a deleted user's id                                                                        |
 | AUD-015-D02 | LOW      | New                          | T-CLAIMS test as specified is defective                                                                        |
 | AUD-015-Q01 | LOW      | Open                         | Only SQLite and memory run locally; PostgreSQL, MySQL and MongoDB evidence needed                              |
-| AUD-015-Q02 | LOW      | New                          | Shared branch fails `pnpm lint` (`10-legal-assessment.md`)                                                     |
+| AUD-015-D04 | LOW      | New (addendum 2)             | Unverified (OQ-08) sources cited without a marker; DSV Art. 18(1) labelled verified                            |
+| AUD-015-Q02 | LOW      | Closed (addendum)            | Shared branch fails `pnpm lint` (`10-legal-assessment.md`)                                                     |
 
 ### AUD-015-P01 — extension (round 1)
 
@@ -276,6 +277,47 @@ LEG-016, and the legal positions in §15. They will be traced in round 2
 against `22-…`. The legal register itself marks TDDDG, the current BDSG
 version, TKG-AT and the Fedlex DSG/DSV texts as unverified (OQ-08). I
 record this as an open evidence gap, to be closed by the Legal session.
+
+## 9. Addendum 2: verification status of legal sources (OQ-08)
+
+The Orchestrator asked me to check that no deliverable presents an OQ-08
+source as verified. The OQ-08 sources are TDDDG, the current BDSG version,
+DSG-CH and DSV, TKG-AT, and the UWG texts. I checked at `031d9b8`.
+
+**No deliverable states outright that an OQ-08 source is verified.**
+Register §2 marks each one "not verified" or "not fetched", and
+`10-legal-assessment.md` uses a V/K legend. Two exceptions, recorded as
+**AUD-015-D04 (LOW)**:
+
+1. **DSV is presented as verified.** `10-legal-assessment.md:25` cites
+   "DSV Art. 18(1) implements it … (**V**, secondary)". Register §2 lists
+   DSV-CH as "Not fetched", and its secondary verification covers only
+   DSG-CH Art. 25(7) and Art. 28. Mark DSV Art. 18(1) **K**, or verify it.
+2. **Citations carry no per-item status.** Example: the "Legal source"
+   fields of VETO-LEG-001 and VETO-LEG-002 (register §10).
+   - They cite DSG-CH Art. 6(4), 32(2)(c), 6(2) and 16, and UWG-DE § 5,
+     with no "unverified" marker, and §2's blanket caveat is far away.
+   - **UWG-DE § 5 is not in the §2 source table at all**, neither as
+     verified nor as unverified.
+   - The same applies to the LEG-00x "Law" rows: BDSG §§ 34, 35, TKG-AT
+     § 174, UWG-DE § 7. Cells in `10-legal-assessment.md` §2 that carry
+     neither V nor K are ambiguous under its own legend.
+
+**Impact:** limited. Both vetoes also rest on GDPR and CCPA provisions,
+which are not OQ-08 items, so neither veto depends on an unverified
+source. The risk is downstream: a reader, or the R-13 privacy guide, may
+copy an unmarked citation as settled.
+
+**Acceptance:**
+
+- Every citation of an OQ-08 source in the register, the vetoes,
+  `10-legal-assessment.md` and any public guide (R-13) carries an
+  "unverified" marker until OQ-08 is closed.
+- UWG-DE § 5 is added to §2 with its status.
+- DSV Art. 18(1) is re-labelled or verified.
+
+This is a source-discipline check. I make no statement about the legal
+substance.
 
 ## Sources (external, for the citation spot-check)
 
