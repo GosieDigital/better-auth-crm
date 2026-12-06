@@ -379,3 +379,23 @@ Docs only. Probe: `imp15/ties.test.ts`, `evidence/ties-sqlite.txt` (`4bab97c`).
   F3 cause; decision 7 adds Better Auth 1.6 + MongoDB (no `crmOutbox`
   index) and the MySQL 1.6→1.7 migration failure (applies nothing, create
   the index by hand), as the Orchestrator asked for IMP-18.
+
+## IMP-15-F4 (Auditor R33 AUD-015-D20; Q04/Q05 known limitations)
+
+Docs only.
+
+- D20: upgrading "Why ties matter" and erasure §9 no longer limit the extra
+  reads to page-boundary groups: "Each group the scan meets ends a read:
+  the scan reads the group in `id` order and starts a new read after it, so
+  a page costs about two reads per tie group in it" (consistent with k=2:
+  about 50 groups per page of 100, about 100 reads per page, 10,199 reads
+  in total). The upgrade notes had no mechanism sentence.
+- §9 seed: "batches of 200 created within one or a few milliseconds"
+  (replaces "with one timestamp" and the "distinct milliseconds"
+  parenthesis).
+- Legal §35.2 conditions kept; probe figures unchanged.
+- Upgrade notes, known limitations: Q04 (tied sort values multiply list
+  reads for every CRM list, since 0.1.4; results correct; links pagination
+  and upgrading) and Q05 (scope ids over 191 characters fail on MySQL in
+  five tables since 0.1.4 and in `crmOutbox` on fresh 0.1.5 databases;
+  keep them at 191 or fewer; links upgrading). No promise of a fix.

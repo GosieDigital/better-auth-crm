@@ -354,21 +354,22 @@ of events the scope retains, and pruning still matters. Measured effect:
 [upgrading guide](upgrading.md#what-was-measured).
 
 **The figures above are not an upper bound.** Their seed recorded events in
-batches of 200 with one timestamp, so values were shared in groups of up to
-200 (one to a few distinct milliseconds per batch). Reads grow when the
-stored events' `createdAt` values are tied in many small groups throughout
-the outbox (two or three events per value): each group at a page boundary
-is read again in `id` order. Ordinary use produces such ties (imports, bulk
-updates, batch jobs that record events within the same millisecond), so do
-not assume that your outbox has none. In one run on SQLite (10,000 events
-in one scope, one erasure), unique values needed 100 outbox reads, groups
-of two 10,199, groups of three 6,799 and groups of ten 2,199
-(`.coordination/v0.1.5/impl/imp15/evidence/ties-sqlite.txt`). In a separate
-measurement without the index, with every `createdAt` value shared by three
-events, erasing from a scope of 10,000 events took 145 s on MySQL in one
-run ([upgrading guide](upgrading.md#what-was-measured), which gives the
-data shape). **Create the index before you rely on any of these figures**,
-on every database.
+batches of 200 created within one or a few milliseconds, so values were
+shared in groups of up to 200. Reads grow when the stored events'
+`createdAt` values are tied in many small groups throughout the outbox (two
+or three events per value). Each group the scan meets ends a read: the scan
+reads the group in `id` order and starts a new read after it, so a page
+costs about two reads per tie group in it. Ordinary use produces such ties
+(imports, bulk updates, batch jobs that record events within the same
+millisecond), so do not assume that your outbox has none. In one run on
+SQLite (10,000 events in one scope, one erasure), unique values needed 100
+outbox reads, groups of two 10,199, groups of three 6,799 and groups of ten
+2,199 (`.coordination/v0.1.5/impl/imp15/evidence/ties-sqlite.txt`). In a
+separate measurement without the index, with every `createdAt` value shared
+by three events, erasing from a scope of 10,000 events took 145 s on MySQL
+in one run ([upgrading guide](upgrading.md#what-was-measured), which gives
+the data shape). **Create the index before you rely on any of these
+figures**, on every database.
 
 ## 10. Erase a person, step by step
 

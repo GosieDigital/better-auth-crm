@@ -188,12 +188,13 @@ the three events of a group have exactly the same stored value. Evidence:
 
 **Why ties matter.** The scan pages in `createdAt` order. Reads grow when
 the stored events' `createdAt` values are tied in many small groups
-throughout the outbox (two or three events per value): each group at a page
-boundary is read again in `id` order. In the data above, every erasure of
-this scope issued about 6,800 outbox reads, where unique values need about
-100. In one run on SQLite (10,000 events in one scope, one erasure), unique
-values needed 100 outbox reads, groups of two 10,199, groups of three 6,799
-and groups of ten 2,199
+throughout the outbox (two or three events per value). Each group the scan
+meets ends a read: the scan reads the group in `id` order and starts a new
+read after it, so a page costs about two reads per tie group in it. In the
+data above, every erasure of this scope issued about 6,800 outbox reads,
+where unique values need about 100. In one run on SQLite (10,000 events in
+one scope, one erasure), unique values needed 100 outbox reads, groups of
+two 10,199, groups of three 6,799 and groups of ten 2,199
 (`.coordination/v0.1.5/impl/imp15/evidence/ties-sqlite.txt`). Ordinary use
 produces such ties: imports, bulk updates and batch jobs record events
 within the same millisecond. Do not assume that your outbox has none.
