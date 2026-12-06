@@ -108,5 +108,8 @@ describe.each(getTestKinds())("IMP-12 audit probes on %s", (kind) => {
     // which a key or a whole value both are.
     const second = await scrubUserIdFromTimeline(id);
     console.log(`R25-OBSERVED ${kind}: second run changed=${second}`);
+    // Inverted after IMP-12-R1 (AUD-015-D13): only entries that really
+    // change are counted, so the second run reports 0.
+    expect(second).toBe(0);
   });
 });

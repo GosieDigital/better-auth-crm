@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        **Do not paste real personal data.** Use made-up examples such as `jane@example.com`.
+        **Do not paste real personal data**: no real names, e-mail addresses, phone numbers, CRM records, webhook payloads, logs or database dumps from a live system. Use made-up examples such as `jane@example.com`.
   - type: textarea
     id: problem
     attributes:

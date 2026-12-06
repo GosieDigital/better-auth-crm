@@ -429,6 +429,44 @@ describe.each(getTestKinds())("privacy guide recipes on %s", (kind) => {
     expect(await scrubUserIdFromTimeline(operator.id)).toBe(0);
   });
 
+  it("the user-id scrub keeps an id inside longer text or used as a property name, and a repeat changes nothing", async () => {
+    const { world, contact } = await setup();
+    const operator = await world.signUp("operator@example.com");
+    const c = await contact("Text", {});
+    await world.auth.api.crmTrackActivity({
+      body: {
+        contactId: c.id,
+        type: "custom",
+        properties: { by: operator.id, text: `assigned by ${operator.id}`, [operator.id]: true },
+      },
+    });
+    await world.auth.api.crmTrackActivity({
+      body: { contactId: c.id, type: "keyonly", properties: { [operator.id]: 1 } },
+    });
+    const { scrubUserIdFromTimeline } = runGuideCode(
+      guideBlock(GUIDE, "function scrubUserIdFromTimeline"),
+      { auth: world.auth, CRM_MODELS },
+      ["scrubUserIdFromTimeline"],
+    ) as { scrubUserIdFromTimeline: (userId: string) => Promise<number> };
+    // Only the entry holding the id as a whole value changes.
+    expect(await scrubUserIdFromTimeline(operator.id)).toBe(1);
+    const rows = await world.db.findMany<{ type: string; properties: unknown }>({
+      model: CRM_MODELS.activity,
+      limit: 1000,
+    });
+    const props = (type: string) => {
+      const raw = rows.find((r) => r.type === type)?.properties;
+      return (typeof raw === "string" ? JSON.parse(raw) : raw) as Record<string, unknown>;
+    };
+    expect(props("custom").by).toBe("[deleted user]");
+    // Documented limits: the id inside longer text and as a key is kept.
+    expect(props("custom").text).toBe(`assigned by ${operator.id}`);
+    expect(props("custom")[operator.id]).toBe(true);
+    expect(props("keyonly")[operator.id]).toBe(1);
+    // The id is still there as a key and in text, but nothing changes: 0.
+    expect(await scrubUserIdFromTimeline(operator.id)).toBe(0);
+  });
+
   it("deleting a company, tag, deal, user or the attribute still changes a restricted contact", async () => {
     const { world, owner, api, headers, restrict, attributeIds } = await setup();
     const operator = await world.signUp("operator@example.com");

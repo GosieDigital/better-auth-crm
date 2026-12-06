@@ -63,7 +63,9 @@ and copies of contact data in stored webhook events until they are pruned.
   which the CRM stores as written:
   - notes (`content`) and activity records (`title`, `description`);
   - the `description` of contacts, companies, deals, tags and segments, a
-    contact's `jobTitle`, and deal and tag names;
+    contact's `jobTitle`, deal, tag and segment names (a segment named
+    "patients on X" is itself a statement about health), and a contact's
+    `role` on a deal;
   - custom attribute values, and the attribute definitions you create
     (a `diagnosis` attribute invites health data);
   - timeline `properties` written with `crmTrackActivity`;
@@ -554,11 +556,15 @@ when the user is deleted. The built-in timeline entries that hold one are
 `crm.contact.linked` and `crm.contact.unlinked` (`userId`) and
 `crm.contact.owner_changed`, `crm.company.owner_changed` and
 `crm.deal.owner_changed` (`from`, `to`); entries your code writes with
-`crmTrackActivity` hold whatever you put in `properties`. To remove the id
-from the timeline, replace it in every entry
+`crmTrackActivity` hold whatever you put in `properties`. The recipe below
+replaces every value that is exactly the id, at any depth, in every entry
 (`tests/integration/privacy-guide-recipes.test.ts` › "the user-id scrub
 removes a deleted user's id from every timeline entry and keeps the
-entries"):
+entries"). It does not change an id inside longer text (such as
+`"assigned by <id>"`) or an id used as a property name: search the entry
+types your own code writes for those. It returns the number of entries it
+changed, so a second run returns 0 (› "the user-id scrub keeps an id inside
+longer text or used as a property name, and a repeat changes nothing"):
 
 ```ts
 // Reads and updates stored rows directly; the shape may change in a minor release.
@@ -584,11 +590,13 @@ async function scrubUserIdFromTimeline(userId: string, replacement = "[deleted u
     for (const row of rows) {
       const stored =
         typeof row.properties === "string" ? JSON.parse(row.properties) : row.properties;
-      if (!JSON.stringify(stored ?? null).includes(JSON.stringify(userId))) continue;
+      const next = replace(stored);
+      // Only entries whose properties really change are written and counted.
+      if (JSON.stringify(next) === JSON.stringify(stored)) continue;
       await adapter.update({
         model: CRM_MODELS.activity,
         where: [{ field: "id", value: row.id }],
-        update: { properties: replace(stored) },
+        update: { properties: next },
       });
       changed++;
     }

@@ -154,11 +154,13 @@ async function scrubUserIdFromTimeline(userId: string, replacement = "[deleted u
     for (const row of rows) {
       const stored =
         typeof row.properties === "string" ? JSON.parse(row.properties) : row.properties;
-      if (!JSON.stringify(stored ?? null).includes(JSON.stringify(userId))) continue;
+      const next = replace(stored);
+      // Only entries whose properties really change are written and counted.
+      if (JSON.stringify(next) === JSON.stringify(stored)) continue;
       await adapter.update({
         model: CRM_MODELS.activity,
         where: [{ field: "id", value: row.id }],
-        update: { properties: replace(stored) },
+        update: { properties: next },
       });
       changed++;
     }

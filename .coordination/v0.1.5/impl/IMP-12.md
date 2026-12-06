@@ -60,7 +60,7 @@ restricted contact" (with the guide's restriction hooks active):
 The scrub block is compiled in `tests/type-tests/privacy-guide.test-d.ts`
 (docs-examples). The recipes test now has 7 tests per kind.
 
-## R1 draft (D-87, Legal §30) — pending audit result and two decisions
+## R1 draft (D-87, Legal §30), committed as `a6944d0`; approved (R25.9, D-92)
 
 - I-12-M1: privacy §5, bold-led paragraph after the cascade list. Legal's
   text, with the segment sentence made precise (pending Legal): a send
@@ -70,5 +70,48 @@ The scrub block is compiled in `tests/type-tests/privacy-guide.test-d.ts`
   (guide blocks run verbatim).
 - Should (a) Art. 10 data in §2; (b) when to run the scrub in §10;
   (c) `blank_issues_enabled: false`.
-- Open: `mayEmailMarketing` ignores `processing_restricted` (approved
-  IMP-09 recipe); fix proposed, awaiting the Orchestrator.
+- `mayEmailMarketing` and `processing_restricted`: fixed as IMP-09-F3 in
+  `fd5f304`.
+
+## R1 final (D-91; Auditor R25, AUD-015-D12, D13, nits)
+
+- **D13 (R25.2), privacy §10.**
+  - The text now says the recipe replaces only values that are exactly
+    the id, at any depth. An id inside longer text, or used as a property
+    name, is kept, and the reader is told to search their own entry types
+    for it.
+  - The recipe compares the replaced properties with the stored ones and
+    writes and counts only entries that change. The old pre-check
+    (quoted id anywhere, keys included) is gone. A rerun returns 0.
+  - The type-test copy is updated.
+  - New test: `privacy-guide-recipes.test.ts` › "the user-id scrub keeps
+    an id inside longer text or used as a property name, and a repeat
+    changes nothing". It covers one entry with a whole value, in-text and
+    key-named ids, and one entry with only a key-named id. It expects
+    first run = 1, the in-text and key ids kept, and rerun = 0. §10 cites
+    it.
+  - Auditor probe (`imp12-user-scrub-probes.test.ts`): the logged second
+    run now also asserts 0 ("inverted after IMP-12-R1"). The rest is
+    unchanged.
+- **D12 (R25.3), security.md table.** New
+  `tests/unit/user-reference-table.test.ts`:
+  - the table rows (`crmModel.field`) must equal
+    `crmReferencesTo(<all modules on>, "user")`, so a missing or extra row
+    fails; each reference must be `set null`;
+  - each row's "Declared in" file must contain that field with
+    `references: { model: "user", …, onDelete: "set null" }` (field block
+    found by balanced braces);
+  - a negative case for the matcher.
+- **Nits.**
+  - privacy §2: segment names (with the "patients on X" example) and a
+    contact's `role` on a deal.
+  - `feature_request.yml`: the note now lists what not to paste, as the
+    bug form does. `blank_issues_enabled: false` has been there since
+    `a6944d0`.
+- **Mutations** (restored afterwards, then green):
+
+| Mutation                                                     | Result                                                                                    |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| security.md segments row cites `src/modules/notes/schema.ts` | "each row's file declares…" fails                                                         |
+| security.md `crmWebhook.createdByUserId` row removed         | "lists exactly the CRM's references…" fails                                               |
+| scrub back to the old quoted-id pre-check                    | new recipes test and the Auditor's inverted probe fail on both default kinds (4 failures) |
