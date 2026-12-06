@@ -129,3 +129,181 @@ fail the package; it must be reflected in the IMP-08 docs (prune advice,
 expected cost) and, if a cause is found that needs a schema change (index),
 escalated, because §1 of `70` forbids schema changes without escalation.
 Different machines and a shared host: compare ratios, not absolute values.
+
+## IMP-04-A — Cause of the super-linear cost (RR-20, P1)
+
+Owner: DX Engineer · Date: 2026-12-06 · Status: **ANALYSED — fix needs a
+schema change: STOPPED and escalated (70 §1)**. No `src/` change. One
+test-only addition: `tests/perf/erasure-phases.test.ts` (opt-in, `CRM_PERF=1`).
+
+### Cause
+
+The erasure scan (`findCrmContactEventIds`) reads the scope's outbox with
+`findCrmPage`: `WHERE scopeId = ? [AND createdAt > bound] ORDER BY createdAt
+LIMIT 101`, plus a tie query `WHERE scopeId = ? AND createdAt = v AND id > x
+ORDER BY id` whenever a page ends inside a group of equal `createdAt`
+values. The outbox has these indexes only: `scopeId` (single column, from
+`scopeField()`), `[status, availableAt]`, `[status, updatedAt]` and the
+unique `eventId`. **No index covers `(scopeId, createdAt)`.** Every page
+query therefore reads _all_ the scope's rows and sorts them to return 101.
+
+- Queries per scan grow with _N_: about 5 per 100 rows in the measurement
+  (`erasure-phases`, below), not 1. The extra ones are tie queries: rows
+  written in the same millisecond share a `createdAt` (MySQL stores
+  `timestamp(3)`, so the same ms ties as PostgreSQL).
+- Each query costs O(_N_) (full scope read + sort).
+- Total: O(\_N_²). From 1 000 to 10 000 rows the query count grows ~7.5–8×
+  (66 → 521) and the rows read per query 10×: **~75×** read work, which
+  matches the MySQL transactional result (70–75×). Where per-query overhead
+  (round trip) dominates the scan, as on local PostgreSQL and SQLite, the
+  growth stays near 12–17×; on MySQL (secondary index on `scopeId` → a
+  clustered-index lookup per row, then a filesort with the `payload`) and
+  MongoDB (IXSCAN `scopeId` → FETCH of every document → blocking in-memory
+  SORT) the per-row cost is higher, so the quadratic term shows.
+
+**Evidence — PostgreSQL 16.15 plans** (scratch schema, the outbox's columns
+and indexes, 10 000 rows in the scope + 1 000 in another; a middle page):
+
+| Indexes                  | Plan for one page                                             | Buffers | Page time | Full keyset scan (101 pages, DB side) |
+| ------------------------ | ------------------------------------------------------------- | ------: | --------: | ------------------------------------: |
+| today (`scopeId` only)   | Seq Scan, 11 000 rows filtered → top-N heapsort of 5 000 rows |     734 |   3.35 ms |                            130–140 ms |
+| + `(scopeId, createdAt)` | Index Scan, `Index Cond` on both columns, no sort             |      10 |   0.07 ms |                                  4 ms |
+
+(PostgreSQL chose a sequential scan over the `scopeId` index because the
+scope is most of the table; either way every page reads the whole scope.)
+MySQL 8.4 and MongoDB 7 are not available here; the commands to confirm the
+same plan shape on the IMP-14 containers are listed under _To confirm on
+MySQL and MongoDB_.
+
+### Where the time goes, and the in-transaction share (Auditor's addition)
+
+`tests/perf/erasure-phases.test.ts` wraps the plugin's adapter and every
+transaction adapter it hands out, and counts outbox reads and writes
+outside and inside the delete transaction. One `crmEraseContact` of a
+contact with 20 events (one run per row, local machine as above):
+
+| Adapter        | Mode          |   Rows | Total ms | Outside trx: outbox reads / ms | Inside trx: reads / ms · writes / ms | Transaction wall ms |
+| -------------- | ------------- | -----: | -------: | -----------------------------: | ------------------------------------ | ------------------: |
+| postgres 16.15 | best-effort   |  1 000 |      118 |                        62 / 93 | 1 / 1 · 3 / 2                        |                   7 |
+| postgres 16.15 | best-effort   | 10 000 |    1 082 |                    525 / 1 044 | 1 / 2 · 3 / 2                        |                   6 |
+| postgres 16.15 | transactional |  1 000 |       83 |                        59 / 64 | 1 / 1 · 3 / 8                        |                  12 |
+| postgres 16.15 | transactional | 10 000 |    1 008 |                      515 / 979 | 1 / 2 · 3 / 3                        |                   7 |
+| sqlite         | best-effort   | 10 000 |      918 |                      521 / 890 | 1 / 1 · 3 / 2                        |                   4 |
+| sqlite         | transactional | 10 000 |      863 |                      503 / 841 | 1 / 1 · 3 / 2                        |                   4 |
+| memory         | transactional | 10 000 |    6 138 |                    101 / 4 942 | 1 / 2 · 3 / 13                       |                 130 |
+
+Reading:
+
+- **96–97 % of the time is the discovery scan outside the transaction**
+  (and, in best-effort mode, the final pass, also outside). It holds no
+  transaction and takes no locks (below).
+- **Inside the transaction: one outbox read + three `updateMany`**, 4–12 ms
+  in total, flat in _N_. The re-scan is limited to rows created since
+  `T0 − leaseMs`, so it returns one page. Without the composite index that
+  one query still reads the whole scope, so on MySQL/MongoDB it costs about
+  one page query of the discovery scan: CI's 8.8 s / ~515 queries ≈ **17 ms**
+  per query at 10 000 rows. Expected transaction time there: tens of ms, not
+  seconds. To be confirmed with the command below on IMP-14.
+
+### Locks (MySQL InnoDB, REPEATABLE READ) — analysis
+
+- **Reads take no locks.** The adapters issue plain `SELECT`s (no
+  `FOR UPDATE` / `FOR SHARE` anywhere in `better-auth` or this plugin):
+  InnoDB serves them as consistent non-locking reads from the snapshot, so
+  **the in-transaction `createdAt` range scan takes no next-key locks**, and
+  the discovery scan runs in autocommit outside any transaction.
+- **The writes lock.** Inside the transaction:
+  1. `UPDATE crmOutbox … WHERE id IN (…) AND scopeId = ?` (payload, then
+     `status = pending` rows): expected access path `PRIMARY` (equality on
+     ≤ 20 + recent ids) → **record locks on the erased rows only**. If the
+     optimizer chose the `scopeId` index instead it would lock every scope
+     row's index record and gap until commit; this must be confirmed with
+     `EXPLAIN` (below).
+  2. `UPDATE crmWebhookDelivery … WHERE outboxId IN (…) AND scopeId = ? AND
+status = 'pending'`: path `outboxId` index → next-key locks on those
+     `outboxId` entries and the gaps before them. A concurrent fan-out
+     insert of a delivery whose `outboxId` falls into such a gap waits until
+     commit (ms; ids are random, so rarely).
+  3. The contact row (`DELETE`).
+- **Dispatcher / concurrent writers in the scope.** The dispatcher's claims
+  (`[status, availableAt]` / `[status, nextAttemptAt]` index paths) and new
+  outbox inserts conflict only with the locked erased rows or the delivery
+  gaps above, and only for the transaction's duration (local: 4–12 ms;
+  MySQL estimate: tens of ms). **They are not blocked for the seconds of the
+  discovery scan**, which runs outside the transaction with no locks.
+  MongoDB: snapshot reads take no blocking locks; a concurrent write to one
+  of the erased documents waits for the erasure transaction or, inside
+  another transaction, aborts with a `WriteConflict` (only the contact's own
+  rows; not verified here).
+
+### Fix options
+
+| Option                                                                              | Effect                                                                                                                           | Schema              | Touches approved IMP-02 code |
+| ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------- | ---------------------------- |
+| **A (recommended).** Index `crmOutbox (scopeId, createdAt)` in `webhooks/schema.ts` | Each page reads ~101 rows: scan becomes O(_N_); DB time 130 ms → 4 ms (PG, 10 k). Also bounds the in-trx re-scan. No code change | **yes** (add index) | no                           |
+| B. Larger internal page (e.g. 1 000) for the erasure scan only                      | ~10× fewer queries; still O(*N*²)                                                                                                | no                  | **yes** (scan) → re-audit    |
+| C. Keyset by `id` instead of `createdAt`                                            | Linear on MySQL only (InnoDB `scopeId` index ends in the PK); PG/Mongo still sort; in-trx re-scan would read the whole scope     | no                  | **yes** → re-audit           |
+| D. Do nothing in 0.1.5; document the cost and the prune advice (IMP-08, R-02/R-07)  | Bounded by retention pruning only                                                                                                | no                  | no                           |
+
+Option A details, for the escalation:
+
+- Additive index; no column, no data change. Rows are not rewritten, so
+  there is **no data-loss risk**. Rollback: drop the index; v0.1.4 code
+  ignores it.
+- Apply: `npx @better-auth/cli migrate` / `generate` creates it. PostgreSQL's
+  plain `CREATE INDEX` blocks writes to `crmOutbox` while it builds (seconds
+  for 10⁵–10⁶ rows; `CREATE INDEX CONCURRENTLY` by hand avoids it). MySQL
+  8.4 builds it online (`ALGORITHM=INPLACE, LOCK=NONE`). MongoDB builds it
+  without blocking (since 4.2). Migration guide note needed (IMP-08/09).
+- The single `scopeId` index becomes a prefix of the new one; keeping it is
+  the backwards-compatible choice (dropping it is a separate decision).
+- Tests affected: `tests/unit/schema-baseline.test.ts` fails by design. It
+  is the "no schema change in v0.1.5" evidence (audit §R4.3 item 7), so
+  option A also reverses that statement: the fixture is updated with a
+  migration plan, and the release notes and changeset must say "adds an
+  index" (D-18 type question). `data-inventory` is unaffected (indexes hold
+  no new personal data).
+- Optional `id` as third column for the tie query: InnoDB appends the PK
+  anyway; PostgreSQL/MongoDB sort the (small) tie group otherwise.
+
+### To confirm on MySQL and MongoDB (IMP-14 containers)
+
+```sh
+CRM_PERF=1 CRM_TEST_ADAPTERS=<db> pnpm exec vitest run tests/perf/erasure-phases -t <db>
+```
+
+```sql
+-- MySQL 8.4, after a perf run with a retained table (or seed 10 000 rows):
+EXPLAIN FORMAT=TREE SELECT * FROM crmOutbox WHERE scopeId = 'default'
+  AND createdAt > NOW(3) - INTERVAL 2 HOUR ORDER BY createdAt LIMIT 101;
+EXPLAIN UPDATE crmOutbox SET updatedAt = NOW(3)
+  WHERE id IN ('<id1>', '<id2>') AND scopeId = 'default';   -- expect key: PRIMARY
+-- During a transactional erasure (second session):
+SELECT object_name, index_name, lock_type, lock_mode, COUNT(*)
+  FROM performance_schema.data_locks GROUP BY 1, 2, 3, 4;
+```
+
+```js
+// MongoDB 7: expect IXSCAN(scopeId) → FETCH → SORT, totalDocsExamined ≈ N
+db.crmOutbox
+  .find({
+    scopeId: "default",
+    createdAt: { $gt: new Date(Date.now() - 7200e3) },
+  })
+  .sort({ createdAt: 1 })
+  .limit(101)
+  .explain("executionStats");
+```
+
+### Skip count
+
+`erasure-phases` registers kinds × 2 modes × 2 sizes tests, all skipped
+without `CRM_PERF=1`: default `pnpm test` goes from 13 to **21 skipped**.
+
+### Commands run (IMP-04-A)
+
+| Command                                                                                | Result                                    |
+| -------------------------------------------------------------------------------------- | ----------------------------------------- |
+| `psql … -f plan2.sql` (scratch schema `imp04a`, dropped afterwards)                    | plans and scan times above                |
+| `CRM_PERF=1 CRM_TEST_ADAPTERS=postgres pnpm exec vitest run tests/perf/erasure-phases` | 8 passed (postgres + memory)              |
+| `CRM_PERF=1 pnpm exec vitest run tests/perf/erasure-phases -t sqlite`                  | 4 passed, 4 skipped (memory filtered out) |
