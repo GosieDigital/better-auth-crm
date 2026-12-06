@@ -31,3 +31,13 @@ on PostgreSQL, MySQL and MongoDB, not only on SQLite.
 | Run | Commit | Packages included | PostgreSQL | MySQL | MongoDB |
 | --- | ------ | ----------------- | ---------- | ----- | ------- |
 | —   | —      | —                 | —          | —     | —       |
+
+### Run 1 — discarded (environment fault)
+
+All three logs show 544 identical failures (connection timeouts), empty
+database version strings and empty "really used" counters. Cause: the Docker
+daemon in the Orchestrator container had stopped (last daemon log 01:54 UTC;
+the session's worker was restarted afterwards), so no database was reachable.
+This run says **nothing** about the code. The script now aborts with
+`INVALID RUN` when the daemon or the database is unreachable instead of
+running the suite. Re-run as run 1b.

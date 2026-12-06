@@ -2,6 +2,7 @@
 # Runs the full suite on one database, mirroring .github/workflows/ci.yml.
 # Usage: run-matrix.sh <postgres|mysql|mongodb> <worktree> <logfile>
 set -u
+docker info >/dev/null 2>&1 || { echo "INVALID RUN: docker daemon not running" > "$3"; exit 2; }
 db=$1; wt=$2; log=$3
 case $db in
 postgres)
@@ -31,6 +32,10 @@ mongodb)
   ver="MongoDB $(docker exec crm-mongo mongosh --quiet --eval 'db.version()')"
   ;;
 esac
+if [ -z "${ver// /}" ] || [ "$ver" = "MongoDB " ]; then
+  echo "INVALID RUN: $db not reachable (docker daemon or container down); suite not executed" > "$log"
+  exit 2
+fi
 {
   echo "DB: $db | $ver"
   echo "commit: $(git -C "$wt" rev-parse --short HEAD)"
