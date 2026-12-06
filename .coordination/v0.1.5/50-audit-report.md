@@ -3547,10 +3547,40 @@ guide's `scrubUserIdFromTimeline` block through
 | default suite (without my new probe file)                                 | 2831 passed, 21 skipped; type errors: none (matches DX)                   |
 | `privacy-guide-recipes`, `scope-purge-guide`, my IMP-09 and IMP-12 probes | 26/26 on each of PostgreSQL 16, MySQL 8.4 and MongoDB 7 (memory included) |
 
+### R25.9 IMP-12-R1 draft `a6944d0` (Legal §30, I-12-M1)
+
+The diff touches `privacy.md`, `config.yml` and the cascade test only. I
+read it against the code and the extended test:
+
+- **I-12-M1.** The §5 warning matches what the extended test asserts on
+  every adapter:
+  - with the attribute definition deleted, the guide's outreach segment
+    answers `409 SEGMENT_INVALID`;
+  - once `processing_restricted` is defined again, it includes the
+    restricted contact;
+  - deleting `marketing_objection` makes the guide's `mayEmailMarketing`
+    return `true` for an objector.
+
+  "Grant `attribute:delete` only to administrators" is an existing
+  permission (`statements.ts`). **Accepted.**
+- **Shoulds.**
+  - The Art. 10 sentence is accurate.
+  - The scrub-timing paragraph is accurate: the scrub rewrites entries
+    that are otherwise append-only, so a scrubbed entry no longer shows
+    exactly what was recorded at the time.
+  - `blank_issues_enabled: false` closes my R25.5 nit. The feature-form
+    nit remains.
+- **Not yet addressed:** D12, D13 and the §2 nit (segment `name`,
+  deal-contact `role`). The draft predates R25.
+- **Evidence at `a6944d0`.**
+  - `privacy-guide-recipes`, my IMP-12 probe and `tests/unit`: 1434/1434
+    on default, PostgreSQL 16, MySQL 8.4 and MongoDB 7 (each with memory).
+  - `pnpm -s typecheck`: 0.
+
 ### R25.8 Verdict and status
 
-**IMP-12: APPROVED from the audit side**, with two LOW findings (D12, D13)
-and nits that can land with the D10 fix. The scrub does not damage
+**IMP-12 (a1e774e + R1 draft a6944d0): APPROVED from the audit side**,
+with two LOW findings (D12, D13) and nits that can land with the D10 fix. The scrub does not damage
 unrelated values, and the type list is complete.
 
 **IMP-11-F1: text accepted.** IMP-11 itself stays NOT APPROVED on D10 (and
