@@ -1744,7 +1744,7 @@ the answer itself (AQ-06).
 | Q5  | **No deduplication: acceptable.** The "deduplicate identical values" in Q-L-02 was a convenience for the reader, not a legal requirement. Listing every stored event is more complete and shows historic values (for example, before a correction). Deduplication is not a Must.                                                                                                                                                                           |
 | Q6  | **Timeline limited to entries with `contactId`: accepted, documented.** Scanning `properties` across the scope is out of proportion for a library call. The data stays reachable through the deployer's own query. **Must (docs):** deal and company timeline entries can name the contact's id inside `properties` (for example earlier deal links). A "mentions" section is a **Could** (future).                                                        |
 | Q7  | **Confirmed. Must (docs):** list each exclusion as "search yourself": notes and records on deals or companies; ids-only events; segment filters naming the person; records detached by an earlier delete (§23 Q2); timeline `properties` mentions (Q6); Better Auth data (Q4).                                                                                                                                                                             |
-| Q8  | **Recipient URL reduced to origin and path, plus `webhookId` and `description`: accepted.** Art. 15(1)(c) asks for recipients or categories of recipients, not endpoints, and query strings can carry secrets. **Should (docs):** the export lists technical endpoints; the deployer names the recipient (the organization or category behind each endpoint) in its answer.                                                                                |
+| Q8  | **Recipient URL reduced to origin and path, plus `webhookId` and `description`: accepted (superseded by §24.2: origin only).** Art. 15(1)(c) asks for recipients or categories of recipients, not endpoints, and query strings can carry secrets. **Should (docs):** the export lists technical endpoints; the deployer names the recipient (the organization or category behind each endpoint) in its answer.                                             |
 | Q9  | **Separate queries, no snapshot: acceptable, documented.** A record changed during the export may show in one state in one section and another state in another. A repeat gives a consistent view if nothing changes in between.                                                                                                                                                                                                                           |
 
 **Further point: deals.** "Ids and role only, never deal content" leaves out
@@ -1839,7 +1839,7 @@ acceptable for v0.1.5. No Must.**
 **Should (docs):** make the sentence concrete: "Before you delete a webhook,
 record its URL, description and the period it was active (for example in
 your records of processing)." **Could (future, maintainer):** keep a minimal
-recipient record (webhook id, origin and path, description, active period)
+recipient record (webhook id, origin, description, active period; §24.2)
 when a webhook is deleted.
 
 **(2) No export after the contact is deleted: docs-only is acceptable.** The
@@ -2021,3 +2021,17 @@ me. The two changes announced for IMP-06-R1 ("URL" to "origin";
 ADR PENDING marker) are noted and were not flagged.
 
 No new veto.
+
+### 24.3 Residual: a credential in the host name (Auditor §R17, 2026-12-06)
+
+**Accepted as a residual.** An origin can still carry a secret when a
+receiver puts a token in its host name, for example in a subdomain. This is
+rare. Removing the host as well would leave no technical pointer to the
+recipient at all. The export is raw material that the deployer reviews
+before handing it over (AQ-06).
+
+**Should (docs, IMP-06-F1 or later):** one sentence in the export docs: "If
+a receiver's host name itself contains a secret, remove it before you hand
+the export over."
+
+§24 Q8 and the F-11 "Could" now say "origin", matching §24.2 (Auditor nit).
