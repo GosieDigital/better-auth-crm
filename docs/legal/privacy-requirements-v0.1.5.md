@@ -2690,3 +2690,41 @@ The upgrade notes' first known limitation carries the short form and cites
 contact is deleted or erased".
 
 R-32-S2 moves to IMP-04. No veto change.
+
+## 33. IMP-04 review: `reason: "erasure"` on `contact.deleted` (2026-12-06)
+
+Reviewed at `c477cde` (commit `221cc6f`): erasure guide §4 (the new
+subsection) and §7, `docs/guides/webhooks.md`,
+`docs/architecture/contacts.md`, `.changeset/contact-deleted-erasure-reason.md`,
+the upgrade-notes bullet, the `crmEraseContact` bullet of
+`contact-delete-erases-webhook-events`, and the `src/core/events.ts`
+docblock. Checked against D-100 Q-03 D, D-105, §31 and R-32-S2.
+
+**Verdict: accepted. No Must.**
+
+| Requirement                                                | Result                                                                                                                                                                       |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R-31-M1: `reason` means only "recorded by crmEraseContact" | Met in every reviewed file                                                                                                                                                   |
+| R-31-M1: absence ≠ data may be kept, ≠ no request          | Met in the changeset, the upgrade notes, §4, the webhooks guide, contacts.md and the `events.ts` docblock                                                                    |
+| R-31-M1: Art. 19 duty stays with the controller            | Met (changeset, §4, webhooks guide); §4 adds receivers that are not subscribed                                                                                               |
+| R-31-M1: name case (b)                                     | Met, as it now behaves under D-105: a second event with `reason`, once, in either order, with the two tests cited                                                            |
+| R-31-M2: never "not erased" or "soft"                      | Met. §4 says a `contact.deleted` without `reason` "is no weaker signal"                                                                                                      |
+| R-31-M2: optional, absent elsewhere, 0.1.4-compatible      | Met. Key missing, not `null`; type change noted for exact key checks                                                                                                         |
+| Q-03 A: `crmDeleteContact` not complete erasure            | Met (§4: "not a complete erasure on its own", citing activity records)                                                                                                       |
+| R-32-S2                                                    | Met. The `crmEraseContact` bullet now says "with `reason: \"erasure\"` unless one with that reason exists"                                                                   |
+| `events.ts` docblock                                       | **Confirmed.** "Its absence does not mean that the data may be kept or that no erasure request exists" is accurate and sufficient for a type comment; it points to the guide |
+
+Data minimisation: `reason` adds one constant and no personal data; the
+erasure matcher still classifies `contact.deleted` as ids only.
+
+### 33.1 Shoulds
+
+- **R-33-S1.** The changeset, the upgrade notes and the webhooks guide say
+  "treat the one with `reason` as the erasure signal". Read alone, that
+  could suggest the event without `reason` asks for nothing. §4 rules this
+  out ("no weaker signal"), so this is not a Must. Better: "handle both;
+  the one with `reason` is not an error".
+- **R-33-S2.** Webhooks guide: "first without `reason` and later with it,
+  in either order" contradicts itself. Drop "first" and "later".
+
+No veto change. IMP-04 is accepted from the legal side.
