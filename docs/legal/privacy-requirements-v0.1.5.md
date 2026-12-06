@@ -2791,3 +2791,10 @@ errs towards more warnings, which is harmless for an advisory log. Whether
 to match the docs exactly is a technical choice for DX and the Auditor.
 
 No veto change. IMP-16 is accepted from the legal side.
+
+### 34.1 Correction to the §34 observation (2026-12-06)
+
+My §34 observation was wrong. `update.enabled` is set only when the
+requested value differs from the stored one (`service.ts` line 246), so the
+re-enable warning fires only for a webhook that was disabled. The docs'
+"re-enables a disabled webhook" is accurate. Checked in the source.
