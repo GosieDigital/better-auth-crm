@@ -2215,3 +2215,39 @@ counsel".
   objection block's suppression-entry sentence.
 
 No new veto. The R1 pass needs to show the §27 items and the P1 Must.
+
+### 27.2 IMP-09-R1 confirmation (`e06fa04`, `b5adfac`, head `b9a440c`, 2026-12-06)
+
+**IMP-09 accepted. No Must remains.** I checked these against the text:
+
+- §27 (a): the applicability paragraph, "Do not assume that any of them
+  applies, or that none does".
+- §27 (b): the three P5 blocks, verbatim, with their `[u]` markers.
+- §27 (c): outreach exclusion, Art. 18(2), and "not enough" stated. The
+  outreach recipe is runtime-tested; DX reports this and I did not run it.
+- §27 (d): links from `README.md` and `docs/README.md`.
+- The §27 Shoulds: SaaS processor, F-10 lookup limits, DPF appeal, CCPA
+  contract with `[u]`.
+- §27.1: the P1 role text (verbatim, now with its factual basis and the
+  egress test), P12 scoped "for the library", the P11 wording, the P4
+  recipient by organization, P3 item 10 "usually", and the P5 minimal
+  consent record.
+
+The true-or-null flag design, forced by the top-level `isNull` limit, is
+legally neutral. It is explained, and it is tested for "set or unset".
+
+**Shoulds (wording, not conditions):**
+
+- In the restriction paragraph, "the contact can still be read and
+  exported" should read "remains technically readable and exportable, for
+  example to answer the person's own request". Under Art. 18(2), use
+  during restriction is limited to the listed grounds.
+- The sentence starting "The attribute and the hook alone are not enough"
+  runs into the next one on the same source line. This is cosmetic.
+
+**Effect on AUD-015-A04 (§21.5):** A04-M1 is now in IMP-08 (erasure.md §4,
+webhooks.md), IMP-09 (P4, P7) and the data inventory. A04 is **closed on the
+legal side**. The A04-M1 guard test keeps it closed.
+
+No new veto. VETO-LEG-001 stays **active** on (1) P01 (waiting for IMP-13),
+(3) IMP-13, and (4) T-CLAIMS and T-EGRESS on the release commit.
