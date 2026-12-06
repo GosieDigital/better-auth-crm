@@ -19,8 +19,8 @@ still be blocked by the items in §1.
 | --- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | B-1 | VETO-LEG-001 ACTIVE on condition (4)                                                                                                     | Legal & Privacy     | T-CLAIMS and T-EGRESS pass on the release commit; Legal issues the lift decision                                           |
 | B-2 | Seven `PENDING` markers (D-47): Q-03 ×2 (`retention.md:70`, `privacy.md:186`), Q-05 ×4 (three changesets, `erasure.md:299`), ADR-0038 ×1 | Maintainer          | Answers to Q-03, Q-05 and confirmation of ADR 0038; then the marked text is made true or corrected, and Legal re-checks it |
-| B-3 | AUD-015-D10 (MEDIUM): doc recipes read at most 100 rows                                                                                  | DX → Auditor        | Fixed in `fd5f304`; Auditor re-audit pending                                                                               |
-| B-4 | Re-audit of IMP-11-R1, IMP-09-F2/F3, IMP-12-F1 (D11, D12, D13)                                                                           | Auditor             | Approval in the audit report                                                                                               |
+| B-3 | ~~AUD-015-D10 (MEDIUM)~~                                                                                                                 | —                   | CLOSED (§R26, D-99)                                                                                                        |
+| B-4 | ~~Re-audit of IMP-11-R1, IMP-09-F2/F3, IMP-12-F1~~                                                                                       | —                   | CLOSED: approved (§R26, §R27, D-99)                                                                                        |
 | B-5 | AUD-015-Q01 / D02: evidence on the release commit and in CI                                                                              | Auditor, Maintainer | IMP-14 run on the release commit; CI needs a draft PR (Q-02)                                                               |
 
 ## 2. Maintainer decisions needed
@@ -39,8 +39,8 @@ still be blocked by the items in §1.
 ## 3. What is done (with evidence)
 
 Packages approved by both reviewers: IMP-01, 02, 03, 05, 06, 07, 08, 09,
-10, 12, 13. IMP-04 is partial: latency is tested, and the `reason` field is
-blocked on Q-03. IMP-11 is waiting on re-audit. Per-requirement detail:
+10, 11, 12, 13. IMP-04 is partial: latency is tested, and the `reason` field is
+blocked on Q-03. Per-requirement detail:
 [`80-requirement-traceability.md`](80-requirement-traceability.md).
 
 Test evidence (Orchestrator's local Docker matrix, IMP-14; see `impl/IMP-14.md`):
