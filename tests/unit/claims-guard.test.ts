@@ -252,6 +252,16 @@ describe('T-CLAIMS: "No migration is needed" (IMP-19, legal §32.4)', () => {
       ["a source comment", "src/x.ts#comments", "No migration is needed."],
       ["the 0.1.5 section of CHANGELOG.md", "CHANGELOG.md", changelog("No migration is needed.")],
       [
+        'the "## 0.1.5" section of a CHANGELOG without "## 0.1.4"',
+        "CHANGELOG.md",
+        "# Changelog\n\n## 0.1.5\n\n- No migration is needed.\n\n## 0.1.3\n\n- x\n",
+      ],
+      [
+        "a CHANGELOG with no headings at all",
+        "CHANGELOG.md",
+        "Notes.\n\nNo migration is needed.\n",
+      ],
+      [
         'a CHANGELOG without "## 0.1.4", phrase in an old section (fail closed)',
         "CHANGELOG.md",
         "# Changelog\n\n## 0.1.5\n\n- x\n\n## 0.1.3\n\n- No migration is needed.\n",
