@@ -22,7 +22,7 @@ for the fetch tool, so Swiss citations rely on secondary commentary where marked
 Verified in this session:
 
 - CCPA business revenue threshold (§ 1798.140(d)(1)(A)) raised to **USD 26,625,000** from 1 Jan 2025 by CPI adjustment under § 1798.199.95(d); it counts worldwide revenue. Source: CPPA, "Updated Monetary Thresholds in CCPA", https://www.cppa.ca.gov/regulations/cpi_adjustment.html (**V**). Next adjustment due 1 Jan 2027 (figure not found).
-- revDSG Art. 25(7): access "in der Regel" within **30 days**; DSV Art. 18(1) implements it (controller must say when a reply will take longer). revDSG Art. 28: right to receive/transfer data "in einem gängigen elektronischen Format" (data the person disclosed). Sources: onlinekommentar.ch (DSG 25, DSG 28), weka.ch, BJ FAQ (**V**, secondary).
+- revDSG Art. 25(7): access "in der Regel" within **30 days**; DSV Art. 18(1) implements it (controller must say when a reply will take longer) — **K, unverified** (DSV text not fetched; see OQ-08, AUD-015-D04). revDSG Art. 28: right to receive/transfer data "in einem gängigen elektronischen Format" (data the person disclosed). Sources: onlinekommentar.ch (DSG 25, DSG 28), weka.ch, BJ FAQ (**V**, secondary).
 
 Everything else below is **K** unless marked otherwise.
 
