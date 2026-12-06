@@ -325,3 +325,35 @@ benchmark … no duration is promised".
   creation); its explain() is clean.
 - Better Auth 1.6 on MongoDB: the manual `createIndex` was run on MongoDB 7
   with the 1.7 adapter afterwards, not with a 1.6 application.
+
+## IMP-15-F2 (Auditor R28 D14–D17, Legal §32.6 restated R-32-M1; D-114, D-115)
+
+Docs only, no changeset of its own (D-24): it edits the upgrade notes.
+
+**Tie precision (Orchestrator, D-115).** Seed: `imp15/harness.test.ts`,
+`populate`: `createdAt = base + floor(i / 3) * 1000` ms, so whole seconds,
+one second apart, each value shared by exactly three events. Checked in
+`evidence/imp15.sqlite`: scope `s00` has 10,000 rows and 3,334 distinct
+`createdAt` values, stored as `2026-01-01T00:00:00.000Z` text. Stored
+precision: MySQL `timestamp(3)` (`evidence/fresh-mysql-migration.sql`),
+PostgreSQL `timestamptz` (microseconds), SQLite ISO text with
+milliseconds, MongoDB `Date` (milliseconds). The ties are therefore exact
+equal values on every adapter; the text says "every value is shared by
+three events", names the seeded granularity (whole seconds) and the stored
+precision, and says real ties arise within the same millisecond.
+
+| Item                  | Where                                                                                                       | Change                                                                                                                                                                                                                                                                                                                                    |
+| --------------------- | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R-32-M1 (1)           | upgrading "What was measured", erasure §9, upgrade notes                                                    | "not an upper bound", without a cause tied to other scopes                                                                                                                                                                                                                                                                                |
+| R-32-M1 (2), D14      | same                                                                                                        | 145 s MySQL, one run, with its data shape (20 × 10,000 rows, every `createdAt` shared by three); about 6,800 reads, about 100 with unique values                                                                                                                                                                                          |
+| R-32-M1 (3), D14, D17 | same                                                                                                        | cause: many events sharing one `createdAt` value; imports, bulk updates and batch jobs produce such ties; "do not assume that your outbox has none". The F1 sentence about other scopes and the comparison with §9's setup B figures are gone; the Auditor's unique-timestamp row (368 / 485 / 4,132 ms) is labelled as the Auditor's run |
+| R-32-M1 (4)           | same                                                                                                        | "Create the index before you rely on any of these figures, on every database"; "if several customers share one database" removed                                                                                                                                                                                                          |
+| D15                   | upgrading                                                                                                   | "little difference on MongoDB" removed; Mongo row replaced by the Auditor's clean run (67,626 / 70,199 ms without, 8,702 / 8,952 / 9,040 ms with), labelled; our unclean run not shown. 1.6 + MongoDB: no `crmOutbox` index other than `_id`, the `mongosh` statement creates it (Auditor's run)                                          |
+| D16                   | upgrading (new section "MySQL: `crmOutbox.scopeId` on fresh databases"), upgrade notes, ADR 0038 constraint | fresh 0.1.5 MySQL database on Better Auth 1.7: `varchar(191)`; upgraded: `varchar(255)`; 192–255-character scope ids then fail there, as in five other tables since 0.1.4; keep scope ids ≤ 191 on MySQL. No source change (D-114 ruling a)                                                                                               |
+| RR id                 | upgrading, MySQL 1.6 section                                                                                | "(open risk RR-21 …)" removed; no internal risk or finding id in release docs                                                                                                                                                                                                                                                             |
+
+`grep` over `docs/guides docs/architecture docs/adr .changeset README.md`:
+no "little difference", no "nothing else in the schema", no "RR-" id, no
+text attributing the time to other scopes.
+
+Checks: lint 0 (1 pre-existing size warning), typecheck 0, default suite 2931 passed / 21 skipped. Docs only: source unchanged since 7cc1611, adapters not rerun.

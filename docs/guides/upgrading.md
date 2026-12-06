@@ -5,9 +5,12 @@ The changelog lists every change.
 
 ## 0.1.4 → 0.1.5: one new outbox index
 
-0.1.5 adds one index and changes nothing else in the schema: no table, no
-column, no other index. It exists only where webhooks are enabled, because
-only then does the `crmOutbox` table exist.
+0.1.5 adds one index. It adds no table and no other index, and it alters no
+existing column. On a **fresh** MySQL database, one column is created
+shorter than with 0.1.4: see
+[MySQL: `crmOutbox.scopeId` on fresh databases](#mysql-crmoutboxscopeid-on-fresh-databases).
+The index exists only where webhooks are enabled, because only then does
+the `crmOutbox` table exist.
 
 | Index name                        | Table       | Columns                |
 | --------------------------------- | ----------- | ---------------------- |
@@ -82,8 +85,11 @@ anyway; then create the index yourself, as in the
 
 Better Auth 1.6 ignores table-level indexes: neither its migration nor its
 MongoDB adapter creates this index. **Installing 0.1.5 on Better Auth 1.6
-does not create it.** Until you have run the statement below, erasure and
-export are not faster than in 0.1.4.
+does not create it.** On MongoDB this holds too: with Better Auth 1.6, the
+Auditor's run found no index on `crmOutbox` other than `_id` after the
+application started, and the `mongosh` statement below then created it.
+Until you have run the statement below, erasure and export are not faster
+than in 0.1.4.
 
 Use exactly this name, so that a later migration with Better Auth 1.7
 recognizes the index and does not plan it again.
@@ -122,7 +128,7 @@ Cannot create database index "crmOutbox_status_availableAt_idx" on existing tabl
 ```
 
 This failure already happens with 0.1.4 and is not caused by 0.1.5 or its
-new index (open risk RR-21 of the 0.1.5 release).
+new index. 0.1.5 does not fix it.
 
 The migration then applies nothing, so it **does not create the new index
 either**. Create the new index by hand with the MySQL statement in the
@@ -131,6 +137,25 @@ limit (`scopeId` is `varchar(255)` there), and it succeeded on such a
 database (tested manual step); later Better Auth 1.7 migrations still
 stop at the older index. No workaround for the older indexes has been
 tested.
+
+### MySQL: `crmOutbox.scopeId` on fresh databases
+
+Better Auth 1.7 creates a string column that belongs to a compound index
+as `varchar(191)` on MySQL. On a database that Better Auth 1.7 creates
+fresh with 0.1.5, `crmOutbox.scopeId` is therefore `varchar(191)`; with
+0.1.4 it was `varchar(255)`. A database upgraded from 0.1.4 keeps
+`varchar(255)`: the migration only adds the index and does not alter the
+column. PostgreSQL, SQLite and MongoDB are not affected.
+
+The CRM accepts scope ids of up to 255 characters. On a fresh 0.1.5 MySQL
+database, an event of a scope whose id has 192–255 characters cannot be
+stored in the outbox: MySQL rejects it (`Data too long for column
+'scopeId'`), and in the `"transactional"` outbox mode the CRM write that
+records the event fails with it. Scope ids of that length already fail on
+MySQL since 0.1.4 in five other tables, whose `scopeId` is `varchar(191)`:
+`crmContact`, `crmCompany`, `crmTag`, `crmSegment` and
+`crmAttributeDefinition`. On MySQL, keep scope ids at 191 characters or
+fewer.
 
 ### Rolling back
 
@@ -148,20 +173,48 @@ The index changes no rows, so neither creating nor dropping it loses data.
 
 ### What was measured
 
-Evidence: `.coordination/v0.1.5/impl/IMP-15.md`. One machine, one run per
-row, not a benchmark: 20 scopes of 10,000 stored events each, erasing one
-contact with 31 events in one scope.
+These figures are not an upper bound. They describe one data shape on one
+machine, one run per cell, not a benchmark.
 
-| Database      | Before the index (ms) | With the index (ms, 2 runs) | Index dropped again (ms) | Index build (ms) |
-| ------------- | --------------------: | --------------------------: | -----------------------: | ---------------: |
-| PostgreSQL 16 |                13,670 |                4,614, 3,955 |                   13,003 |              123 |
-| MySQL 8.4     |               145,066 |                6,332, 5,745 |                  148,955 |              302 |
-| SQLite        |                15,826 |                2,213, 2,311 |                   14,791 |              106 |
-| MongoDB 7     |                9,206¹ |                8,152, 7,860 |                        – |                – |
+**Data shape.** 20 scopes of 10,000 stored events each (200,000 rows);
+erasing one contact with 31 events in one scope. The seeded `createdAt`
+values are whole seconds, one second apart, and **every value is shared by
+three events** (10,000 events, 3,334 distinct values per scope). The
+databases store `createdAt` at millisecond precision (MySQL
+`timestamp(3)`, SQLite, MongoDB) or finer (PostgreSQL `timestamptz`), so
+the three events of a group have exactly the same stored value. Evidence:
+`.coordination/v0.1.5/impl/IMP-15.md` (seed: `impl/imp15/harness.test.ts`,
+`populate`).
 
-¹ Not a clean measurement: on MongoDB the CRM creates the index when the
-application starts, which overlapped this run.
+**Why ties matter.** The scan pages in `createdAt` order. When a page
+ends in a group of events with the same `createdAt` value, it reads that
+group again in `id` order before it moves on. With groups of three, the
+scan advanced by about one group per two reads: every erasure of this
+scope issued about 6,800 outbox reads, where unique values need about 100
+(the Auditor's analysis, in the audit report named below). Reads, and time, grow when many
+events share one `createdAt` value. Ordinary use produces such ties:
+imports, bulk updates and batch jobs record many events within the same
+millisecond. Do not assume that your outbox has none.
 
-In this setup the index made little difference on MongoDB. Every run issued
-the same 6,800 outbox reads; the index changes how each read finds its rows,
-not how many reads there are. No duration is promised.
+| Database      | Before the index (ms) | With the index (ms) | Index dropped again (ms) | Index build (ms) |
+| ------------- | --------------------: | ------------------: | -----------------------: | ---------------: |
+| PostgreSQL 16 |                13,670 |        4,614, 3,955 |                   13,003 |              123 |
+| MySQL 8.4     |               145,066 |        6,332, 5,745 |                  148,955 |              302 |
+| SQLite        |                15,826 |        2,213, 2,311 |                   14,791 |              106 |
+| MongoDB 7 ¹   |        67,626, 70,199 | 8,702, 8,952, 9,040 |                        – |                – |
+
+¹ The Auditor's run on the same data shape
+(`.coordination/v0.1.5/50-audit-report.md`, "Item 8, setup A"): the index was
+dropped before the erasure and its absence checked. An earlier run of ours
+is not shown: the CRM had created the index at the application's start,
+during that run.
+
+The same 200,000 rows with **unique** `createdAt` values, without the
+index (the Auditor's run, same report): SQLite 368 ms, PostgreSQL 485 ms,
+MySQL 4,132 ms. The ties, not the other scopes in the table, drove the
+figures above.
+
+**Create the index before you rely on any of these figures**, on every
+database. Even with it, the scan reads every stored event of the scope, and
+its time grows with that number and with the ties. No duration is
+promised.

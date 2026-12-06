@@ -352,14 +352,17 @@ every stored event of the scope, so its time still grows with the number
 of events the scope retains, and pruning still matters. Measured effect:
 [upgrading guide](upgrading.md#what-was-measured).
 
-**Without the index, the figures above are not an upper bound when other
-scopes share the table.** The time can also depend on the other scopes
-stored in the same `crmOutbox` table: one scope of 10,000 events in a
-table of 20 scopes (200,000 events) took 145 s on MySQL and 14 s on
-PostgreSQL, one run each, against about 10 s and 1.2 s above for a table
-holding that one scope ([upgrading guide](upgrading.md#what-was-measured)).
-If several customers share one database, create the index before you rely
-on these figures.
+**The figures above are not an upper bound.** They were measured with few
+`createdAt` ties. When many stored events share the same `createdAt` value,
+the scan needs many more reads: it reads each such group again in `id`
+order. Ordinary use produces such ties (imports, bulk updates, batch jobs
+that record many events within the same millisecond), so do not assume
+that your outbox has none. In a separate measurement without the index,
+with every `createdAt` value shared by three events, erasing from a scope
+of 10,000 events took 145 s on MySQL in one run
+([upgrading guide](upgrading.md#what-was-measured), which gives the data
+shape). **Create the index before you rely on any of these figures**, on
+every database.
 
 ## 10. Erase a person, step by step
 

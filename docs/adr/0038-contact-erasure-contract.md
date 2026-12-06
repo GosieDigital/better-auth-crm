@@ -23,8 +23,12 @@ Constraints:
 - No database-specific SQL ([ADR 0004](0004-database-agnostic.md)). The
   only schema change is one index declared through Better Auth's plugin
   schema, `crmOutbox (scopeId, createdAt)` (maintainer decision on Q-05,
-  option A); no table or column changes
-  ([upgrading guide](../guides/upgrading.md#014--015-one-new-outbox-index)).
+  option A); no new table and no altered column. Side effect on MySQL:
+  on a database Better Auth 1.7 creates fresh, `crmOutbox.scopeId` is
+  `varchar(191)` instead of `varchar(255)`, because it belongs to a
+  compound index; scope ids of 192–255 characters then fail there, as
+  they already do in five other tables since 0.1.4
+  ([upgrading guide](../guides/upgrading.md#mysql-crmoutboxscopeid-on-fresh-databases)).
 - Delivery rows must stay: they are the only record of which receiver got
   which event.
 - Not every adapter has real transactions.
