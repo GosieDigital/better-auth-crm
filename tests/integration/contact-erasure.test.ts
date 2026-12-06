@@ -12,6 +12,7 @@ import { crmErasureMarker } from "../../src/core/erasure";
 import { resolveCrmOptions } from "../../src/core/options";
 import { dispatchCrmWebhooks } from "../../src/modules/webhooks/dispatcher";
 import { crmContactEventErasure } from "../../src/modules/webhooks/erasure";
+import { pruneCrmWebhookEvents } from "../../src/modules/webhooks/maintenance";
 import {
   decodeOutboxPayload,
   encodeOutboxPayload,
@@ -40,7 +41,9 @@ const PII = {
   email: "erika@example.com",
   phone: "+49 30 1234567",
 };
-const PII_VALUES = Object.values(PII);
+/** A custom attribute value of the contact (audit §R4.2 P01 (1)). */
+const NICKNAME = "Riki-7f3a";
+const PII_VALUES = [...Object.values(PII), NICKNAME];
 const OK_URL = "https://ok.example.com/crm";
 const DOWN_URL = "https://down.example.com/crm";
 
@@ -48,7 +51,15 @@ const lifecycle = { models: { deal: { stages: ["open", "won"] } } } as const;
 const typed = () =>
   betterAuth({
     plugins: [
-      crm({ activities: true, notes: true, tags: true, deals: true, lifecycle, webhooks: true }),
+      crm({
+        activities: true,
+        notes: true,
+        tags: true,
+        deals: true,
+        customAttributes: true,
+        lifecycle,
+        webhooks: true,
+      }),
     ],
   });
 type Auth = ReturnType<typeof typed>;
@@ -94,6 +105,7 @@ async function setup(
     notes: true,
     tags: true,
     deals: true,
+    customAttributes: true,
     lifecycle,
     authorize,
     webhooks: {
@@ -108,8 +120,9 @@ async function setup(
   };
   const world = await createCrmWorld<Auth>(kind, crm(options as never));
   const me = await world.signUp("ops@example.com");
-  const context = await (world.auth as unknown as { $context: Promise<{ secret: string }> })
-    .$context;
+  const context = await (
+    world.auth as unknown as { $context: Promise<{ secret: string; adapter: DBAdapter }> }
+  ).$context;
   const resolved = resolveCrmOptions(options as never);
   const api = world.auth.api;
   const headers = me.headers;
@@ -131,7 +144,12 @@ async function setup(
     const down = await api.crmCreateWebhook({ body: { url: DOWN_URL, events: ["*"] }, headers });
     return { ok: ok.webhook, down: down.webhook };
   };
-  const createContact = () => api.crmCreateContact({ body: PII, headers });
+  await api.crmCreateAttribute({
+    body: { entityType: "contact", key: "nickname", label: "Nickname", type: "string" },
+    headers,
+  });
+  const createContact = () =>
+    api.crmCreateContact({ body: { ...PII, attributes: { nickname: NICKNAME } }, headers });
   const deleteContact = (contactId: string) =>
     api.crmDeleteContact({ body: { contactId }, headers });
   /** Writes an outbox row directly, as a concurrent writer would. */
@@ -174,6 +192,8 @@ async function setup(
     });
   return {
     world,
+    /** The adapter the endpoints use (patch it to inject failures). */
+    endpointAdapter: context.adapter,
     api,
     me,
     headers,
@@ -212,6 +232,42 @@ function interceptFindOne(
     return result;
   }) as DBAdapter["findOne"];
   return spy;
+}
+
+/**
+ * Makes the next `updateMany` of the outbox (on the adapter and on the
+ * transaction adapters it hands out) fail with a driver-like error whose
+ * message quotes stored values, optionally only once `when()` holds.
+ */
+function injectOutboxUpdateFailure(
+  adapter: DBAdapter,
+  when: () => Promise<boolean> = async () => true,
+) {
+  const originalUpdateMany = adapter.updateMany;
+  const originalTransaction = adapter.transaction;
+  const state = { fired: false, restore: () => {} };
+  const wrap = <A extends Pick<DBAdapter, "updateMany">>(target: A, base: A["updateMany"]) => {
+    target.updateMany = (async (query: { model: string }) => {
+      if (!state.fired && query.model === CRM_MODELS.outbox && (await when())) {
+        state.fired = true;
+        const error = new Error(`duplicate value "${PII.email}" for payload ${PII.phone}`);
+        (error as { code?: string }).code = "ER_TEST";
+        throw error;
+      }
+      return base.call(target, query as never);
+    }) as A["updateMany"];
+  };
+  wrap(adapter, originalUpdateMany.bind(adapter));
+  adapter.transaction = (async (fn: (trx: DBTransactionAdapter) => Promise<unknown>) =>
+    originalTransaction.call(adapter, async (trx) => {
+      if ((trx as unknown) !== adapter) wrap(trx, trx.updateMany.bind(trx));
+      return fn(trx);
+    })) as DBAdapter["transaction"];
+  state.restore = () => {
+    adapter.updateMany = originalUpdateMany;
+    adapter.transaction = originalTransaction;
+  };
+  return state;
 }
 
 const IN_SCOPE = new Set([
@@ -343,6 +399,9 @@ describe.each(getTestKinds())("R-01 contact erasure on %s", (kind) => {
           row.scopeId === "default" && IN_SCOPE.has(row.event) && subjectOf(row) === contact.id,
       );
       expect(new Set(ours.map((row) => row.event))).toEqual(IN_SCOPE);
+
+      // The custom attribute value travels in the contact payloads.
+      expect([...before.values()].some((row) => text(row).includes(NICKNAME))).toBe(true);
 
       t.requests.length = 0;
       await t.deleteContact(contact.id);
@@ -615,6 +674,134 @@ describe.each(getTestKinds())("R-01 contact erasure on %s", (kind) => {
       expect(row).toMatchObject({ status: "processed", lastError: "subject erased" });
       expect(hasPii(text(row))).toBe(false);
     });
+
+    it("lifecycle (audit §R4.3 item 6): create, erase, retry 409, dispatch nothing, prune, erase again", async (ctx) => {
+      if (!(await runnable(mode))) return ctx.skip();
+      const t = await setup(kind, mode);
+      await t.api.crmCreateWebhook({
+        body: { url: DOWN_URL, events: ["contact.created"] },
+        headers: t.headers,
+      });
+      // 1. create → event pending
+      const contact = await t.createContact();
+      const [created] = await t.outbox();
+      expect(created).toMatchObject({ event: "contact.created", status: "pending" });
+      expect(hasPii(text(created as OutboxRow))).toBe(true);
+      await t.dispatch(); // receiver down: the delivery is retrying
+      const [retrying] = await t.deliveries();
+      expect(retrying).toMatchObject({ status: "pending" });
+      // 2. erase → marker plus canceled deliveries
+      await t.deleteContact(contact.id);
+      const [erased] = await t.outbox();
+      expect(text(erased as OutboxRow)).toBe(JSON.stringify(crmErasureMarker(contact.id)));
+      const [canceled] = await t.deliveries();
+      expect(canceled).toMatchObject({ status: "canceled", lastError: "subject erased" });
+      // 3. retry → 409, with no payload content in the error
+      const error = await t.api
+        .crmRetryWebhookDelivery({
+          body: { deliveryId: (canceled as DeliveryRow).id },
+          headers: t.headers,
+        })
+        .then(
+          () => {
+            throw new Error("expected a rejection");
+          },
+          (e: unknown) => e,
+        );
+      expect(error).toMatchObject({ status: "CONFLICT", body: { code: "WEBHOOK_EVENT_ERASED" } });
+      expect(hasPii(JSON.stringify(error)) || hasPii(String(error))).toBe(false);
+      // 4. dispatch → no request
+      const sent = t.requests.length;
+      await t.dispatch(t.later(LEASE_MS * 2));
+      await t.dispatch(t.later(LEASE_MS * 100));
+      expect(t.requests).toHaveLength(sent);
+      // 5. prune → row gone
+      await pruneCrmWebhookEvents(
+        { adapter: t.world.db },
+        { olderThanSeconds: 0, includeFailed: true },
+      );
+      expect((await t.outbox()).find((row) => row.id === (erased as OutboxRow).id)).toBeUndefined();
+      expect(await t.deliveries()).toEqual([]);
+      // 6. a second erase succeeds and changes nothing. (The public
+      //    crmDeleteContact answers 404 for a deleted contact.)
+      const again = crmContactEventErasure(
+        t.world.db,
+        { scopeId: "default", contactId: contact.id },
+        { leaseMs: LEASE_MS },
+      );
+      await again.discover();
+      await again.redactDiscovered();
+      await again.finalPass();
+      expect(await rejection(t.deleteContact(contact.id))).toEqual({
+        status: "NOT_FOUND",
+        code: "CONTACT_NOT_FOUND",
+      });
+    });
+
+    it("failure injection: a database error during the erasure is a fixed 500 without PII, and a repeat completes", async (ctx) => {
+      if (!(await runnable(mode))) return ctx.skip();
+      const t = await setup(kind, mode);
+      await t.hooks();
+      const contact = await t.createContact();
+      await t.dispatch();
+      // The next outbox update fails with a driver-like error quoting a value.
+      const failing = injectOutboxUpdateFailure(t.endpointAdapter);
+      const error = await t.deleteContact(contact.id).then(
+        () => {
+          throw new Error("expected a rejection");
+        },
+        (e: unknown) => e,
+      );
+      failing.restore();
+      expect(failing.fired).toBe(true);
+      expect(error).toMatchObject({
+        status: "INTERNAL_SERVER_ERROR",
+        body: { code: "CONTACT_ERASURE_FAILED" },
+      });
+      expect(hasPii(JSON.stringify(error)) || hasPii(String(error))).toBe(false);
+      // Never reported as done: the contact still exists (transactional:
+      // rolled back; best-effort: the failure came before the delete).
+      const still = await t.world.db.findOne({
+        model: CRM_MODELS.contact,
+        where: [{ field: "id", value: contact.id }],
+      });
+      expect(still).not.toBeNull();
+      // Repeating the call completes the erasure.
+      const sentBefore = t.requests.length;
+      await t.deleteContact(contact.id);
+      for (const row of await t.outbox()) expect(hasPii(text(row)), row.event).toBe(false);
+      await t.dispatch(t.later(LEASE_MS * 2));
+      await t.dispatch(t.later(LEASE_MS * 100));
+      expect(t.requests.slice(sentBefore).filter((request) => hasPii(request.body))).toEqual([]);
+    });
+
+    // Best-effort mode only: there the final pass runs after the commit.
+    if (mode === "best-effort")
+      it("failure injection after the contact is deleted (best-effort final pass): fixed 500, nothing sent later", async () => {
+        const t = await setup(kind, mode);
+        await t.hooks();
+        const contact = await t.createContact();
+        await t.dispatch();
+        const sentBefore = t.requests.length;
+        // Fail the first outbox update made after the contact row is gone.
+        const failing = injectOutboxUpdateFailure(t.endpointAdapter, async () => {
+          const row = await t.world.db.findOne({
+            model: CRM_MODELS.contact,
+            where: [{ field: "id", value: contact.id }],
+          });
+          return row === null;
+        });
+        const result = await rejection(t.deleteContact(contact.id));
+        failing.restore();
+        expect(failing.fired).toBe(true);
+        expect(result).toEqual({ status: "INTERNAL_SERVER_ERROR", code: "CONTACT_ERASURE_FAILED" });
+        // The rows discovered before the delete were already redacted; the
+        // dispatcher never sends the contact's data.
+        for (const row of await t.outbox()) expect(hasPii(text(row)), row.event).toBe(false);
+        await t.dispatch(t.later(LEASE_MS * 2));
+        await t.dispatch(t.later(LEASE_MS * 100));
+        expect(t.requests.slice(sentBefore).filter((request) => hasPii(request.body))).toEqual([]);
+      });
 
     it("events about a live contact are still delivered (no false positives)", async (ctx) => {
       if (!(await runnable(mode))) return ctx.skip();

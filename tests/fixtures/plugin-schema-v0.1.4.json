@@ -1,0 +1,1181 @@
+{
+  "crmCompany": {
+    "fields": {
+      "scopeId": {
+        "type": "string",
+        "required": true,
+        "index": true
+      },
+      "name": {
+        "type": "string",
+        "required": true
+      },
+      "description": {
+        "type": "string",
+        "required": false
+      },
+      "domain": {
+        "type": "string",
+        "required": false,
+        "index": true
+      },
+      "industry": {
+        "type": "string",
+        "required": false
+      },
+      "website": {
+        "type": "string",
+        "required": false
+      },
+      "phone": {
+        "type": "string",
+        "required": false
+      },
+      "lifecycleStage": {
+        "type": "string",
+        "required": true,
+        "index": true,
+        "defaultValue": "prospect"
+      },
+      "ownerUserId": {
+        "type": "string",
+        "required": false,
+        "index": true,
+        "references": {
+          "model": "user",
+          "field": "id",
+          "onDelete": "set null"
+        }
+      },
+      "version": {
+        "type": "number",
+        "required": false,
+        "input": false,
+        "defaultValue": 0
+      },
+      "createdAt": {
+        "type": "date",
+        "required": true,
+        "input": false,
+        "defaultValue": "[function]"
+      },
+      "updatedAt": {
+        "type": "date",
+        "required": true,
+        "input": false,
+        "defaultValue": "[function]",
+        "onUpdate": "[function]"
+      }
+    },
+    "indexes": [
+      {
+        "fields": ["scopeId", "domain"]
+      }
+    ]
+  },
+  "crmContact": {
+    "fields": {
+      "scopeId": {
+        "type": "string",
+        "required": true,
+        "index": true
+      },
+      "firstName": {
+        "type": "string",
+        "required": false
+      },
+      "lastName": {
+        "type": "string",
+        "required": false
+      },
+      "email": {
+        "type": "string",
+        "required": false,
+        "index": true
+      },
+      "phone": {
+        "type": "string",
+        "required": false
+      },
+      "jobTitle": {
+        "type": "string",
+        "required": false
+      },
+      "description": {
+        "type": "string",
+        "required": false
+      },
+      "lifecycleStage": {
+        "type": "string",
+        "required": true,
+        "index": true,
+        "defaultValue": "lead"
+      },
+      "ownerUserId": {
+        "type": "string",
+        "required": false,
+        "index": true,
+        "references": {
+          "model": "user",
+          "field": "id",
+          "onDelete": "set null"
+        }
+      },
+      "linkedUserId": {
+        "type": "string",
+        "required": false,
+        "index": true,
+        "references": {
+          "model": "user",
+          "field": "id",
+          "onDelete": "set null"
+        }
+      },
+      "companyId": {
+        "type": "string",
+        "required": false,
+        "index": true,
+        "references": {
+          "model": "crmCompany",
+          "field": "id",
+          "onDelete": "set null"
+        }
+      },
+      "version": {
+        "type": "number",
+        "required": false,
+        "input": false,
+        "defaultValue": 0
+      },
+      "createdAt": {
+        "type": "date",
+        "required": true,
+        "input": false,
+        "defaultValue": "[function]"
+      },
+      "updatedAt": {
+        "type": "date",
+        "required": true,
+        "input": false,
+        "defaultValue": "[function]",
+        "onUpdate": "[function]"
+      }
+    },
+    "indexes": [
+      {
+        "fields": ["scopeId", "email"]
+      },
+      {
+        "fields": ["scopeId", "linkedUserId"]
+      }
+    ]
+  },
+  "crmDeal": {
+    "fields": {
+      "scopeId": {
+        "type": "string",
+        "required": true,
+        "index": true
+      },
+      "name": {
+        "type": "string",
+        "required": true
+      },
+      "pipeline": {
+        "type": "string",
+        "required": true,
+        "index": true,
+        "defaultValue": "deal"
+      },
+      "stage": {
+        "type": "string",
+        "required": true,
+        "index": true
+      },
+      "status": {
+        "type": "string",
+        "required": true,
+        "index": true,
+        "defaultValue": "open"
+      },
+      "amount": {
+        "type": "number",
+        "required": false
+      },
+      "currency": {
+        "type": "string",
+        "required": false
+      },
+      "expectedCloseDate": {
+        "type": "date",
+        "required": false
+      },
+      "closedAt": {
+        "type": "date",
+        "required": false
+      },
+      "description": {
+        "type": "string",
+        "required": false
+      },
+      "ownerUserId": {
+        "type": "string",
+        "required": false,
+        "index": true,
+        "references": {
+          "model": "user",
+          "field": "id",
+          "onDelete": "set null"
+        }
+      },
+      "companyId": {
+        "type": "string",
+        "required": false,
+        "index": true,
+        "references": {
+          "model": "crmCompany",
+          "field": "id",
+          "onDelete": "set null"
+        }
+      },
+      "version": {
+        "type": "number",
+        "required": false,
+        "input": false,
+        "defaultValue": 0
+      },
+      "createdAt": {
+        "type": "date",
+        "required": true,
+        "input": false,
+        "defaultValue": "[function]"
+      },
+      "updatedAt": {
+        "type": "date",
+        "required": true,
+        "input": false,
+        "defaultValue": "[function]",
+        "onUpdate": "[function]"
+      }
+    },
+    "indexes": [
+      {
+        "fields": ["pipeline", "stage"]
+      }
+    ]
+  },
+  "crmDealContact": {
+    "fields": {
+      "dealId": {
+        "type": "string",
+        "required": true,
+        "index": true,
+        "references": {
+          "model": "crmDeal",
+          "field": "id",
+          "onDelete": "cascade"
+        }
+      },
+      "contactId": {
+        "type": "string",
+        "required": true,
+        "index": true,
+        "references": {
+          "model": "crmContact",
+          "field": "id",
+          "onDelete": "cascade"
+        }
+      },
+      "role": {
+        "type": "string",
+        "required": false
+      },
+      "createdAt": {
+        "type": "date",
+        "required": true,
+        "input": false,
+        "defaultValue": "[function]"
+      }
+    },
+    "indexes": [
+      {
+        "fields": ["dealId", "contactId"],
+        "unique": true
+      }
+    ]
+  },
+  "crmActivity": {
+    "fields": {
+      "scopeId": {
+        "type": "string",
+        "required": true,
+        "index": true
+      },
+      "contactId": {
+        "type": "string",
+        "required": false,
+        "index": true,
+        "references": {
+          "model": "crmContact",
+          "field": "id",
+          "onDelete": "cascade"
+        }
+      },
+      "companyId": {
+        "type": "string",
+        "required": false,
+        "index": true,
+        "references": {
+          "model": "crmCompany",
+          "field": "id",
+          "onDelete": "cascade"
+        }
+      },
+      "dealId": {
+        "type": "string",
+        "required": false,
+        "index": true,
+        "references": {
+          "model": "crmDeal",
+          "field": "id",
+          "onDelete": "cascade"
+        }
+      },
+      "type": {
+        "type": "string",
+        "required": true,
+        "index": true
+      },
+      "properties": {
+        "type": "json",
+        "required": false
+      },
+      "occurredAt": {
+        "type": "date",
+        "required": true,
+        "defaultValue": "[function]"
+      },
+      "actorUserId": {
+        "type": "string",
+        "required": false,
+        "references": {
+          "model": "user",
+          "field": "id",
+          "onDelete": "set null"
+        }
+      },
+      "createdAt": {
+        "type": "date",
+        "required": true,
+        "input": false,
+        "defaultValue": "[function]"
+      }
+    },
+    "indexes": [
+      {
+        "fields": ["contactId", "occurredAt"]
+      },
+      {
+        "fields": ["companyId", "occurredAt"]
+      },
+      {
+        "fields": ["dealId", "occurredAt"]
+      }
+    ]
+  },
+  "crmActivityRecord": {
+    "fields": {
+      "scopeId": {
+        "type": "string",
+        "required": true,
+        "index": true
+      },
+      "type": {
+        "type": "string",
+        "required": true,
+        "index": true
+      },
+      "title": {
+        "type": "string",
+        "required": true
+      },
+      "description": {
+        "type": "string",
+        "required": false
+      },
+      "status": {
+        "type": "string",
+        "required": false,
+        "index": true
+      },
+      "dueAt": {
+        "type": "date",
+        "required": false
+      },
+      "completedAt": {
+        "type": "date",
+        "required": false
+      },
+      "occurredAt": {
+        "type": "date",
+        "required": true,
+        "defaultValue": "[function]"
+      },
+      "ownerUserId": {
+        "type": "string",
+        "required": false,
+        "index": true,
+        "references": {
+          "model": "user",
+          "field": "id",
+          "onDelete": "set null"
+        }
+      },
+      "contactId": {
+        "type": "string",
+        "required": false,
+        "index": true,
+        "references": {
+          "model": "crmContact",
+          "field": "id",
+          "onDelete": "set null"
+        }
+      },
+      "companyId": {
+        "type": "string",
+        "required": false,
+        "index": true,
+        "references": {
+          "model": "crmCompany",
+          "field": "id",
+          "onDelete": "set null"
+        }
+      },
+      "dealId": {
+        "type": "string",
+        "required": false,
+        "index": true,
+        "references": {
+          "model": "crmDeal",
+          "field": "id",
+          "onDelete": "set null"
+        }
+      },
+      "version": {
+        "type": "number",
+        "required": false,
+        "input": false,
+        "defaultValue": 0
+      },
+      "createdAt": {
+        "type": "date",
+        "required": true,
+        "input": false,
+        "defaultValue": "[function]"
+      },
+      "updatedAt": {
+        "type": "date",
+        "required": true,
+        "input": false,
+        "defaultValue": "[function]",
+        "onUpdate": "[function]"
+      }
+    },
+    "indexes": [
+      {
+        "fields": ["contactId", "occurredAt"]
+      },
+      {
+        "fields": ["companyId", "occurredAt"]
+      },
+      {
+        "fields": ["dealId", "occurredAt"]
+      }
+    ]
+  },
+  "crmNote": {
+    "fields": {
+      "scopeId": {
+        "type": "string",
+        "required": true,
+        "index": true
+      },
+      "contactId": {
+        "type": "string",
+        "required": false,
+        "index": true,
+        "references": {
+          "model": "crmContact",
+          "field": "id",
+          "onDelete": "cascade"
+        }
+      },
+      "companyId": {
+        "type": "string",
+        "required": false,
+        "index": true,
+        "references": {
+          "model": "crmCompany",
+          "field": "id",
+          "onDelete": "cascade"
+        }
+      },
+      "dealId": {
+        "type": "string",
+        "required": false,
+        "index": true,
+        "references": {
+          "model": "crmDeal",
+          "field": "id",
+          "onDelete": "cascade"
+        }
+      },
+      "authorUserId": {
+        "type": "string",
+        "required": false,
+        "references": {
+          "model": "user",
+          "field": "id",
+          "onDelete": "set null"
+        }
+      },
+      "content": {
+        "type": "string",
+        "required": true
+      },
+      "version": {
+        "type": "number",
+        "required": false,
+        "input": false,
+        "defaultValue": 0
+      },
+      "createdAt": {
+        "type": "date",
+        "required": true,
+        "input": false,
+        "defaultValue": "[function]"
+      },
+      "updatedAt": {
+        "type": "date",
+        "required": true,
+        "input": false,
+        "defaultValue": "[function]",
+        "onUpdate": "[function]"
+      }
+    },
+    "indexes": [
+      {
+        "fields": ["contactId", "createdAt"]
+      },
+      {
+        "fields": ["companyId", "createdAt"]
+      },
+      {
+        "fields": ["dealId", "createdAt"]
+      }
+    ]
+  },
+  "crmTag": {
+    "fields": {
+      "scopeId": {
+        "type": "string",
+        "required": true,
+        "index": true
+      },
+      "name": {
+        "type": "string",
+        "required": true
+      },
+      "slug": {
+        "type": "string",
+        "required": true,
+        "index": true
+      },
+      "color": {
+        "type": "string",
+        "required": false
+      },
+      "description": {
+        "type": "string",
+        "required": false
+      },
+      "version": {
+        "type": "number",
+        "required": false,
+        "input": false,
+        "defaultValue": 0
+      },
+      "createdAt": {
+        "type": "date",
+        "required": true,
+        "input": false,
+        "defaultValue": "[function]"
+      },
+      "updatedAt": {
+        "type": "date",
+        "required": true,
+        "input": false,
+        "defaultValue": "[function]",
+        "onUpdate": "[function]"
+      }
+    },
+    "indexes": [
+      {
+        "fields": ["scopeId", "slug"],
+        "unique": true
+      }
+    ]
+  },
+  "crmContactTag": {
+    "fields": {
+      "contactId": {
+        "type": "string",
+        "required": true,
+        "references": {
+          "model": "crmContact",
+          "field": "id",
+          "onDelete": "cascade"
+        }
+      },
+      "tagId": {
+        "type": "string",
+        "required": true,
+        "index": true,
+        "references": {
+          "model": "crmTag",
+          "field": "id",
+          "onDelete": "cascade"
+        }
+      },
+      "createdAt": {
+        "type": "date",
+        "required": true,
+        "input": false,
+        "defaultValue": "[function]"
+      }
+    },
+    "indexes": [
+      {
+        "fields": ["contactId", "tagId"],
+        "unique": true
+      }
+    ]
+  },
+  "crmCompanyTag": {
+    "fields": {
+      "companyId": {
+        "type": "string",
+        "required": true,
+        "references": {
+          "model": "crmCompany",
+          "field": "id",
+          "onDelete": "cascade"
+        }
+      },
+      "tagId": {
+        "type": "string",
+        "required": true,
+        "index": true,
+        "references": {
+          "model": "crmTag",
+          "field": "id",
+          "onDelete": "cascade"
+        }
+      },
+      "createdAt": {
+        "type": "date",
+        "required": true,
+        "input": false,
+        "defaultValue": "[function]"
+      }
+    },
+    "indexes": [
+      {
+        "fields": ["companyId", "tagId"],
+        "unique": true
+      }
+    ]
+  },
+  "crmDealTag": {
+    "fields": {
+      "dealId": {
+        "type": "string",
+        "required": true,
+        "references": {
+          "model": "crmDeal",
+          "field": "id",
+          "onDelete": "cascade"
+        }
+      },
+      "tagId": {
+        "type": "string",
+        "required": true,
+        "index": true,
+        "references": {
+          "model": "crmTag",
+          "field": "id",
+          "onDelete": "cascade"
+        }
+      },
+      "createdAt": {
+        "type": "date",
+        "required": true,
+        "input": false,
+        "defaultValue": "[function]"
+      }
+    },
+    "indexes": [
+      {
+        "fields": ["dealId", "tagId"],
+        "unique": true
+      }
+    ]
+  },
+  "crmActivityRecordTag": {
+    "fields": {
+      "activityId": {
+        "type": "string",
+        "required": true,
+        "references": {
+          "model": "crmActivityRecord",
+          "field": "id",
+          "onDelete": "cascade"
+        }
+      },
+      "tagId": {
+        "type": "string",
+        "required": true,
+        "index": true,
+        "references": {
+          "model": "crmTag",
+          "field": "id",
+          "onDelete": "cascade"
+        }
+      },
+      "createdAt": {
+        "type": "date",
+        "required": true,
+        "input": false,
+        "defaultValue": "[function]"
+      }
+    },
+    "indexes": [
+      {
+        "fields": ["activityId", "tagId"],
+        "unique": true
+      }
+    ]
+  },
+  "crmAttributeDefinition": {
+    "fields": {
+      "scopeId": {
+        "type": "string",
+        "required": true,
+        "index": true
+      },
+      "entityType": {
+        "type": "string",
+        "required": true,
+        "index": true
+      },
+      "key": {
+        "type": "string",
+        "required": true,
+        "index": true
+      },
+      "label": {
+        "type": "string",
+        "required": true
+      },
+      "type": {
+        "type": "string",
+        "required": true
+      },
+      "options": {
+        "type": "json",
+        "required": false
+      },
+      "version": {
+        "type": "number",
+        "required": false,
+        "input": false,
+        "defaultValue": 0
+      },
+      "createdAt": {
+        "type": "date",
+        "required": true,
+        "input": false,
+        "defaultValue": "[function]"
+      },
+      "updatedAt": {
+        "type": "date",
+        "required": true,
+        "input": false,
+        "defaultValue": "[function]",
+        "onUpdate": "[function]"
+      }
+    },
+    "indexes": [
+      {
+        "fields": ["scopeId", "entityType", "key"],
+        "unique": true
+      }
+    ]
+  },
+  "crmAttributeValue": {
+    "fields": {
+      "scopeId": {
+        "type": "string",
+        "required": true,
+        "index": true
+      },
+      "definitionId": {
+        "type": "string",
+        "required": true,
+        "index": true,
+        "references": {
+          "model": "crmAttributeDefinition",
+          "field": "id",
+          "onDelete": "cascade"
+        }
+      },
+      "contactId": {
+        "type": "string",
+        "required": false,
+        "index": true,
+        "references": {
+          "model": "crmContact",
+          "field": "id",
+          "onDelete": "cascade"
+        }
+      },
+      "companyId": {
+        "type": "string",
+        "required": false,
+        "index": true,
+        "references": {
+          "model": "crmCompany",
+          "field": "id",
+          "onDelete": "cascade"
+        }
+      },
+      "dealId": {
+        "type": "string",
+        "required": false,
+        "index": true,
+        "references": {
+          "model": "crmDeal",
+          "field": "id",
+          "onDelete": "cascade"
+        }
+      },
+      "valueString": {
+        "type": "string",
+        "required": false,
+        "index": true
+      },
+      "valueNumber": {
+        "type": "number",
+        "bigint": true,
+        "required": false
+      },
+      "valueBoolean": {
+        "type": "boolean",
+        "required": false
+      },
+      "valueDate": {
+        "type": "date",
+        "required": false
+      }
+    },
+    "indexes": [
+      {
+        "fields": ["definitionId", "valueString"]
+      },
+      {
+        "fields": ["definitionId", "valueNumber"]
+      },
+      {
+        "fields": ["definitionId", "valueDate"]
+      }
+    ]
+  },
+  "crmSegment": {
+    "fields": {
+      "scopeId": {
+        "type": "string",
+        "required": true,
+        "index": true
+      },
+      "entityType": {
+        "type": "string",
+        "required": true,
+        "index": true
+      },
+      "name": {
+        "type": "string",
+        "required": true
+      },
+      "description": {
+        "type": "string",
+        "required": false
+      },
+      "filter": {
+        "type": "json",
+        "required": true
+      },
+      "createdByUserId": {
+        "type": "string",
+        "required": false,
+        "references": {
+          "model": "user",
+          "field": "id",
+          "onDelete": "set null"
+        }
+      },
+      "version": {
+        "type": "number",
+        "required": false,
+        "input": false,
+        "defaultValue": 0
+      },
+      "createdAt": {
+        "type": "date",
+        "required": true,
+        "input": false,
+        "defaultValue": "[function]"
+      },
+      "updatedAt": {
+        "type": "date",
+        "required": true,
+        "input": false,
+        "defaultValue": "[function]",
+        "onUpdate": "[function]"
+      }
+    },
+    "indexes": [
+      {
+        "fields": ["scopeId", "entityType"]
+      }
+    ]
+  },
+  "crmWebhook": {
+    "fields": {
+      "scopeId": {
+        "type": "string",
+        "required": true,
+        "index": true
+      },
+      "url": {
+        "type": "string",
+        "required": true
+      },
+      "description": {
+        "type": "string",
+        "required": false
+      },
+      "events": {
+        "type": "json",
+        "required": true
+      },
+      "enabled": {
+        "type": "boolean",
+        "required": true,
+        "defaultValue": true
+      },
+      "secret": {
+        "type": "string",
+        "required": true
+      },
+      "previousSecret": {
+        "type": "string",
+        "required": false
+      },
+      "previousSecretExpiresAt": {
+        "type": "date",
+        "required": false
+      },
+      "secretRotatedAt": {
+        "type": "date",
+        "required": false
+      },
+      "createdByUserId": {
+        "type": "string",
+        "required": false,
+        "references": {
+          "model": "user",
+          "field": "id",
+          "onDelete": "set null"
+        }
+      },
+      "createdAt": {
+        "type": "date",
+        "required": true,
+        "input": false,
+        "defaultValue": "[function]"
+      },
+      "updatedAt": {
+        "type": "date",
+        "required": true,
+        "input": false,
+        "defaultValue": "[function]",
+        "onUpdate": "[function]"
+      }
+    }
+  },
+  "crmOutbox": {
+    "fields": {
+      "scopeId": {
+        "type": "string",
+        "required": true,
+        "index": true
+      },
+      "eventId": {
+        "type": "string",
+        "required": true,
+        "unique": true
+      },
+      "event": {
+        "type": "string",
+        "required": true
+      },
+      "payload": {
+        "type": "json",
+        "required": true
+      },
+      "status": {
+        "type": "string",
+        "required": true
+      },
+      "attempts": {
+        "type": "number",
+        "required": true,
+        "defaultValue": 0
+      },
+      "availableAt": {
+        "type": "date",
+        "required": true
+      },
+      "lockToken": {
+        "type": "string",
+        "required": false
+      },
+      "lastError": {
+        "type": "string",
+        "required": false
+      },
+      "createdAt": {
+        "type": "date",
+        "required": true,
+        "input": false,
+        "defaultValue": "[function]"
+      },
+      "updatedAt": {
+        "type": "date",
+        "required": true,
+        "input": false,
+        "defaultValue": "[function]",
+        "onUpdate": "[function]"
+      }
+    },
+    "indexes": [
+      {
+        "fields": ["status", "availableAt"]
+      },
+      {
+        "fields": ["status", "updatedAt"]
+      }
+    ]
+  },
+  "crmWebhookDelivery": {
+    "fields": {
+      "scopeId": {
+        "type": "string",
+        "required": true,
+        "index": true
+      },
+      "webhookId": {
+        "type": "string",
+        "required": true,
+        "index": true,
+        "references": {
+          "model": "crmWebhook",
+          "field": "id",
+          "onDelete": "cascade"
+        }
+      },
+      "outboxId": {
+        "type": "string",
+        "required": true,
+        "index": true,
+        "references": {
+          "model": "crmOutbox",
+          "field": "id",
+          "onDelete": "cascade"
+        }
+      },
+      "eventId": {
+        "type": "string",
+        "required": true
+      },
+      "event": {
+        "type": "string",
+        "required": true
+      },
+      "status": {
+        "type": "string",
+        "required": true
+      },
+      "attempts": {
+        "type": "number",
+        "required": true,
+        "defaultValue": 0
+      },
+      "responseStatus": {
+        "type": "number",
+        "required": false
+      },
+      "lastError": {
+        "type": "string",
+        "required": false
+      },
+      "nextAttemptAt": {
+        "type": "date",
+        "required": false
+      },
+      "deliveredAt": {
+        "type": "date",
+        "required": false
+      },
+      "lockToken": {
+        "type": "string",
+        "required": false
+      },
+      "createdAt": {
+        "type": "date",
+        "required": true,
+        "input": false,
+        "defaultValue": "[function]"
+      },
+      "updatedAt": {
+        "type": "date",
+        "required": true,
+        "input": false,
+        "defaultValue": "[function]",
+        "onUpdate": "[function]"
+      }
+    },
+    "indexes": [
+      {
+        "fields": ["status", "nextAttemptAt"]
+      },
+      {
+        "fields": ["status", "updatedAt"]
+      },
+      {
+        "fields": ["webhookId", "eventId"],
+        "unique": true
+      }
+    ]
+  }
+}

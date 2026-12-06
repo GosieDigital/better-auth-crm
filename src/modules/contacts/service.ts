@@ -783,6 +783,29 @@ export async function unlinkContactUser(
 }
 
 /**
+ * Runs one step of the outbox erasure. A failure is reported as the fixed
+ * `500 CONTACT_ERASURE_FAILED`: a database error can quote stored values
+ * (payload data), so its message never reaches the caller, and only its
+ * class name and code are logged. The deletion is never reported as
+ * successful after a failed step (legal §16.2 point 3).
+ */
+async function erasing(access: CrmAccess, step: () => Promise<void> | undefined): Promise<void> {
+  try {
+    await step();
+  } catch (error) {
+    if (error instanceof APIError) throw error;
+    const name = error instanceof Error ? error.name : typeof error;
+    const code = (error as { code?: unknown } | null)?.code;
+    access.logger?.error?.(
+      `[crm] contacts: erasing a deleted contact's webhook events failed (${name}${
+        typeof code === "string" && /^[A-Za-z0-9_]{1,40}$/.test(code) ? ` ${code}` : ""
+      })`,
+    );
+    throw APIError.from("INTERNAL_SERVER_ERROR", CRM_ERROR_CODES.CONTACT_ERASURE_FAILED);
+  }
+}
+
+/**
  * Hard delete. The schema's declared `onDelete` actions for contacts
  * (timeline entries, notes, tag assignments and deal links: `cascade`;
  * linked activity records are kept and detached: `set null`) are applied
@@ -826,8 +849,8 @@ export async function deleteContact(
       )
     : undefined;
   const bestEffort = webhooks?.outbox === "best-effort";
-  await erasure?.discover();
-  if (bestEffort) await erasure?.redactDiscovered();
+  await erasing(access, () => erasure?.discover());
+  if (bestEffort) await erasing(access, () => erasure?.redactDiscovered());
   await events.transaction(async (trx: DBTransactionAdapter) => {
     await assertCrmRecordUnchanged(trx, {
       model: CRM_MODELS.contact,
@@ -851,10 +874,10 @@ export async function deleteContact(
     // After the contact row is gone (AUD-015-A01 (b)): with enforced
     // foreign keys, a concurrent writer of an event about the contact waits
     // for this transaction and then fails.
-    await erasure?.eraseIn(trx);
+    await erasing(access, () => erasure?.eraseIn(trx));
   });
   // Best-effort mode: rows written while the delete ran (30 §3.5).
-  if (bestEffort) await erasure?.finalPass();
+  if (bestEffort) await erasing(access, () => erasure?.finalPass());
   await runCrmAfterHooks(access, "contact", "afterDelete", { contact: deleted });
   await events.emit();
   return { success: true };

@@ -215,6 +215,14 @@ modules), then the contact — explicitly, not via `ON DELETE CASCADE`, which
 the memory and MongoDB adapters do not enforce. Deals, tags, companies, other
 scopes and any linked or owning **Better Auth user are kept**.
 
+With the webhooks module enabled, the delete also erases the contact's
+stored webhook events: payloads of `contact.created/updated/linked/unlinked`
+and of notes and activities about the contact are replaced by
+`{ "erased": true, "subject": { "type": "contact", "id": "…" } }`, and their
+pending deliveries are canceled (see the webhooks architecture). If that
+erasure fails, the call answers `500 CONTACT_ERASURE_FAILED` and never
+`{ success: true }`.
+
 ### When a Better Auth user is deleted
 
 Contacts are never deleted with a user. `linkedUserId` and `ownerUserId` are
@@ -281,6 +289,7 @@ their `actorUserId` is the authenticated operator — never the contact.
 | 409    | `CONTACT_ALREADY_LINKED`         | the contact is linked to a different user                                                                                   |
 | 409    | `LINK_CONFLICT`                  | the contact's linked user changed concurrently; reload and retry                                                            |
 | 409    | `STAGE_CONFLICT`                 | the lifecycle stage changed concurrently; reload and retry                                                                  |
+| 500    | `CONTACT_ERASURE_FAILED`         | delete: the contact's stored webhook events could not be completely erased (the database error is not exposed)              |
 
 ## Tests
 

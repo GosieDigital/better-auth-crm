@@ -1,12 +1,9 @@
 # IMP-02 — Outbox erasure in `crmDeleteContact` (R-01)
 
 Owner: DX Engineer · Date: 2026-12-06 · Branch:
-`feature/v0.1.5-privacy-compliance` · Status: **IN PROGRESS** — code and
-tests pass on SQLite, memory and PostgreSQL 16; the Auditor's binding
-amendments (`70` §2.2, audit §R4.3 items 6–8: lifecycle test with prune and
-best-effort failure injection, schema diff against v0.1.4, PII-free error
-assertions, custom attribute values in the fixture) are not yet done. Not
-submitted for audit
+`feature/v0.1.5-privacy-compliance` · Status: **TESTED** (SQLite, memory, PostgreSQL 16.15 local;
+MySQL 8.4 and MongoDB 7 not available in this container → IMP-14 /
+Auditor R4.4) · submitted for audit
 
 Requirement ids: LEG-003, R-01 (legal §16.2 points 1–6), R-02 (behaviour),
 VETO-LEG-001 · legal §16.6 (classification), AQ-01/M-2 (marker), AQ-02,
@@ -169,3 +166,38 @@ The 5 skipped tests are pre-existing (baseline had the same 5).
 - The audit round-1 tests P01-extended and P08 were inverted here as well
   (the assignment named only round-0 P01): the fix makes them fail as
   written, and `30` §3.6 assigns all of them to W1.
+
+## Amendments (`70` §2.2 / audit §R4.3, R4.2)
+
+| Item                                                                                                      | Done            | Evidence                                                                                                                                                                                                                                                                      |
+| --------------------------------------------------------------------------------------------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R4.2 P01 (1): fixture includes custom attribute values and phone; assertion on serialized rows            | yes             | `NICKNAME` attribute value in `PII_VALUES`; T-ERASE asserts it is in the payloads before and in none after                                                                                                                                                                    |
+| R4.2 P01 (1): retry error has no payload content                                                          | yes             | lifecycle test: `409 WEBHOOK_EVENT_ERASED`; `JSON.stringify(error)` and `String(error)` contain no fixture value                                                                                                                                                              |
+| R4.2 P01 (3): marker keeps `subject {type,id}` only                                                       | yes             | T-ERASE / lifecycle compare the payload text to `JSON.stringify(crmErasureMarker(id))` exactly                                                                                                                                                                                |
+| R4.2 P08: retrying / pending / held redacted by the erasure, then prune removes the row, never dispatched | yes             | T-ERASE (held + leased + retrying), lifecycle step 5, inverted P08                                                                                                                                                                                                            |
+| R4.3 item 1: matrix includes `memory`                                                                     | yes             | `getTestKinds()` = configured adapters + `memory`                                                                                                                                                                                                                             |
+| R4.3 item 6: lifecycle test per mode                                                                      | yes             | "lifecycle (audit §R4.3 item 6)": create → pending; erase → marker + canceled; retry → 409; dispatch → no request; prune → row gone; second erase → success (routine; the public call answers 404, see limitations)                                                           |
+| R4.3 item 6: best-effort failure injection                                                                | yes             | two tests: (a) driver-like error quoting PII on the first outbox update, both modes → `500 CONTACT_ERASURE_FAILED`, error has no PII, contact still exists, repeat completes; (b) best-effort, failure after the contact delete → fixed 500, no PII stored or sent afterwards |
+| R4.3 item 7: no schema change, evidenced                                                                  | yes             | `tests/unit/schema-baseline.test.ts` + fixture `tests/fixtures/plugin-schema-v0.1.4.json`; `impl/schema-diff.sh` regenerates both from tag v0.1.4 and the tree: SHA-256 `468d5ddb…4e23` for both, `diff` empty                                                                |
+| R4.3 item 7: marker fits MySQL `payload`                                                                  | by construction | the column type is unchanged (`json`, schema identical); the marker (≈70 bytes) is shorter than any payload it replaces. Not run on MySQL here                                                                                                                                |
+| R4.3 item 8: errors without PII                                                                           | yes             | new fixed `CONTACT_ERASURE_FAILED`; erasure errors are logged as class name + code only (as the dispatcher does)                                                                                                                                                              |
+
+Code change for the amendments: `deleteContact` wraps each erasure step
+(`erasing`) so a non-API error becomes `500 CONTACT_ERASURE_FAILED`
+(additive code, documented in `docs/architecture/contacts.md` and the
+changeset). Mutation check: without the wrapping, the three failure-injection
+runs fail (raw driver message with PII reaches the caller).
+
+### Commands run (amendments)
+
+| Command                                                          | Result                                                                                                           |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `pnpm lint`                                                      | 305 files, no findings                                                                                           |
+| `pnpm typecheck`                                                 | pass                                                                                                             |
+| `pnpm test`                                                      | 80 files; 2228 passed, 5 skipped                                                                                 |
+| `CRM_TEST_ADAPTERS=postgres pnpm test` (PostgreSQL 16.15)        | 80 files; 2228 passed, 5 skipped                                                                                 |
+| `pnpm exec vitest run tests/integration/contact-erasure.test.ts` | 46 passed, 0 skipped (sqlite + memory × 2 modes; the final-pass failure test is registered for best-effort only) |
+| `bash .coordination/v0.1.5/impl/schema-diff.sh`                  | identical, SHA-256 `468d5ddb6ce22c5ada8f3d98a3b9fc73350b5ca39fc66e743ee5666af47a4e23`                            |
+
+`pnpm test:types`: 14 files, 95 passed, no type errors. Not run: `pnpm check:package` (R4.3 item 9 applies to
+IMP-04 and IMP-13).
