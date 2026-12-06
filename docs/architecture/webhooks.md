@@ -185,6 +185,17 @@ accepted a request but before the success was recorded, the event is sent a
 second time with the same `X-CRM-Event-Id` and `X-CRM-Delivery`. Receivers
 deduplicate on `X-CRM-Event-Id`.
 
+**Contact erasure takes precedence over delivery.** When a contact is
+deleted, its stored events (`contact.created/updated/linked/unlinked`, and
+notes and activities about it) are redacted to
+`{ "erased": true, "subject": { "type": "contact", "id": "…" } }` and their
+pending deliveries are canceled (`lastError: "subject erased"`). Fan-out and
+every attempt check that such an event's contact still exists, so an event
+about a deleted contact is not sent, except by an attempt that had already
+passed its final pre-send check when the delete committed; that attempt's
+outcome is discarded and it is never retried. Receivers learn of the
+deletion from `contact.deleted`.
+
 ### Retries
 
 | Outcome                                | Next state                                                                      |
@@ -193,6 +204,7 @@ deduplicate on `X-CRM-Event-Id`.
 | `3xx`                                  | failure (`redirects are not followed`)                                          |
 | `4xx`, `5xx`, timeout or network error | `pending` with backoff, or `failed` after `retry.maxAttempts` (the dead letter) |
 | webhook disabled or deleted            | `canceled` when disabled, or the row is deleted with the webhook                |
+| the event's contact was deleted        | `canceled` (`subject erased`), the payload redacted; never retried              |
 
 Backoff is exponential with "equal jitter": `initialDelayMs · 2^(n−1)`,
 capped at `maxDelayMs`, then a uniformly random value between half and all of

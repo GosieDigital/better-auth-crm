@@ -10,7 +10,7 @@ import {
 import { resolveCrmOptions } from "../../src/core/options";
 import { dispatchCrmWebhooks } from "../../src/modules/webhooks/dispatcher";
 import { pruneCrmWebhookEvents } from "../../src/modules/webhooks/maintenance";
-import { createCrmWorld } from "../helpers/world";
+import { createCrmWorld, rejection } from "../helpers/world";
 
 /**
  * Independent audit evidence (v0.1.5 baseline = v0.1.4).
@@ -71,8 +71,9 @@ async function setup() {
   };
 }
 
-describe("AUD-015-P01: erased contact PII persists in the outbox and is re-sent by retry", () => {
-  it("re-delivers a deleted contact's name/email/phone after erasure", async () => {
+// Inverted by IMP-02 (R-01): the test now asserts the corrected behaviour.
+describe("AUD-015-P01 (inverted, IMP-02): erased contact PII is removed from the outbox and never re-sent", () => {
+  it("redacts a deleted contact's name/email/phone and refuses a retry", async () => {
     const t = await setup();
     const { webhook } = await t.api.crmCreateWebhook({
       body: { url: "https://hooks.example.com/crm", events: ["contact.created"] },
@@ -93,29 +94,32 @@ describe("AUD-015-P01: erased contact PII persists in the outbox and is re-sent 
       }),
     ).toHaveLength(0);
 
-    // The outbox still holds the full PII snapshot.
+    // The outbox no longer holds the PII, only the erasure marker.
     const outbox = await t.world.db.findMany<{ payload: unknown }>({ model: CRM_MODELS.outbox });
-    expect(JSON.stringify(outbox)).toContain("erika@example.com");
+    for (const value of Object.values(PII)) expect(JSON.stringify(outbox)).not.toContain(value);
+    expect(JSON.stringify(outbox)).toContain(`\\"erased\\":true`);
 
-    // Default prune (even with olderThanSeconds: 0) keeps it: failed rows are retained.
+    // Default prune (failed rows are retained): still no PII.
     await pruneCrmWebhookEvents({ adapter: t.world.db }, { olderThanSeconds: 0 });
     const after = await t.world.db.findMany({ model: CRM_MODELS.outbox });
-    expect(JSON.stringify(after)).toContain("erika@example.com");
+    for (const value of Object.values(PII)) expect(JSON.stringify(after)).not.toContain(value);
 
-    // An operator retries the failed delivery: the erased PII is transmitted again.
+    // An operator retry of the failed delivery is refused; nothing is sent.
     const { items } = await t.api.crmListWebhookDeliveries({
       query: { webhookId: webhook.id, status: "failed" },
       headers: t.headers,
     });
     t.setRespond(() => ({ status: 200 }));
-    await t.api.crmRetryWebhookDelivery({
-      body: { deliveryId: (items[0] as { id: string }).id },
-      headers: t.headers,
-    });
+    expect(
+      await rejection(
+        t.api.crmRetryWebhookDelivery({
+          body: { deliveryId: (items[0] as { id: string }).id },
+          headers: t.headers,
+        }),
+      ),
+    ).toEqual({ status: "CONFLICT", code: "WEBHOOK_EVENT_ERASED" });
     await t.dispatch();
-    expect(t.requests).toHaveLength(2);
-    expect(t.requests[1]?.body).toContain("erika@example.com");
-    expect(t.requests[1]?.body).toContain("+49 30 1234567");
+    expect(t.requests).toHaveLength(1);
   });
 });
 

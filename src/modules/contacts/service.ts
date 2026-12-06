@@ -50,6 +50,7 @@ import {
   prepareAttributeWrite,
   writeAttributes,
 } from "../custom-attributes/service";
+import { crmContactEventErasure } from "../webhooks/erasure";
 import type { CrmContactBase } from "./types";
 import {
   createContactInputSchema,
@@ -789,6 +790,14 @@ export async function unlinkContactUser(
  * does not depend on the database enforcing foreign keys (memory and MongoDB
  * adapters do not). Deals, tags, companies, the scope and any linked
  * or owning Better Auth user are untouched.
+ *
+ * With webhooks enabled, the contact's stored webhook events (R-01:
+ * `contact.created/updated/linked/unlinked`, and notes and activities about
+ * the contact) are erased: their payload is replaced by a marker holding
+ * only the contact id and their pending deliveries are canceled
+ * (`webhooks/erasure.ts`). In the `"transactional"` outbox mode this happens
+ * in the delete's transaction; in `"best-effort"` mode before and after it,
+ * and any failure is reported, never a partial success.
  */
 export async function deleteContact(
   access: CrmAccess,
@@ -807,6 +816,18 @@ export async function deleteContact(
   await crmBeforeDelete(access, "contact", deleted);
   const expected = crmHookGuard(access, "contact", "beforeDelete", contact);
   const events = crmEventWriter(access);
+  const webhooks = access.options.webhooks;
+  // R-01: the contact's stored webhook events are erased with it.
+  const erasure = webhooks
+    ? crmContactEventErasure(
+        access.adapter,
+        { scopeId: contact.scopeId, contactId: contact.id },
+        webhooks,
+      )
+    : undefined;
+  const bestEffort = webhooks?.outbox === "best-effort";
+  await erasure?.discover();
+  if (bestEffort) await erasure?.redactDiscovered();
   await events.transaction(async (trx: DBTransactionAdapter) => {
     await assertCrmRecordUnchanged(trx, {
       model: CRM_MODELS.contact,
@@ -827,7 +848,13 @@ export async function deleteContact(
       contactId: contact.id,
       scopeId: contact.scopeId,
     });
+    // After the contact row is gone (AUD-015-A01 (b)): with enforced
+    // foreign keys, a concurrent writer of an event about the contact waits
+    // for this transaction and then fails.
+    await erasure?.eraseIn(trx);
   });
+  // Best-effort mode: rows written while the delete ran (30 §3.5).
+  if (bestEffort) await erasure?.finalPass();
   await runCrmAfterHooks(access, "contact", "afterDelete", { contact: deleted });
   await events.emit();
   return { success: true };

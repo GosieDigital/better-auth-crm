@@ -1,0 +1,634 @@
+import { betterAuth } from "better-auth";
+import type { DBAdapter, DBTransactionAdapter, Where } from "better-auth/types";
+import { describe, expect, it } from "vitest";
+import {
+  CRM_MODELS,
+  type CrmAuthorize,
+  type CrmWebhookRequest,
+  type CrmWebhookResponse,
+  crm,
+} from "../../src";
+import { crmErasureMarker } from "../../src/core/erasure";
+import { resolveCrmOptions } from "../../src/core/options";
+import { dispatchCrmWebhooks } from "../../src/modules/webhooks/dispatcher";
+import { crmContactEventErasure } from "../../src/modules/webhooks/erasure";
+import {
+  decodeOutboxPayload,
+  encodeOutboxPayload,
+  releaseCrmOutboxHold,
+} from "../../src/modules/webhooks/outbox";
+import { getTestKinds } from "../helpers/test-instance";
+import { createCrmWorld, rejection } from "../helpers/world";
+
+/**
+ * R-01 (IMP-02; legal register §16.2, §16.6; 30 §3.3–§3.6; AUD-015-P01,
+ * P08, D03, A01; M-3): `crmDeleteContact` erases the contact's stored
+ * webhook events. Every adapter kind of the matrix, in both outbox modes
+ * where the adapter runs real transactions (Better Auth's test databases
+ * and the memory adapter do not: the transactional mode is then skipped,
+ * which the test output shows).
+ *
+ * Concurrent dispatcher interleavings are made deterministic by passing the
+ * dispatcher an adapter whose reads run the erasure at a chosen point (as
+ * in contact-link-outbox.test.ts). No timers.
+ */
+
+const LEASE_MS = 30_000;
+const PII = {
+  firstName: "Erika",
+  lastName: "Mustermann",
+  email: "erika@example.com",
+  phone: "+49 30 1234567",
+};
+const PII_VALUES = Object.values(PII);
+const OK_URL = "https://ok.example.com/crm";
+const DOWN_URL = "https://down.example.com/crm";
+
+const lifecycle = { models: { deal: { stages: ["open", "won"] } } } as const;
+const typed = () =>
+  betterAuth({
+    plugins: [
+      crm({ activities: true, notes: true, tags: true, deals: true, lifecycle, webhooks: true }),
+    ],
+  });
+type Auth = ReturnType<typeof typed>;
+
+type Mode = "transactional" | "best-effort";
+
+interface OutboxRow {
+  id: string;
+  scopeId: string;
+  eventId: string;
+  event: string;
+  payload: unknown;
+  status: string;
+  lockToken?: string | null;
+  lastError?: string | null;
+}
+interface DeliveryRow {
+  id: string;
+  outboxId: string;
+  webhookId: string;
+  status: string;
+  lockToken?: string | null;
+  lastError?: string | null;
+}
+
+const text = (row: OutboxRow) => decodeOutboxPayload(row.payload);
+const hasPii = (body: string) => PII_VALUES.some((value) => body.includes(value));
+
+async function isAtomic(kind: Parameters<typeof createCrmWorld>[0]): Promise<boolean> {
+  const probe = await createCrmWorld<Auth>(kind, crm({ authorize: () => true }));
+  return probe.db.transaction(async (trx) => (trx as unknown) !== probe.db);
+}
+
+async function setup(
+  kind: Parameters<typeof createCrmWorld>[0],
+  mode: Mode,
+  authorize: CrmAuthorize = () => true,
+) {
+  const requests: CrmWebhookRequest[] = [];
+  const respond = { ok: (): CrmWebhookResponse => ({ status: 200 }) };
+  const options = {
+    activities: true,
+    notes: true,
+    tags: true,
+    deals: true,
+    lifecycle,
+    authorize,
+    webhooks: {
+      outbox: mode,
+      leaseMs: LEASE_MS,
+      retry: { maxAttempts: 5 },
+      transport: async (request: CrmWebhookRequest): Promise<CrmWebhookResponse> => {
+        requests.push(request);
+        return request.url === OK_URL ? respond.ok() : { status: 500 };
+      },
+    },
+  };
+  const world = await createCrmWorld<Auth>(kind, crm(options as never));
+  const me = await world.signUp("ops@example.com");
+  const context = await (world.auth as unknown as { $context: Promise<{ secret: string }> })
+    .$context;
+  const resolved = resolveCrmOptions(options as never);
+  const api = world.auth.api;
+  const headers = me.headers;
+  const dispatch = (at?: Date, adapter: DBAdapter = world.db) =>
+    dispatchCrmWebhooks(
+      {
+        adapter,
+        options: resolved,
+        authSecret: context.secret,
+        ...(at ? { now: () => at } : {}),
+      },
+      {},
+    );
+  const later = (ms: number) => new Date(Date.now() + ms);
+  const outbox = () => world.db.findMany<OutboxRow>({ model: CRM_MODELS.outbox });
+  const deliveries = () => world.db.findMany<DeliveryRow>({ model: CRM_MODELS.webhookDelivery });
+  const hooks = async () => {
+    const ok = await api.crmCreateWebhook({ body: { url: OK_URL, events: ["*"] }, headers });
+    const down = await api.crmCreateWebhook({ body: { url: DOWN_URL, events: ["*"] }, headers });
+    return { ok: ok.webhook, down: down.webhook };
+  };
+  const createContact = () => api.crmCreateContact({ body: PII, headers });
+  const deleteContact = (contactId: string) =>
+    api.crmDeleteContact({ body: { contactId }, headers });
+  /** Writes an outbox row directly, as a concurrent writer would. */
+  const writeEvent = (
+    data: Partial<OutboxRow> & { event: string; payload: unknown; scopeId?: string },
+  ) =>
+    world.db.create<Record<string, unknown>, OutboxRow>({
+      model: CRM_MODELS.outbox,
+      data: {
+        scopeId: data.scopeId ?? "default",
+        eventId: `evt_${Math.random().toString(36).slice(2)}`,
+        event: data.event,
+        payload: encodeOutboxPayload(data.payload),
+        status: data.status ?? "pending",
+        attempts: 0,
+        availableAt: new Date(Date.now() - 1000),
+        lockToken: null,
+        lastError: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    });
+  const writeDelivery = (row: OutboxRow, webhookId: string) =>
+    world.db.create<Record<string, unknown>, DeliveryRow>({
+      model: CRM_MODELS.webhookDelivery,
+      data: {
+        scopeId: row.scopeId,
+        webhookId,
+        outboxId: row.id,
+        eventId: row.eventId,
+        event: row.event,
+        status: "pending",
+        attempts: 0,
+        responseStatus: null,
+        lastError: null,
+        nextAttemptAt: new Date(Date.now() - 1000),
+        deliveredAt: null,
+        lockToken: null,
+      },
+    });
+  return {
+    world,
+    api,
+    me,
+    headers,
+    requests,
+    respond,
+    dispatch,
+    later,
+    outbox,
+    deliveries,
+    hooks,
+    createContact,
+    deleteContact,
+    writeEvent,
+    writeDelivery,
+  };
+}
+
+/**
+ * An adapter for the dispatcher that runs `action` once, right after the
+ * first `findOne` matching `when` returned (or before, with `before`).
+ */
+function interceptFindOne(
+  db: DBAdapter,
+  when: (query: { model: string; where?: Where[] }) => boolean,
+  action: () => Promise<unknown>,
+  order: "before" | "after" = "after",
+): DBAdapter {
+  let armed = true;
+  const spy = Object.create(db) as DBAdapter;
+  spy.findOne = (async (query: { model: string; where?: Where[] }) => {
+    const hit = armed && when(query);
+    if (hit) armed = false;
+    if (hit && order === "before") await action();
+    const result = await db.findOne(query as never);
+    if (hit && order === "after") await action();
+    return result;
+  }) as DBAdapter["findOne"];
+  return spy;
+}
+
+const IN_SCOPE = new Set([
+  "contact.created",
+  "contact.updated",
+  "contact.linked",
+  "contact.unlinked",
+  "note.created",
+  "note.updated",
+  "activity.created",
+  "activity.updated",
+  "activity.tracked",
+]);
+
+describe.each(getTestKinds())("R-01 contact erasure on %s", (kind) => {
+  let atomic: boolean | undefined;
+  const runnable = async (mode: Mode) => {
+    atomic ??= await isAtomic(kind);
+    return mode === "best-effort" || atomic;
+  };
+  const modes: Mode[] = ["transactional", "best-effort"];
+
+  describe.each(modes)("%s outbox", (mode) => {
+    it("T-ERASE-OUTBOX: redacts every in-scope event, cancels pending deliveries, keeps the rest", async (ctx) => {
+      if (!(await runnable(mode))) return ctx.skip();
+      const t = await setup(kind, mode);
+      const { ok, down } = await t.hooks();
+      const { api, headers } = t;
+
+      // Every in-scope event type, plus out-of-scope events about the contact.
+      const contact = await t.createContact();
+      await api.crmUpdateContact({
+        body: { contactId: contact.id, phone: "+49 30 7654321" },
+        headers,
+      });
+      await api.crmLinkContactUser({ body: { contactId: contact.id, userId: t.me.id }, headers });
+      await api.crmUnlinkContactUser({ body: { contactId: contact.id }, headers });
+      const note = await api.crmCreateNote({
+        body: { contactId: contact.id, content: "Erika prefers calls after 6pm" },
+        headers,
+      });
+      await api.crmUpdateNote({
+        body: { noteId: note.id, content: "Erika Mustermann prefers calls" },
+        headers,
+      });
+      const activity = await api.crmCreateActivity({
+        body: { type: "call", title: "Call with Erika Mustermann", contactId: contact.id },
+        headers,
+      });
+      await api.crmUpdateActivity({
+        body: { activityId: activity.id, title: "Call with Erika (erika@example.com)" },
+        headers,
+      });
+      await api.crmTrackActivity({
+        body: {
+          contactId: contact.id,
+          type: "feature_used",
+          properties: { email: PII.email },
+        },
+      });
+      const tag = await api.crmCreateTag({ body: { name: "VIP" }, headers });
+      await api.crmAssignTag({
+        body: { tagId: tag.id, entityType: "contact", entityId: contact.id },
+        headers,
+      });
+      const deal = await api.crmCreateDeal({
+        body: { pipeline: "deal", name: "Rollout" },
+        headers,
+      });
+      await api.crmLinkDealContact({ body: { dealId: deal.id, contactId: contact.id }, headers });
+
+      // Another contact of the same scope (isolation).
+      const other = await api.crmCreateContact({
+        body: { firstName: "Max", email: "max@example.com" },
+        headers,
+      });
+      await api.crmCreateNote({ body: { contactId: other.id, content: "Max's note" }, headers });
+
+      // Same contact id and e-mail in another scope (isolation).
+      const foreign = await t.writeEvent({
+        scopeId: "other-scope",
+        event: "contact.created",
+        payload: { contact: { id: contact.id, ...PII } },
+        status: "processed",
+      });
+
+      // Fan out and attempt: "ok" succeeds, "down" is retrying.
+      await t.dispatch();
+      // One more event, still queued (pending outbox row) at deletion time …
+      await api.crmUpdateContact({ body: { contactId: contact.id, lastName: "Muster" }, headers });
+      // … and one held (P-15): pending, future, locked by its writer.
+      const queued = (await t.outbox()).filter((row) => row.status === "pending");
+      expect(queued).toHaveLength(1);
+      const held = await api.crmUpdateContact({
+        body: { contactId: contact.id, firstName: "Erika M." },
+        headers,
+      });
+      expect(held).toBeTruthy();
+      const heldRow = (await t.outbox()).find(
+        (row) => row.status === "pending" && row.id !== queued[0]?.id,
+      ) as OutboxRow;
+      await t.world.db.update({
+        model: CRM_MODELS.outbox,
+        where: [{ field: "id", value: heldRow.id }],
+        update: { lockToken: "held-token", availableAt: t.later(LEASE_MS) },
+      });
+      // A delivery leased by a running attempt, and a dead-lettered one.
+      const downDeliveries = (await t.deliveries()).filter((d) => d.webhookId === down.id);
+      const [leased, deadLettered] = downDeliveries;
+      await t.world.db.update({
+        model: CRM_MODELS.webhookDelivery,
+        where: [{ field: "id", value: (leased as DeliveryRow).id }],
+        update: { lockToken: "lease-token", nextAttemptAt: t.later(LEASE_MS) },
+      });
+      await t.world.db.update({
+        model: CRM_MODELS.webhookDelivery,
+        where: [{ field: "id", value: (deadLettered as DeliveryRow).id }],
+        update: { status: "failed", nextAttemptAt: null },
+      });
+
+      const before = new Map((await t.outbox()).map((row) => [row.id, row]));
+      const deliveriesBefore = new Map((await t.deliveries()).map((row) => [row.id, row]));
+      const subjectOf = (row: OutboxRow) => {
+        const body = text(row);
+        return body.includes(contact.id) ? contact.id : body.includes(other.id) ? other.id : null;
+      };
+      const ours = [...before.values()].filter(
+        (row) =>
+          row.scopeId === "default" && IN_SCOPE.has(row.event) && subjectOf(row) === contact.id,
+      );
+      expect(new Set(ours.map((row) => row.event))).toEqual(IN_SCOPE);
+
+      t.requests.length = 0;
+      await t.deleteContact(contact.id);
+
+      const after = new Map((await t.outbox()).map((row) => [row.id, row]));
+      const marker = JSON.stringify(crmErasureMarker(contact.id));
+      for (const row of ours) {
+        const now = after.get(row.id) as OutboxRow;
+        expect(text(now), row.event).toBe(marker);
+        if (before.get(row.id)?.status === "pending") {
+          expect(now).toMatchObject({ status: "processed", lastError: "subject erased" });
+          expect(now.lockToken).not.toBe(before.get(row.id)?.lockToken);
+        }
+      }
+      // No stored payload of the scope holds the contact's PII any more.
+      for (const row of after.values()) {
+        if (row.scopeId === "default") expect(hasPii(text(row)), row.event).toBe(false);
+      }
+      // Out-of-scope events, the other contact's events and the other
+      // scope's row are unchanged.
+      for (const [id, row] of before) {
+        if (ours.some((mine) => mine.id === id)) continue;
+        expect(text(after.get(id) as OutboxRow), row.event).toBe(text(row));
+      }
+      expect(text(after.get(foreign.id) as OutboxRow)).toBe(text(foreign));
+      expect(after.has(foreign.id)).toBe(true);
+      // contact.deleted was recorded with the delete (R-14 / F-1).
+      const deletedEvent = [...after.values()].find((row) => row.event === "contact.deleted");
+      expect(JSON.parse(text(deletedEvent as OutboxRow))).toEqual({
+        contactId: contact.id,
+        scopeId: "default",
+      });
+
+      // Deliveries of in-scope rows: pending ones canceled, the rest kept.
+      const ourIds = new Set(ours.map((row) => row.id));
+      for (const row of await t.deliveries()) {
+        const was = deliveriesBefore.get(row.id) as DeliveryRow;
+        if (ourIds.has(row.outboxId) && was.status === "pending") {
+          expect(row).toMatchObject({ status: "canceled", lastError: "subject erased" });
+          expect(row.lockToken).not.toBe(was.lockToken);
+        } else {
+          expect(row.status).toBe(was.status);
+        }
+      }
+
+      // The held events' writer can no longer release them.
+      await releaseCrmOutboxHold(t.world.db, {
+        eventIds: [heldRow.eventId],
+        token: "held-token",
+        availableAt: new Date(0),
+      });
+      expect((await t.outbox()).find((row) => row.id === heldRow.id)).toMatchObject({
+        status: "processed",
+      });
+
+      // Later dispatcher runs send nothing about the contact, but
+      // contact.deleted reaches the receiver.
+      for (const at of [undefined, t.later(LEASE_MS * 2), t.later(LEASE_MS * 100)]) {
+        await t.dispatch(at);
+      }
+      expect(t.requests.filter((request) => hasPii(request.body))).toEqual([]);
+      expect(
+        t.requests.some(
+          (request) =>
+            request.url === OK_URL &&
+            (JSON.parse(request.body) as { type: string }).type === "contact.deleted",
+        ),
+      ).toBe(true);
+
+      // Retry: a redacted event is refused (409); an out-of-scope one is not.
+      const all = await t.deliveries();
+      const succeededOurs = all.find(
+        (row) => ourIds.has(row.outboxId) && row.webhookId === ok.id && row.status === "succeeded",
+      ) as DeliveryRow;
+      expect(
+        await rejection(
+          api.crmRetryWebhookDelivery({ body: { deliveryId: succeededOurs.id }, headers }),
+        ),
+      ).toEqual({ status: "CONFLICT", code: "WEBHOOK_EVENT_ERASED" });
+      const canceledOurs = all.find(
+        (row) => ourIds.has(row.outboxId) && row.status === "canceled",
+      ) as DeliveryRow;
+      expect(
+        await rejection(
+          api.crmRetryWebhookDelivery({ body: { deliveryId: canceledOurs.id }, headers }),
+        ),
+      ).toEqual({ status: "CONFLICT", code: "WEBHOOK_EVENT_ERASED" });
+      const tagRow = [...after.values()].find((row) => row.event === "tag.assigned") as OutboxRow;
+      const tagDelivery = all.find(
+        (row) => row.outboxId === tagRow.id && row.status !== "pending",
+      ) as DeliveryRow;
+      await expect(
+        api.crmRetryWebhookDelivery({ body: { deliveryId: tagDelivery.id }, headers }),
+      ).resolves.toMatchObject({ status: "pending" });
+    });
+
+    it("is idempotent: repeating the erasure changes nothing and does not fail", async (ctx) => {
+      if (!(await runnable(mode))) return ctx.skip();
+      const t = await setup(kind, mode);
+      await t.hooks();
+      const contact = await t.createContact();
+      await t.dispatch();
+      await t.deleteContact(contact.id);
+      const snapshot = async () =>
+        JSON.stringify(
+          [...(await t.outbox())].map((row) => [row.id, text(row), row.status]).sort(),
+        ) + JSON.stringify([...(await t.deliveries())].map((row) => [row.id, row.status]).sort());
+      const first = await snapshot();
+      const again = crmContactEventErasure(
+        t.world.db,
+        { scopeId: "default", contactId: contact.id },
+        { leaseMs: LEASE_MS },
+      );
+      await again.discover();
+      await again.redactDiscovered();
+      await t.world.db.transaction((trx) => again.eraseIn(trx as DBTransactionAdapter as never));
+      await again.finalPass();
+      expect(await snapshot()).toBe(first);
+      // The public call answers 404 for a contact that no longer exists.
+      expect(await rejection(t.deleteContact(contact.id))).toEqual({
+        status: "NOT_FOUND",
+        code: "CONTACT_NOT_FOUND",
+      });
+    });
+
+    it("erases nothing when the delete is not authorized", async (ctx) => {
+      if (!(await runnable(mode))) return ctx.skip();
+      const t = await setup(kind, mode, ({ action }) => action !== "contact:delete");
+      await t.hooks();
+      const contact = await t.createContact();
+      const before = (await t.outbox()).map(text);
+      const denied = await rejection(t.deleteContact(contact.id));
+      // Denied deletes answer like a missing contact (deny-as-not-found).
+      expect(denied).toEqual({ status: "NOT_FOUND", code: "CONTACT_NOT_FOUND" });
+      expect((await t.outbox()).map(text)).toEqual(before);
+      expect(before.some(hasPii)).toBe(true);
+    });
+
+    it("concurrency: erasure between the attempt's claim and its payload read sends nothing", async (ctx) => {
+      if (!(await runnable(mode))) return ctx.skip();
+      const t = await setup(kind, mode);
+      await t.api.crmCreateWebhook({
+        body: { url: OK_URL, events: ["contact.created"] },
+        headers: t.headers,
+      });
+      const contact = await t.createContact();
+      const spy = interceptFindOne(
+        t.world.db,
+        (query) => query.model === CRM_MODELS.outbox,
+        () => t.deleteContact(contact.id),
+        "before",
+      );
+      await t.dispatch(undefined, spy);
+      expect(t.requests).toEqual([]);
+      const [delivery] = await t.deliveries();
+      expect(delivery).toMatchObject({ status: "canceled", lastError: "subject erased" });
+      await t.dispatch(t.later(LEASE_MS * 2));
+      expect(t.requests).toEqual([]);
+    });
+
+    it("AQ-02: erasure after the final pre-send check: the outcome is discarded and never retried", async (ctx) => {
+      if (!(await runnable(mode))) return ctx.skip();
+      const t = await setup(kind, mode);
+      await t.api.crmCreateWebhook({
+        body: { url: OK_URL, events: ["contact.created"] },
+        headers: t.headers,
+      });
+      const contact = await t.createContact();
+      // The final check's lease read is the delivery read by `id`.
+      const spy = interceptFindOne(
+        t.world.db,
+        (query) =>
+          query.model === CRM_MODELS.webhookDelivery &&
+          (query.where ?? []).some((clause) => clause.field === "id"),
+        () => t.deleteContact(contact.id),
+        "after",
+      );
+      const run = await t.dispatch(undefined, spy);
+      // The request had passed its check: it is "on the wire" (accepted
+      // residual, legal §16.2 point 5) …
+      expect(t.requests).toHaveLength(1);
+      // … but its outcome is not recorded, and it is never sent again.
+      expect(run.attempts).toEqual([]);
+      const [delivery] = await t.deliveries();
+      expect(delivery).toMatchObject({ status: "canceled", lastError: "subject erased" });
+      await t.dispatch(t.later(LEASE_MS * 2));
+      await t.dispatch(t.later(LEASE_MS * 100));
+      expect(t.requests).toHaveLength(1);
+    });
+
+    it("M-3 (b): erasure while a fan-out holds its lease: the fan-out is undone and nothing is sent", async (ctx) => {
+      if (!(await runnable(mode))) return ctx.skip();
+      const t = await setup(kind, mode);
+      await t.api.crmCreateWebhook({
+        body: { url: OK_URL, events: ["contact.created"] },
+        headers: t.headers,
+      });
+      const contact = await t.createContact();
+      // The fan-out has claimed the row (its lease) and checked the subject;
+      // the erasure commits right before the fan-out's transaction starts.
+      let armed = true;
+      const spy = Object.create(t.world.db) as DBAdapter;
+      spy.transaction = (async (fn: (trx: DBTransactionAdapter) => Promise<unknown>) => {
+        if (armed) {
+          armed = false;
+          const [claimed] = await t.outbox();
+          expect(claimed?.lockToken).toBeTruthy();
+          await t.deleteContact(contact.id);
+        }
+        return t.world.db.transaction(fn as never);
+      }) as DBAdapter["transaction"];
+      const run = await t.dispatch(undefined, spy);
+      expect(run.events).toMatchObject({ claimed: 1, processed: 0, failed: 0 });
+      await t.dispatch(t.later(LEASE_MS * 2));
+      await t.dispatch(t.later(LEASE_MS * 100));
+      expect(t.requests).toEqual([]);
+      // Rolled back (transactions) or canceled at attempt time (no transactions).
+      for (const delivery of await t.deliveries()) expect(delivery.status).toBe("canceled");
+      const [row] = (await t.outbox()).filter((r) => r.event === "contact.created");
+      expect(row).toMatchObject({ status: "processed", lastError: "subject erased" });
+      expect(hasPii(text(row as OutboxRow))).toBe(false);
+    });
+
+    it("AUD-015-A01: an event committed and fanned out inside the erasure window is never sent", async (ctx) => {
+      if (!(await runnable(mode))) return ctx.skip();
+      const t = await setup(kind, mode);
+      const { ok } = await t.hooks();
+      const contact = await t.createContact();
+      await t.dispatch();
+      await t.deleteContact(contact.id);
+      t.requests.length = 0;
+      // The state a missed row leaves: written after the in-transaction
+      // re-scan, fanned out before the erasure committed (not redacted,
+      // already processed, a pending delivery).
+      const missed = await t.writeEvent({
+        event: "note.created",
+        payload: { note: { id: "n_missed", contactId: contact.id, content: "Erika, again" } },
+        status: "processed",
+      });
+      await t.writeDelivery(missed, ok.id);
+      await t.dispatch();
+      await t.dispatch(t.later(LEASE_MS * 2));
+      // Only contact.deleted is sent; nothing of the missed event.
+      expect(t.requests.filter((request) => hasPii(request.body))).toEqual([]);
+      expect(t.requests.filter((request) => request.body.includes(missed.eventId))).toEqual([]);
+      const row = (await t.outbox()).find((r) => r.id === missed.id) as OutboxRow;
+      expect(text(row)).toBe(JSON.stringify(crmErasureMarker(contact.id)));
+      for (const delivery of (await t.deliveries()).filter((d) => d.outboxId === missed.id)) {
+        expect(delivery).toMatchObject({ status: "canceled", lastError: "subject erased" });
+      }
+    });
+
+    it("M-3 (a): an event written for the contact after the final pass is never sent and is redacted", async (ctx) => {
+      if (!(await runnable(mode))) return ctx.skip();
+      const t = await setup(kind, mode);
+      await t.hooks();
+      const contact = await t.createContact();
+      await t.deleteContact(contact.id);
+      await t.dispatch();
+      t.requests.length = 0;
+      const late = await t.writeEvent({
+        event: "activity.tracked",
+        payload: { activity: { id: "a_late", contactId: contact.id, properties: PII } },
+      });
+      const run = await t.dispatch();
+      expect(t.requests).toEqual([]);
+      expect(run.events.processed).toBe(0);
+      expect((await t.deliveries()).filter((d) => d.outboxId === late.id)).toEqual([]);
+      const row = (await t.outbox()).find((r) => r.id === late.id) as OutboxRow;
+      expect(row).toMatchObject({ status: "processed", lastError: "subject erased" });
+      expect(hasPii(text(row))).toBe(false);
+    });
+
+    it("events about a live contact are still delivered (no false positives)", async (ctx) => {
+      if (!(await runnable(mode))) return ctx.skip();
+      const t = await setup(kind, mode);
+      await t.api.crmCreateWebhook({ body: { url: OK_URL, events: ["*"] }, headers: t.headers });
+      const contact = await t.createContact();
+      await t.api.crmCreateNote({
+        body: { contactId: contact.id, content: "Hello" },
+        headers: t.headers,
+      });
+      const run = await t.dispatch();
+      expect(run.deliveries.succeeded).toBe(2);
+      expect(t.requests.every((request) => request.url === OK_URL)).toBe(true);
+      expect(t.requests.some((request) => request.body.includes(PII.email))).toBe(true);
+    });
+  });
+});

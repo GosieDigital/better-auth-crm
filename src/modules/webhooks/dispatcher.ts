@@ -1,5 +1,10 @@
 import type { DBAdapter, Where } from "better-auth/types";
 import type { CrmLogger } from "../../core/access";
+import {
+  CRM_ERASURE_REASON,
+  crmEventSubjectContactId,
+  isCrmErasureMarker,
+} from "../../core/erasure";
 import type { ResolvedCrmOptions } from "../../core/options";
 import { CRM_MODELS } from "../../core/schema";
 import {
@@ -11,6 +16,7 @@ import {
   sendWebhookRequest,
   signingSecrets,
 } from "./delivery";
+import { parseStoredOutboxPayload, redactCrmContactEvents } from "./erasure";
 import { readScopeWebhooks } from "./outbox";
 import {
   createLockToken,
@@ -104,6 +110,32 @@ function scopeClause(scopeId: string | undefined): Where[] {
 
 const later = (now: Date, ms: number) => new Date(now.getTime() + ms);
 
+/**
+ * Erasure guard (R-01 point 4; 30 §3.3, §3.4). For an event about a contact
+ * (`core/erasure.ts`), whether that contact still exists in the event's
+ * scope; `"erased"` when the stored payload is already the erasure marker.
+ * Events about no contact are always `"live"`.
+ */
+async function subjectState(
+  ctx: CrmDispatchContext,
+  row: Pick<StoredOutboxEvent, "scopeId" | "event" | "payload">,
+): Promise<{ state: "live" } | { state: "erased" } | { state: "gone"; contactId: string }> {
+  const payload = parseStoredOutboxPayload(row.payload);
+  if (isCrmErasureMarker(payload)) return { state: "erased" };
+  const contactId = crmEventSubjectContactId(row.event, payload);
+  if (contactId === null || !ctx.options.modules.contacts) return { state: "live" };
+  const contact = await ctx.adapter.findOne<{ id: string; scopeId: string }>({
+    model: CRM_MODELS.contact,
+    where: [
+      { field: "id", value: contactId },
+      { field: "scopeId", value: row.scopeId },
+    ],
+  });
+  return contact && contact.scopeId === row.scopeId
+    ? { state: "live" }
+    : { state: "gone", contactId };
+}
+
 /** Runs `task` over `items`, at most `concurrency` at a time. */
 async function inParallel<T>(
   items: readonly T[],
@@ -150,6 +182,17 @@ async function fanOut(
     );
     if (!token) continue;
     result.events.claimed++;
+    // An event about a contact that no longer exists (erased, or deleted by
+    // a version without erasure, or written concurrently with the erasure)
+    // is redacted instead of fanned out.
+    const subject = await subjectState(ctx, row);
+    if (subject.state !== "live") {
+      const contactId = subject.state === "gone" ? subject.contactId : erasedSubjectId(row.payload);
+      if (contactId !== null) {
+        await redactCrmContactEvents(adapter, { scopeId: row.scopeId, contactId }, [row.id], now);
+      }
+      continue;
+    }
     try {
       await adapter.transaction(async (trx) => {
         for (const webhook of await readScopeWebhooks(trx, row.scopeId)) {
@@ -305,26 +348,68 @@ async function attemptDelivery(
     await finish("failed", { error: "event no longer available" });
     return;
   }
+  if (isCrmErasureMarker(parseStoredOutboxPayload(event.payload))) {
+    await finish("canceled", { error: CRM_ERASURE_REASON });
+    return;
+  }
 
-  let outcome: AttemptOutcome;
+  const failure = (error: unknown): AttemptOutcome => ({
+    ok: false,
+    responseStatus: null,
+    error: describeWebhookError(error),
+    retryAfterMs: null,
+    durationMs: 0,
+  });
+  let built: { request: Awaited<ReturnType<typeof buildWebhookRequest>> } | { failed: unknown };
   try {
-    const request = await buildWebhookRequest({
-      url: webhook.url,
-      body: { text: envelopeOf(event), id: event.eventId, type: event.event },
-      deliveryId: row.id,
-      secrets: await signingSecrets(ctx.authSecret, webhook, now),
-      timeoutMs: settings.timeoutMs,
-      now,
-    });
-    outcome = await sendWebhookRequest(settings, request);
-  } catch (error) {
-    outcome = {
-      ok: false,
-      responseStatus: null,
-      error: describeWebhookError(error),
-      retryAfterMs: null,
-      durationMs: 0,
+    built = {
+      request: await buildWebhookRequest({
+        url: webhook.url,
+        body: { text: envelopeOf(event), id: event.eventId, type: event.event },
+        deliveryId: row.id,
+        secrets: await signingSecrets(ctx.authSecret, webhook, now),
+        timeoutMs: settings.timeoutMs,
+        now,
+      }),
     };
+  } catch (error) {
+    built = { failed: error };
+  }
+  let outcome: AttemptOutcome;
+  if ("failed" in built) {
+    outcome = failure(built.failed);
+  } else {
+    // Final pre-send check (R-01 point 5; 30 §3.3 item 2), after every
+    // other awaited step: the event's contact still exists, its payload is
+    // not erased, and this run still owns the delivery. Nothing is awaited
+    // between the check and the start of the request.
+    const subject = await subjectState(ctx, event);
+    if (subject.state !== "live") {
+      await finish("canceled", { error: CRM_ERASURE_REASON });
+      if (subject.state === "gone") {
+        await redactCrmContactEvents(
+          adapter,
+          { scopeId: event.scopeId, contactId: subject.contactId },
+          [event.id],
+          clock(),
+        );
+      }
+      return;
+    }
+    const current = await adapter.findOne<StoredDelivery>({
+      model: CRM_MODELS.webhookDelivery,
+      where: [
+        { field: "id", value: row.id },
+        { field: "scopeId", value: row.scopeId },
+      ],
+    });
+    // Lease lost, or canceled by an erasure: the owner reports the outcome.
+    if (current?.lockToken !== token || current.status !== "pending") return;
+    try {
+      outcome = await sendWebhookRequest(settings, built.request);
+    } catch (error) {
+      outcome = failure(error);
+    }
   }
   if (outcome.ok) {
     await finish("succeeded", outcome);
@@ -334,6 +419,12 @@ async function attemptDelivery(
     const delay = crmWebhookRetryDelay(attempts, settings.retry, outcome.retryAfterMs);
     await finish("pending", outcome, later(clock(), delay));
   }
+}
+
+/** The contact id an erasure marker refers to, else `null`. */
+function erasedSubjectId(stored: unknown): string | null {
+  const payload = parseStoredOutboxPayload(stored);
+  return isCrmErasureMarker(payload) ? payload.subject.id : null;
 }
 
 /**

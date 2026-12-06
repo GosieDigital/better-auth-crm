@@ -76,8 +76,9 @@ async function setup(maxAttempts = 5) {
   };
 }
 
-describe("AUD-015-P01 (extended): no operator action is needed to re-send erased PII", () => {
-  it("an automatic retry delivers the contact.created payload after the contact was deleted", async () => {
+// Inverted by IMP-02 (R-01): the tests now assert the corrected behaviour.
+describe("AUD-015-P01 (extended, inverted, IMP-02): erased PII is never re-sent automatically", () => {
+  it("an automatic retry no longer delivers the contact.created payload after the contact was deleted", async () => {
     const t = await setup(5);
     await t.api.crmCreateWebhook({
       body: { url: "https://hooks.example.com/crm", events: ["contact.created"] },
@@ -89,11 +90,14 @@ describe("AUD-015-P01 (extended): no operator action is needed to re-send erased
 
     t.setRespond(() => ({ status: 200 }));
     await t.dispatch(60_000); // the next scheduled run, no manual retry
-    expect(t.requests).toHaveLength(2);
-    expect(t.requests[1]?.body).toContain("erika@example.com");
+    expect(t.requests).toHaveLength(1);
+    const [delivery] = await t.world.db.findMany<{ status: string; lastError: string }>({
+      model: CRM_MODELS.webhookDelivery,
+    });
+    expect(delivery).toMatchObject({ status: "canceled", lastError: "subject erased" });
   });
 
-  it("an event still queued at deletion time is delivered after the deletion", async () => {
+  it("an event still queued at deletion time is not delivered after the deletion", async () => {
     const t = await setup(5);
     t.setRespond(() => ({ status: 200 }));
     await t.api.crmCreateWebhook({
@@ -103,7 +107,8 @@ describe("AUD-015-P01 (extended): no operator action is needed to re-send erased
     const contact = await t.api.crmCreateContact({ body: PII, headers: t.headers });
     await t.api.crmDeleteContact({ body: { contactId: contact.id }, headers: t.headers });
     await t.dispatch();
-    expect(t.requests[0]?.body).toContain("erika@example.com");
+    expect(t.requests).toHaveLength(0);
+    expect(await t.world.db.findMany({ model: CRM_MODELS.webhookDelivery })).toHaveLength(0);
   });
 });
 
@@ -170,8 +175,9 @@ describe("Verified (no finding): a deleted webhook's payloads are removed by a d
   });
 });
 
-describe("AUD-015-P08: no existing server call removes a retrying event's payload", () => {
-  it("prune with includeFailed and olderThanSeconds: 0 keeps the PII of a retrying delivery", async () => {
+// Inverted by IMP-02 (R-01): crmDeleteContact itself removes the payload.
+describe("AUD-015-P08 (inverted, IMP-02): deleting the contact removes a retrying event's payload", () => {
+  it("after crmDeleteContact no outbox row holds the PII of a retrying delivery, before or after prune", async () => {
     const t = await setup(5);
     await t.api.crmCreateWebhook({
       body: { url: "https://hooks.example.com/crm", events: ["contact.created"] },
@@ -180,12 +186,15 @@ describe("AUD-015-P08: no existing server call removes a retrying event's payloa
     const contact = await t.api.crmCreateContact({ body: PII, headers: t.headers });
     await t.dispatch(); // receiver down: delivery "pending" with a retry scheduled
     await t.api.crmDeleteContact({ body: { contactId: contact.id }, headers: t.headers });
+    expect(JSON.stringify(await t.world.db.findMany({ model: CRM_MODELS.outbox }))).not.toContain(
+      "erika@example.com",
+    );
+    // The retrying delivery was canceled, so prune with includeFailed now
+    // removes the (redacted) row and its delivery entirely.
     await pruneCrmWebhookEvents(
       { adapter: t.world.db },
       { olderThanSeconds: 0, includeFailed: true },
     );
-    expect(JSON.stringify(await t.world.db.findMany({ model: CRM_MODELS.outbox }))).toContain(
-      "erika@example.com",
-    );
+    expect(await t.world.db.findMany({ model: CRM_MODELS.outbox })).toHaveLength(0);
   });
 });

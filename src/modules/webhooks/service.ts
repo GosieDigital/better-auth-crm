@@ -9,6 +9,7 @@ import {
   findCrmScopedPage,
 } from "../../core/access";
 import { updateCrmRecordIf } from "../../core/compare-and-set";
+import { isCrmErasureMarker } from "../../core/erasure";
 import { CRM_ERROR_CODES } from "../../core/errors";
 import { createCrmEventId } from "../../core/events";
 import { type CrmPage, findCrmPage } from "../../core/listing";
@@ -22,10 +23,12 @@ import {
   sendWebhookRequest,
   signingSecrets,
 } from "./delivery";
+import { parseStoredOutboxPayload } from "./erasure";
 import { assertCrmWebhookUrl, CrmWebhookUrlError } from "./network";
 import {
   createLockToken,
   type StoredDelivery,
+  type StoredOutboxEvent,
   type StoredWebhook,
   toDelivery,
   toWebhook,
@@ -388,7 +391,9 @@ export async function listWebhookDeliveries(
  * Re-queues a `failed`, `canceled` or `succeeded` delivery for an immediate
  * attempt, with a fresh attempt budget. Needs `webhook:retry` on its webhook
  * (else `404 WEBHOOK_DELIVERY_NOT_FOUND`). A `pending` delivery is already
- * queued: `409 WEBHOOK_DELIVERY_PENDING`. Receivers get the same event id
+ * queued: `409 WEBHOOK_DELIVERY_PENDING`. A delivery of an event whose
+ * data was erased (R-01) is never re-sent: `409 WEBHOOK_EVENT_ERASED`.
+ * Receivers get the same event id
  * again and must deduplicate on it.
  */
 export async function retryWebhookDelivery(
@@ -414,6 +419,15 @@ export async function retryWebhookDelivery(
   }
   if (delivery.status === "pending") {
     throw APIError.from("CONFLICT", CRM_ERROR_CODES.WEBHOOK_DELIVERY_PENDING);
+  }
+  // R-01: an erased event is never sent again. (An erasure that commits
+  // after this check is caught by the dispatcher's pre-send check.)
+  const event = await access.adapter.findOne<StoredOutboxEvent>({
+    model: CRM_MODELS.outbox,
+    where: [{ field: "id", value: delivery.outboxId }, ...crmScopeWhere(access)],
+  });
+  if (event && isCrmErasureMarker(parseStoredOutboxPayload(event.payload))) {
+    throw APIError.from("CONFLICT", CRM_ERROR_CODES.WEBHOOK_EVENT_ERASED);
   }
   const row = await access.adapter.transaction(async (trx) =>
     updateCrmRecordIf<StoredDelivery>(trx, {

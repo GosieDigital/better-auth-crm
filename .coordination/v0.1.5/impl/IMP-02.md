@@ -1,0 +1,167 @@
+# IMP-02 — Outbox erasure in `crmDeleteContact` (R-01)
+
+Owner: DX Engineer · Date: 2026-12-06 · Branch:
+`feature/v0.1.5-privacy-compliance` · Status: **TESTED** (SQLite, memory,
+PostgreSQL 16; MySQL 8.4 and MongoDB 7 pending IMP-14) · awaiting audit
+
+Requirement ids: LEG-003, R-01 (legal §16.2 points 1–6), R-02 (behaviour),
+VETO-LEG-001 · legal §16.6 (classification), AQ-01/M-2 (marker), AQ-02,
+M-3 (a)/(b), F-1 (design compatible) · TGAP-01, 02, 04, 05 · AUD-015-P01
+(+ extended), P08, D03, A01, A02 · RR-01, RR-02, RR-03. Implementation ids:
+TECH-110 (matcher + classification), TECH-111 (erasure routine), TECH-112
+(dispatcher guards), TECH-113 (retry 409).
+
+## Approach (as designed in `30` §3.2–§3.5)
+
+1. **Classification and matcher** (`src/core/erasure.ts`).
+   `CRM_EVENT_ERASURE_SCOPE` classifies all 34 event types exactly as legal
+   §16.6 (`satisfies Record<CrmEventName, …>`: a new event without a
+   classification fails the build). `crmEventSubjectContactId` reads one
+   known path per type (`contact.id`, `note.contactId`,
+   `activity.contactId`), never a text search. Marker:
+   `{ "erased": true, "subject": { "type": "contact", "id": "…" } }`.
+2. **Erasure routine** (`src/modules/webhooks/erasure.ts`,
+   `crmContactEventErasure`), called by `deleteContact` when webhooks are
+   enabled:
+   - `discover()` outside the transaction: `T0`, keyset scan of the scope's
+     outbox (pages of 100, `findCrmPage`), structural match. Rows already
+     holding the contact's marker also match, so a repeat completes their
+     cancellation.
+   - inside the delete transaction, **after** `applyCrmDeleteActions`, the
+     contact delete and `contact.deleted` (A01 (b)): re-scan of rows with
+     `createdAt ≥ T0 − leaseMs`, then redact discovered ∪ re-scanned rows
+     by `id IN (chunks of 100)`.
+   - redaction per chunk: payload ← marker (any status); `pending` outbox
+     rows → `processed`, fresh `lockToken`, `lastError "subject erased"`;
+     `pending` deliveries → `canceled`, fresh `lockToken`,
+     `nextAttemptAt null`, `lastError "subject erased"`. Every statement is
+     limited to the subject's `scopeId`. Delivery rows stay (Art. 19 record).
+   - best-effort mode additionally redacts the discovered rows **before**
+     the delete and runs a **final pass** after the commit; errors
+     propagate (never success after a partial erasure).
+3. **Dispatcher** (`dispatcher.ts`):
+   - fan-out guard: after the claim, an in-scope event whose contact no
+     longer exists in the row's scope (or a pending marker row) is redacted
+     instead of fanned out (one indexed `findOne`);
+   - attempt: a marker payload finishes `canceled` without a request;
+   - **final pre-send check** after request building and secret
+     decryption: subject exists (else finish `canceled` and redact the row),
+     then the delivery still holds this run's `lockToken` and `pending`
+     (else return without recording). The request starts right after; no
+     other awaited step in between.
+4. **Retry**: `crmRetryWebhookDelivery` of a marker event →
+   `409 WEBHOOK_EVENT_ERASED` (new, additive code; fixed message).
+5. **F-1 readiness (IMP-04):** `contact.deleted` is recorded inside the
+   delete transaction, before the in-transaction erasure, and before the
+   best-effort final pass, i.e. before success is reported. A `reason`
+   field can be added to that one `events.record` call.
+
+## Files changed
+
+| File                                                    | Change                                                    |
+| ------------------------------------------------------- | --------------------------------------------------------- |
+| `src/core/erasure.ts`                                   | new: classification, matcher, marker                      |
+| `src/modules/webhooks/erasure.ts`                       | new: discovery, redaction, phased routine                 |
+| `src/modules/contacts/service.ts`                       | `deleteContact` runs the erasure (both modes)             |
+| `src/modules/webhooks/dispatcher.ts`                    | fan-out guard, marker check, final pre-send check         |
+| `src/modules/webhooks/service.ts`                       | retry refuses erased events (409)                         |
+| `src/core/errors.ts`                                    | `WEBHOOK_EVENT_ERASED`                                    |
+| `docs/api/webhooks.md`, `docs/architecture/webhooks.md` | error code; erasure precedes at-least-once (R-01 point 6) |
+| `.changeset/contact-delete-erases-webhook-events.md`    | patch changeset (wording for Legal review, M-5)           |
+| `tests/unit/erasure-classification.test.ts`             | new (50 tests)                                            |
+| `tests/integration/contact-erasure.test.ts`             | new (9 tests × kinds × 2 modes)                           |
+| `tests/audit/privacy-erasure-evidence.test.ts`          | round-0 P01 **inverted**                                  |
+| `tests/audit/privacy-round1-evidence.test.ts`           | round-1 P01-extended (both) and P08 **inverted**          |
+
+No schema change, no migration, no new endpoint. `crmDeleteContact`'s
+request/response contract is unchanged; its effect on stored outbox rows is
+the documented behaviour change (D-18).
+
+## Tests
+
+- **Classification (AUD-015-A02):** 34 types = `CRM_EVENT_SOURCES`; in/out
+  sets equal legal §16.6; per type, the matcher's decision on a sample
+  payload that names the contact; other subjects, unknown types, malformed
+  payloads, free-text mentions → out; marker never confused with a payload.
+- **Integration, every kind × both outbox modes** (nothing skipped; SQLite,
+  memory and PostgreSQL all run real transactions):
+  1. T-ERASE-OUTBOX: seed of all 9 in-scope types plus tag/deal/lifecycle
+     events; states before the delete: outbox pending (queued), held
+     (P-15, `releaseCrmOutboxHold` afterwards has no effect), processed;
+     deliveries succeeded, retrying, leased, failed. After: every in-scope
+     payload is the marker; no payload of the scope holds the PII; out-of-
+     scope, other-contact and other-scope (same id and e-mail) rows are
+     byte-identical; `contact.deleted` recorded with ids and scope only;
+     pending deliveries canceled with new tokens, others unchanged; three
+     later dispatch runs send nothing with PII and do send
+     `contact.deleted`; retry of erased succeeded/canceled deliveries →
+     409, retry of an out-of-scope delivery works.
+  2. Idempotency: running the whole routine again changes nothing; a
+     second `crmDeleteContact` answers `404 CONTACT_NOT_FOUND`.
+  3. Authorization: a denied delete (404 by deny-as-not-found) erases
+     nothing.
+  4. Erasure between attempt claim and payload read: nothing sent.
+  5. **AQ-02**: erasure right after the final pre-send check: the one
+     request is on the wire, its outcome is not recorded, never retried.
+  6. **M-3 (b)**: erasure while the fan-out holds its lease (after claim
+     and subject check, before its transaction): fan-out rolls back
+     (`processed: 0`), nothing ever sent.
+  7. **AUD-015-A01**: an in-scope event committed after the re-scan and
+     fanned out inside the window (processed row + pending delivery, PII
+     payload): never sent, redacted, delivery canceled.
+  8. **M-3 (a)**: event written after the final pass: not fanned out, no
+     delivery, redacted.
+  9. No false positives: a live contact's events are delivered.
+- **Inverted audit evidence:** round 0 "AUD-015-P01"; round 1 "AUD-015-P01
+  (extended)" ×2 and "AUD-015-P08" now assert the corrected behaviour.
+- **Mutation checks** (each reverted): disabling the attempt-time subject
+  check fails A01 (all 4 kind/mode runs); disabling the fan-out guard fails
+  M-3 (a) (4/4); removing the delete-time erasure fails T-ERASE-OUTBOX,
+  idempotency, AQ-02, M-3 (b) (4/4 each) and the inverted P01/P08 tests.
+
+## Commands run
+
+| Command                                                                                                 | Result                                                                                                  |
+| ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `pnpm lint`                                                                                             | 300 files, no findings (after formatting `impl/IMP-01.md`, which IMP-01 committed unformatted)          |
+| `pnpm typecheck`                                                                                        | pass                                                                                                    |
+| `pnpm test` (SQLite + memory)                                                                           | 78 files; 2163 passed, 5 skipped (2168)                                                                 |
+| `CRM_TEST_ADAPTERS=postgres pnpm test` (PostgreSQL 16.15, local, `max_connections=300`, CI credentials) | 78 files; 2163 passed, 5 skipped; `pg_stat_database.xact_commit` = 126703 (the suite used the database) |
+| `pnpm exec vitest run tests/integration/contact-erasure.test.ts`                                        | 36 passed, 0 skipped                                                                                    |
+| MySQL 8.4 / MongoDB 7                                                                                   | **not run**: no binaries and no Docker daemon in this container → IMP-14 (Orchestrator)                 |
+
+The 5 skipped tests are pre-existing (baseline had the same 5).
+
+## Known limitations
+
+- **Repeat after a partial best-effort failure (§16.2 point 3).** If the
+  best-effort final pass fails after the contact delete committed, the
+  call reports failure (correct), but repeating `crmDeleteContact` answers
+  `404` because the contact is gone. Remaining rows are then redacted by
+  the dispatcher guards at their next fan-out or attempt (point 4), and
+  never sent. A repeat that re-runs only the outbox erasure for an
+  already-deleted id needs `crmEraseContact` (IMP-05) to accept a missing
+  contact. **Question for Orchestrator/Legal:** is that the intended
+  reading of point 3, to be closed in IMP-05?
+- Best-effort mode: a delete that fails after the pre-delete redaction (e.g.
+  `409` from a concurrent update) leaves a live contact whose earlier
+  events are redacted: data loss towards receivers, never a leak (30 §3.5).
+- Cost: discovery reads and decodes every retained outbox row of the scope
+  (bounded by pruning, R-07); in-transaction work is O(M + N). Fan-out adds
+  one indexed `findOne` per in-scope event; an attempt adds the subject read
+  and one delivery read. Not measured on large data (TGAP-28).
+- With the webhooks module disabled there is no outbox model, so nothing is
+  erased; rows left from an earlier configuration with webhooks enabled are
+  not reached (documented in IMP-08).
+- Segment filters and their `segment.*` copies are out of R-01 (documented
+  residue, legal §16.6); `note.*`/`activity.*` of other subjects too.
+
+## Deviations from `30`
+
+- None in mechanism. Additions: pending rows that already hold the marker are
+  redacted (not fanned out) by the fan-out guard; the attempt-time
+  subject check redacts the row itself (as designed) and finishes the
+  delivery `canceled` first so the run reports it.
+- The audit round-1 tests P01-extended and P08 were inverted here as well
+  (the assignment named only round-0 P01): the fix makes them fail as
+  written, and `30` §3.6 assigns all of them to W1.

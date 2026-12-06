@@ -69,7 +69,9 @@ Client paths are `authClient.crm.webhook.*`.
   `{ success, responseStatus, error, durationMs }`.
 - **`crmRetryWebhookDelivery`** re-queues a `failed`, `canceled` or
   `succeeded` delivery: `pending`, `attempts: 0`, due now. A delivery that is
-  still pending answers `409 WEBHOOK_DELIVERY_PENDING`. It needs
+  still pending answers `409 WEBHOOK_DELIVERY_PENDING`. A delivery whose
+  event was erased because its contact was deleted answers
+  `409 WEBHOOK_EVENT_ERASED`: it is never sent again. It needs
   `webhook:retry` on the delivery's webhook, and answers
   `404 WEBHOOK_DELIVERY_NOT_FOUND` otherwise. If the webhook is disabled, the
   next run cancels the delivery again.
@@ -165,5 +167,6 @@ of a recorded outcome.
 | `WEBHOOK_LIMIT_REACHED`      | 400    | `maxWebhooksPerScope` reached                               |
 | `WEBHOOK_DELIVERY_NOT_FOUND` | 404    | Missing, in another scope, or the policy denies it          |
 | `WEBHOOK_DELIVERY_PENDING`   | 409    | Retrying a delivery that is still pending                   |
+| `WEBHOOK_EVENT_ERASED`       | 409    | Retrying a delivery whose event was erased with its contact |
 | `WEBHOOK_SECRET_CONFLICT`    | 409    | Concurrent secret rotation                                  |
 | `WEBHOOK_OUTBOX_NOT_ATOMIC`  | 500    | `"transactional"` outbox on an adapter without transactions |
