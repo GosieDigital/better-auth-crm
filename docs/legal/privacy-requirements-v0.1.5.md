@@ -3025,3 +3025,10 @@ Two conditions:
   before the lift applies to it.
 - **The `## 0.1.4` boundary must fail closed.** If the heading is missing,
   the guard checks the whole file instead of passing.
+
+### 36.2 IMP-18-F1 (`80305c5`, 2026-12-06)
+
+R-36-S1 and R-36-S2 are met as I suggested. Decisions 1 and 3 now say
+"the CRM's complete erasure operation", with its limits (what decision 5
+lists, and `"keep"`). The deployer responsibilities now include the
+I-13-M1 sentence, linked to privacy guide §4. No veto change.
