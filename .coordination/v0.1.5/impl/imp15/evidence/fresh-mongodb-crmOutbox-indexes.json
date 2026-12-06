@@ -1,0 +1,48 @@
+[
+  {
+    "v": 2,
+    "key": {
+      "_id": 1
+    },
+    "name": "_id_"
+  },
+  {
+    "v": 2,
+    "key": {
+      "eventId": 1
+    },
+    "name": "crmOutbox_eventId_uidx",
+    "unique": true
+  },
+  {
+    "v": 2,
+    "key": {
+      "scopeId": 1
+    },
+    "name": "crmOutbox_scopeId_idx"
+  },
+  {
+    "v": 2,
+    "key": {
+      "status": 1,
+      "updatedAt": 1
+    },
+    "name": "crmOutbox_status_updatedAt_idx"
+  },
+  {
+    "v": 2,
+    "key": {
+      "scopeId": 1,
+      "createdAt": 1
+    },
+    "name": "crmOutbox_scopeId_createdAt_idx"
+  },
+  {
+    "v": 2,
+    "key": {
+      "status": 1,
+      "availableAt": 1
+    },
+    "name": "crmOutbox_status_availableAt_idx"
+  }
+]

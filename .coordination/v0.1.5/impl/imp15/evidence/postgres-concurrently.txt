@@ -1,0 +1,13 @@
+$ drop index "crmOutbox_scopeId_createdAt_idx"; create index concurrently ... (as in docs/guides/upgrading.md)
+DROP INDEX
+CREATE INDEX
+            indexname             |                                                 indexdef                                                  
+----------------------------------+-----------------------------------------------------------------------------------------------------------
+ crmOutbox_eventId_key            | CREATE UNIQUE INDEX "crmOutbox_eventId_key" ON public."crmOutbox" USING btree ("eventId")
+ crmOutbox_pkey                   | CREATE UNIQUE INDEX "crmOutbox_pkey" ON public."crmOutbox" USING btree (id)
+ crmOutbox_scopeId_createdAt_idx  | CREATE INDEX "crmOutbox_scopeId_createdAt_idx" ON public."crmOutbox" USING btree ("scopeId", "createdAt")
+ crmOutbox_scopeId_idx            | CREATE INDEX "crmOutbox_scopeId_idx" ON public."crmOutbox" USING btree ("scopeId")
+ crmOutbox_status_availableAt_idx | CREATE INDEX "crmOutbox_status_availableAt_idx" ON public."crmOutbox" USING btree (status, "availableAt")
+ crmOutbox_status_updatedAt_idx   | CREATE INDEX "crmOutbox_status_updatedAt_idx" ON public."crmOutbox" USING btree (status, "updatedAt")
+(6 rows)
+

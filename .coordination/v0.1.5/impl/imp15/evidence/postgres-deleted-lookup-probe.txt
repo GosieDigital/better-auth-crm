@@ -1,12 +1,18 @@
-# PostgreSQL 16: findCrmContactDeletedEvent query with the new index present (200,000 rows, 10,000 per scope).
-# s07 has 3 contact.deleted rows (set by UPDATE for this probe), s05 has none. ANALYZE run before.
+# PostgreSQL: findCrmContactDeletedEvent with crmOutbox_scopeId_createdAt_idx present
+PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit
+NOTICE:  relation "crmOutbox_scopeId_createdAt_idx" already exists, skipping
+CREATE INDEX
+UPDATE 3
+ANALYZE
+s05|0|10000
+s07|3|10000
 crmOutbox_eventId_key
 crmOutbox_pkey
 crmOutbox_scopeId_createdAt_idx
 crmOutbox_scopeId_idx
 crmOutbox_status_availableAt_idx
 crmOutbox_status_updatedAt_idx
-== scope s05
+== scope s05, planner's choice
 Limit (actual rows=0 loops=1)
   Buffers: shared hit=285
   ->  Sort (actual rows=0 loops=1)
@@ -20,22 +26,22 @@ Limit (actual rows=0 loops=1)
               Buffers: shared hit=282
 Planning:
   Buffers: shared hit=186
-Planning Time: 0.569 ms
-Execution Time: 1.804 ms
--- same query, enable_sort=off (forces the alternative plan, for cost comparison only)
+Planning Time: 0.582 ms
+Execution Time: 1.707 ms
+== scope s05, enable_sort = off (alternative plan, comparison only)
 SET
 Limit (actual rows=0 loops=1)
-  Buffers: shared hit=326 read=24
+  Buffers: shared hit=350
   ->  Index Scan using "crmOutbox_scopeId_createdAt_idx" on "crmOutbox" (actual rows=0 loops=1)
         Index Cond: ("scopeId" = 's05'::text)
         Filter: (event = 'contact.deleted'::text)
         Rows Removed by Filter: 10000
-        Buffers: shared hit=326 read=24
+        Buffers: shared hit=350
 Planning:
   Buffers: shared hit=186
-Planning Time: 0.628 ms
-Execution Time: 1.820 ms
-== scope s07
+Planning Time: 0.776 ms
+Execution Time: 2.101 ms
+== scope s07, planner's choice
 Limit (actual rows=3 loops=1)
   Buffers: shared hit=277
   ->  Sort (actual rows=3 loops=1)
@@ -49,18 +55,18 @@ Limit (actual rows=3 loops=1)
               Buffers: shared hit=274
 Planning:
   Buffers: shared hit=186
-Planning Time: 0.617 ms
-Execution Time: 1.734 ms
--- same query, enable_sort=off (forces the alternative plan, for cost comparison only)
+Planning Time: 0.536 ms
+Execution Time: 1.477 ms
+== scope s07, enable_sort = off (alternative plan, comparison only)
 SET
 Limit (actual rows=3 loops=1)
-  Buffers: shared hit=271 read=24
+  Buffers: shared hit=294
   ->  Index Scan using "crmOutbox_scopeId_createdAt_idx" on "crmOutbox" (actual rows=3 loops=1)
         Index Cond: ("scopeId" = 's07'::text)
         Filter: (event = 'contact.deleted'::text)
         Rows Removed by Filter: 9997
-        Buffers: shared hit=271 read=24
+        Buffers: shared hit=294
 Planning:
   Buffers: shared hit=186
-Planning Time: 0.586 ms
-Execution Time: 2.098 ms
+Planning Time: 0.538 ms
+Execution Time: 1.820 ms

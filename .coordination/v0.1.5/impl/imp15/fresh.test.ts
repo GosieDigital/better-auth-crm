@@ -4,7 +4,9 @@
  * SQL adapters: Better Auth's compiled migration. MongoDB: the crmOutbox
  * indexes after the plugin initialized. Memory: the adapter has no indexes;
  * the table definition Better Auth resolves for crmOutbox is dumped.
- * Env: DB (postgres|mysql|sqlite|mongodb|memory), OUT (directory).
+ * Env: DB (postgres|mysql|sqlite|mongodb|memory), OUT (directory),
+ * EXISTING=<database name>: plan / start on that existing database instead
+ * of a fresh one (nothing is dropped; outputs are prefixed existing-).
  */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -22,9 +24,23 @@ import { crm } from "../../src";
 
 const DB = process.env.DB as string;
 const OUT = process.env.OUT as string;
-const out = (name: string) => join(OUT, `fresh-${DB}-${name}`);
+const EXISTING = process.env.EXISTING;
+const NAME = EXISTING ?? "imp15fresh";
+const out = (name: string) => join(OUT, `${EXISTING ? "existing" : "fresh"}-${DB}-${name}`);
 const secret = "imp15-evidence-secret-0123456789abcdef";
-const plugins = [crm({ webhooks: true } as never)];
+// On an existing evidence database: the options the harness filled it with.
+const full = {
+  companies: true,
+  deals: true,
+  activities: true,
+  notes: true,
+  tags: true,
+  customAttributes: true,
+  segments: true,
+  lifecycle: { models: { deal: { stages: ["open", "won"] } } },
+  webhooks: true,
+};
+const plugins = [crm((process.env.EXISTING ? full : { webhooks: true }) as never)];
 
 it(`fresh ${DB}`, { timeout: 120_000 }, async () => {
   if (DB === "mongodb") {
@@ -32,8 +48,8 @@ it(`fresh ${DB}`, { timeout: 120_000 }, async () => {
       "mongodb://127.0.0.1:27017/?replicaSet=rs0&directConnection=true",
     );
     await client.connect();
-    const db = client.db("imp15fresh");
-    await db.dropDatabase();
+    const db = client.db(NAME);
+    if (!EXISTING) await db.dropDatabase();
     const auth = betterAuth({ database: mongodbAdapter(db, { client }), secret, plugins });
     await (auth as unknown as { $context: Promise<unknown> }).$context;
     // The plugin's init (warm-up) runs on Better Auth's init; give it a request.
@@ -56,9 +72,9 @@ it(`fresh ${DB}`, { timeout: 120_000 }, async () => {
   }
   const database =
     DB === "postgres"
-      ? new Pool({ connectionString: "postgres://user:password@localhost:5432/imp15fresh" })
+      ? new Pool({ connectionString: `postgres://user:password@localhost:5432/${NAME}` })
       : DB === "mysql"
-        ? createMysqlPool("mysql://root:root_password@127.0.0.1:3306/imp15fresh").promise()
+        ? createMysqlPool(`mysql://root:root_password@127.0.0.1:3306/${NAME}`).promise()
         : new DatabaseSync(":memory:");
   const m = await getMigrations({ database: database as never, secret, plugins } as never);
   writeFileSync(out("migration.sql"), await m.compileMigrations());
