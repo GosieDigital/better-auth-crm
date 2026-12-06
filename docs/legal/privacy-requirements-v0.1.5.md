@@ -1348,3 +1348,48 @@ re-audit. A04-S1 is **not** a veto condition.
   is true only when an event was actually stored, and that the docs say
   in-process handlers can be notified more than once on recovery calls
   (§18.5). No objection to either option in the Auditor's corrective action.
+
+## 20. IMP-07 review: `failedOlderThanSeconds` (2026-12-06)
+
+Reviewed at `534bb91`: `src/modules/webhooks/maintenance.ts` (doc comment
+and cutoff), `docs/api/webhooks.md`, `docs/guides/webhooks.md`,
+`docs/architecture/webhooks.md` and `.changeset/prune-failed-older-than.md`.
+I did not run the tests.
+
+**Question: must the payload follow the dead-letter age?** **No.** The
+current behavior is acceptable. The payload of a dead letter's event is
+deleted once both ages have passed: `failedOlderThanSeconds` for the dead
+letter, `olderThanSeconds` for the event. Reasons:
+
+- Storage limitation (GDPR Art. 5(1)(e)) binds the controller, and no law
+  fixes a period (§15 Q-L-06). The deployer sets both values.
+- A payload is never kept longer than the period the deployer chose for the
+  payloads of successful events (`olderThanSeconds`), or longer than its
+  dead letter. So no payload outlives every period the deployer set.
+- Keeping the payload while a delivery references it is what makes a manual
+  retry possible. This is the F-4 safety rule, and the code keeps it: "events
+  with a remaining delivery" are never deleted.
+- Erasure does not depend on pruning. Erased payloads are already redacted
+  (R-01).
+
+**Condition (Should, docs):** the guide (`docs/guides/webhooks.md`, "Clean
+up") states the effect in one sentence, as the API reference already does.
+For example: "The payload of a dead letter's event is deleted once both
+`failedOlderThanSeconds` and `olderThanSeconds` have passed. To delete it
+with the dead letter, set `failedOlderThanSeconds` at least as long as
+`olderThanSeconds`." This is not a veto condition.
+
+**Documentation and changeset: accepted.**
+
+- They describe the option accurately.
+- They keep the D-19 default statement: without `includeFailed` or
+  `failedOlderThanSeconds`, dead letters and their payloads are kept
+  indefinitely.
+- They make no compliance or retention-law claim (diff scanned for privacy
+  and law terms: none).
+- F-4 is met.
+- The IMP-08 condition from §17 (D-19: say prominently that nothing is
+  pruned unless the deployer schedules it) is still open. It belongs to the
+  retention section of IMP-08, not to IMP-07.
+
+No new veto. VETO-LEG-002 is not affected (no egress).
