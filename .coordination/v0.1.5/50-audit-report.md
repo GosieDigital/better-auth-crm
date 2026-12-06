@@ -1786,6 +1786,41 @@ are broader than the code.**
 
 **v0.1.5 stays NOT APPROVABLE** (the P01 veto: D01/IMP-08 and IMP-13).
 
+## R9. Notes: IMP-14 run 5 and Legal §22 on RR-20 (as relayed by the Orchestrator)
+
+**IMP-14 run 5 at `a19c182`** (Orchestrator):
+
+- PostgreSQL 16.16, MySQL 8.4.13 and MongoDB 7.0.48: 2340 passed, 13
+  skipped and 0 failed on each, with the same skip names as run 4.
+- This corroborates my own R7.3 matrix. It is a second, independent run;
+  it does not replace mine.
+
+**RR-20, option D (Legal §22, D-36).** I take note of Legal's position. The
+legal acceptability of the timing is Legal's decision, not mine. If the
+maintainer chooses D, the audit criteria for closing RR-20 as a documented
+residual risk are:
+
+1. **L-M1, L-M2 and L-M3 in IMP-08.**
+   - **L-M1:** state the measured growth figures and their source
+     (`tests/perf/erasure-latency.test.ts`, `erasure-phases.test.ts`, with
+     the command and the `CRM_PERF=1` gate), the super-linear behaviour on
+     MySQL and MongoDB, and the 10,000-rows-per-scope tested limit. The
+     figures must be reproducible by me.
+   - **L-M2:** say that a timeout is not success, and how to repeat the
+     call until it succeeds or move it to a background job. This must agree
+     with the `500 CONTACT_ERASURE_FAILED` behaviour verified in R5 and R6.
+   - **L-M3:** say that scheduled pruning must **loop on `hasMore`**.
+2. **L-M3 depends on AUD-015-A05.** A05 is the ordering under `limit`
+   (IMP-07-F1). Pruning must still bound the outbox when a caller loops on
+   `hasMore`. With F1, the v0.1.4 ordering is restored. I will verify both
+   together.
+3. **Release record.** RR-20 appears in the release risk register with its
+   owner (the maintainer) and the scale limit.
+
+If the maintainer chooses option A, the criteria sent to the Orchestrator
+on 2026-12-06 apply instead: declaration, baseline, migration, query plans,
+performance, matrix and claims.
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
