@@ -102,8 +102,8 @@ the only company/deal events that refer to a contact are
 Unlinked`, `tag.assigned/unassigned`, `contact.deleted`. Also, by the same
 reasoning (ids and stage names only; DX classification, accepted by Legal §16.1 AQ-03): `lifecycle.stageChanged` (`events.ts:27-36`).
 
-**Every event type is classified** in legal register §16.6 (AUD-015-A02,
-closed): in scope are `contact.created/updated/linked/unlinked`, and
+**Every event type is classified** in legal register §16.6 (classification final;
+AUD-015-A02 open until the W1 classification test passes): in scope are `contact.created/updated/linked/unlinked`, and
 `note.created/updated` and `activity.created/updated/tracked` whose
 `contactId` is the contact. All other types are out, including
 `segment.created/updated/deleted`. Those are a **documented residue**: a
