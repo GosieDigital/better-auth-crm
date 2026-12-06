@@ -85,9 +85,10 @@ contact id in the payload), not a text search
 (`tests/unit/erasure-classification.test.ts` › "is a structural match, not
 a text search").
 
-**Erasure takes precedence over at-least-once delivery.** Undelivered
-events of an erased contact are canceled, never sent, and a retry is
-refused with `409 WEBHOOK_EVENT_ERASED`
+**Erasure takes precedence over at-least-once delivery.** After a contact
+is deleted or erased, its pending events may not be delivered: undelivered
+events of the contact are canceled, never sent, and a retry is refused
+with `409 WEBHOOK_EVENT_ERASED`
 (`tests/audit/privacy-erasure-evidence.test.ts` › "redacts a deleted
 contact's name/email/phone and refuses a retry"). A receiver can therefore
 get `contact.deleted` for a contact whose earlier events it never received.

@@ -67,12 +67,19 @@ async function pruneWebhookEvents() {
 }
 ```
 
-<!-- PENDING: Q-03 -->
-**Recommended starting point, pending maintainer confirmation:** **30 days**
-for delivered events, and **at most 90 days** for dead letters, long enough
-to investigate and retry a failed delivery. These are a recommended
-starting point, not mandatory; no law fixes a period. Choose your own
-values.
+**Recommended starting point:** **30 days** for delivered events, and
+**at most 90 days** for dead letters, long enough to investigate and retry
+a failed delivery, with `failedOlderThanSeconds` at least as large as
+`olderThanSeconds`. These are a recommended starting point, not mandatory;
+no law fixes a period, and using them does not by itself make your
+retention lawful. Choose your own values.
+
+These values take effect only in a job you run. The CRM prunes nothing by
+itself, a single call deletes at most one batch (loop until `hasMore` is
+`false`), and dead letters stay indefinitely unless you set
+`failedOlderThanSeconds` or `includeFailed`. When `olderThanSeconds` is
+omitted, the call uses 30 days, as in 0.1.4; `failedOlderThanSeconds` has
+no default.
 
 - **Delivered events** (`succeeded` deliveries, `processed` events) unchanged
   for `olderThanSeconds` are deleted

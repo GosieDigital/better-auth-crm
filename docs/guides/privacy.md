@@ -207,16 +207,28 @@ and active period before you delete it.
 
 ## 5. Restriction, consent and preferences
 
-<!-- PENDING: Q-03 -->
+The CRM has no consent or restriction records of its own; this release
+adds none. The recipes below model them with custom attributes, hooks,
+segments and timeline entries.
 
-**Pending maintainer confirmation:** the CRM has no consent or restriction
-records of its own in this release. The recipes below model them with
-custom attributes, hooks, segments and timeline entries.
+Keep four things apart:
 
-Keep three things apart: the **lawful basis** of each purpose (consent,
-contract, legitimate interests: GDPR Art. 6(1); document it per purpose,
-section 3, item 2), the **permission to send marketing**, and
-**preferences** such as channel or frequency.
+1. The **lawful basis** of each purpose (consent, contract, legitimate
+   interests: GDPR Art. 6(1)). Document it per purpose (section 3,
+   item 2).
+2. **Marketing consent or permission** (GDPR Art. 7; for e-mail also
+   national rules, see below).
+3. **Communication preferences**, such as channel or frequency. They are
+   not consent.
+4. The **evidence and history** of each consent and each withdrawal: who
+   agreed to which text, when, how, and when they withdrew.
+
+**A custom attribute is not, on its own, evidence of consent** (GDPR
+Art. 7(1)). It holds the current state and can be changed; it does not
+record who consented to which text, when and how, or when consent was
+withdrawn. Keep that evidence in a record meant for it. The timeline
+entries in the recipe below are a history kept with the contact: they are
+deleted with it, so they are not a complete record of consent either.
 
 > **Marketing permission.** Under EU and Swiss rules on electronic
 > marketing (for example UWG-DE § 7[u], TKG-AT § 174[u], UWG-CH
@@ -224,9 +236,9 @@ section 3, item 2), the **permission to send marketing**, and
 > consent (opt-in). Narrow exceptions exist, for example for similar
 > products offered to existing customers who were told they can object and
 > did not. Check the conditions that apply to you. Opt-out models are the
-> exception, not the default. The CCPA's opt-out of the sale or sharing of
-> personal information concerns a different activity, which this library
-> does not perform.
+> exception, not the default. Under the CCPA/CPRA, an opt-out of the sale or
+> sharing of personal information is not consent, and the CRM does not
+> store it.
 
 > **Consent is evidence, not a lawful basis by itself.** Recording consent
 > does not by itself make processing lawful. If you rely on consent, record
