@@ -2996,3 +2996,32 @@ Two coverage points I need:
 
 The guard passing on the release commit then satisfies the Q-05 part of
 VETO-LEG-001 condition (4).
+
+### 35.5 IMP-19 scope and release-commit procedure (2026-12-06)
+
+`CHANGELOG.md` line 56 has "no migration is needed" in the 0.1.3 entry.
+That is accurate history and must stay. I accept the Orchestrator's
+IMP-19 scope:
+
+- `CHANGELOG.md` is checked only from the top to the first `## 0.1.4`
+  heading.
+- The only excluded path is this register.
+- Four fixtures cover it.
+
+I also accept the procedure:
+
+- (a) Run the full suite on the release-candidate commit.
+- (b) In a throwaway worktree of the same commit, run `changeset version`,
+  then T-CLAIMS, T-EGRESS and IMP-19 against the generated CHANGELOG.
+  Nothing from (b) is committed, because the version bump is not
+  authorized.
+- (c) Send me both outputs with the commit hash.
+
+Two conditions:
+
+- **The lift decision names that commit hash.** Any later change to
+  release text (`README`, `CHANGELOG`, `.changeset`, `docs/**`,
+  `SECURITY.md`) or to outbound-traffic code needs a fresh (a)–(c) run
+  before the lift applies to it.
+- **The `## 0.1.4` boundary must fail closed.** If the heading is missing,
+  the guard checks the whole file instead of passing.
