@@ -1958,3 +1958,66 @@ recipients by `subject.id`. It needs no schema change.
 Auditor note (1), where recipient history is limited by prune age, is
 covered in IMP-08 item 16. It belongs with the F-11 advice to keep your own
 record of recipients.
+
+## 26. IMP-08-R1 final text review: VETO-LEG-001 condition (2) (2026-12-06)
+
+Reviewed at the feature-branch merge of `3f79491`: `docs/guides/erasure.md`,
+`docs/guides/retention.md` and `docs/adr/0038-contact-erasure-contract.md`
+in full, and the erasure passages of `docs/architecture/webhooks.md`,
+`security.md` and `docs/guides/webhooks.md`. I did not run the tests or the
+evidence-citation test (DX reports a pass). I did not verify that each cited
+test proves what the row says; that is the Auditor's job.
+
+**Verdict: condition (2) is not yet met. Three small Musts remain.** The
+guide covers nearly every condition, and its structure is right.
+
+| Condition                                                                     | Where                                                  | Status                                                               |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------ | -------------------------------------------------------------------- |
+| M-4 out-of-scope classes incl. `lifecycle.stageChanged`                       | erasure.md §3, §2                                      | Met                                                                  |
+| M-4 data already delivered is outside the CRM                                 | erasure.md §4, first sentence                          | Met                                                                  |
+| M-4 G-1, notes on other subjects, segments, H-4, linked user                  | erasure.md §2, §5, §6, §10                             | Met                                                                  |
+| §16.2 point 6                                                                 | erasure.md §3; webhooks.md "takes precedence"; ADR §2  | Met                                                                  |
+| §16.6 classes                                                                 | erasure.md §3 (with the classification test)           | Met                                                                  |
+| Segment residue procedure                                                     | erasure.md §2, §5, §10 step 5; retention.md            | Met                                                                  |
+| Transactional recommendation; best-effort and missed-row residual             | erasure.md §3                                          | Met                                                                  |
+| §17.6 legacy rows                                                             | erasure.md §8                                          | Met                                                                  |
+| AQ-02 window                                                                  | erasure.md §3; ADR 0038 §2 (AQ-02 condition 3)         | Met                                                                  |
+| D-19                                                                          | top of retention.md; linked from erasure.md §2, §7, §9 | Met                                                                  |
+| A04-M1                                                                        | erasure.md §4; guides/webhooks.md                      | **Not met in `docs/architecture/webhooks.md`** (L-1)                 |
+| §22 L-M1 (cost, scale limit)                                                  | erasure.md §9                                          | **Partly** (L-3)                                                     |
+| §22 L-M2, L-M3                                                                | erasure.md §7, §9; retention.md                        | Met                                                                  |
+| §23 Musts (0/0, finding detached records, hook limit, `"[erased]"`, `"keep"`) | erasure.md §1, §2, §6, §10                             | Met                                                                  |
+| §25 fixes (all)                                                               | as listed in IMP-08.md                                 | Met                                                                  |
+| H-2 / P02 (item 12)                                                           | erasure.md §1 and G-1 row, in words and with the test  | Met: item 12 closed                                                  |
+| Q-03 values worded as a recommendation, not mandatory                         | retention.md                                           | Met ("not mandatory; no law fixes a period"), PENDING marker present |
+| No compliance claim                                                           | all files                                              | Met in my reading. Law references describe controller duties         |
+
+**Musts:**
+
+- **L-1 (A04-M1):** `docs/architecture/webhooks.md`, end of the "takes
+  precedence" paragraph, says "Receivers learn of the deletion from
+  `contact.deleted`." This is the unqualified form. Write instead: "A
+  receiver learns of the deletion only if its webhook subscribes to
+  `contact.deleted` (or `"*"`); see the erasure guide." The DX grep missed
+  this occurrence. T-CLAIMS does not cover it, so I recommend adding the
+  sentence pattern to the evidence-docs test or to T-CLAIMS.
+- **L-2 (accuracy, ADR 0038):** "With `"best-effort"`, … data may be erased
+  early, never late." This is not true in general. When the final pass fails
+  after the contact delete, stored copies remain unredacted until the call
+  is repeated or the next dispatcher run (R-01 points 3 and 4; erasure.md
+  §7). They are never sent. Write instead: "data may be erased early. A
+  failure after the delete is reported, and the copies it leaves are never
+  sent and are erased by a repeat or the next dispatcher run." (The guide's
+  §3 sentence is limited to the A08 path and is correct.)
+- **L-3 (§22 L-M1):** the §9 table shows SQLite, PostgreSQL and memory
+  only. L-M1 asks for the measured values, and MySQL and MongoDB are the
+  worst cases. Add the IMP-04 Orchestrator figures: MySQL 8.4 and MongoDB 7
+  at 10,000 stored events, about 7–9 s per erasure (and about 0.1–0.3 s at
+  1,000), with their machine (4 vCPU, database on the same host) and source.
+  "Steeper" alone understates the cost a deployer must plan for.
+
+**Lift condition (2):** met once L-1 to L-3 are fixed and confirmed by
+me. The two changes announced for IMP-06-R1 ("URL" to "origin";
+ADR PENDING marker) are noted and were not flagged.
+
+No new veto.

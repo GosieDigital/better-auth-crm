@@ -2371,6 +2371,172 @@ code.
 I recommend splitting it into short points before release, for
 readability. This is not a finding.
 
+## R16. Audit of IMP-08-R1 (erasure contract docs; content `3f79491`, merge `a0e141f`, D-53)
+
+Pinned worktree at `3f79491`. The only `src` change against `6cb30ea` is
+comments in `src/modules/contacts/service.ts` (checked in the diff), so the
+DB matrix at `6cb30ea` (R14.4: 2532 passed, 21 skipped on
+sqlite/memory, PostgreSQL 16, MySQL 8.4 and MongoDB 7) still covers the code.
+
+### R16.1 Store table (`docs/guides/erasure.md` §2): every citation read
+
+I read each cited test and compared its assertions with the row's claim.
+
+| Row                                             | Cited test                                                                                                          | Verdict                                                                                                                                                                                                                                                                                                         |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| contact row, custom attribute values            | `contacts.test.ts` delete test; `custom-attributes.test.ts` "removes values with their record…"                     | **Proves it.** Contact gone; values of the deleted record 0, of the other record kept.                                                                                                                                                                                                                          |
+| notes, timeline entries, tag assignments        | `contacts.test.ts` › "deletes the contact and its dependent rows only, keeping users, deals, tags and other scopes" | **Proves it.** Notes, `crmActivity`, `contactTag`, `dealContact` deleted for the contact and kept for the other one.                                                                                                                                                                                            |
+| deal links                                      | `deals.test.ts` › "removes the link, not the deal…"                                                                 | **Proves it.** Link list empty, deal still readable.                                                                                                                                                                                                                                                            |
+| activity records linked to the contact          | P02 documented-behaviour test; `contact-erasure-activity-records.test.ts` default (erase)                           | **Proves it** (delete: detached, text kept; erase: deleted or redacted). Also my R13 probes.                                                                                                                                                                                                                    |
+| stored events about the contact; delivery rows  | `contact-erasure.test.ts` › "T-ERASE-OUTBOX…"                                                                       | **Proves it.** Every in-scope type, pending and held rows, the other contact and a foreign scope in one fixture.                                                                                                                                                                                                |
+| other stored events                             | `erasure-classification.test.ts` › "matches the legal register §16.6 exactly"                                       | **Proves it** (the classification is the rule the store applies; T-ERASE-OUTBOX shows the out-of-scope rows kept).                                                                                                                                                                                              |
+| linked user, owner                              | `contacts.test.ts` delete test                                                                                      | **Proves it** (users kept).                                                                                                                                                                                                                                                                                     |
+| notes and activity records on a company or deal | `erasure-classification.test.ts` › "notes and activities of other subjects…"                                        | **Weak.** A unit test of event classification; it says nothing about the stored note or record. Cite a store test: `tests/integration/relationships.test.ts` › "deleting a contact applies exactly the declared actions" (only references to the contact are acted on; company, deal and a shared record kept). |
+| timeline entries of deals and companies         | `src/core/activity-log.ts` only                                                                                     | **Weak.** A test exists and proves the row's own caveat: `tests/audit/privacy-round1-evidence.test.ts` › "crm.deal.contact_linked still references the contact after crmDeleteContact" (AUD-015-P05). Cite it.                                                                                                  |
+| segments and their `segment.*` events           | `erasure-classification.test.ts` › "matches the legal register §16.6 exactly"                                       | **Partly.** Proves the events are kept. The segment row is kept because `crmSegment` has no contact reference (`src/modules/segments/schema.ts`); cite that file for the row.                                                                                                                                   |
+| another scope                                   | `contact-erasure.test.ts` › "(d) scope isolation without a contact row…"                                            | **Partly.** Proves the outbox of another scope on the recovery path only. The `contacts.test.ts` delete test ("… and other scopes") proves the store rows for a normal delete; cite both.                                                                                                                       |
+
+The two sentences under the table ("erases nothing when the delete is not
+authorized", "is idempotent…") cite tests that assert exactly that.
+
+### R16.2 The evidence checker can be fooled (new AUD-015-D07, LOW)
+
+`tests/unit/erasure-contract-docs.test.ts` checks that a cited file exists
+and that some `it`/`test`/`describe` call in it carries the cited title. I
+mutated the pinned worktree (restored afterwards; `git status` clean) and
+ran it:
+
+| Mutation                                                                                    | Result     |
+| ------------------------------------------------------------------------------------------- | ---------- |
+| `it(` → `it.skip(` on the cited deals test                                                  | 60/60 pass |
+| the same test commented out (`// it("removes the link…`)                                    | 60/60 pass |
+| the deals row's evidence cell emptied, and the scope row's `›` removed (malformed citation) | 58/58 pass |
+
+**Finding AUD-015-D07 (LOW).**
+
+- **Requirement:** IMP-08 acceptance, "every statement backed by a test or
+  code reference"; D-47 "the new test parses the evidence column".
+- **Affected code:** `titles()` (the `(?:\.\w+)?` accepts `.skip`/`.todo`,
+  and comments are not stripped); `citations()` (a file name not followed by
+  `›` is silently dropped); the per-guide check is only "> 0 citations".
+- **Impact:** a cited test that is skipped, commented out or removed from a
+  row leaves the docs green. The citations are correct today (R16.1, R16.5);
+  the guard does not keep them so. No user-facing defect.
+- **Corrective action:** (1) reject `.skip`, `.todo`, `.fails` and
+  commented-out titles; (2) require a parsed citation in every non-header
+  row of the §2 store table; (3) fail on a `` `tests/….ts` `` reference not
+  followed by `›` in the evidence cells; (4) optionally check the
+  `describe › it` nesting.
+- **Re-audit:** I repeat the three mutations; each must fail the test.
+- **Not blocking** on its own (LOW). It can land with the D01 citation fix.
+
+### R16.3 S-R3 and AQ-02, checked in code
+
+- **S-R3 (`security.md` "Secrets").** `signing.ts` derives an AES-256-GCM
+  key with HKDF-SHA256 from the Better Auth secret
+  (`endpoints.ts:123` passes `ctx.context.secret`); `decryptCrmWebhookSecret`
+  throws `CrmWebhookSecretError` for another key, tampered data or a
+  non-`v1` value, which the cited test asserts (all three cases). In the
+  dispatcher the error is caught at `buildWebhookRequest` and becomes a
+  failed attempt: nothing is sent unsigned. `rotateWebhookSecret` encrypts
+  a new secret without decrypting the old one, so the documented remedy
+  (rotate after changing the secret) works; the unreadable previous secret
+  is skipped as a courtesy (`delivery.ts:50`). **Verified.**
+- **AQ-02 (ADR 0038, security.md, erasure.md §3).** In `attemptDelivery`
+  the order is: erasure marker → `buildWebhookRequest` (secret decrypted)
+  → `subjectState` → lease re-read → `sendWebhookRequest`, which calls the
+  transport with no await before it. The cited test intercepts exactly the
+  lease re-read, deletes the contact after it, and asserts one request,
+  no recorded attempt, `canceled`/"subject erased", and no resend after
+  two later runs. The three documents state the same window. **Verified.**
+
+### R16.4 Retention guide, RR-20 and the other open items
+
+- **P03.** The guide states the periods (30 days delivered, at most 90
+  days dead letters) as a recommendation under `<!-- PENDING: Q-03 -->`
+  (D-47 rule), says to **loop on `hasMore`**, and cites the tests,
+  including the IMP-07 tests and my probe 2 for the shorter dead-letter
+  age. The loop example is compiled (`tests/type-tests/retention-guide.test-d.ts`,
+  kept identical by `docs-examples.test.ts`). `failedOlderThanSeconds`
+  covers `failed` and `canceled` as the example's comment says
+  (`maintenance.ts:29-37`). **The IMP-08 items are met;** P03 closes when
+  the Q-03 marker is resolved (the D-47 release gate).
+- **RR-20 option D criteria (R9).**
+  - **L-M2 met:** §7 says a timed-out call has not succeeded, to repeat it
+    or move it to a background job, and the same for the export; this
+    agrees with `500 CONTACT_ERASURE_FAILED` (R5, R6).
+  - **L-M3 met:** the guide and §9 say to loop on `hasMore`; A05 is closed
+    (R11), so a looping caller bounds the outbox.
+  - **Risk register met:** RR-20 names the maintainer as owner and the
+    10,000 rows per scope limit.
+  - **L-M1 not yet met.** §9 gives the command and the `CRM_PERF=1` gate,
+    the 10,000-row limit and "more than linear … steeper" on MySQL and
+    MongoDB, but no MySQL or MongoDB figures. Those are the slowest
+    adapters (R10: 6.7–7.0 s MySQL, 5.7–6.0 s MongoDB at 10,000 rows; the
+    register says 7–9 s). A deployer on MySQL reading the table
+    underestimates by about five times. This is the same as Legal §26
+    L-3; I agree independently. My reproduction of the table's own
+    figures: on PostgreSQL 16 the medians are 69–93 ms at 1,000 rows and 1,115–1,373 ms at 10,000 (table: 74–85 and 1,167–1,275), so they are reproduced; SQLite is 39–64 ms and 1,371–1,522 ms (table: 45–77 and 966–1,031), and memory 5,888–6,628 ms at 10,000 (table: 5,585–5,981). My machine is about 1.4 times slower on SQLite at 10,000 rows, which the "one machine, no duration promised" wording covers (`CRM_PERF=1 CRM_TEST_ADAPTERS=sqlite,postgres`, three runs, log `latency-3f79491.log` in my scratchpad).
+- **P02.** The renamed documented-behaviour test is cited in the A1
+  paragraph (erasure.md line 21) and in the activity-records store row
+  (G-1). The citation names the renamed `describe` and the unchanged
+  `it`. **AUD-015-P02 CLOSED.**
+- **P04, O-1 part.** §9 states that the export reads the whole scope's
+  outbox and that `maxRecords` limits what it returns, not what it reads;
+  §7 says an export timeout means "repeat". **The O-1 part is met;** P04
+  stays open for A09 (IMP-06-R1).
+
+### R16.5 Legal §26 L-1 and L-2, checked independently
+
+- **L-1 confirmed.** `docs/architecture/webhooks.md:196` "Receivers learn
+  of the deletion from `contact.deleted`" is unqualified. A receiver
+  learns of it only if its webhook subscribes to `contact.deleted` (A04,
+  R11).
+- **L-2 confirmed.** "Data is erased early, never late" (ADR 0038:63) is
+  contradicted by erasure.md §7 itself and its test "(c) completes an
+  erasure whose final pass failed after the contact delete": in the
+  best-effort mode the contact can be gone while stored copies are still
+  unredacted (never sent) until a repeat or the dispatcher redacts them.
+  At `contacts.md:280` the sentence sits in the pre-delete failure
+  paragraph, where it is true; it should say so ("in this case").
+- Both are documentation corrections in the same rework. I re-check them
+  with D01.
+
+### R16.6 Test evidence
+
+- `tests/unit/erasure-contract-docs.test.ts` at `3f79491`: 60/60 pass.
+- Every test cited in the four guides was run in a full default run with a
+  JSON reporter and matched to its result: 43 distinct citations, all **passed**, none skipped (the `it.each` template "a %s veto…" expands to 8 passing tests). The run: 2594 passed, 21 skipped (the same 21 as R14.4), exit 0.
+- Lint and typecheck are unchanged from `6cb30ea` apart from docs.
+
+### R16.7 Verdict
+
+**IMP-08-R1: NOT YET APPROVED.** The contract is accurate where I checked
+it against code and tests, and most closure criteria are met. Before I
+approve:
+
+1. **D01:** fix the four citations in R16.1 (company/deal notes and
+   records, deal timeline entries, segments, another scope).
+2. **L-M1 / L-3:** add the MySQL 8.4 and MongoDB 7 figures to §9 with
+   their source.
+3. **L-1, L-2:** the text corrections in R16.5.
+
+**Status after R16:**
+
+| Item                 | State                                                |
+| -------------------- | ---------------------------------------------------- |
+| AUD-015-P02 (LOW)    | **CLOSED**                                           |
+| AUD-015-D01 (MEDIUM) | Open: items 1 (and 2, 3 for the contract's accuracy) |
+| AUD-015-P01 (HIGH)   | Open, veto ACTIVE: waits on D01 and IMP-13           |
+| AUD-015-P03 (MEDIUM) | IMP-08 items met; open only for the Q-03 marker      |
+| AUD-015-P04 (LOW)    | O-1 part met; open for A09                           |
+| RR-20 (option D)     | L-M2, L-M3, register met; L-M1 open (item 2)         |
+| AUD-015-D07 (LOW)    | **New**, open (R16.2)                                |
+| S-R3, AQ-02 text     | Verified                                             |
+
+**v0.1.5 stays NOT APPROVABLE.** The P01 veto still waits on D01 and
+IMP-13.
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
