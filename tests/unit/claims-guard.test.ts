@@ -6,14 +6,17 @@ import {
   ALLOWLIST_END,
   ALLOWLIST_START,
   findClaims,
+  sourceComments,
   stripAllowlisted,
 } from "../helpers/source-guards";
 
 /**
  * T-CLAIMS (legal register §9.1; R-03, LEG-009, AUD-015-D02, IMP-01).
  * Shipped and published text must not claim legal compliance or
- * certification. Scanned: README.md, CHANGELOG.md, .changeset/*.md,
- * docs/**\/*.md and package.json `description` and `keywords`.
+ * certification. Scanned: README.md, CHANGELOG.md, SECURITY.md,
+ * CONTRIBUTING.md, .changeset/*.md, docs/**\/*.md, package.json
+ * `description` and `keywords`, and the comments (JSDoc) of src/**\/*.ts,
+ * which ship in the published `.d.ts` files (audit §R4.3 item 3, §R4.6).
  * `.coordination/` and `tests/` are not shipped and not scanned.
  */
 
@@ -21,6 +24,8 @@ function scannedDocuments(): { file: string; text: string }[] {
   const files = [
     "README.md",
     "CHANGELOG.md",
+    "SECURITY.md",
+    "CONTRIBUTING.md",
     ...listRepoFiles(".changeset", (name) => name.endsWith(".md")),
     ...listRepoFiles("docs", (name) => name.endsWith(".md")),
   ].filter((file) => existsSync(join(repoRoot, file)));
@@ -29,6 +34,12 @@ function scannedDocuments(): { file: string; text: string }[] {
     description?: string;
     keywords?: string[];
   };
+  for (const file of listRepoFiles("src", (name) => name.endsWith(".ts"))) {
+    docs.push({
+      file: `${file}#comments`,
+      text: sourceComments(readFileSync(join(repoRoot, file), "utf8")),
+    });
+  }
   docs.push({
     file: "package.json#description,keywords",
     text: [pkg.description ?? "", ...(pkg.keywords ?? [])].join("\n"),
@@ -41,6 +52,9 @@ describe("T-CLAIMS: no compliance or certification claims (legal §9.1)", () => 
     const files = scannedDocuments().map((doc) => doc.file);
     expect(files).toContain("README.md");
     expect(files).toContain("CHANGELOG.md");
+    expect(files).toContain("SECURITY.md");
+    expect(files).toContain("CONTRIBUTING.md");
+    expect(files).toContain("src/modules/contacts/service.ts#comments");
     expect(files.some((file) => file.startsWith("docs/"))).toBe(true);
     expect(files).toContain("package.json#description,keywords");
   });
@@ -78,6 +92,34 @@ describe("T-CLAIMS: no compliance or certification claims (legal §9.1)", () => 
       expect(findClaims("README.md", "It is **GDPR** compliant.")).not.toEqual([]);
     });
 
+    // Audit §R4.6 cases 9–13 (AUD-015-D02): formatting must not split a phrase.
+    it.each([
+      ["Markdown link", "This plugin is [GDPR](https://gdpr.eu) compliant."],
+      ["reference link", "This plugin is [GDPR][gdpr] compliant."],
+      ["image alt text", "![GDPR compliant](badge.svg)"],
+      ["HTML tag", "This plugin is GDPR<br>compliant."],
+      ["HTML tag with attributes", 'This plugin is <span class="x">GDPR compliant</span>.'],
+      ["HTML entity space", "This plugin is GDPR&nbsp;compliant."],
+      ["numeric entity hyphen", "A GDPR&#8209;compliant CRM."],
+      ["hex entity dash", "A GDPR&#x2013;compliant CRM."],
+      ["Unicode non-breaking hyphen", "A GDPR\u2011compliant CRM."],
+      ["Unicode non-breaking space", "A GDPR\u00A0compliant CRM."],
+      ["spaced en dash", "A GDPR \u2013 compliant CRM."],
+      ["em dash", "A GDPR\u2014compliant CRM."],
+      ["minus sign", "A GDPR\u2212compliant CRM."],
+      ["zero-width space", "A GDPR\u200B compliant CRM."],
+      ["soft hyphen inside a word", "fully er\u00ADases the contact"],
+      ["HTML comment text", "<!-- GDPR compliant -->"],
+    ])("catches a phrase split by %s", (_label, text) => {
+      expect(findClaims("README.md", text)).not.toEqual([]);
+    });
+
+    it("catches a phrase in a source comment (shipped JSDoc)", () => {
+      const source = "/**\n * This plugin is GDPR\n * compliant.\n */\nexport const x = 1;";
+      expect(findClaims("src/x.ts#comments", sourceComments(source))).not.toEqual([]);
+      expect(sourceComments('const s = "GDPR compliant";')).toBe("");
+    });
+
     it("catches package.json keywords", () => {
       expect(findClaims("package.json#description,keywords", "crm\ngdpr-compliant")).not.toEqual(
         [],
@@ -113,6 +155,13 @@ describe("T-CLAIMS: no compliance or certification claims (legal §9.1)", () => 
     it("rejects an allowlist pair that spans more than one section", () => {
       const text = `## A\n${ALLOWLIST_START}\nx\n## B\nGDPR compliant\n${ALLOWLIST_END}\n`;
       expect(() => stripAllowlisted("README.md", text)).toThrow(/more than one section/);
+    });
+
+    it("rejects an allowlist pair that spans a setext heading", () => {
+      for (const underline of ["===========", "-----------"]) {
+        const text = `${ALLOWLIST_START}\nA quotation.\n\nNew section\n${underline}\nGDPR compliant\n${ALLOWLIST_END}\n`;
+        expect(() => stripAllowlisted("README.md", text)).toThrow(/more than one section/);
+      }
     });
 
     it("rejects unpaired and nested markers", () => {

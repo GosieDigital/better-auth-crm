@@ -1,7 +1,9 @@
 # IMP-01 — T-CLAIMS and T-EGRESS guards
 
 Owner: DX Engineer · Date: 2026-12-06 · Branch:
-`feature/v0.1.5-privacy-compliance` · Status: **TESTED** (awaiting audit)
+`feature/v0.1.5-privacy-compliance` · Status: **TESTED (rework)** —
+first submission `9146a1e` REJECTED (audit §R4.6, D-25); rework below,
+resubmitted for audit
 
 Requirement ids: LEG-009, R-03, R-10, VETO-LEG-002 · TGAP-08, TGAP-16 ·
 AUD-015-D02, RR-04. Implementation ids: TECH-101 (T-CLAIMS), TECH-102
@@ -121,3 +123,73 @@ Database matrix: not applicable — neither guard touches a database.
 - D-08 limited specialist commits to `.coordination/`, `docs/legal/`,
   `tests/audit/`; this package writes under `tests/unit/` and
   `tests/helpers/` on the Orchestrator's Mission 002 assignment (D-17).
+
+## Rework after audit §R4.6 (AUD-015-Q03, AUD-015-D02)
+
+All 14 bypasses of `tests/audit/imp01-guard-bypass.test.ts` are now found.
+That audit test is **inverted** in place (each case expects a finding),
+and every case is also a positive fixture in the guard tests.
+
+### T-EGRESS (Q03, cases 1–8; §R4.3 item 2)
+
+Added rules, outside `transport.ts`:
+
+| Rule                                                                                                                                                                                        | Cases   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| A global object (`globalThis`, `window`, `self`, `global`) may only be used as `X.<plain member>` (code or type); element access, aliases, arguments, `X.fetch` / `X.navigator` are flagged | 1, 2, 8 |
+| `process.getBuiltinModule`, `process.binding`, `_linkedBinding`, `dlopen`; element access on `process`                                                                                      | 3       |
+| `child_process` / `node:child_process` in any specifier form                                                                                                                                | 4       |
+| `eval` and `Function` used as values (`Function` as a type passes)                                                                                                                          | 5, 6    |
+| `.require(x)` on any receiver with a non-literal argument                                                                                                                                   | 7       |
+| `Reflect.get` / `getOwnPropertyDescriptor` with a non-literal key (a global target is already caught by the global-object rule)                                                             | 8       |
+
+New positive fixtures: 16 (the 8 cases and variants: `window[name]`,
+global as argument, `process.binding`, `process["…"]`, bare
+`child_process`, `Function(...)`, Reflect with a run-time key). New
+negatives: `globalThis.crypto.getRandomValues`, `typeof
+globalThis.crypto.subtle…` (type query), `fn: Function` (type), `Reflect.get`
+with a literal key, `Reflect.ownKeys`, `process.env["…"]`. The repository
+scan passes: `src/` uses globals only as `globalThis.crypto` outside the
+transport.
+
+### T-CLAIMS (D02, cases 9–14; §R4.3 item 3)
+
+- **Normalisation** before matching (`normaliseClaimText`): Markdown links,
+  reference links and images keep their text; HTML comment delimiters and
+  tags become spaces; named, decimal and hex entities are decoded; Unicode
+  spaces (U+00A0, U+2000–U+200A, U+202F, …) become spaces; U+2010–U+2015 and
+  U+2212 become `-`; invisible characters (soft hyphen, zero-width) are
+  removed; whitespace is collapsed and spaces around `-` are removed.
+- **Setext headings** (`===` / `---` under a non-blank line) count as
+  section boundaries in the allowlist span check, as do ATX headings with up
+  to three leading spaces.
+- **Scanned set** now also: `SECURITY.md`, `CONTRIBUTING.md`, and the
+  comments (JSDoc and line/block comments, via the TypeScript scanner) of
+  every `src/**/*.ts`, which ship in the `.d.ts` files. The scanned-set test
+  asserts these entries.
+- New fixtures: 16 split forms (link, reference link, image alt, tag, tag
+  with attributes, `&nbsp;`, `&#8209;`, `&#x2013;`, U+2011, U+00A0, spaced
+  en dash, em dash, minus sign, zero-width space, soft hyphen, text inside an
+  HTML comment), source-comment detection (string literals are not
+  comments), setext span with `===` and `---`.
+
+### Commands run (rework)
+
+| Command                                                                                                                                                           | Result                                                                  |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `pnpm exec vitest run tests/unit/claims-guard.test.ts tests/unit/egress-guard.test.ts tests/audit/imp01-guard-bypass.test.ts`                                     | 3 files, 130 passed                                                     |
+| mutation: alias `const g = globalThis` in `src/core/events.ts`; `[GDPR](…) compliant` in a JSDoc of `src/core/compose.ts`; `GDPR&nbsp;compliant` in `SECURITY.md` | each caught (2 tests failed, 3 findings); reverted                      |
+| `pnpm lint`                                                                                                                                                       | 303 files, no findings                                                  |
+| `pnpm typecheck`                                                                                                                                                  | pass                                                                    |
+| `pnpm test`                                                                                                                                                       | 79 files; 2217 passed, 5 skipped (includes IMP-02's tests at `a275026`) |
+
+### Remaining limitations
+
+- Code built and run through means the AST cannot see (e.g. a dependency
+  that performs egress itself, or `vm` modules) is out of reach of a source
+  scan; `vm` is not used in `src/`. New runtime dependencies are reviewed
+  separately (there are none: the package has peer dependencies only).
+- T-CLAIMS runs in `pnpm test`; "runs in CI" still needs Q-02 or a CI run on
+  the branch (D02 stays open for that part).
+- String literals in `src/` (error messages) are not scanned; error texts
+  are fixed codes reviewed with each package.

@@ -7,6 +7,10 @@ import { findClaims, findEgress } from "../helpers/source-guards";
  * behaviour, so a passing test is the reproduction of a guard gap. When the
  * guard is fixed, move the case into the guard's positive fixtures and
  * invert it here (expect a finding), never delete it.
+ *
+ * Inverted by the IMP-01 rework (AUD-015-Q03, AUD-015-D02): every case is
+ * now found; each is also a positive fixture in egress-guard.test.ts or
+ * claims-guard.test.ts.
  */
 
 const egressBypasses: Record<string, string> = {
@@ -37,18 +41,26 @@ const claimBypasses: Record<string, string> = {
   ].join("\n"),
 };
 
-describe("AUD-015-IMP01: T-EGRESS misses these egress paths (current behaviour)", () => {
+describe("AUD-015-IMP01 (inverted, IMP-01 rework): T-EGRESS finds these egress paths", () => {
   for (const [name, code] of Object.entries(egressBypasses)) {
     it(name, () => {
-      expect(findEgress("src/example.ts", code)).toEqual([]);
+      expect(findEgress("src/example.ts", code)).not.toEqual([]);
     });
   }
 });
 
-describe("AUD-015-IMP01: T-CLAIMS misses these forms (current behaviour)", () => {
+describe("AUD-015-IMP01 (inverted, IMP-01 rework): T-CLAIMS finds these forms", () => {
   for (const [name, text] of Object.entries(claimBypasses)) {
     it(name, () => {
-      expect(findClaims("README.md", text)).toEqual([]);
+      const result = (() => {
+        try {
+          return findClaims("README.md", text);
+        } catch (error) {
+          // The setext case is rejected as a section-spanning pair.
+          return [{ file: "README.md", match: String(error) }];
+        }
+      })();
+      expect(result).not.toEqual([]);
     });
   }
 });

@@ -35,7 +35,7 @@ export function isClaimsExempt(relativePath: string): boolean {
 /**
  * Removes every allowlisted region (§9.1 allowlist item 2). Throws when a
  * marker is unpaired or nested, or when a pair spans more than one section:
- * a Markdown heading between the two markers.
+ * a Markdown heading (ATX `#` or setext `===` / `---`) between the markers.
  */
 export function stripAllowlisted(file: string, text: string): string {
   const lines = text.split("\n");
@@ -61,9 +61,11 @@ export function stripAllowlisted(file: string, text: string): string {
       openedAt = undefined;
       continue;
     }
+    const setext =
+      /^ {0,3}(=+|-+)\s*$/u.test(line) && index > 0 && (lines[index - 1] ?? "").trim() !== "";
     if (openedAt === undefined) {
       kept.push(line);
-    } else if (/^#{1,6}\s/u.test(line)) {
+    } else if (/^ {0,3}#{1,6}(\s|$)/u.test(line) || setext) {
       throw new Error(
         `${file}:${index + 1}: a claims-allowlist pair must not span more than one section`,
       );
@@ -75,18 +77,62 @@ export function stripAllowlisted(file: string, text: string): string {
   return kept.join("\n");
 }
 
+const NAMED_ENTITIES: Record<string, string> = {
+  nbsp: " ",
+  ensp: " ",
+  emsp: " ",
+  thinsp: " ",
+  amp: "&",
+  quot: '"',
+  apos: "'",
+  lt: "<",
+  gt: ">",
+  hyphen: "-",
+  dash: "-",
+  ndash: "-",
+  mdash: "-",
+  minus: "-",
+  shy: "",
+};
+
 /**
- * Text as a reader sees it: Markdown emphasis and code marks removed and
- * whitespace (including line breaks inside a paragraph) collapsed, so that
- * `**GDPR** compliant` or a phrase wrapped over two lines is still caught.
+ * Text as a reader sees it, so that formatting cannot split a phrase
+ * (AUD-015-D02, audit §R4.6 cases 9–13):
+ *
+ * - Markdown links and images keep their text (`[GDPR](url)`, `[GDPR][ref]`,
+ *   `![GDPR](url)` → `GDPR`); emphasis and code marks are removed;
+ * - HTML comment delimiters and tags become spaces (`GDPR<br>compliant`);
+ * - HTML entities are decoded (`&nbsp;`, `&#8209;`, `&#x2011;`, …);
+ * - Unicode spaces become spaces, Unicode hyphens and dashes (U+2010–U+2015,
+ *   U+2212) become `-`, invisible characters are removed;
+ * - whitespace (including line breaks inside a paragraph) is collapsed and
+ *   spaces around `-` are removed (`GDPR – compliant` → `GDPR-compliant`).
  */
-function normalise(text: string): string {
-  return text.replace(/[*_`]/gu, "").replace(/\s+/gu, " ");
+export function normaliseClaimText(text: string): string {
+  return text
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/gu, "$1")
+    .replace(/!?\[([^\]]*)\]\[[^\]]*\]/gu, "$1")
+    .replace(/<!--|-->/gu, " ")
+    .replace(/<\/?[A-Za-z][^>]*>/gu, " ")
+    .replace(/&#x([0-9a-f]+);/giu, (_, hex: string) =>
+      String.fromCodePoint(Number.parseInt(hex, 16)),
+    )
+    .replace(/&#([0-9]+);/gu, (_, dec: string) => String.fromCodePoint(Number.parseInt(dec, 10)))
+    .replace(
+      /&([a-z]+);/giu,
+      (entity, name: string) => NAMED_ENTITIES[name.toLowerCase()] ?? entity,
+    )
+    .replace(/[\u00AD\u200B-\u200D\u2060\uFEFF]/gu, "")
+    .replace(/[\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/gu, " ")
+    .replace(/[\u2010-\u2015\u2212]/gu, "-")
+    .replace(/[*_`]/gu, "")
+    .replace(/\s+/gu, " ")
+    .replace(/ ?- ?/gu, "-");
 }
 
 export function findClaims(file: string, text: string): ClaimFinding[] {
   if (isClaimsExempt(file)) return [];
-  const visible = normalise(stripAllowlisted(file, text));
+  const visible = normaliseClaimText(stripAllowlisted(file, text));
   const findings: ClaimFinding[] = [];
   for (const pattern of CLAIM_PATTERNS) {
     for (const match of visible.matchAll(pattern)) findings.push({ file, match: match[0] });
@@ -94,25 +140,61 @@ export function findClaims(file: string, text: string): ClaimFinding[] {
   return findings;
 }
 
+/**
+ * The comment text of a TypeScript source (JSDoc and line/block comments):
+ * declarations ship with their JSDoc in the published `.d.ts` files, so
+ * T-CLAIMS scans it (audit §R4.3 item 3). Comment markers are removed.
+ */
+export function sourceComments(text: string): string {
+  const scanner = ts.createScanner(
+    ts.ScriptTarget.Latest,
+    false,
+    ts.LanguageVariant.Standard,
+    text,
+  );
+  const parts: string[] = [];
+  for (let token = scanner.scan(); token !== ts.SyntaxKind.EndOfFileToken; token = scanner.scan()) {
+    if (
+      token === ts.SyntaxKind.SingleLineCommentTrivia ||
+      token === ts.SyntaxKind.MultiLineCommentTrivia
+    ) {
+      parts.push(
+        scanner
+          .getTokenText()
+          .replace(/^\/\*\*?|\*\/$|^\/\//gu, "")
+          .replace(/^\s*\* ?/gmu, ""),
+      );
+    }
+  }
+  return parts.join("\n\n");
+}
+
 // ---------------------------------------------------------------------------
-// T-EGRESS — R-10, VETO-LEG-002, TGAP-16
+// T-EGRESS — R-10, VETO-LEG-002, TGAP-16, AUD-015-Q03
 // ---------------------------------------------------------------------------
 
 /** The only source file allowed to reach the network. */
 export const EGRESS_ALLOWED_FILE = "src/modules/webhooks/transport.ts";
 
 /**
- * Node built-ins that open connections, with or without the `node:` prefix
- * and with any subpath (`node:dns/promises`). The §9.1-adjacent list from the
- * backlog (IMP-01) is http, https, net, tls, dns, dgram; http2 is added
- * because it opens connections the same way.
+ * Node built-ins that open connections or run other programs, with or
+ * without the `node:` prefix and with any subpath (`node:dns/promises`):
+ * http, https, net, tls, dns, dgram (backlog IMP-01), http2 (same risk), and
+ * child_process (a subprocess such as `curl` is egress too; audit §R4.3).
  */
-const NETWORK_BUILTIN = /^(node:)?(http|https|http2|net|tls|dns|dgram)(\/.*)?$/u;
+const NETWORK_BUILTIN = /^(node:)?(http|https|http2|net|tls|dns|dgram|child_process)(\/.*)?$/u;
 /** Third-party HTTP clients a contributor could add instead. */
 const NETWORK_PACKAGE = /^(undici|axios|got|node-fetch|ky|ws|superagent|cross-fetch)(\/.*)?$/u;
 /** Globals that send data over the network. */
 const NETWORK_GLOBALS = new Set(["fetch", "WebSocket", "XMLHttpRequest", "EventSource"]);
+/** Objects through which any global can be reached. */
 const GLOBAL_OBJECTS = new Set(["globalThis", "window", "self", "global"]);
+/** Globals that run code built from strings. */
+const CODE_GLOBALS = new Set(["eval", "Function"]);
+/** `process` members that load built-in or native modules. */
+const PROCESS_LOADERS = new Set(["getBuiltinModule", "binding", "_linkedBinding", "dlopen"]);
+/** `Reflect` methods that read a member chosen by a key argument. */
+const REFLECT_ACCESS = new Set(["get", "getOwnPropertyDescriptor"]);
 
 export interface EgressFinding {
   file: string;
@@ -122,6 +204,21 @@ export interface EgressFinding {
 
 function isSpecifierText(value: string): boolean {
   return NETWORK_BUILTIN.test(value) || NETWORK_PACKAGE.test(value);
+}
+
+function isStringLiteralLike(node: ts.Node | undefined): boolean {
+  return (
+    node !== undefined && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node))
+  );
+}
+
+/** True when `node` sits in a type (`typeof globalThis.crypto`, `: Function`). */
+function inTypePosition(node: ts.Node): boolean {
+  for (let current: ts.Node | undefined = node.parent; current; current = current.parent) {
+    if (ts.isTypeNode(current)) return true;
+    if (ts.isExpression(current) || ts.isStatement(current)) return false;
+  }
+  return false;
 }
 
 /**
@@ -151,12 +248,43 @@ function isNonReferenceName(node: ts.Identifier): boolean {
 }
 
 /**
- * Every place in `text` that could open a network connection: an import,
- * export, `import()`, `import("…")` type or `require` of a network module;
- * any string or template text that is such a specifier (including the
- * `node:` head of a template such as `` `node:${name}` ``); an `import()` or
- * `require()` whose specifier is not a plain string (it could name anything);
- * and a reference to a network global (`fetch`, `globalThis.fetch`, …).
+ * Whether a reference to a global object (`globalThis`, …) is the one
+ * allowed form: `X.<name>` with a plain, non-network member name (as in
+ * `globalThis.crypto`), in code or in a type. Anything else (element access,
+ * an alias, an argument, a network member) can reach any global.
+ */
+function isPlainGlobalMember(node: ts.Identifier): boolean {
+  const parent = node.parent;
+  if (ts.isPropertyAccessExpression(parent) && parent.expression === node) {
+    return !NETWORK_GLOBALS.has(parent.name.text) && parent.name.text !== "navigator";
+  }
+  if (ts.isQualifiedName(parent) && parent.left === node) {
+    return !NETWORK_GLOBALS.has(parent.right.text);
+  }
+  return false;
+}
+
+/**
+ * Every place in `text` that could open a network connection or run code
+ * that might, outside the transport:
+ *
+ * - an import, export, `import()`, `import("…")` type or `require` of a
+ *   network module, and any string or template text that is such a specifier
+ *   (including the `node:` head of a template such as `` `node:${name}` ``);
+ * - `import()`, `require()` or `<any>.require()` with a non-literal
+ *   specifier, and `createRequire()`;
+ * - a reference to a network global (`fetch`, `WebSocket`, …), bare or as a
+ *   member of a global object, and `sendBeacon`;
+ * - any use of a global object other than `X.<plain member>`: element
+ *   access (`globalThis["fetch"]`), aliases, arguments (`Reflect.get(
+ *   globalThis, …)`);
+ * - `eval` and `Function` used as values;
+ * - `process.getBuiltinModule`, `process.binding` (and `_linkedBinding`,
+ *   `dlopen`), and element access on `process`;
+ * - `Reflect.get` / `Reflect.getOwnPropertyDescriptor` whose key is not a
+ *   string literal (`Reflect.apply` / `construct` on a global are caught by
+ *   the global-object rule).
+ *
  * Comments are not code and are ignored.
  */
 export function findEgress(file: string, text: string): EgressFinding[] {
@@ -177,19 +305,25 @@ export function findEgress(file: string, text: string): EgressFinding[] {
       }
     } else if (ts.isCallExpression(node)) {
       const callee = node.expression;
+      const [first, second] = node.arguments;
       const isImport = callee.kind === ts.SyntaxKind.ImportKeyword;
-      const isRequire = ts.isIdentifier(callee) && callee.text === "require";
-      if (isImport || isRequire) {
-        const [specifier] = node.arguments;
-        if (
-          specifier === undefined ||
-          !(ts.isStringLiteral(specifier) || ts.isNoSubstitutionTemplateLiteral(specifier))
-        ) {
-          report(node, `${isImport ? "import()" : "require()"} with a non-literal specifier`);
-        }
+      const isRequire =
+        (ts.isIdentifier(callee) && callee.text === "require") ||
+        (ts.isPropertyAccessExpression(callee) && callee.name.text === "require");
+      if ((isImport || isRequire) && !isStringLiteralLike(first)) {
+        report(node, `${isImport ? "import()" : "require()"} with a non-literal specifier`);
       }
       if (ts.isIdentifier(callee) && callee.text === "createRequire") {
         report(node, "createRequire()");
+      }
+      if (
+        ts.isPropertyAccessExpression(callee) &&
+        ts.isIdentifier(callee.expression) &&
+        callee.expression.text === "Reflect" &&
+        REFLECT_ACCESS.has(callee.name.text) &&
+        !isStringLiteralLike(second)
+      ) {
+        report(node, `Reflect.${callee.name.text}() with a run-time key`);
       }
     } else if (ts.isPropertyAccessExpression(node)) {
       if (
@@ -200,9 +334,32 @@ export function findEgress(file: string, text: string): EgressFinding[] {
         report(node, `network global ${node.expression.text}.${node.name.text}`);
       }
       if (node.name.text === "sendBeacon") report(node, "navigator.sendBeacon");
+      if (
+        ts.isIdentifier(node.expression) &&
+        node.expression.text === "process" &&
+        PROCESS_LOADERS.has(node.name.text)
+      ) {
+        report(node, `process.${node.name.text}`);
+      }
+    } else if (ts.isElementAccessExpression(node)) {
+      if (ts.isIdentifier(node.expression) && node.expression.text === "process") {
+        report(node, "element access on process");
+      }
     } else if (ts.isIdentifier(node)) {
-      if (NETWORK_GLOBALS.has(node.text) && !isNonReferenceName(node)) {
+      if (GLOBAL_OBJECTS.has(node.text) && !isNonReferenceName(node)) {
+        if (ts.isElementAccessExpression(node.parent) && node.parent.expression === node) {
+          report(node, `element access on ${node.text}`);
+        } else if (!isPlainGlobalMember(node)) {
+          report(node, `${node.text} used other than as ${node.text}.<member>`);
+        }
+      } else if (NETWORK_GLOBALS.has(node.text) && !isNonReferenceName(node)) {
         report(node, `network global ${node.text}`);
+      } else if (
+        CODE_GLOBALS.has(node.text) &&
+        !isNonReferenceName(node) &&
+        !inTypePosition(node)
+      ) {
+        report(node, `${node.text} (runs code built from strings)`);
       }
     }
     ts.forEachChild(node, visit);

@@ -60,6 +60,23 @@ describe("T-EGRESS: only the webhook transport reaches the network", () => {
       ["const f = fetch; f(url);", "fetch alias"],
       ["new WebSocket(url);", "WebSocket"],
       ["navigator.sendBeacon(url, body);", "sendBeacon"],
+      // Audit §R4.6 cases 1–8 (AUD-015-Q03) and their variants.
+      ['globalThis["fetch"](url);', "element access on a global object"],
+      ["window[name](url);", "element access with a run-time key"],
+      ["const g = globalThis; g.fetch(url);", "global object through an alias"],
+      ["use(globalThis);", "global object as an argument"],
+      ['const h = process.getBuiltinModule("node:" + n);', "process.getBuiltinModule"],
+      ["const b = process.binding(n);", "process.binding"],
+      ['const l = process["getBuiltinModule"];', "element access on process"],
+      ['import { execFileSync } from "node:child_process";', "node:child_process"],
+      ['import { spawn } from "child_process";', "child_process"],
+      ['eval("fetch")(url);', "eval"],
+      ['new Function("return fetch")();', "new Function"],
+      ['Function("return fetch")();', "Function call"],
+      ["const h = module.require(n);", "module.require, non-literal"],
+      ['const f = Reflect.get(globalThis, "fe" + "tch");', "Reflect.get on a global object"],
+      ["const f = Reflect.get(target, key);", "Reflect.get with a run-time key"],
+      ["const d = Reflect.getOwnPropertyDescriptor(o, k);", "Reflect.getOwnPropertyDescriptor"],
     ])("flags %j (%s)", (code) => {
       expect(findEgress("src/x.ts", code)).not.toEqual([]);
     });
@@ -73,6 +90,12 @@ describe("T-EGRESS: only the webhook transport reaches the network", () => {
       ['const { a } = await import("./local");', "literal relative import()"],
       ["const o = { fetch: 1 }; o.fetch;", "member named fetch"],
       ["function f(options: { fetch?: unknown }) { return options.fetch; }", "option named fetch"],
+      ["globalThis.crypto.getRandomValues(bytes);", "plain member of globalThis"],
+      ["type K = Awaited<ReturnType<typeof globalThis.crypto.subtle.deriveKey>>;", "type query"],
+      ["const run = (fn: Function) => fn;", "Function as a type"],
+      ['const v = Reflect.get(target, "name");', "Reflect.get with a literal key"],
+      ["const keys = Reflect.ownKeys(target);", "other Reflect method"],
+      ['const p = process.env["CRM_SECRET"];', "process.env, not a loader"],
     ])("passes %j (%s)", (code) => {
       expect(findEgress("src/x.ts", code)).toEqual([]);
     });
