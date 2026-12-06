@@ -59,3 +59,15 @@ recreated both to match the agreed URL
 `DATABASE_URL` is not used. The fresh cluster's default
 `max_connections` (100) made the full suite fail with "too many clients";
 I set it to 500. With that, the PostgreSQL run is green.
+
+## F1 (D-85, Legal §29 Shoulds)
+
+1. Intro: Legal's processor sentence verbatim (Art. 28(3)(g)).
+2. §1: give the customer the list of webhook receivers (webhooks and
+   delivery rows read in step 2) before purging; Art. 19 notification is
+   the controller's duty.
+3. §5 users: as processor, end-of-service deletion usually also covers
+   Better Auth users who belong only to that customer.
+4. §5 backups: "State in your contract how long backups keep the data."
+
+Code block unchanged; the guide test, docs-examples and T-CLAIMS pass.

@@ -2,8 +2,10 @@
 
 When a customer organization that is one CRM scope (`scopeId`) leaves, you
 may have to delete all of its CRM data, or return it and then delete it.
-If you run the CRM for that customer as a processor, the contract may
-require this at the end of the service (GDPR Art. 28(3)(g)). The CRM has
+If you run the CRM for that customer as its processor, your contract
+usually requires you, at the customer's choice, to return or delete its
+data at the end of the service and to delete existing copies, unless a law
+requires you to keep them (GDPR Art. 28(3)(g)). The CRM has
 no call for it. This guide shows a procedure that uses only Better Auth's
 adapter, and what it does not reach. It is information, not legal advice.
 
@@ -22,6 +24,11 @@ before the purge, for returning them").
   payload can still send it.
 - **Decide whether the data must be returned.** If so, read it first
   (step 2). After the purge nothing can be read back.
+- **Give the customer the list of webhook receivers** before you purge:
+  the webhooks (`crmWebhook`) and their delivery rows (`crmWebhookDelivery`)
+  read in step 2 show which receivers got data. The customer can then
+  inform them; notifying recipients (GDPR Art. 19) is the controller's
+  duty, not yours.
 
 ## 2. Read the scope's rows (to return them)
 
@@ -157,12 +164,15 @@ if one is not (for example after a write you did not stop).
 
 - **Better Auth's users, sessions and accounts.** The scope is your own
   value; the CRM does not know which users belong to it. Delete or keep
-  them under your own rules. Deleting a user deletes no CRM data; it only
+  them under your own rules. If you run the CRM as the customer's
+  processor, end-of-service deletion usually also covers the Better Auth
+  users who belong only to that customer. Deleting a user deletes no CRM data; it only
   clears the CRM's references to it, in every scope
   (`tests/integration/relationships.test.ts` › "deleting a Better Auth user
   clears every CRM reference to it and deletes no CRM data").
 - **Data already delivered** to webhook receivers, and anything your
   application copied elsewhere (mail tools, analytics, files, logs).
 - **Backups and database replicas.** Rows stay there until those expire
-  under your backup policy.
+  under your backup policy. State in your contract how long backups keep
+  the data.
 - **Your own tables** that store scope or contact ids.
