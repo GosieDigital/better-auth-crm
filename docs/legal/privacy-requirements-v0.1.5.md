@@ -2251,3 +2251,69 @@ legal side**. The A04-M1 guard test keeps it closed.
 
 No new veto. VETO-LEG-001 stays **active** on (1) P01 (waiting for IMP-13),
 (3) IMP-13, and (4) T-CLAIMS and T-EGRESS on the release commit.
+
+### 27.3 Restriction and erasure: wording for AUD-015-D09 (2026-12-06)
+
+**The proposed sentence is not accurate enough.** "Erasure must remain
+possible while processing is restricted" is true as a technical choice. As
+a legal statement it misleads. Under GDPR Art. 18(1)(b) and (c), processing
+is restricted because the person wants the data **kept**: they oppose
+erasure of unlawfully processed data, or they need it for legal claims.
+Erasing the contact in that case defeats the restriction. Under 18(1)(a)
+and (d), erasure can still become due, for example when the person later
+asks for it.
+
+**Use instead (Must, IMP-09-R2):**
+
+> Deleting and erasing a restricted contact are deliberately not blocked by
+> this recipe, because erasure can become due while processing is
+> restricted (for example when the person asks for it). But a restriction
+> under GDPR Art. 18(1)(b) or (c) exists because the person wants the data
+> kept: do not delete or erase such a contact unless the person asks for it
+> or the restriction ends. If your process needs a hard stop, add a
+> `beforeDelete` veto that your erasure procedure can lift.
+
+**AUD-015-D08:** no legal remark. The F-10 Must ("export first, then
+erase") does not depend on the recipe, and the recipe stays a Should. I
+re-check the corrected text with R2.
+
+## 28. IMP-13 release text review: VETO-LEG-001 condition (3) (2026-12-06)
+
+Reviewed at `3bf3f04`: every file in `.changeset/` (the erasure, export,
+prune, warning and upgrade-notes changesets). I did not run the citation or
+claims tests; DX reports that both pass.
+
+**Verdict: accepted, with one Must.**
+
+| Check                                                                                   | Status                                                                                               |
+| --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| No compliance claim; "erasure" is scoped to what the CRM stores (§14.3, veto extension) | Met. The heading names stored webhook events; residues are listed                                    |
+| F-8 behavior change of `crmDeleteContact`, upgrade notes                                | Met                                                                                                  |
+| Legacy residue (§17.6)                                                                  | Met (changeset and upgrade notes)                                                                    |
+| §16.2 point 6 (erasure over at-least-once)                                              | Met                                                                                                  |
+| A04-M1                                                                                  | Met (changeset "Receivers"; upgrade notes "Known limitations"; the warning changeset)                |
+| H-2 / C-1 activity-record caveat; `"keep"` as a retention exception                     | Met                                                                                                  |
+| Best-effort failure residue (A08, §26.2), unknown-id caveat, 0/0 meaning                | Met                                                                                                  |
+| Export: raw material, origin only, truncation, not logged                               | Met                                                                                                  |
+| D-19 "nothing pruned unless scheduled", loop on `hasMore`                               | Met                                                                                                  |
+| RR-20 cost (known limitations)                                                          | Met                                                                                                  |
+| Q-05 "No migration is needed"                                                           | Met as **PENDING** with a visible note (F-9). It must be resolved, true or corrected, before release |
+| RR-11 / S-R11 (server-only calls never on an unauthenticated route)                     | **Partly** (I-13-M1)                                                                                 |
+
+**Must I-13-M1:** the upgrade notes say the new calls have "no HTTP route …;
+the `authorize` policy is not consulted". That is accurate, but it does not
+give the instruction that RR-11 and F-5 require. Add: "Never expose them on
+a route without your own authentication, authorization and, for requests
+from data subjects, identity verification ([privacy guide
+§4](docs/guides/privacy.md#4-requests-from-the-people-in-your-crm))." The
+same clause should be added to the export and erasure changesets (Should).
+
+**Not a legal point, for the maintainer (Q-03):** whether a behavior change
+of `crmDeleteContact` ships as a patch (D-18) is the maintainer's decision.
+The text flags the change prominently, which is what the law-facing side
+needs.
+
+**Lift condition (3): met** once I-13-M1 lands. The Orchestrator may confirm
+it without a further Legal pass. That closes the last Legal dependency of
+condition (1) (P01). The Auditor confirms P01. Condition (4), T-CLAIMS and
+T-EGRESS on the release commit, remains.

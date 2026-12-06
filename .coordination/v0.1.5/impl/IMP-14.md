@@ -201,3 +201,13 @@ lifecycle-cas ×2, version-counter ×2). Covers IMP-06 complete (R1 + F1) and
 IMP-08 complete (R1–R3). Not included: IMP-09 (`c6d1341`, `e06fa04`; its
 runtime recipe test `privacy-guide-recipes.test.ts` is new) — the next run
 covers it.
+
+## Run 12 — `29418bc` (IMP-09-R1 + query.md/ADR F-13; before IMP-13)
+
+| DB         | Version                  | Files                 | Tests                    | Exit |
+| ---------- | ------------------------ | --------------------- | ------------------------ | ---- |
+| PostgreSQL | 16.16                    | 92 passed / 2 skipped | 2715 passed / 21 skipped | 0    |
+| MySQL      | 8.4.13 (REPEATABLE-READ) | 92 passed / 2 skipped | 2715 passed / 21 skipped | 0    |
+| MongoDB    | 7.0.48                   | 92 passed / 2 skipped | 2715 passed / 21 skipped | 0    |
+
+Skips: 16 CRM_PERF-gated + the same 5 v0.1.4 skips as runs 8–11. No failures. Counters: pg xact_commit 134583; mysql Com_commit 11082; mongo inserts 17624 / commits 6148. Not yet covering IMP-13 (`3bf3f04`, +67 tests) or IMP-09-R2; run 13 follows on the R2 head.
