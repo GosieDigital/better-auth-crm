@@ -102,6 +102,13 @@ export const pruneWebhookEventsInputSchema = z.object({
   olderThanSeconds: z.number().int().min(0).max(CRM_WEBHOOK_LIMITS.maxPruneAgeSeconds).optional(),
   /** Also delete failed / canceled deliveries and failed outbox events. Default `false`. */
   includeFailed: z.boolean().optional(),
+  /** Maximum age of failed / canceled deliveries and failed outbox events (R-07). Default: unset. */
+  failedOlderThanSeconds: z
+    .number()
+    .int()
+    .min(0)
+    .max(CRM_WEBHOOK_LIMITS.maxPruneAgeSeconds)
+    .optional(),
   /** Deliveries, and outbox events, deleted in this call (each at most). */
   limit: z.number().int().min(1).max(CRM_WEBHOOK_LIMITS.maxPruneLimit).optional(),
   /** Restrict the call to one CRM scope. */
