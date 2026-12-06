@@ -186,10 +186,41 @@ transport.
 ### Remaining limitations
 
 - Code built and run through means the AST cannot see (e.g. a dependency
-  that performs egress itself, or `vm` modules) is out of reach of a source
-  scan; `vm` is not used in `src/`. New runtime dependencies are reviewed
+  that performs egress itself) is out of reach of a source scan; `vm` and
+  `worker_threads` are flagged since IMP-01b. New runtime dependencies are reviewed
   separately (there are none: the package has peer dependencies only).
 - T-CLAIMS runs in `pnpm test`; "runs in CI" still needs Q-02 or a CI run on
   the branch (D02 stays open for that part).
 - String literals in `src/` (error messages) are not scanned; error texts
   are fixed codes reviewed with each package.
+
+## IMP-01b — hardening (P2, `70` §2.3, audit §R4.8)
+
+**Scope statement.** T-EGRESS and T-CLAIMS are **regression guards, not a
+sandbox**: they catch accidental egress and accidental claims, and the
+deliberate obfuscations listed by the audit, in the files they scan. A
+determined author can still hide behaviour from a source scan, so code review
+remains part of R-10 for every change to `src/` and to the shipped documents.
+
+| Item (`70` §2.3)                                | Change (`tests/helpers/source-guards.ts`)                                                                                                   | Fixtures (fail on the previous helper)                                                     |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `vm`, `worker_threads` in the module list       | added to `NETWORK_BUILTIN` (with `node:` prefix and subpaths)                                                                               | `node:vm`, `import("vm")`, `node:worker_threads`                                           |
+| flag `data:` / `blob:` specifiers               | `INLINE_MODULE`: any string or template text starting with `data:` / `blob:`                                                                | `data:` URL in `new Worker`, `data:` import, `blob:` import (`data:` template: regression) |
+| flag `process` aliases and `globalThis.process` | `process` allowed only as `process.<member>` (loaders still flagged), `typeof process` or in a type; `X.process` on a global object flagged | alias, destructuring, argument, comma expression, `globalThis.process`                     |
+| drop HTML-comment content                       | `dropHtmlComments`; `findClaims` scans the text without comments **and** with comment text kept, reporting phrases from either              | `GDPR<!-- note -->compliant`; the existing "phrase inside a comment" fixture still fails   |
+| handle `{@link …}`                              | `normaliseClaimText` replaces `{@link target label}`, `{@link target \| label}`, `@linkcode`, `@linkplain` by the label (else the target)   | link label, `@linkplain`, target only (bar form: regression)                               |
+
+Not a weakening: comment text is not dropped from the scan, it is scanned in
+both readings. Passing fixtures added: `typeof process`, `process` in a type,
+`data:` not at the start of a string.
+
+### Commands run (IMP-01b)
+
+| Command                                                                                                                       | Result                                                |
+| ----------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| new fixtures against the previous helper (`git show HEAD:tests/helpers/source-guards.ts`)                                     | 15 fail (the items above); reverted to the new helper |
+| `pnpm exec vitest run tests/unit/egress-guard.test.ts tests/unit/claims-guard.test.ts tests/audit/imp01-guard-bypass.test.ts` | 151 passed                                            |
+| `pnpm lint`                                                                                                                   | 305 files, no findings                                |
+| `pnpm typecheck`                                                                                                              | pass                                                  |
+| `pnpm test`                                                                                                                   | 80 files; 2271 passed, 5 skipped                      |
+| `CRM_TEST_ADAPTERS=postgres pnpm test` (PostgreSQL 16.15)                                                                     | 80 files; 2271 passed, 5 skipped                      |
