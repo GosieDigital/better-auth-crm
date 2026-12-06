@@ -15,6 +15,7 @@ const GUIDES = [
   "docs/guides/erasure.md",
   "docs/guides/retention.md",
   "docs/architecture/security.md",
+  "docs/adr/0038-contact-erasure-contract.md",
 ];
 
 /** Joins soft-wrapped lines so a citation split over lines is still found. */

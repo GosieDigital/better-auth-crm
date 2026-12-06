@@ -625,7 +625,7 @@ describe("IMP-06 completeness against docs/legal/data-inventory.md", () => {
     crmOutbox: { exported: "webhookEvents / erasedEvents" },
     crmWebhookDelivery: { exported: "recipients" },
     crmCompanyTag: { excluded: "Tags on companies" },
-    crmDealTag: { excluded: "Tags on deals" },
+    crmDealTag: { excluded: "tags on deals" },
     crmSegment: { excluded: "Segment filters" },
   };
 

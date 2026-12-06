@@ -17,10 +17,16 @@ decision as the controller.
 | `auth.api.crmEraseContact` (server-only, trusted scope)  | you act on an erasure request. With `activityRecords: "erase"` (the default) it also deletes or redacts the contact's activity records; it also completes an erasure that failed, and erases events of contacts deleted earlier. |
 | `auth.api.crmExportContactData` (server-only, read-only) | you answer an access request first (see [contacts.md](../architecture/contacts.md#exporting-a-contacts-data-crmexportcontactdata-server-only)).                                                                                  |
 
-Prefer `crmEraseContact` whenever the contact's activity records may hold
-the person's data. `activityRecords: "keep"` is a retention exception that
-you must justify (for example a legal retention duty); it is not an erasure
-of that text.
+`crmDeleteContact` detaches the contact's activity records and keeps their
+text (`tests/audit/privacy-erasure-evidence.test.ts` › "crmDeleteContact
+documented behaviour (AUD-015-P02): activity records are detached and keep
+their text"). Prefer `crmEraseContact` whenever the contact's activity
+records may hold the person's data. `activityRecords: "keep"` is the
+supported way to keep them: a retention exception you must assess and
+justify (for example a legal retention duty); it is not an erasure of that
+text. Do not rely on a `beforeDelete` or `beforeUpdate` hook as a retention
+hold: it covers only the records that existed when the call started
+(section 6).
 
 Neither call is reachable over HTTP. Never wire `crmEraseContact` or
 `crmExportContactData` to a route without your own authentication and
@@ -32,26 +38,30 @@ authorization: they do not consult the `authorize` policy.
 that still exists. Both run the same delete; "Erase" adds the activity
 record step.
 
-| Store                                                           | Delete                                                                                                             | Erase                                                                                                           | What remains, and what you do                                                                | Evidence                                                                                                                                                                                                                                                                                           |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| contact row, custom attribute values                            | deleted                                                                                                            | deleted                                                                                                         | nothing                                                                                      | `tests/integration/contacts.test.ts` › "deletes the contact and its dependent rows only, keeping users, deals, tags and other scopes"; `tests/integration/custom-attributes.test.ts` › "removes values with their record and with their definition"                                                |
-| notes about the contact, its timeline entries, tag assignments  | deleted                                                                                                            | deleted                                                                                                         | nothing                                                                                      | `tests/integration/contacts.test.ts` › "deletes the contact and its dependent rows only, keeping users, deals, tags and other scopes"                                                                                                                                                              |
-| deal links (`crmDealContact`)                                   | deleted; the deal stays                                                                                            | deleted; the deal stays                                                                                         | the deal's own fields, if they describe the person                                           | `tests/integration/deals.test.ts` › "removes the link, not the deal, when the contact is deleted"                                                                                                                                                                                                  |
-| activity records linked to the contact                          | **kept with their text**; `contactId` set to `null`                                                                | `"erase"`: deleted if linked only to the contact; else title `"[erased]"`, description and contact link cleared | Delete, or `"keep"`: the text, in records the CRM can no longer find by contact (section 6)  | `tests/audit/privacy-erasure-evidence.test.ts` › "keeps title/description and clears contactId, so the record can no longer be found by subject"; `tests/integration/contact-erasure-activity-records.test.ts` › "default (erase): deletes sole-subject records, redacts and detaches shared ones" |
-| stored webhook events about the contact (outbox, section 3)     | payload replaced by `{ "erased": true, "subject": { "type": "contact", "id": "…" } }`; pending deliveries canceled | the same                                                                                                        | copies already delivered to receivers (section 4)                                            | `tests/integration/contact-erasure.test.ts` › "T-ERASE-OUTBOX: redacts every in-scope event, cancels pending deliveries, keeps the rest"                                                                                                                                                           |
-| other stored events                                             | kept                                                                                                               | kept                                                                                                            | ids, and segment filters (below)                                                             | `tests/unit/erasure-classification.test.ts` › "matches the legal register §16.6 exactly"                                                                                                                                                                                                           |
-| delivery rows                                                   | kept (they record who received data); pending ones canceled                                                        | the same                                                                                                        | ids, status and times; removed by pruning or with their webhook                              | `tests/integration/contact-erasure.test.ts` › "T-ERASE-OUTBOX: redacts every in-scope event, cancels pending deliveries, keeps the rest"                                                                                                                                                           |
-| notes and activity records on a company or deal                 | kept                                                                                                               | kept                                                                                                            | text that mentions the person: search and edit it yourself                                   | `tests/unit/erasure-classification.test.ts` › "notes and activities of other subjects (no contactId) are out of scope"                                                                                                                                                                             |
-| timeline entries of deals and companies                         | kept; `properties` can hold the contact's id (earlier deal links)                                                  | the same                                                                                                        | an id only; find by id if you must remove it                                                 | `src/core/activity-log.ts`                                                                                                                                                                                                                                                                         |
-| segments (`crmSegment`) and their `segment.*` events            | kept                                                                                                               | kept                                                                                                            | a filter that names the person: update or delete the segment, then prune (section 5)         | `tests/unit/erasure-classification.test.ts` › "matches the legal register §16.6 exactly"                                                                                                                                                                                                           |
-| linked Better Auth user (`linkedUserId`), owner (`ownerUserId`) | **not deleted**                                                                                                    | not deleted                                                                                                     | the user, sessions and accounts: delete the user with Better Auth if the request covers them | `tests/integration/contacts.test.ts` › "deletes the contact and its dependent rows only, keeping users, deals, tags and other scopes"                                                                                                                                                              |
-| another scope                                                   | untouched                                                                                                          | untouched                                                                                                       | —                                                                                            | `tests/integration/contact-erasure.test.ts` › "(d) scope isolation without a contact row: another scope's rows are untouched"                                                                                                                                                                      |
+| Store                                                           | Delete                                                                                                             | Erase                                                                                                           | What remains, and what you do                                                                                                                                                                     | Evidence                                                                                                                                                                                                                                                                                                                                                                                                      |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| contact row, custom attribute values                            | deleted                                                                                                            | deleted                                                                                                         | nothing                                                                                                                                                                                           | `tests/integration/contacts.test.ts` › "deletes the contact and its dependent rows only, keeping users, deals, tags and other scopes"; `tests/integration/custom-attributes.test.ts` › "removes values with their record and with their definition"                                                                                                                                                           |
+| notes about the contact, its timeline entries, tag assignments  | deleted                                                                                                            | deleted                                                                                                         | nothing                                                                                                                                                                                           | `tests/integration/contacts.test.ts` › "deletes the contact and its dependent rows only, keeping users, deals, tags and other scopes"                                                                                                                                                                                                                                                                         |
+| deal links (`crmDealContact`)                                   | deleted; the deal stays                                                                                            | deleted; the deal stays                                                                                         | the deal's own fields, if they describe the person                                                                                                                                                | `tests/integration/deals.test.ts` › "removes the link, not the deal, when the contact is deleted"                                                                                                                                                                                                                                                                                                             |
+| activity records linked to the contact                          | **kept with their text**; `contactId` set to `null`                                                                | `"erase"`: deleted if linked only to the contact; else title `"[erased]"`, description and contact link cleared | Delete detaches the records and keeps their text, as does `"keep"`; the CRM can no longer find them by contact. Find them by date, owner, company or deal, or by searching their text (section 6) | `tests/audit/privacy-erasure-evidence.test.ts` › "crmDeleteContact documented behaviour (AUD-015-P02): activity records are detached and keep their text" › "keeps title/description and clears contactId, so the record can no longer be found by subject"; `tests/integration/contact-erasure-activity-records.test.ts` › "default (erase): deletes sole-subject records, redacts and detaches shared ones" |
+| stored webhook events about the contact (outbox, section 3)     | payload replaced by `{ "erased": true, "subject": { "type": "contact", "id": "…" } }`; pending deliveries canceled | the same                                                                                                        | copies already delivered to receivers (section 4)                                                                                                                                                 | `tests/integration/contact-erasure.test.ts` › "T-ERASE-OUTBOX: redacts every in-scope event, cancels pending deliveries, keeps the rest"                                                                                                                                                                                                                                                                      |
+| other stored events                                             | kept                                                                                                               | kept                                                                                                            | ids, and segment filters (below)                                                                                                                                                                  | `tests/unit/erasure-classification.test.ts` › "matches the legal register §16.6 exactly"                                                                                                                                                                                                                                                                                                                      |
+| delivery rows                                                   | kept (they record who received data); pending ones canceled                                                        | the same                                                                                                        | ids, status and times; removed by pruning or with their webhook                                                                                                                                   | `tests/integration/contact-erasure.test.ts` › "T-ERASE-OUTBOX: redacts every in-scope event, cancels pending deliveries, keeps the rest"                                                                                                                                                                                                                                                                      |
+| notes and activity records on a company or deal                 | kept                                                                                                               | kept                                                                                                            | text that mentions the person: search and edit it yourself                                                                                                                                        | `tests/unit/erasure-classification.test.ts` › "notes and activities of other subjects (no contactId) are out of scope"                                                                                                                                                                                                                                                                                        |
+| timeline entries of deals and companies                         | kept; `properties` can hold the contact's id (earlier deal links)                                                  | the same                                                                                                        | an id only; find by id if you must remove it                                                                                                                                                      | `src/core/activity-log.ts`                                                                                                                                                                                                                                                                                                                                                                                    |
+| segments (`crmSegment`) and their `segment.*` events            | kept                                                                                                               | kept                                                                                                            | a filter that names the person: update or delete the segment, then prune (section 5)                                                                                                              | `tests/unit/erasure-classification.test.ts` › "matches the legal register §16.6 exactly"                                                                                                                                                                                                                                                                                                                      |
+| linked Better Auth user (`linkedUserId`), owner (`ownerUserId`) | **not deleted**                                                                                                    | not deleted                                                                                                     | the user, sessions and accounts: delete the user with Better Auth if the request covers them                                                                                                      | `tests/integration/contacts.test.ts` › "deletes the contact and its dependent rows only, keeping users, deals, tags and other scopes"                                                                                                                                                                                                                                                                         |
+| another scope                                                   | untouched                                                                                                          | untouched                                                                                                       | —                                                                                                                                                                                                 | `tests/integration/contact-erasure.test.ts` › "(d) scope isolation without a contact row: another scope's rows are untouched"                                                                                                                                                                                                                                                                                 |
 
 An unauthorized delete changes nothing (`tests/integration/contact-erasure.test.ts`
 › "erases nothing when the delete is not authorized"). Repeating an erasure
 changes nothing and does not fail
 (`tests/integration/contact-erasure.test.ts` › "is idempotent: repeating
 the erasure changes nothing and does not fail").
+
+Stored webhook events and delivery rows stay until you prune them:
+**nothing is pruned unless you schedule it** (see
+[retention.md](retention.md#nothing-is-pruned-unless-you-schedule-it)).
 
 ## 3. Stored webhook events
 
@@ -115,8 +125,11 @@ In both modes:
 
 ## 4. Receivers
 
-The CRM cannot erase data a receiver already got. A receiver learns of an
-erasure only through `contact.deleted`, which carries ids only:
+Data already delivered to a receiver is outside the CRM: erasing the
+contact does not erase the receiver's copy.
+
+A receiver learns of an erasure only through `contact.deleted`, which
+carries ids only:
 
 - `contact.deleted` reaches only webhooks subscribed to `contact.deleted`
   or to `"*"`. Creating or updating a webhook that receives contact data
@@ -128,11 +141,16 @@ erasure only through `contact.deleted`, which carries ids only:
   data, gets no `contact.deleted` either.
 - Tell every other receiver of the person's data about the erasure
   yourself (GDPR Art. 19 asks the controller to inform recipients).
+- Watch for the warning `crmCreateWebhook` and `crmUpdateWebhook` log for
+  such a subscription, and subscribe the webhook to `contact.deleted`.
 
 Delivery rows show which webhook received which event; the export lists
-them as recipients. Deleting a webhook deletes its delivery rows, and
-pruning deletes old ones, so keep your own record of past recipients if
-you need it.
+them as recipients. That history is limited by retention: pruning deletes
+old delivery rows, and deleting a webhook deletes all of its delivery rows
+(`tests/integration/contact-export.test.ts` › "deleting a webhook deletes
+its delivery rows: it is no longer listed as a recipient (documented)"). **Before you
+delete a webhook, record its URL, description and the period it was
+active** (for example in your records of processing).
 
 ## 5. What you must find yourself
 
@@ -204,7 +222,10 @@ erased (F-3)").
 - **A timed-out call has not succeeded.** Repeat it, or call
   `crmEraseContact` with the same id, until it reports success. Run erasure
   where it is not cut off by a request timeout, for example in a background
-  job.
+  job. Pruning on a schedule keeps its duration bounded (section 9,
+  [retention.md](retention.md#nothing-is-pruned-unless-you-schedule-it)).
+- **The same holds for the export.** A `500 CONTACT_EXPORT_FAILED` or a
+  timeout of `crmExportContactData` means "repeat", never "nothing found".
 - In the `"best-effort"` mode a failure can come after the contact row was
   deleted. `crmEraseContact` with that id completes the erasure of its
   stored events and stores `contact.deleted` if none was stored
@@ -233,7 +254,9 @@ a contact deleted before 0.1.5 and records contact.deleted").
 
 An erasure reads every stored event of the scope to find the contact's
 events, so its time grows with the number of events the scope retains, not
-with the person's own data. The data export reads them the same way.
+with the person's own data. The data export reads the whole scope's
+outbox the same way: `maxRecords` limits what it returns, not what it
+reads, so run it as a background job too.
 Measured on one machine (4 vCPU, PostgreSQL 16 local, SQLite in memory),
 median of three runs:
 
@@ -251,30 +274,45 @@ on MySQL and MongoDB it is steeper. It was measured up to 10,000 stored
 events per scope only. No duration is promised, and erasure is never
 instant.
 
-To keep it bounded, prune the outbox on a schedule (see
-[retention.md](retention.md)): pruning limits both the stored copies and
-the time an erasure takes. An index on the outbox that would make this
-cost linear is under consideration.
+To keep it bounded, prune the outbox on a schedule, looping while
+`hasMore` is `true` (see
+[retention.md](retention.md#nothing-is-pruned-unless-you-schedule-it)):
+pruning limits both the stored copies and the time an erasure or export
+takes.
+
+<!-- PENDING: Q-05 -->
+**Recommended, pending maintainer confirmation:** an index on
+`crmOutbox` (`scopeId`, `createdAt`) removes the re-read of the whole scope
+for each page (cause analysed in IMP-04). Whether the library adds it, or
+documents it for you to add, is not decided yet.
 
 ## 10. Erase a person, step by step
 
-1. Verify the requester's identity and decide what you must erase and what
-   you may keep (a legal hold, for example).
-2. Optionally export first: `crmExportContactData`.
-3. `crmEraseContact({ contactId, scopeId })` with the default
-   `activityRecords: "erase"`, or `"keep"` for records under a justified
-   retention exception. Repeat until it reports success; check
-   `contactDeleted` and the counts.
-4. Search what the CRM cannot attribute (section 5), including segment
-   filters, and records detached by earlier deletes (section 6).
-5. If the contact had a linked Better Auth user (`linkedUserId`) and the
+1. Verify the requester's identity before you act. The CRM does not
+   check who is asking: this is your process.
+2. Decide what you must erase and what you may keep. Records under a
+   retention exception you have assessed are kept with
+   `activityRecords: "keep"`, not with a hook.
+3. If access was also requested, **export first**:
+   `crmExportContactData`. After the erasure the export can no longer find
+   the contact.
+4. `crmEraseContact({ contactId, scopeId })` with the default
+   `activityRecords: "erase"`, or `"keep"` from step 2. Repeat until it
+   reports success, and check `contactDeleted` and the counts (section 7).
+5. Check segment filters: update or delete any segment whose filter names
+   the person, then let pruning remove the older `segment.*` events
+   (section 5).
+6. Search what the CRM cannot attribute (section 5): notes and records on
+   companies and deals, and records detached by earlier deletes
+   (section 6).
+7. If the contact had a linked Better Auth user (`linkedUserId`) and the
    request covers the account, delete that user with Better Auth. Its CRM
    references are cleared, and no CRM data is deleted with it
    (`tests/integration/relationships.test.ts` › "deleting a Better Auth
    user clears every CRM reference to it and deletes no CRM data").
-6. Tell receivers that do not get `contact.deleted` (section 4), and handle
+8. Tell receivers that do not get `contact.deleted` (section 4), and handle
    your application's own copies and backups.
-7. If the person is also one of your operators, the data they created as an
+9. If the person is also one of your operators, the data they created as an
    operator (notes, records, timeline entries) carries their user id. See
    "References to Better Auth users" in
-   [security.md](../architecture/security.md).
+   [security.md](../architecture/security.md#references-to-better-auth-users).

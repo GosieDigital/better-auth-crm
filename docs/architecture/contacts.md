@@ -392,7 +392,9 @@ export's content. The output is personal data: deliver it securely.
   `deliveryStatus` and `deliveredAt`. Deleting a webhook deletes its
   delivery rows, and pruning deletes old ones: such deliveries are no
   longer listed, so keep your own record of past recipients if you delete
-  webhooks or prune. These are technical endpoints: in your answer,
+  webhooks or prune. Before you delete a webhook, record its URL,
+  description and the period it was active (for example in your records
+  of processing). These are technical endpoints: in your answer,
   name the organization or category of recipient behind each one.
 - **Other people.** References to other people stay in their own fields
   (`authorUserId`, `actorUserId`, `ownerUserId`, ids inside `properties`),
@@ -428,7 +430,7 @@ the contact, or they are not stored by it:
   inside `properties` (for example earlier deal links).
 - Deal descriptions, deal owners and deal custom attributes, and every field
   of the company other than its name.
-- Tags on companies and Tags on deals.
+- Tags on companies and tags on deals.
 - Better Auth's own data: the user, sessions and accounts of a linked user
   (`linkedUserId`). Add them yourself. If the person is also one of your
   operators, the data they created as an operator (notes, records,

@@ -185,7 +185,7 @@ accepted a request but before the success was recorded, the event is sent a
 second time with the same `X-CRM-Event-Id` and `X-CRM-Delivery`. Receivers
 deduplicate on `X-CRM-Event-Id`.
 
-**Contact erasure takes precedence over delivery.** When a contact is
+**Contact erasure takes precedence over at-least-once delivery.** When a contact is
 deleted, its stored events (`contact.created/updated/linked/unlinked`, and
 notes and activities about it) are redacted to
 `{ "erased": true, "subject": { "type": "contact", "id": "…" } }` and their

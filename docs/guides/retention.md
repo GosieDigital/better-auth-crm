@@ -1,5 +1,14 @@
 # Retention
 
+## Nothing is pruned unless you schedule it
+
+**The CRM deletes nothing on a schedule by itself.** Stored webhook events,
+their copies of contact data, and delivery rows stay until your code calls
+`crmPruneWebhookEvents`; failed deliveries stay indefinitely unless you
+prune them too. Schedule the job below.
+
+## Overview
+
 How long the CRM keeps what it stores, and how to limit it. The CRM deletes
 nothing on a schedule by itself: every period below ends only when your
 code acts. Every behaviour named here is backed by the test cited next to
@@ -7,7 +16,7 @@ it (`file` › "test name"; checked by
 `tests/unit/erasure-contract-docs.test.ts`).
 
 Deciding how long personal data may be kept is your decision as the
-controller. The values below are a starting point, not a legal
+controller. The values below are a recommended starting point, not a legal
 recommendation for your case.
 
 ## What stays how long
@@ -58,9 +67,12 @@ async function pruneWebhookEvents() {
 }
 ```
 
-A starting point: **30 days** for delivered events, and **at most 90 days**
-for dead letters, long enough to investigate and retry a failed delivery.
-Choose your own values.
+<!-- PENDING: Q-03 -->
+**Recommended starting point, pending maintainer confirmation:** **30 days**
+for delivered events, and **at most 90 days** for dead letters, long enough
+to investigate and retry a failed delivery. These are a recommended
+starting point, not mandatory; no law fixes a period. Choose your own
+values.
 
 - **Delivered events** (`succeeded` deliveries, `processed` events) unchanged
   for `olderThanSeconds` are deleted

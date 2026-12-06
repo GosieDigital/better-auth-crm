@@ -32,10 +32,16 @@ Constraints:
    and its pending deliveries are canceled. The match is structural (the
    contact id in the payload), not a text search. Events that carry only
    ids are kept. Delivery rows are kept.
-2. **Erasure takes precedence over delivery.** Fan-out and every attempt
-   check that the contact still exists; an erased event is never sent and
-   a retry is refused with `409 WEBHOOK_EVENT_ERASED`. A request already
-   past its final pre-send check is sent once and never retried.
+2. **Erasure takes precedence over at-least-once delivery.** Fan-out and
+   every attempt check that the contact still exists; an erased event is
+   never sent, and a retry is refused with `409 WEBHOOK_EVENT_ERASED`.
+   **The check-to-send window (AQ-02):** an attempt that has already passed
+   its final pre-send check when the erasure commits still sends its
+   request once. No awaited I/O runs between that check and the start of
+   the request (the secret is decrypted before the check), the attempt's
+   outcome is discarded, and it is never retried. A test covers it
+   (`tests/integration/contact-erasure.test.ts` › "AQ-02: erasure after the
+   final pre-send check: the outcome is discarded and never retried").
 3. **`crmEraseContact` completes an erasure** (server-only). It deletes
    the contact like `crmDeleteContact`, handles its activity records
    (`activityRecords`: `"erase"` by default, or `"keep"`), and, for a

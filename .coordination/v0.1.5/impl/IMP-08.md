@@ -9,40 +9,65 @@ R-09, R-15, R-16 · TGAP-07, 12, 15, 18, 19, 20, 21, 24, 25, 31, 32 ·
 D01, P05, P06, RR-05, RR-10, RR-11, RR-17, RR-18, RR-19 · F-2, D-19, O-1.
 Implementation id: TECH-170. No code change in `src/`; no changeset (D-24).
 
-## Where each item is
+## Page map
 
-| Item                                                   | Where                                                                                                         |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| R-02 every store and its behaviour, each with a test   | `docs/guides/erasure.md` §2 (table with Evidence column)                                                      |
-| M-4 / F-2 "find yourself" list                         | erasure.md §5 (checklist below)                                                                               |
-| recommend `"transactional"`; in-flight; AQ-02 window   | erasure.md §3                                                                                                 |
-| segment filters and their outbox copies                | erasure.md §5, retention.md                                                                                   |
-| R-07 retention; D-19 "nothing pruned unless scheduled" | `docs/guides/retention.md` (table, bold), prune loop compiled in `tests/type-tests/retention-guide.test-d.ts` |
-| R-09 recipients and transfers                          | erasure.md §4; `docs/architecture/webhooks.md` (new paragraph); `docs/guides/webhooks.md`                     |
-| R-15 library/deployer split                            | `docs/architecture/security.md` "Personal data: the library's part and yours"                                 |
-| S-R3 Better Auth secret rotation                       | security.md "Webhooks" (cites `tests/unit/webhook-signing.test.ts`)                                           |
-| S-R11 server-only calls never behind an open route     | security.md principle 2 (now lists all six server-only calls)                                                 |
-| S-R12 attempt-time check                               | erasure.md §3 (check-to-send window)                                                                          |
-| R-16 user-reference footprint                          | security.md "References to Better Auth users" (table, cites `relationships.test.ts`)                          |
-| "erase a person" flow incl. linked users               | erasure.md §10                                                                                                |
-| O-1 export scans the outbox (RR-20 cost)               | erasure.md §9; pointer from contacts.md export section                                                        |
-| `activities.md` (G-1)                                  | "Limits › Erasure" rewritten: `crmDeleteContact` vs `crmEraseContact` `"erase"`/`"keep"`                      |
-| `contacts.md`                                          | pointers to both guides from the erase and export sections                                                    |
-| ADR 0038                                               | `docs/adr/0038-contact-erasure-contract.md`, **Proposed** (pending maintainer)                                |
+A = `docs/guides/erasure.md` (A1 = §1 Which call, A2 = §2 stores + §5
+find yourself, A3 = §3 stored events, A4 = §4 receivers, A5 = §6 activity
+records, A6 = §8 legacy, A7 = §7 failures + §9 cost, A8 = §10 flow).
+B = `docs/guides/retention.md`. ADR = `docs/adr/0038-contact-erasure-contract.md`.
 
-## F-2 checklist (erasure.md)
+## Backlog §2.5 items → line
 
-| Class                                                                  | Section              |
-| ---------------------------------------------------------------------- | -------------------- |
-| already-delivered data at receivers                                    | §4                   |
-| notes and records on other subjects naming the person                  | §5                   |
-| H-4 residue (user ids in timeline `properties`, events)                | §5, security.md R-16 |
-| linked Better Auth user not deleted                                    | §2 row, §5, §10      |
-| stage / tag / attribute definition names                               | §5 (new)             |
-| §16.6 out-of-scope event classes (id-only, company, deal, `segment.*`) | §3                   |
-| activity records detached by an earlier delete                         | §5, §6               |
-| contacts deleted before 0.1.5                                          | §8                   |
-| application tables, logs, backups                                      | §5, security.md R-15 |
+| #   | Item                                              | Where it is satisfied                                                                                                                                                          |
+| --- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | M-4 list; every store with a test                 | A2 table (Evidence column, checked by `tests/unit/erasure-contract-docs.test.ts`); A2 §5 list                                                                                  |
+| 2   | §16.2 pt 6; §16.6 classes; segment residue        | pt 6: A3 "Erasure takes precedence over at-least-once delivery", ADR decision 2, `webhooks.md` at-least-once paragraph; §16.6: A3 list; segment: A2 row + §5 + A8 step 5       |
+| 3   | recommend `"transactional"`                       | A3 "Outbox modes: use `"transactional"`"                                                                                                                                       |
+| 4   | §17.6 legacy rows                                 | A6                                                                                                                                                                             |
+| 5   | AQ-02 window                                      | A3 "The check-to-send window"; ADR decision 2 (condition 3)                                                                                                                    |
+| 6   | D-19; 30 d / ≤ 90 d (Q-03)                        | B top section "Nothing is pruned unless you schedule it"; values with `<!-- PENDING: Q-03 -->` and "pending maintainer confirmation"; linked from A2 and A7                    |
+| 7   | loop while `hasMore`                              | B "Prune the outbox on a schedule" + code (compiled in `tests/type-tests/retention-guide.test-d.ts`); A5 cost                                                                  |
+| 8   | `failedOlderThanSeconds` ≥ `olderThanSeconds`     | B bullet (cites `tests/audit/imp07-prune-probes.test.ts`)                                                                                                                      |
+| 9   | A04-M1                                            | A4 bullets (subscribed only; disabled/deleted/re-subscribed get none; deployer informs others); no unqualified "notifies recipients"                                           |
+| 10  | cost; prune advice; index (Q-05)                  | A7 §9 table + reproduce command; `<!-- PENDING: Q-05 -->` recommended index, "pending maintainer confirmation"                                                                 |
+| 11  | recovery does not re-notify; success is not proof | A7 bullets 3 and 5                                                                                                                                                             |
+| 12  | H-2 caveat                                        | closed by 14 per Legal §25: A1 says in words that `crmDeleteContact` detaches and keeps the text and cites the renamed P02 test; the G-1 row says so too and cites it          |
+| 13  | RR-20 L-M1..L-M3                                  | L-M1: A7 §9 (super-linear, MySQL/MongoDB steeper, ≤ 10,000 rows, `CRM_PERF`, no promised duration, never instant); L-M2: A7 "A timed-out call has not succeeded"; L-M3: A7 → B |
+| 14  | IMP-05 Musts (§23)                                | A1 (keep = supported exception, not erasure; hook limit Q4); A2 G-1 row (finding hints); A5 (0/0 = could not be found; per-mode behaviour; hook limit)                         |
+| 15  | export scan cost; 500/timeout = repeat            | A7 §9 "reads the whole scope's outbox … `maxRecords` limits what it returns, not what it reads … background job"; A7 "The same holds for the export"; contacts.md pointer      |
+| 16  | recipient history bounded by retention (F-11)     | A4 last paragraph (pruning, webhook-delete cascade, cites the export test) + F-11 sentence; `contacts.md` Recipients                                                           |
+
+## Legal §25 → line
+
+| Point                                                                              | Where                                                                                                                                   |
+| ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| MOVE §16.2 pt 6 to A3/A4 + `webhooks.md` delivery guarantee                        | A3 (unchanged place), `webhooks.md` paragraph renamed "…over at-least-once delivery", right after "Delivery is therefore at least once" |
+| segment residue stays in A2; A8 "check segment filters"                            | A2 §5; A8 step 5                                                                                                                        |
+| ADD 1: A4 opens with "already delivered is outside the CRM"                        | A4 first paragraph, before A04-M1                                                                                                       |
+| ADD 2: §23 Q4 hook limit in A1                                                     | A1 last sentences                                                                                                                       |
+| ADD 3: A8 starts with identity (F-5) and keep; export first                        | A8 steps 1–3                                                                                                                            |
+| ADD 4: D-19 at top of B; links from A2 and A7; A7 → B                              | B first section; A2 paragraph before §3; A7 timeout bullet and §9                                                                       |
+| ADD 5: G-1 finding hints                                                           | A2 activity-record row                                                                                                                  |
+| ADD 6: ADR records AQ-02                                                           | ADR decision 2                                                                                                                          |
+| WORDING: values "recommended starting point, not mandatory; no law fixes a period" | B, with the Q-03 marker                                                                                                                 |
+| WORDING: no compliance claims in A, B, ADR                                         | T-CLAIMS passes                                                                                                                         |
+| SHOULD A04-S1                                                                      | A4 bullet "Watch for the warning …"                                                                                                     |
+| SHOULD F-11                                                                        | A4 bold sentence; `contacts.md`                                                                                                         |
+| ITEM 12 conditions (a), (b)                                                        | A1 and G-1 row, both with the P02 citation                                                                                              |
+
+## Other updates
+
+| Item                                                                                               | Where                                                                 |
+| -------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| R-09 recipients and transfers                                                                      | A4; `docs/architecture/webhooks.md`; `docs/guides/webhooks.md`        |
+| R-15 library/deployer split                                                                        | `security.md` "Personal data: the library's part and yours"           |
+| S-R3 (verified in code: secrets are encrypted with Better Auth's secret; another key fails closed) | `security.md` "Webhooks" (cites `tests/unit/webhook-signing.test.ts`) |
+| S-R11                                                                                              | `security.md` principle 2 (all six server-only calls)                 |
+| S-R12 attempt-time check                                                                           | A3 check-to-send window                                               |
+| R-16 user-reference footprint                                                                      | `security.md` "References to Better Auth users"                       |
+| `activities.md` G-1                                                                                | "Limits › Erasure"                                                    |
+| `contacts.md`                                                                                      | pointers to A and B; F-11 line; "tags" nit                            |
+| F-2 checklist                                                                                      | below                                                                 |
 
 ## Evidence checking
 
@@ -59,11 +84,10 @@ against the code before writing; corrections made while doing so:
   handler errors go to the logger as error objects (`safeLog`), stated as
   such.
 
-## Open questions (sent earlier, unanswered)
+## PENDING markers (release gate requires zero)
 
-(a) item 12 closed by item 14? (b) 30/90-day values as "a starting point"
-while Q-03 is pending — kept, worded as non-recommendation; (c) index
-guidance worded "under consideration"; (d) IMP-09 links to the guides.
+- `<!-- PENDING: Q-03 -->` in `docs/guides/retention.md` (retention values).
+- `<!-- PENDING: Q-05 -->` in `docs/guides/erasure.md` §9 (outbox index).
 
 ## Commands run
 
