@@ -145,6 +145,41 @@ or `"*"`:
 - Watch for the warning `crmCreateWebhook` and `crmUpdateWebhook` log for
   such a subscription, and subscribe the webhook to `contact.deleted`.
 
+### `reason: "erasure"` on `contact.deleted`
+
+Since 0.1.5, `contact.deleted` carries `{ contactId, scopeId, reason?:
+"erasure" }`. The field is optional:
+
+- `reason: "erasure"` means only that `crmEraseContact` recorded the event
+  (`tests/integration/contact-deleted-reason.test.ts`).
+- It is absent on every other path, including `crmDeleteContact`. The key
+  is then missing, not `null`, so receivers built for 0.1.4 see the same
+  payload as before.
+- Its absence does **not** mean that the receiver may keep the contact's
+  data, nor that no erasure request exists. A controller can answer an
+  erasure request with `crmDeleteContact` and handle the remaining records
+  itself; that event has no `reason`. A `contact.deleted` without `reason`
+  is no weaker signal: both calls delete the contact and erase its stored
+  webhook events. `crmDeleteContact` keeps the text of activity records
+  (section 6), so it is not a complete erasure on its own.
+- The field is a help for telling recipients, not a notification under
+  GDPR Art. 19. Telling recipients of an erasure remains the controller's
+  duty, also for receivers that are not subscribed to `contact.deleted`
+  (above).
+
+**A receiver can get `contact.deleted` twice for one contact.** When a
+contact was deleted with `crmDeleteContact` and its `contact.deleted` is
+still stored, a later `crmEraseContact` with that id records a second
+`contact.deleted`, this time with `reason: "erasure"`. It does so once: a
+repeated call records nothing more. The two events arrive in either order;
+delivery order is not guaranteed (`tests/integration/contact-deleted-reason.test.ts`
+› "crmEraseContact after crmDeleteContact: a stored event without reason →
+a second one with reason (D-105, R-31-S1)" and "case 2 in the other order:
+the event with reason arrives first, the one without it on a later retry
+(D-105)"). Receivers must already be idempotent (at-least-once delivery):
+handle both, and treat the one with `reason` as the erasure signal, not as
+an error.
+
 Delivery rows show which webhook received which event; the export lists
 them as recipients, by `webhookId`, `origin` (scheme, host, port) and
 `description`, never the full URL. That history is limited by retention: pruning deletes
@@ -230,7 +265,8 @@ erased (F-3)").
   timeout of `crmExportContactData` means "repeat", never "nothing found".
 - In the `"best-effort"` mode a failure can come after the contact row was
   deleted. `crmEraseContact` with that id completes the erasure of its
-  stored events and stores `contact.deleted` if none was stored
+  stored events and stores `contact.deleted` with `reason: "erasure"`
+  unless one with that reason is already stored
   (`tests/integration/contact-erasure.test.ts` › "(c) completes an erasure
   whose final pass failed after the contact delete"). The in-process
   `contact.deleted` handler and the `afterDelete` hooks ran once, with the

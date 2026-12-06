@@ -254,8 +254,12 @@ changed.
   `activityRecords` says (below).
 - If it is already gone — after a `500 CONTACT_ERASURE_FAILED`, or for a
   contact deleted before 0.1.5 — the call re-runs the erasure of its stored
-  webhook events and writes a `contact.deleted` event to the outbox if the
-  scope has none for that id (`contactDeleted: false`). As for every event,
+  webhook events and writes a `contact.deleted` event with
+  `reason: "erasure"` to the outbox unless the scope already has one with
+  that reason for the id (`contactDeleted: false`). After a
+  `crmDeleteContact`, receivers can therefore get `contact.deleted` twice,
+  once without and once with `reason`, in either order ([erasure guide
+§4](../guides/erasure.md#reason-erasure-on-contactdeleted)). As for every event,
   the outbox stores it only when an enabled webhook of the scope subscribes
   to `contact.deleted` (or `"*"`). In-process `events` handlers are not
   called by this branch: the delete itself notified them, once. Stored events of contacts deleted
@@ -485,7 +489,12 @@ authorize: ({ action, session, entity, targetUserId }) => {
 | company change | (part of `contact.updated`)                                                              | `crm.contact.company_changed { from, to }` (company ids) |
 | stage change   | `lifecycle.stageChanged { model: "contact", from, to }`                                  | `crm.lifecycle.stage_changed` (if `recordTransitions`)   |
 | link / unlink  | `contact.linked` / `contact.unlinked { contact, userId }`                                | `crm.contact.linked` / `crm.contact.unlinked { userId }` |
-| delete         | `contact.deleted { contactId, scopeId }`                                                 | none: the contact's activities are deleted with it       |
+| delete / erase | `contact.deleted { contactId, scopeId, reason? }` ¶                                      | none: the contact's activities are deleted with it       |
+
+¶ `reason: "erasure"` only when `crmEraseContact` recorded the event; the key
+is absent on every other path, including `crmDeleteContact`. Its absence does
+not mean the data may be kept ([erasure guide
+§4](../guides/erasure.md#reason-erasure-on-contactdeleted)).
 
 `changes` and `fields` contain field **names** only; values such as phone
 numbers or emails are never copied into the timeline. Activities carry the

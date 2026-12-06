@@ -60,8 +60,17 @@ export interface CrmEventMap<M = LifecycleModelsInput> {
   "contact.created": { contact: CrmContact<ContactStageOf<M>> };
   /** `changes` lists the names of the fields that changed, never their values. */
   "contact.updated": { contact: CrmContact<ContactStageOf<M>>; changes: string[] };
-  /** Only ids: the record and its dependent rows no longer exist; activity records were detached. */
-  "contact.deleted": { contactId: string; scopeId: string };
+  /**
+   * Only ids: the record and its dependent rows no longer exist; activity
+   * records were detached (with `crmEraseContact`: handled as its
+   * `activityRecords` option says).
+   *
+   * `reason: "erasure"` is set only when `crmEraseContact` recorded the
+   * event. It is absent on every other path, including `crmDeleteContact`.
+   * Its absence does not mean that the data may be kept or that no erasure
+   * request exists (docs/guides/erasure.md).
+   */
+  "contact.deleted": { contactId: string; scopeId: string; reason?: "erasure" };
   /** The contact was linked to a Better Auth user (`contact.linkedUserId === userId`). */
   "contact.linked": { contact: CrmContact<ContactStageOf<M>>; userId: string };
   /** The link to `userId` was removed. Not emitted when a user deletion clears the link. */

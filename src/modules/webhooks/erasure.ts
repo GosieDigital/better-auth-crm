@@ -90,12 +90,15 @@ export async function findCrmContactEventIds(
 
 /**
  * Whether the scope's outbox holds a `contact.deleted` event for the
- * contact (R-14; legal §17.6 (e)). A keyset scan of the scope's
+ * contact (R-14; legal §17.6 (e)), with `reason` when given: then only an
+ * event recorded with that reason counts (D-105, R-31-S1: an event from
+ * `crmDeleteContact` has none). A keyset scan of the scope's
  * `contact.deleted` rows.
  */
 export async function findCrmContactDeletedEvent(
   adapter: Pick<DBAdapter, "id" | "findMany">,
   subject: CrmErasureSubject,
+  reason?: "erasure",
 ): Promise<boolean> {
   let cursor: string | null = null;
   do {
@@ -112,8 +115,11 @@ export async function findCrmContactDeletedEvent(
       });
     for (const row of page.items) {
       if (row.scopeId !== subject.scopeId || row.event !== "contact.deleted") continue;
-      const payload = parseStoredOutboxPayload(row.payload) as { contactId?: unknown } | undefined;
-      if (payload?.contactId === subject.contactId) return true;
+      const payload = parseStoredOutboxPayload(row.payload) as
+        | { contactId?: unknown; reason?: unknown }
+        | undefined;
+      if (payload?.contactId !== subject.contactId) continue;
+      if (reason === undefined || payload.reason === reason) return true;
     }
     cursor = page.nextCursor;
   } while (cursor !== null);

@@ -927,13 +927,14 @@ describe.each(getTestKinds())("R-01 contact erasure on %s", (kind) => {
           });
           const result = await erase(t, { contactId: contact.id });
           for (const row of await t.outbox()) expect(hasPii(text(row)), row.event).toBe(false);
-          expect(await deletedEvents(t, contact.id)).toHaveLength(1);
+          // The failed delete recorded one without `reason`; the recovery
+          // adds the erasure event (D-105, R-31-S1).
+          expect(await deletedEvents(t, contact.id)).toHaveLength(2);
           expect(result).toEqual({
             success: true,
             contactDeleted: false,
             eventsErased: await markers(t, contact.id),
-            // The failed delete already recorded it.
-            deletedEventRecorded: false,
+            deletedEventRecorded: true,
             activityRecordsDeleted: 0,
             activityRecordsRedacted: 0,
             activityRecords: "erase",
@@ -970,10 +971,12 @@ describe.each(getTestKinds())("R-01 contact erasure on %s", (kind) => {
           });
           failing.restore();
           expect(seen).toEqual([`hook:${contact.id}`, `event:${contact.id}`]);
-          // The recovery completes the erasure without a second notification.
+          // The recovery completes the erasure without a second in-process
+          // notification. It stores the erasure event for webhook receivers
+          // next to the delete's event without `reason` (D-105, R-31-S1).
           await erase(t, { contactId: contact.id });
           expect(seen).toEqual([`hook:${contact.id}`, `event:${contact.id}`]);
-          expect(await deletedEvents(t, contact.id)).toHaveLength(1);
+          expect(await deletedEvents(t, contact.id)).toHaveLength(2);
         });
 
         it("H-1: a throwing afterDelete hook does not hide the incomplete erasure", async () => {

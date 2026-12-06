@@ -93,6 +93,18 @@ the CRM does not reach that copy: the receiver must delete it when it gets
 `contact.deleted`. See the [erasure guide](erasure.md) and, for how long
 the CRM keeps stored events, the [retention guide](retention.md).
 
+`contact.deleted` carries `{ contactId, scopeId }` and, since 0.1.5, an
+optional `reason`. `reason: "erasure"` means only that `crmEraseContact`
+recorded the event; the field is absent on every other path, including
+`crmDeleteContact`. Its absence does not mean that the receiver may keep
+the contact's data, nor that no erasure request exists, and telling
+recipients of an erasure remains the controller's duty (GDPR Art. 19).
+A receiver can get `contact.deleted` twice for one contact, first without
+`reason` and later with it, in either order: handle the event
+idempotently and treat the one with `reason` as the erasure signal, not as
+an error ([erasure guide
+§4](erasure.md#reason-erasure-on-contactdeleted)).
+
 Check the endpoint by sending a signed `webhook.test` request. Nothing is
 stored:
 

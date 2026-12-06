@@ -1,20 +1,21 @@
 # IMP-04 — Erasure signal and coverage (R-14, R-01)
 
 Owner: DX Engineer · Date: 2026-12-06 · Branch:
-`feature/v0.1.5-privacy-compliance` · Status: **PARTIAL** — latency
-measurement TESTED; `reason` signal BLOCKED
+`feature/v0.1.5-privacy-compliance` · Status: latency measurement
+TESTED; `reason` signal **TESTED, submitted for audit** (section
+"`reason: \"erasure\"` and R-31-S1" at the end; D-100 Q-03 D, D-103, D-105)
 
 Requirement ids: R-14, R-01 · TGAP-06, 27, 28, 30 · A02, Q01 · RR-13, RR-20.
 Implementation ids: TECH-120 (latency measurement).
 
 ## Split (agreed with the Orchestrator, 2026-12-06)
 
-| Part                                                       | State                                                                                                 |
-| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `reason: "erasure"` on `contact.deleted` (D-20, R-14, F-1) | **BLOCKED**: it changes IMP-02 code under review, and D-20 needs maintainer confirmation (D-23, Q-03) |
-| Classification test over all event types (A02)             | delivered with IMP-02: `tests/unit/erasure-classification.test.ts` (50 tests)                         |
-| Erasure latency with a large outbox (TGAP-28)              | this file: test-only, opt-in, no `src/` change                                                        |
-| `test:types` / `check:package` (70 §2.2)                   | after the `reason` part (it is the only part that changes a public type)                              |
+| Part                                                       | State                                                                         |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `reason: "erasure"` on `contact.deleted` (D-20, R-14, F-1) | was BLOCKED; unblocked by D-100 (Q-03 D) and D-105 (S1): see the last section |
+| Classification test over all event types (A02)             | delivered with IMP-02: `tests/unit/erasure-classification.test.ts` (50 tests) |
+| Erasure latency with a large outbox (TGAP-28)              | this file: test-only, opt-in, no `src/` change                                |
+| `test:types` / `check:package` (70 §2.2)                   | after the `reason` part (it is the only part that changes a public type)      |
 
 ## Latency measurement (TGAP-28)
 
@@ -386,3 +387,91 @@ outbox rows and on the delivery `outboxId` entries/gaps of the erased
 events, for the transaction's tens of ms — not for the seconds of the scan.
 MongoDB `explain("executionStats")` was not run; the phase split above is the
 MongoDB evidence.
+
+## `reason: "erasure"` and R-31-S1 (D-100 Q-03 D, D-103, D-105)
+
+Implementation ids: TECH-121 (`reason`), TECH-122 (S1 recovery rule).
+Legal: §31.1 R-31-M1, R-31-M2, R-31-S1; §31.2 wording guard.
+
+### Code
+
+| File                              | Change                                                                                                                                                                                                                                              |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/core/events.ts`              | `"contact.deleted": { contactId; scopeId; reason?: "erasure" }`; docblock: set only by `crmEraseContact`, absent on every other path, absence ≠ data may be kept (R-31-M1/M2)                                                                       |
+| `src/modules/contacts/service.ts` | `deleteContactErasing(…, reason?)`: the key is spread in only when given (absent, never `undefined`/`null`); `eraseContact` passes `"erasure"`; recovery path records `{ ...subject, reason: "erasure" }` unless one **with** that reason is stored |
+| `src/modules/webhooks/erasure.ts` | `findCrmContactDeletedEvent(adapter, subject, reason?)`: with `reason`, only a stored event carrying it counts. No new query: same keyset scan, one more field compared                                                                             |
+
+`crmDeleteContact` never sets the field. In-process `events` handlers get
+the same payload as the outbox (they are called by the delete only, never
+by a recovery). Serialization: the outbox stores the payload as
+`{ json: "<serialized data>" }`; the key is in the JSON only when set.
+
+### Tests
+
+`tests/integration/contact-deleted-reason.test.ts` (new; SQLite, memory,
+and each `CRM_TEST_ADAPTERS` database), 8 tests per adapter:
+
+1. `crmDeleteContact`: stored, delivered and in-process payloads are
+   exactly `{ contactId, scopeId }`; `"reason" in payload` is `false`.
+2. `crmEraseContact` with `activityRecords: "erase"` and `"keep"`:
+   `reason: "erasure"` stored, in the delivered webhook body, and in the
+   in-process handler's data.
+3. `crmEraseContact` without the activities module: same.
+4. Recovery for a contact deleted outside the CRM (no stored event): one
+   event with `reason`, delivered; in-process handlers not called.
+5. **Case 2 (D-105)**: `crmDeleteContact` then `crmEraseContact`: two stored
+   events (without and with `reason`), both delivered; a repeated erase
+   records nothing (`deletedEventRecorded: false`, still 2).
+6. **Case 2, other order (D-105)**: the receiver answers 503 for the event
+   without `reason`; the event with `reason` is delivered first; the retry
+   of the first then delivers it: delivered order `[with reason, without]`.
+7. A repeated `crmEraseContact` on an existing contact records one event.
+
+`tests/integration/contact-erasure.test.ts` (changed, not deleted): the
+two recovery tests that expected "the failed delete already recorded it"
+now expect 2 `contact.deleted` events and `deletedEventRecorded: true`
+("(c) completes an erasure …", "H-1 (legal §18.3) …").
+
+`tests/type-tests/webhooks.test-d.ts`: `reason` is the optional literal
+`"erasure"`; any other value is a type error (`@ts-expect-error`).
+
+Mutations (each run, then reverted):
+
+| Mutation                                                |              Failures |
+| ------------------------------------------------------- | --------------------: |
+| `crmDeleteContact` passes `"erasure"`                   |                     4 |
+| `crmEraseContact` (contact exists) passes no reason     |                     6 |
+| recovery records the event without `reason`             |                     2 |
+| S1 filter removed (any stored `contact.deleted` counts) | 8 (rerun with test 6) |
+
+### Docs and changesets (Legal §31 wording)
+
+- `docs/guides/erasure.md` §4, new subsection "`reason: \"erasure\"` on
+  `contact.deleted`": means only "recorded by `crmEraseContact`"; absent
+  on every other path; absence does not mean the data may be kept nor that
+  no erasure request exists; case 1 (request answered with
+  `crmDeleteContact`) and case 2 named; field is a help, not an Art. 19
+  notification; controller's duty; twice, either order, idempotent, the one
+  with `reason` is the erasure signal. §7 recovery sentence updated.
+- `docs/guides/webhooks.md`: payload with optional `reason`, same guards.
+- `docs/architecture/contacts.md`: event table (`delete / erase`,
+  `reason?` with footnote), recovery bullet (two events, either order).
+- `.changeset/contact-deleted-erasure-reason.md` (new, patch);
+  `.changeset/upgrade-notes-0-1-5.md` (new bullet);
+  `.changeset/contact-delete-erases-webhook-events.md` (recovery rule).
+- R-31-M2: no text calls a `contact.deleted` without `reason` "not erased"
+  or "soft"; the erasure guide states that `crmDeleteContact` is not a
+  complete erasure on its own (activity-record text). ADR 0038 is IMP-18.
+
+### Commands run
+
+| Command                                                     | Result                                                                                                                                                                             |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm lint`                                                 | exit 0; 1 warning (the 3.2 MiB IMP-15 evidence file `imp15/evidence/mongodb-find-commands.json` exceeds Biome's file size limit; committed in `86bb47b`, not part of this package) |
+| `pnpm typecheck`                                            | exit 0                                                                                                                                                                             |
+| `pnpm test:types`                                           | 17 files, 104 passed, no type errors                                                                                                                                               |
+| `pnpm test` (sqlite, memory)                                | 101 files passed, 2 skipped; 2900 passed, 21 skipped                                                                                                                               |
+| `CRM_TEST_ADAPTERS=postgres pnpm test` (PG 16)              | 101 files passed, 2 skipped; 2900 passed, 21 skipped                                                                                                                               |
+| MySQL 8.4 (`run-matrix.sh`)                                 | 101 files passed, 2 skipped; 2900 passed, 21 skipped                                                                                                                               |
+| MongoDB 7 (`run-matrix.sh`)                                 | 101 files passed, 2 skipped; 2900 passed, 21 skipped                                                                                                                               |
+| `vitest run tests/unit tests/docs` after the last doc edits | 39 files, 1449 passed                                                                                                                                                              |
