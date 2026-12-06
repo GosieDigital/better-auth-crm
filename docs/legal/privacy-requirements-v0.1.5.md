@@ -2798,3 +2798,17 @@ My §34 observation was wrong. `update.enabled` is set only when the
 requested value differs from the stored one (`service.ts` line 246), so the
 re-enable warning fires only for a webhook that was disabled. The docs'
 "re-enables a disabled webhook" is accurate. Checked in the source.
+
+### 33.2 IMP-04-F1 (`ade303f`, 2026-12-06)
+
+- **R-33-S1 met.** The text now reads "handle every one of them: the one
+  with `reason` is not an error, and the one without it is not a request
+  to keep the data". That states R-31-M1 positively. The upgrade notes use
+  the short form, which is enough next to their "absence does not mean the
+  data may be kept".
+- **R-33-S2 met.**
+- **D18.** "Nothing more" is now limited to the time the event with
+  `reason` stays stored, and the text says "more than once". This is
+  accurate.
+
+No veto change.
