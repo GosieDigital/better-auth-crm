@@ -2690,3 +2690,77 @@ The upgrade notes' first known limitation carries the short form and cites
 contact is deleted or erased".
 
 R-32-S2 moves to IMP-04. No veto change.
+
+## 33. IMP-04 review: `reason: "erasure"` on `contact.deleted` (2026-12-06)
+
+Reviewed at `c477cde` (commit `221cc6f`): erasure guide §4 (the new
+subsection) and §7, `docs/guides/webhooks.md`,
+`docs/architecture/contacts.md`, `.changeset/contact-deleted-erasure-reason.md`,
+the upgrade-notes bullet, the `crmEraseContact` bullet of
+`contact-delete-erases-webhook-events`, and the `src/core/events.ts`
+docblock. Checked against D-100 Q-03 D, D-105, §31 and R-32-S2.
+
+**Verdict: accepted. No Must.**
+
+| Requirement                                                | Result                                                                                                                                                                       |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R-31-M1: `reason` means only "recorded by crmEraseContact" | Met in every reviewed file                                                                                                                                                   |
+| R-31-M1: absence ≠ data may be kept, ≠ no request          | Met in the changeset, the upgrade notes, §4, the webhooks guide, contacts.md and the `events.ts` docblock                                                                    |
+| R-31-M1: Art. 19 duty stays with the controller            | Met (changeset, §4, webhooks guide); §4 adds receivers that are not subscribed                                                                                               |
+| R-31-M1: name case (b)                                     | Met, as it now behaves under D-105: a second event with `reason`, once, in either order, with the two tests cited                                                            |
+| R-31-M2: never "not erased" or "soft"                      | Met. §4 says a `contact.deleted` without `reason` "is no weaker signal"                                                                                                      |
+| R-31-M2: optional, absent elsewhere, 0.1.4-compatible      | Met. Key missing, not `null`; type change noted for exact key checks                                                                                                         |
+| Q-03 A: `crmDeleteContact` not complete erasure            | Met (§4: "not a complete erasure on its own", citing activity records)                                                                                                       |
+| R-32-S2                                                    | Met. The `crmEraseContact` bullet now says "with `reason: \"erasure\"` unless one with that reason exists"                                                                   |
+| `events.ts` docblock                                       | **Confirmed.** "Its absence does not mean that the data may be kept or that no erasure request exists" is accurate and sufficient for a type comment; it points to the guide |
+
+Data minimisation: `reason` adds one constant and no personal data; the
+erasure matcher still classifies `contact.deleted` as ids only.
+
+### 33.1 Shoulds
+
+- **R-33-S1.** The changeset, the upgrade notes and the webhooks guide say
+  "treat the one with `reason` as the erasure signal". Read alone, that
+  could suggest the event without `reason` asks for nothing. §4 rules this
+  out ("no weaker signal"), so this is not a Must. Better: "handle both;
+  the one with `reason` is not an error".
+- **R-33-S2.** Webhooks guide: "first without `reason` and later with it,
+  in either order" contradicts itself. Drop "first" and "later".
+
+No veto change. IMP-04 is accepted from the legal side.
+
+### 32.6 Hold on §32.5 after Auditor R28 (D15–D17) (2026-12-06)
+
+**§32.5 "R-32-M1 met" is suspended** until IMP-15-F2 is re-reviewed.
+
+- **D17.** The Auditor found that Setup A's 145 s comes from `createdAt`
+  ties (3 events per second in the seeded data), not from other scopes in
+  the table. With unique timestamps the same 20-scope table, without the
+  index, erased in 485 ms on PostgreSQL and 4,132 ms on MySQL. The F1 lead
+  ("not an upper bound when other scopes share the table") therefore
+  implies a cause that is wrong. I accepted it although §32.2 said "do not
+  state a cause that IMP-15 has not shown". That was my review error, and
+  I record it here.
+- **D15.** "Little difference on MongoDB", which §32.1 marked met, relied
+  on a run that was not clean. A clean run gives about 70 s without the
+  index against 9 s with it. The claim must go.
+- **D16** (MySQL `scopeId` column length, 191 on a fresh database against
+  255 on an upgraded one) has no privacy impact.
+
+**R-32-M1 restated for F2.** The purpose is unchanged. The content now has
+four points:
+
+1. The published figures are not an upper bound.
+2. The 145 s MySQL figure is labelled as one run, with its data shape.
+3. The cause is stated as shown: many events with the same `createdAt`
+   second. The text must also say that ordinary use produces such ties
+   (imports, bulk updates, batch jobs), so a deployer cannot assume its
+   data has none.
+4. Create the index first, before relying on the figures. This applies in
+   any database, not only shared ones, since the cause is not sharing.
+
+Also: corrected MongoDB figures, with no "little difference".
+
+**Risk id.** The MySQL 1.6→1.7 migration risk that §32 calls "RR-21" is
+RR-31 (D-114). RR-21 is the unverified-citations risk. The §32 text
+stays as written; this note corrects the reference.
