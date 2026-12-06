@@ -1,0 +1,87 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { listRepoFiles, repoRoot } from "../helpers/repo-files";
+import { EGRESS_ALLOWED_FILE, findEgress, isEgressAllowed } from "../helpers/source-guards";
+
+/**
+ * T-EGRESS (R-10, VETO-LEG-002, TGAP-16, IMP-01). The library sends data
+ * only to webhook endpoints the deployer configures, through
+ * `src/modules/webhooks/transport.ts`. No other source file may name a
+ * network module (as an import, an `import()`, a `require` or any specifier
+ * string, including one built in a template such as `` `node:${name}` ``),
+ * load a module through a non-literal specifier, or reference a network
+ * global such as `fetch`. A new outbound transmission therefore fails this
+ * test until it is reviewed (the legal veto VETO-LEG-002 covers telemetry
+ * and any transmission the deployer did not configure).
+ */
+
+const sources = listRepoFiles("src", (name) => /\.(c|m)?tsx?$/u.test(name));
+
+describe("T-EGRESS: only the webhook transport reaches the network", () => {
+  it("scans the source tree, which contains the transport", () => {
+    expect(sources.length).toBeGreaterThan(20);
+    expect(sources).toContain(EGRESS_ALLOWED_FILE);
+  });
+
+  it("finds no network access outside the transport", () => {
+    const findings = sources
+      .filter((file) => !isEgressAllowed(file))
+      .flatMap((file) => findEgress(file, readFileSync(join(repoRoot, file), "utf8")));
+    expect(findings).toEqual([]);
+  });
+
+  it("detects the transport's own network access (the guard is not blind)", () => {
+    const text = readFileSync(join(repoRoot, EGRESS_ALLOWED_FILE), "utf8");
+    const reasons = findEgress(EGRESS_ALLOWED_FILE, text).map((finding) => finding.reason);
+    // `node:${name}` and the dynamic import() it feeds.
+    expect(reasons).toContain("template literal builds a node: module specifier");
+    expect(reasons).toContain("import() with a non-literal specifier");
+    // `globalThis.fetch` in crmFetchWebhookTransport.
+    expect(reasons).toContain("network global globalThis.fetch");
+  });
+
+  describe("fixtures", () => {
+    it.each([
+      ['import http from "node:http";', "static import"],
+      ['import { request } from "https";', "unprefixed builtin"],
+      ['export * from "node:dns/promises";', "re-export with subpath"],
+      ['const tls = await import("node:tls");', "dynamic import, literal"],
+      ['const s = "node:net"; await import(s);', "specifier in a variable"],
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: source text under test
+      ["const n = 'dgram'; await import(`node:${n}`);", "template specifier"],
+      ["await import(moduleName);", "dynamic import, non-literal"],
+      ['const net = require("net");', "require"],
+      ["const r = createRequire(import.meta.url);", "createRequire"],
+      ['type H = typeof import("node:http2");', "import type"],
+      ['import { fetch } from "undici";', "HTTP client package"],
+      ["await fetch(url);", "global fetch"],
+      ["await globalThis.fetch(url);", "globalThis.fetch"],
+      ["const f = fetch; f(url);", "fetch alias"],
+      ["new WebSocket(url);", "WebSocket"],
+      ["navigator.sendBeacon(url, body);", "sendBeacon"],
+    ])("flags %j (%s)", (code) => {
+      expect(findEgress("src/x.ts", code)).not.toEqual([]);
+    });
+
+    it.each([
+      ["// uses node:http under the hood\nexport const a = 1;", "comment"],
+      ['/** @see "node:https" */\nexport const a = 1;', "doc comment"],
+      ['const url = "https://example.com/hook";', "URL string"],
+      ['const scheme = "https:";', "URL scheme with its colon"],
+      ['import { z } from "zod";', "ordinary import"],
+      ['const { a } = await import("./local");', "literal relative import()"],
+      ["const o = { fetch: 1 }; o.fetch;", "member named fetch"],
+      ["function f(options: { fetch?: unknown }) { return options.fetch; }", "option named fetch"],
+    ])("passes %j (%s)", (code) => {
+      expect(findEgress("src/x.ts", code)).toEqual([]);
+    });
+
+    it('flags a bare "http" string: it cannot be told apart from a specifier', () => {
+      // Outside the transport, write URL schemes with their colon ("http:").
+      expect(findEgress("src/x.ts", 'const scheme = "http";')).toEqual([
+        { file: "src/x.ts", line: 1, reason: 'network module specifier "http"' },
+      ]);
+    });
+  });
+});
