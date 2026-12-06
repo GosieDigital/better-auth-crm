@@ -3808,6 +3808,630 @@ only for maintainer decisions. **v0.1.5 stays NOT APPROVABLE** until:
 
 I re-audit each of these when the Orchestrator routes it.
 
+## R28. Audit of IMP-15 (`4065252`): the outbox index (Q-05 option A)
+
+Pinned worktrees at `4065252` (head) and `v0.1.4` (`2533f41`). I re-ran
+every item with my own harness and did not take any figure from DX's logs:
+
+- `scratchpad/aud15/aud15.test.ts` and `run.sh` for SQLite, PostgreSQL and
+  MySQL;
+- `mongo.test.ts` for MongoDB;
+- `rr21.sh` for MySQL with Better Auth 1.6.0;
+- a copy of the head tree with `better-auth@1.6.0` installed.
+
+**Data shape (setup A, as DX).** 20 scopes × 10,000 `crmOutbox` rows
+(200,000 in total), inserted raw into a database that v0.1.4 had migrated.
+`createdAt` values come in ties of 3 per second. The erased contact
+`ctarget` has 31 events in scope `s05`.
+
+**Servers.** PostgreSQL 16.16, MySQL 8.4.13 and MongoDB 7.0.48 (replica
+set), with Better Auth 1.7.28 unless a run says otherwise.
+
+The IMP-15 source change is `src/modules/webhooks/schema.ts` only: one
+entry `{ fields: ["scopeId", "createdAt"] }` added to `crmOutbox.indexes`.
+`git diff f2455a8..4065252 -- src` contains nothing else, so the lookup
+code is unchanged, as D-106 requires.
+
+### R28.1 Verdict per Q-05 item
+
+| #   | Item                                          | Verdict                                                                  |
+| --- | --------------------------------------------- | ------------------------------------------------------------------------ |
+| 1   | Schema API                                    | **PASS**                                                                 |
+| 2   | Generated schemas, 5 adapters                 | **PASS, except MySQL**: one undeclared column change (D16)               |
+| 3   | v0.1.4 fixture, baseline, M1–M5               | **PASS**                                                                 |
+| 4   | Schema diff = the index only                  | **PASS** for the plugin schema; **not** for MySQL DDL (D16)              |
+| 5   | Migration of populated v0.1.4 databases       | **PASS**                                                                 |
+| 6   | Upgrade and rollback                          | **PASS** (4 adapters)                                                    |
+| 7   | Query plans on PG, MySQL and Mongo (+ SQLite) | **PASS**; D-106 text accurate                                            |
+| 8   | Erasure performance                           | Reproduced, but **two doc findings** (D14, D15)                          |
+| 9   | Full matrix                                   | **PASS**: 2,872 passed / 21 skipped on default, PG, MySQL, Mongo (as DX) |
+| 10  | Docs and changesets                           | Markers gone; **D14–D17** against the text (D17: F1)                     |
+| 11  | Better Auth 1.6/1.7 path, RR-21               | **PASS** (RR-21 reproduced; manual index works on MySQL and MongoDB)     |
+
+The details follow.
+
+**Item 1, schema API.** The index is declared through the plugin schema's
+table-level `indexes`, the same mechanism as the two existing outbox
+indexes. Better Auth 1.7 resolves it: the migration plans it under the
+derived name `crmOutbox_scopeId_createdAt_idx` (items 2 and 5), and the
+MongoDB adapter creates it at start.
+
+**Item 2, fresh databases.** For each adapter, the head was compared with
+v0.1.4 (`getMigrations().compileMigrations()` on empty databases;
+`listIndexes` after app start on MongoDB):
+
+| Adapter    | Difference head vs v0.1.4                                                                            |
+| ---------- | ---------------------------------------------------------------------------------------------------- |
+| PostgreSQL | exactly `create index "crmOutbox_scopeId_createdAt_idx" on "crmOutbox" ("scopeId", "createdAt");`    |
+| SQLite     | the same statement, nothing else                                                                     |
+| MySQL      | the backtick-quoted `create index` **and** `crmOutbox.scopeId` `varchar(255)` → `varchar(191)` (D16) |
+| MongoDB    | one added index `crmOutbox_scopeId_createdAt_idx={"scopeId":1,"createdAt":1}`, nothing else          |
+| memory     | no schema; covered by the suite                                                                      |
+
+**Item 3, fixture, baseline and mutations.**
+
+- The fixture is identical to a fresh v0.1.4 dump of `crm(<all
+  modules>).schema`.
+- The baseline names exactly the one added index.
+- My mutations, each restored afterwards:
+
+  | Mutation                                      | Result   |
+  | --------------------------------------------- | -------- |
+  | M1: index removed                             | 1 failed |
+  | Column order swapped                          | 2 failed |
+  | Index made unique                             | 2 failed |
+  | M3: `scopeId` without its single-column index | 2 failed |
+  | M5: a `nickname` field added to contact       | 1 failed |
+
+**Item 4, schema diff.** A JSON diff of the head and v0.1.4 schemas finds
+only `/crmOutbox/indexes`, which gains `{"fields": ["scopeId",
+"createdAt"]}`. At the plugin level that is the whole change. On MySQL,
+Better Auth sizes an indexed string as `varchar(191)` instead of
+`varchar(255)`, so the generated DDL changes one column too (D16).
+
+**Item 5, populated databases (200,000 rows).**
+
+- **Plans.** v0.1.4 code plans `;`. The head plans exactly the one
+  `create index`.
+- **`runMigrations`.** The index builds in 111 ms (SQLite), 102 ms
+  (PostgreSQL) and 256 ms (MySQL).
+- **Rows.** 200,000 rows remain afterwards.
+- **MongoDB.** A database seeded by v0.1.4 code gets the index at the
+  head's start.
+- **Existing MySQL databases.** The column stays `varchar(255)`, and
+  nothing is planned for it (see D16).
+
+**Item 6, upgrade and rollback.**
+
+- **SQL adapters:**
+  1. After migrating, v0.1.4 code plans `;` with the index present.
+  2. I dropped the index with the guide's statement; the head plans it
+     again.
+  3. Erasure after the rollback succeeds (32 erased each time).
+- **MongoDB:**
+  - v0.1.4 starts with the index present and keeps it;
+  - after the index is dropped, the head's next start creates it again.
+
+**Item 7, plans of the real statements.** I captured them from the
+PostgreSQL log during one erasure (`log_statement=all`). There are four
+read shapes:
+
+- the first page;
+- `createdAt > ?` ordered by `createdAt`;
+- the tie group `createdAt = ? [AND id > ?]` ordered by `id`;
+- the `contact.deleted` lookup.
+
+I ran EXPLAIN on them over 200,000 rows, before and after the index:
+
+| Shape          | Before (all three SQL)                                                                                   | After                                                                                                                     |
+| -------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| first, next    | `scopeId_idx`, all 10,000 rows of the scope, then a sort (PG top-N heapsort; MySQL "Sort … limit input") | Index Scan on `crmOutbox_scopeId_createdAt_idx`, 101–102 rows, **no sort** (PG, MySQL); MongoDB IXSCAN, keys = docs = 101 |
+| tie            | `scopeId_idx`, 9,998 rows filtered out (PG); MySQL row-id intersect                                      | new index; still a sort on `id` over 2–3 rows; MySQL a range over `(scopeId, createdAt, id)`                              |
+| deleted lookup | `scopeId_idx`, 10,000 rows filtered                                                                      | PG: still `scopeId_idx` + Sort, 1.28–1.69 ms; MySQL and MongoDB: the new index, 10,000 rows read                          |
+
+The guide's D-106 text is accurate: the PostgreSQL planner's choice, the
+"same cost" claim, and the 1.6–2.1 ms figure for 10,000 events.
+
+**Item 8, setup A, erase time in ms (one machine, one run per cell):**
+
+| Database      |           Before |        After (runs) | After rollback | DX (before → after)     |
+| ------------- | ---------------: | ------------------: | -------------: | ----------------------- |
+| SQLite        |           15,318 |        2,580, 2,062 |         15,692 | 15,826 → 2,213 / 2,311  |
+| PostgreSQL 16 |           15,787 |        5,732, 5,981 |         16,004 | 13,670 → 4,614 / 3,955  |
+| MySQL 8.4     |          158,130 |        7,007, 6,674 |        155,898 | 145,066 → 6,332 / 5,745 |
+| MongoDB 7     | 67,626, 70,199 ² | 8,702, 8,952, 9,040 |              – | 9,206 ¹ → 8,152 / 7,860 |
+
+¹ DX: not clean (the index was built at the app's start).
+
+² My clean setup A on MongoDB:
+
+1. v0.1.4 code seeds the data (no new index).
+2. The head starts, which creates the index.
+3. The index is dropped in the same process; `listIndexes` confirms it is
+   gone.
+4. Then the erase runs.
+
+The MySQL harness ran in parallel on the same machine during part of these
+runs. A 7.5–8× ratio is not explained by that.
+
+**Setup B** (`tests/perf`, one scope per table, `createdAt` = now − 1 h at
+millisecond precision, so few ties). The docs quote setup B only in the
+pre-existing erasure §9 tables, which were measured without the index on
+other machines. I did not re-run setup B. Instead I measured the variable
+that separates the two setups, on the same table shape as setup A without
+the index (20 scopes × 10,000 rows, 200,000 rows), using **unique**
+timestamps (`TIE=1`):
+
+| Database   | Erase ms, ties of 3 (setup A) | Erase ms, unique timestamps |
+| ---------- | ----------------------------: | --------------------------: |
+| SQLite     |                        15,318 |                         368 |
+| PostgreSQL |                        15,787 |                         485 |
+| MySQL      |                       158,130 |                       4,132 |
+
+All runs: 32 erased. Setup A and setup B remain separate measurements;
+the tie pattern, not the size of the table, drives setup A's figures
+(D14, D17).
+
+### R28.2 Better Auth 1.6 / 1.7 path and RR-21 (item 11)
+
+**MySQL** (`aud15/rr21.sh`; database first migrated by Better Auth
+1.6.0 with the head's `src`):
+
+1. **Better Auth 1.6 creates the old types.** `crmOutbox.status`,
+   `event` and `lockToken` are `text`, and `scopeId` is `varchar(255)`.
+   The only indexes are `PRIMARY`, `eventId` (unique) and
+   `crmOutbox_scopeId_idx`. A second 1.6 migration plans `;`.
+2. **1.7.28 fails while planning.** Its migration fails with exactly the
+   error quoted in the guide (`crmOutbox_status_availableAt_idx`,
+   3072-byte limit), for `plan`, `compileMigrations` and `runMigrations`
+   alike. It applies nothing. **v0.1.4 code on 1.7.28 fails the same
+   way**, so RR-21 is not caused by 0.1.5.
+3. **The manual index works.** The guide's MySQL `CREATE INDEX` succeeds
+   on that database. Afterwards:
+   - the index exists on `(scopeId, createdAt)`;
+   - EXPLAIN shows an index lookup through it;
+   - a later 1.7.28 plan still stops at the older index, as the guide
+     says;
+   - erasure works under both 1.7.28 and 1.6.0.
+
+   Better Auth 1.6 with a raw `mysql2` pool runs no transactions, so I ran
+   the 1.6 erasure in `"best-effort"` mode. In `"transactional"` mode,
+   `crm()` refused to start with its documented configuration error.
+4. **The text follows D-107.** It says "tested manual step" and "No
+   workaround for the older indexes has been tested". Neither "fixed" nor
+   "supported" refers to RR-21 in `upgrading.md`, the changeset or the
+   compatibility page.
+
+**MongoDB with Better Auth 1.6.0** (DX did not run this):
+
+1. The app started on a fresh database.
+2. `listIndexes` shows `_id_` only.
+3. I ran the guide's `mongosh` `createIndex` statement.
+4. Under 1.6, the first-page and next-page queries use IXSCAN on
+   `crmOutbox_scopeId_createdAt_idx`, and erasure works (7 erased).
+5. A later 1.7.28 start accepts the hand-made index, with no conflict or
+   duplicate, and adds its own indexes.
+
+**Rulings on DX's known limits.**
+
+| Limit                                                     | Ruling                                                                                                                                                                                                                                                        |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| MongoDB setup A not cleanly separated                     | **Not accepted** as evidence for the guide's MongoDB conclusion. Replaced by my clean run (item 8), which contradicts it: D15.                                                                                                                                |
+| MongoDB manual `createIndex` not run with Better Auth 1.6 | **Closed by my run** above.                                                                                                                                                                                                                                   |
+| 1.6 and 1.7.0 compat suites not rerun                     | **Accepted for IMP-15 only.** The change is one index declaration. I ran 1.6.0 directly on MySQL and MongoDB, and 1.6 plans `;` on its own database. The compat suites (`pnpm test:compat`) must still pass on the release commit, together with Q01 and D02. |
+
+**Observation (no finding; for IMP-18 and the compatibility review).**
+Under Better Auth 1.6.0 the MongoDB adapter created no index at all on
+`crmOutbox`, including the single-column `scopeId` and the unique
+`eventId`. The compatibility page says "Single-column `unique` and `index`
+flags work on 1.6". That holds for the SQL migration (item 11, MySQL). I
+have not checked whether it is meant for MongoDB.
+
+### R28.3 New findings
+
+#### AUD-015-D14 (LOW): the measured figures hide the timestamp ties that drive them
+
+- **Requirement.** Release text must not suggest representative
+  performance (T-CLAIMS). A measurement must name the conditions that
+  determine it.
+- **Affected text.**
+  - `docs/guides/upgrading.md`, "What was measured": "20 scopes of 10,000
+    stored events each … Every run issued the same 6,800 outbox reads".
+  - The erasure guide §9 refers to it.
+- **Evidence.**
+  - `findCrmPage` (`src/core/listing.ts:254-358`) uses only the rows
+    before the first tied `createdAt` in each result (`determinedPrefix`).
+    It then reads that tie group by `id` and starts the next range read
+    after it.
+  - Both DX's and my data have ties of 3 rows per second, so each round
+    of two queries adds about one tie group of 3 rows. That gives
+    10,000 / 3 × 2 ≈ 6,700 reads. Without ties it would be about 100.
+  - The PostgreSQL log of one erasure of 400 rows per scope shows this:
+    134 `createdAt >` reads and 134 tie reads, with limits 101, 99, 98,
+    96, … falling by about 1.5 rows per read.
+- **Reproduction.** SQLite, 200,000 rows, `TIE=1` (unique timestamps)
+  against `TIE=3`:
+
+  | Data            | Without the index | With the index |
+  | --------------- | ----------------: | -------------: |
+  | `TIE=1`         |            368 ms |         168 ms |
+  | `TIE=3` (as DX) |         15,318 ms |       2,159 ms |
+
+- **Impact.**
+  - The published figures describe an outbox in which every event shares
+    its millisecond with two others. That is plausible for bursts and
+    imports, but the guide does not say so.
+  - A reader cannot tell that the read count, and most of the time,
+    depends on how often timestamps tie. The figures are neither a
+    typical nor a stated worst case.
+- **Corrective action.**
+  - State the tie pattern in "What was measured", including the 6,800
+    reads.
+  - Say that reads (and time) grow when many events share the same
+    `createdAt` millisecond, in that section or in erasure §9.
+  - Optionally, add a no-tie row.
+- **Re-audit criteria.** The text names the tie pattern and its effect on
+  the read count. No figure is presented without its data shape.
+
+#### AUD-015-D15 (LOW): the MongoDB conclusion is contradicted by a clean measurement
+
+- **Requirement.** Release text must be accurate (T-CLAIMS), and DX's own
+  footnote marks the MongoDB row as not clean.
+- **Affected text.** `docs/guides/upgrading.md`, "What was measured": "In
+  this setup the index made little difference on MongoDB." The table's
+  MongoDB "before" value is 9,206¹.
+- **Evidence.** Clean setup A on MongoDB 7 (item 8, ²): 67,626 and
+  70,199 ms without the index, against 8,702, 8,952 and 9,040 ms with it,
+  a 7.5–8× difference. DX's 9,206 ms "before" overlapped the index build,
+  so it was effectively measured with the index.
+- **Reproduction.** In `scratchpad/aud15/mongo.test.ts`:
+  1. `seed` with the v0.1.4 tree;
+  2. `erase-noindex` with the head (drop in-process, `listIndexes`
+     printed, then erase);
+  3. `erase` with the head.
+- **Impact.**
+  - An operator on MongoDB, above all one on Better Auth 1.6, where
+    nothing creates the index, is told that the manual `createIndex` is
+    of little use.
+  - Without it, erasure on MongoDB is several times slower: in this setup
+    about 70 s instead of about 9 s.
+- **Corrective action.**
+  - Remove or correct the sentence.
+  - Replace the MongoDB row with a clean before/after measurement (or
+    mine, labelled as the auditor's run), or drop the row.
+- **Re-audit criteria.** No MongoDB statement contradicts a clean
+  before/after measurement. Every figure in the table is a clean
+  measurement or is removed.
+
+#### AUD-015-D16 (LOW): on MySQL the new index also shortens `crmOutbox.scopeId` on fresh databases
+
+- **Requirement.** Release text must be accurate (T-CLAIMS), and IMP-15
+  must document its schema change in full (Q-05, item 4). The ADR 0038
+  constraint text must also be accurate (IMP-18 pre-check).
+- **Affected text.**
+  - `docs/guides/upgrading.md`: "changes nothing else in the schema: no
+    table, no column, no other index".
+  - `.changeset/upgrade-notes-0-1-5.md`: "changes nothing else in the
+    schema".
+  - ADR 0038 constraint: "no table or column changes".
+- **Evidence.**
+  - On fresh MySQL databases, v0.1.4 creates `crmOutbox.scopeId
+    varchar(255)`. The head creates `varchar(191)`, because Better Auth
+    1.7 sizes strings that belong to a compound index at 191 characters.
+  - DX's own `evidence/fresh-mysql-migration.sql` shows `varchar(191)`.
+  - Upgraded databases keep `varchar(255)`: the 1.7 plan on a populated
+    v0.1.4 database is the `create index` only.
+- **Behavior.** `isValidScopeId` (`src/core/scope.ts:149-154`) accepts
+  scope ids of up to 255 characters. I inserted through the adapter on
+  MySQL in strict mode, the default `sql_mode`:
+
+  | Table        | Column        | 191 chars | 192 or 255 chars                     |
+  | ------------ | ------------- | --------- | ------------------------------------ |
+  | `crmOutbox`  | upgraded, 255 | stored    | stored                               |
+  | `crmContact` | 191           | stored    | `Data too long for column 'scopeId'` |
+
+  PostgreSQL stores all three lengths.
+- **Impact.**
+  - On a fresh 0.1.5 MySQL database, every webhook event of a scope whose
+    id has 192–255 characters fails to insert. In transactional mode it
+    takes the CRM write with it.
+  - That includes notes, deals, activities and webhook management, whose
+    tables keep `varchar(255)` and worked in such scopes in 0.1.4.
+  - Upgraded and fresh 0.1.5 databases differ in this column.
+  - The edge case is narrow: scope ids that long are unusual, and
+    contacts, companies, tags, segments and attribute definitions already
+    reject them, see Q03. But the docs deny any column change.
+- **Corrective action** (DX and the maintainer choose):
+  - document the MySQL column difference, fresh against upgraded, with
+    its effect;
+  - or keep the column at 255. For example, I have not checked whether
+    Better Auth offers a field length option.
+  - Either way, correct the three texts.
+- **Re-audit criteria.**
+  - The MySQL fresh-schema diff against v0.1.4 matches the documented
+    change exactly.
+  - The three texts no longer deny a column change, or the column is
+    unchanged.
+  - My probe of 192- and 255-character scope ids behaves as documented.
+
+#### AUD-015-Q02 (LOW, pre-existing since v0.1.4; not blocking v0.1.5): page reads multiply with timestamp ties
+
+- **Requirement.** Erasure must stay feasible at scale (erasure §9).
+- **Affected code.** `src/core/listing.ts:254-259` (`determinedPrefix`)
+  and `:320-358`. The code is unchanged since v0.1.4.
+- **Evidence and reproduction.** See D14. A page of 100 needs about 2 ×
+  100 / k queries when every value is shared by k rows. The doc comment
+  of `findCrmPage` (`src/core/listing.ts:276-277`) allows this ("more
+  only when a page spans several such groups"), but the cost is not
+  stated anywhere a user reads. It applies to every CRM list endpoint
+  sorted by a field with ties, not only to erasure.
+- **Impact.** Performance only. The results stay correct, and the
+  `round > 2 * wanted` guard still bounds the loop.
+- **Corrective action** (not required for v0.1.5).
+  - A tie group lying entirely inside one result is complete, so it could
+    be ordered by `id` in memory instead of being read again.
+  - Alternatively, state the cost of ties in the listing docs and in
+    erasure §9 (see D14).
+- **Re-audit criteria.** A tracked issue, or a known-limitation entry,
+  before release.
+
+#### AUD-015-Q03 (LOW, pre-existing since v0.1.4; not blocking v0.1.5): scope ids are accepted up to 255 characters, but MySQL stores 191 in five tables
+
+- **Affected code.**
+  - `src/core/scope.ts:149` (`MAX_SCOPE_ID_LENGTH = 255`).
+  - On a v0.1.4 MySQL database, `scopeId` is `varchar(191)` in
+    `crmAttributeDefinition`, `crmCompany`, `crmContact`, `crmSegment` and
+    `crmTag`. The other tables use 255.
+- **Evidence and reproduction.** The adapter probe in D16: a 192-character
+  scope id gives `Data too long` on `crmContact` on MySQL, and is stored
+  on PostgreSQL.
+- **Impact.** Such scopes get database errors (500) instead of a
+  validation error, on MySQL only.
+- **Corrective action.**
+  - Align the validation limit with the narrowest column (191).
+  - Or document the MySQL limit.
+- **Re-audit criteria.** A scope id rejected by validation, or documented
+  as unsupported on MySQL, never reaches a database error.
+
+#### AUD-015-D17 (LOW): IMP-15-F1 attributes setup A's time to the other scopes; the cause is timestamp ties
+
+Routed by the Orchestrator after R28 was drafted: IMP-15-F1 `e4b2aba`
+(docs only; Legal R-32-M1).
+
+- **Requirement.**
+  - Release text must be accurate (T-CLAIMS).
+  - Setup A and setup B must not be presented as one measurement (the
+    Orchestrator's routing of F1).
+- **Affected text.**
+  - `docs/guides/erasure.md` §9, new paragraph: "Without the index, the
+    figures above are not an upper bound when other scopes share the
+    table. The time can also depend on the other scopes stored in the same
+    `crmOutbox` table: … 145 s on MySQL and 14 s on PostgreSQL, one run
+    each, against about 10 s and 1.2 s above for a table holding that one
+    scope".
+  - `.changeset/upgrade-notes-0-1-5.md`, the "Erasure and export read the
+    whole scope's outbox" limitation: "Without the new outbox index the
+    time can also depend on the other scopes in the same table: one scope
+    of 10,000 events in a table of 20 scopes took 145 s on MySQL in one
+    run."
+- **What matches.**
+  - 145 s equals `impl/IMP-15.md` (MySQL 145,066 ms).
+  - 14 s is a fair rounding of 13,670 ms.
+  - "About 10 s and 1.2 s above" match erasure §9's tables (MySQL
+    9,644–10,092 ms; PostgreSQL 1,167–1,275 ms).
+  - "One run each" is correct.
+- **What does not.**
+  - The causal claim is wrong. Without the index, every page query reads
+    the scope's rows through `crmOutbox_scopeId_idx` and sorts them (item
+    7 EXPLAIN: 10,000 rows, never another scope's rows), so the other
+    scopes are not read.
+  - The comparison puts setup A next to setup B as if one variable
+    differed. Setup A has ties of 3 per second, which make about 6,800
+    reads (D14). Setup B has nearly unique timestamps, so about 200 reads.
+    The machines also differ: CI containers against the local run.
+- **Reproduction.** The setup A table (20 scopes, 200,000 rows) without
+  the index, but with unique timestamps (`TIE=1`): PostgreSQL 485 ms,
+  MySQL 4,132 ms and SQLite 368 ms. That is **below** setup B's
+  one-scope figures. Other scopes therefore do not make the erasure slower;
+  ties do. See R28.1, item 8.
+- **Impact.**
+  - Readers are told the wrong cause, and the wrong remedy for sharing one
+    database. The index is worth creating anyway.
+  - Bursty scopes with many events per millisecond are slow even alone in
+    a table, and the text does not warn about them.
+  - It also presents two different measurements as one comparison.
+- **Corrective action.** Replace the cause with the one that matters:
+  without the index, and when many stored events share a `createdAt`
+  millisecond, the scan needs many more reads, for example 145 s on MySQL
+  in setup A, with ties of 3. Label setup A as its own measurement, and do
+  not set it against §9's setup B figures. Apply the same to the
+  changeset sentence. It can be merged with the D14 correction.
+- **Re-audit criteria.**
+  - No text attributes the time to other scopes in the table.
+  - Setup A figures appear only with their own data shape (ties included)
+    and their own run conditions.
+  - No sentence compares them with setup B figures as one measurement.
+
+### R28.4 Docs and changesets (item 10)
+
+**Markers.**
+
+- `PENDING: Q-05` appears nowhere in `docs/`, `.changeset/`, `README.md`
+  or `CHANGELOG.md`.
+- "No migration is needed" remains only:
+  - as quotations in `docs/legal/privacy-requirements-v0.1.5.md`;
+  - in the historical 0.1.3 entry of `CHANGELOG.md` (lifecycle hooks),
+    which is correct there.
+
+**Read in full:**
+
+- `upgrading.md`;
+- the diffs of erasure §9, `webhooks.md`, `better-auth-compatibility.md`
+  and ADR 0038;
+- the three changesets.
+
+**Confirmed accurate by my runs:**
+
+- the single statement planned on 1.7 (PostgreSQL, SQLite and MySQL
+  quoting);
+- "verified with … 1.7.28 on databases filled by 0.1.4";
+- the RR-21 error text and its "already happens with 0.1.4";
+- "applies nothing";
+- the manual statements for all four databases;
+- the rollback statements and "0.1.4 … plans nothing";
+- "neither creating nor dropping it loses data" (row counts unchanged);
+- "Before the index exists … not faster" (results identical, 32 erased);
+- the MySQL InnoDB note (the primary key is part of the index; the tie
+  query ranges over `id`);
+- "the scan still reads every stored event of the scope".
+
+**Not accurate:** the three statements under D14, D15 and D16.
+
+**ADR 0038 constraint (IMP-18 pre-check only).** Accurate except "no table
+or column changes" (D16).
+
+### R28.5 Test evidence (`4065252`)
+
+| Run                               | Result                                                       |
+| --------------------------------- | ------------------------------------------------------------ |
+| default suite (`pnpm vitest run`) | 2872 passed, 21 skipped; type errors: none                   |
+| `CRM_TEST_ADAPTERS=postgres`      | 2872 passed, 21 skipped                                      |
+| `CRM_TEST_ADAPTERS=mysql`         | 2872 passed, 21 skipped                                      |
+| `CRM_TEST_ADAPTERS=mongodb`       | 2872 passed, 21 skipped (inserts 21,162; transactions 6,859) |
+| my harness, setup A               | SQLite, PG, MySQL, Mongo: R28.1 items 5–8                    |
+| RR-21 with Better Auth 1.6.0      | MySQL and MongoDB: R28.2                                     |
+
+These match DX's figures for item 9.
+
+### R28.6 Status
+
+| Item                             | State                                                    |
+| -------------------------------- | -------------------------------------------------------- |
+| IMP-15 source and tests          | Verified; **not approved** while D14–D17 are open        |
+| AUD-015-D14, D15, D16, D17 (LOW) | **Open** (new); release text                             |
+| AUD-015-Q02, Q03 (LOW)           | Open (new, pre-existing); not blocking v0.1.5 if tracked |
+| AUD-015-P03 (MEDIUM)             | Open only for the Q-03 markers (IMP-17)                  |
+| AUD-015-A04 (LOW)                | Re-review with IMP-16                                    |
+| AUD-015-D02, P05, P06, Q01 (LOW) | Open (unchanged)                                         |
+
+**v0.1.5 stays NOT APPROVABLE.** IMP-15 can be approved once DX corrects
+D14, D15, D16 and D17 (F1) and I re-audit them. Q02 and Q03 need only a tracking
+entry, or a maintainer deferral, before release.
+
+## R29. Audit of IMP-04 (`221cc6f`, tip `c477cde`): `reason: "erasure"` on `contact.deleted`
+
+I audited a pinned worktree at `c477cde`, which merges `221cc6f`. The scope
+is maintainer decision D-100 (Q-03 option D) and D-105.
+
+The source changes are confined to three files:
+
+- **`src/core/events.ts`** (the type): `reason?: "erasure"`, with a doc
+  comment.
+- **`src/modules/contacts/service.ts`**:
+  - `deleteContactErasing` takes an optional `reason` and adds the key
+    only when it is defined (`...(reason === undefined ? {} : { reason })`).
+  - `crmEraseContact` passes `"erasure"` to it.
+  - The recovery path records `{ ...subject, reason: "erasure" }` unless
+    an event with that reason is stored.
+- **`src/modules/webhooks/erasure.ts`**: `findCrmContactDeletedEvent`
+  takes an optional `reason`, and only an event with that reason counts
+  when it is given.
+
+There is no `contact.erased` event: no new event name appears in
+`CrmEventMap` or anywhere in `src`. `contact.deleted` stays
+`"out"`-scoped in `core/erasure.ts`, so erasure never redacts it, and a
+stored event with `reason` survives a later erasure of the same contact.
+
+### R29.1 Verification
+
+My probe is `tests/audit/imp04-reason-probes.test.ts` (4 tests per adapter).
+It checks the raw stored and delivered **strings**, because a decoded
+`toEqual` ignores keys whose value is `undefined`. It also checks the
+in-process handler's own keys.
+
+| Requested check                         | Result                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Serialization (key absent)**          | After `crmDeleteContact`, the stored payload text and the delivered request body contain no `reason`. The handler object's keys are exactly `contactId`, `scopeId`. On SQLite, memory, PG 16, MySQL 8.4 and Mongo 7.                                                                                                                                                                                                             |
+| **`crmEraseContact` on a live contact** | One event, stored, delivered and passed to the handler as exactly `{ contactId, scopeId, reason: "erasure" }` (`toStrictEqual`).                                                                                                                                                                                                                                                                                                 |
+| **Both delivery orders**                | DX's two tests: delete then erase (both delivered, in any order), and the plain event's delivery failing (503), then the erasure event delivered, then the plain one on retry (`[erasure, plain]`). They pass on all five adapters.                                                                                                                                                                                              |
+| **At most one extra event**             | `crmDeleteContact` followed by three `crmEraseContact` calls returns `deletedEventRecorded` `[true, false, false]`. Two are stored and two delivered, and the handler is called once. All five adapters.                                                                                                                                                                                                                         |
+| **Repeat case**                         | Repeated `crmEraseContact` on a live contact: the second call records nothing, with 1 stored (DX). The same holds while the earlier erasure event is stored. Once it has been pruned, see D18.                                                                                                                                                                                                                                   |
+| **Absence is not permission**           | Erasure guide §4, the changeset, `webhooks.md`, `contacts.md` and the `events.ts` doc comment all say that an absent `reason` does not mean the data may be kept or that no erasure request exists. They also say that Art. 19 notification stays the controller's duty. Nothing presents an absent reason as weaker or permissive. §4 adds that `crmDeleteContact` keeps activity-record text, so it is not a complete erasure. |
+
+**Mutations.** Each was restored afterwards. I ran DX's
+`contact-deleted-reason` and `contact-erasure` tests plus my probe on
+SQLite and memory:
+
+| Mutation                                                             | Failed / total                     |
+| -------------------------------------------------------------------- | ---------------------------------- |
+| M-a: `crmDeleteContact` sets `reason: "erasure"`                     | 20 / 120                           |
+| M-b: delete path stores `reason: null`                               | 12 / 120 (DX alone: 10 / 112)      |
+| M-b2: key present with value `undefined`                             | DX alone: 2 / 112; my probe: 2 / 8 |
+| M-c: recovery counts any stored `contact.deleted` (no reason filter) | 12 / 120                           |
+| M-d: recovery records the event without `reason`                     | 8 / 120                            |
+| M-e: `crmEraseContact` on a live contact passes no reason            | 22 / 120                           |
+| M-f: reason filter inverted in `findCrmContactDeletedEvent`          | 26 / 120                           |
+
+Every mutation is caught, and DX's tests alone catch the subtle ones.
+
+### R29.2 New finding
+
+#### AUD-015-D18 (LOW): "once; a repeated call records nothing more" holds only while the erasure event is stored
+
+- **Requirement.** Release text must be accurate (T-CLAIMS). The
+  Orchestrator asked for "at most one extra event" and the repeat case.
+- **Affected text.**
+  - Erasure guide §4: "It does so once: a repeated call records nothing
+    more."
+  - `.changeset/contact-deleted-erasure-reason.md`: "once; a repeated call
+    records nothing more".
+  - The same idea appears in `CrmEraseContactResult` docs and in
+    `contacts.md` ("unless the scope already has one with that reason").
+    Those are accurate, because they name the stored condition.
+- **Evidence.**
+  - The recovery check is `findCrmContactDeletedEvent(…, "erasure")`, a
+    scan of **stored** rows.
+  - Pruning deletes processed outbox rows, and the guides tell users to
+    schedule it.
+  - Once the erasure event is pruned, a repeated `crmEraseContact`
+    records and delivers another one.
+- **Reproduction.** In my probe ("OBSERVED: a repeat after the erasure
+  event was pruned"):
+  1. `crmDeleteContact`;
+  2. `crmEraseContact`: 2 delivered;
+  3. the rows are aged and `crmPruneWebhookEvents` runs: 3 events and 2
+     deliveries pruned, 0 stored;
+  4. `crmEraseContact` again: `deletedEventRecorded: true`, 3
+     `contact.deleted` delivered in total.
+
+  This holds on SQLite, memory, PG, MySQL and Mongo.
+- **Impact.** Small. Receivers must be idempotent anyway (at-least-once),
+  and a third event carries no personal data. But a receiver or operator
+  relying on "at most two" or "once" is misinformed, and this is the
+  property the Orchestrator asked me to verify.
+- **Corrective action.** Qualify the two sentences, for example: "A
+  repeated call records nothing more while that event is stored; after
+  pruning, a later call records it again."
+- **Re-audit criteria.** No text promises "once" or "nothing more"
+  without the stored condition. Optionally, a test pins the
+  after-pruning behavior, as my probe does.
+
+### R29.3 Test evidence (`c477cde`)
+
+| Run                                                   | Result                                                                        |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------- |
+| default suite, my probe included                      | 2908 passed, 21 skipped (DX's 2,900 + my 8); type errors: none                |
+| `contact-deleted-reason`, `contact-erasure`, my probe | 120 / 120 on each of PostgreSQL 16, MySQL 8.4 and MongoDB 7 (memory included) |
+
+I did not rerun the full PG, MySQL or Mongo suites at `c477cde`. The
+IMP-15 matrix at `4065252` (R28.5) is the latest full matrix I ran. The
+targeted IMP-04 files pass on every adapter.
+
+### R29.4 Status
+
+**IMP-04: verified. Approvable once D18 (text only) is corrected and
+re-audited.** No code change is required.
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
