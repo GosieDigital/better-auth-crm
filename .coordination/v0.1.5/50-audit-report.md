@@ -1861,6 +1861,117 @@ scratchpad log `phases-6001896.log`. All 8 tests pass on each database.
 **Effect.** This settles my R6 question for options A and D. It does not
 close RR-20; R9 gives the closure criteria. It does not change any verdict.
 
+## R11. Re-audit of IMP-07-F1 (AUD-015-A05) and audit of A04-S1 (`87051ce`)
+
+Audited commit: `87051ce`, pinned. In `src/` it changes only
+`webhooks/maintenance.ts` (`1607080`) and `webhooks/service.ts`
+(`9eb3a36`). My probe file was inverted by DX.
+
+### R11.1 IMP-07-F1 (AUD-015-A05)
+
+**Code review.** With `failedOlderThanSeconds` unset (`ownDeadLetterAge`
+false), the statements are identical to v0.1.4 (`534bb91~1`):
+
+- **Deliveries:** one group, statuses `succeeded` plus `failed` and
+  `canceled` with `includeFailed`, at `cutoff`, sorted by `updatedAt`
+  ascending, with `limit`. The `where` element order is the same: status,
+  `updatedAt`, scope.
+- **Outbox:** `legacyWhere` is used both for the scan and for
+  `deleteCounted`. `unreferencedEvents` runs over the whole page, and the
+  loop breaks on an empty page.
+
+With the option set, the IMP-07 path is unchanged.
+
+**DX equivalence evidence:** `impl/IMP-07-F1-equivalence.test.ts.txt`,
+57 recorded adapter calls identical on 7 inputs. I did not re-run it,
+because it needs the v0.1.4 source. My review of the statements reaches
+the same result.
+
+**Inversion of probe 1: ACCEPTED.**
+
+- Same scenario. It now expects `["succeeded"]` left after the first
+  limited call, so the older dead letter went first, and still requires
+  both tables to be empty afterwards.
+- **Mutation:** with the pre-F1 `maintenance.ts` (`1607080~1`), probe 1
+  fails on both kinds (2 failed). With F1, it passes.
+- Probe 2 (the shorter dead-letter age) is unchanged and passes.
+
+### R11.2 A04-S1 (`warnIfErasureNotSubscribed`, AUD-015-A04)
+
+**Code review (`webhooks/service.ts`).**
+
+- **When it warns:**
+  - after `createWebhook`, always;
+  - after `updateWebhook`, only when `events` was given, including the
+    no-op branch.
+- **What it checks:** selectors are `CrmEventName | "*"` only, with no
+  family wildcards. The check is therefore complete: there is no warning
+  with `*` or `contact.deleted`, and otherwise there is a warning if any
+  selector is in the §16.6 erasure scope (`isCrmContactSubjectEvent`, the
+  same `CRM_EVENT_ERASURE_SCOPE` map verified in R8).
+- **Message:** the webhook id and the in-scope event names only. The
+  `logger.warn` call is wrapped in `try/catch`. Stored data and deliveries
+  are unchanged.
+
+**Tests.** `tests/integration/webhook-erasure-warning.test.ts` asserts
+that the line contains no URL, host, description, PII or secret
+(lines 83-89).
+
+**My mutation.** I dropped `|| events.includes("contact.deleted")`. Six
+tests fail. With the code restored, all pass.
+
+**Gaps (no finding; for the A04 decision):**
+
+1. A webhook created under v0.1.4 never warns. There is no start-up check.
+2. A re-enable without `events` does not warn.
+3. A warning is advisory only, and it goes to the deployer's log, not to
+   the receiver.
+
+Whether S1, together with the I-M1 sentence in the inventory (R8),
+resolves A04 is the decision of Legal and the maintainer (Q-04). If they
+accept it, I recommend that the upgrade note (IMP-13) tells v0.1.4 users
+to check their existing webhooks' subscriptions, because of gap 1.
+
+### R11.3 Tests and matrix (`87051ce`, my own runs)
+
+| Run                         | Files           | Passed | Skipped |
+| --------------------------- | --------------- | ------ | ------- |
+| Default (sqlite and memory) | —               | 2387   | 21      |
+| PostgreSQL 16               | 84 (+2 skipped) | 2387   | 21      |
+| MySQL 8.4                   | 84 (+2 skipped) | 2387   | 21      |
+| MongoDB 7 (replica set)     | 84 (+2 skipped) | 2387   | 21      |
+
+On MongoDB, the transaction counter is 4,777, so transactions really ran.
+
+**The 21 skips, by name** (default run, `--reporter=verbose`):
+
+- 16 performance tests gated by `CRM_PERF`:
+  - `tests/perf/erasure-latency.test.ts`: 4 per kind × 2 kinds;
+  - `tests/perf/erasure-phases.test.ts`: 4 per kind × 2 kinds.
+- The 5 v0.1.4 skips:
+  - custom-attributes ×1, on memory;
+  - lifecycle-cas ×2, which run only on memory;
+  - version-counter ×2, on memory.
+
+There is no other skip. Audit probes, warning tests and webhook tests at
+`87051ce`: 7 files, 177 passed.
+
+### R11.4 Verdicts
+
+| Finding                  | Verdict                                                                                                                                                                                                                   |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **AUD-015-A05** (LOW)    | **CLOSED.** The default path equals v0.1.4, the probe is inverted, and the mutation fails as expected. It passes on every adapter.                                                                                        |
+| **AUD-015-A04** (LOW)    | **Open, pending the decision of Legal and the maintainer (Q-04).** The S1 mechanism is implemented and tested as specified (re-audit criterion "documented or tested": met for S1). The gaps above are for that decision. |
+| **AUD-015-P03** (MEDIUM) | The A05 caveat is removed. **Still OPEN**, only until IMP-08 states the periods (D-19) and L-M3 (loop on `hasMore`), and cites the test.                                                                                  |
+
+**Package verdicts.**
+
+- **IMP-07-F1: APPROVED.**
+- **A04-S1: APPROVED** as implemented. The finding itself awaits Q-04.
+
+**v0.1.5 stays NOT APPROVABLE.** The P01 veto still waits on D01 (IMP-08)
+and IMP-13.
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
