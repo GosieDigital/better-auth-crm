@@ -2902,3 +2902,44 @@ Conditions on the wording (purpose of the Must):
 - §9's seed sentence ("groups of up to 200") replaces "few ties" in full.
 
 No veto change.
+
+## 36. IMP-18 review: ADR 0038 Accepted (2026-12-06)
+
+Reviewed at `94db64c` (commit `b5c7db5`): `docs/adr/0038-contact-erasure-contract.md`.
+
+**Verdict: accepted. No Must.** No PENDING marker remains in `docs`, `src`,
+`README.md` or `.changeset`. A `grep` finds only the error code
+`WEBHOOK_DELIVERY_PENDING` and quotes in this register.
+
+| Requirement                                       | Result                                                                                                                                                                                                                                             |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R-31-M1 in substance (§31.7)                      | Met in decision 6, with every element: set only by `crmEraseContact`; absence ≠ keep, ≠ no request; Art. 19 stays with the controller; "a help, not a notification"; unsubscribed receivers; two events in either order; another one after pruning |
+| R-31-M2: never "not erased" or "soft"             | Met                                                                                                                                                                                                                                                |
+| Q-03 A: `crmDeleteContact` not a complete erasure | Met (decision 1)                                                                                                                                                                                                                                   |
+| Erasure precedence, check-to-send window          | Met (decision 2, AQ-02 test cited)                                                                                                                                                                                                                 |
+| No-schema-change constraint replaced (§31.7)      | Met: one index (decision 7), "not faster" before it                                                                                                                                                                                                |
+| Index does not find the contact's events (§31.6)  | Met (Consequences), with the tie dependence referred to §9                                                                                                                                                                                         |
+| Q-04 warning advisory                             | Met (decision 8, and in the alternatives)                                                                                                                                                                                                          |
+| §26.2 edge sentence (best-effort leftovers)       | Kept verbatim                                                                                                                                                                                                                                      |
+| Deployer responsibilities                         | Listed: pruning, subscriptions and other recipients, the index on 1.6, data outside the CRM                                                                                                                                                        |
+
+### 36.1 Shoulds
+
+- **R-36-S1.** Decisions 1 and 3 call `crmEraseContact` "the complete
+  operation". That matches the maintainer's wording ("the complete
+  server-only operation"), and decision 5 lists what it does not reach.
+  But the sentence can be quoted alone. Better: "the CRM's complete
+  erasure operation; it does not reach what decision 5 lists, and with
+  `activityRecords: \"keep\"` it keeps that text".
+- **R-36-S2.** Add to the deployer responsibilities: "never expose
+  `crmEraseContact` or `crmExportContactData` without your own
+  authentication, authorization and, for requests from data subjects,
+  identity verification". I-13-M1 is met in the changesets and guides,
+  so this is only for completeness of the ADR.
+
+The MySQL `scopeId` length (191 characters on a fresh database) has no
+privacy impact.
+
+No veto change. All implementation packages are now accepted from the
+legal side. VETO-LEG-001 condition (4) waits only on IMP-15-F3 as landed
+and on T-CLAIMS and T-EGRESS on the release commit.
