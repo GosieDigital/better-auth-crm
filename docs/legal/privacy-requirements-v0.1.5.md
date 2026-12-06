@@ -2764,3 +2764,37 @@ Also: corrected MongoDB figures, with no "little difference".
 **Risk id.** The MySQL 1.6→1.7 migration risk that §32 calls "RR-21" is
 RR-31 (D-114). RR-21 is the unverified-citations risk. The §32 text
 stays as written; this note corrects the reference.
+
+## 34. IMP-16 review: re-enable warning (Q-04) (2026-12-06)
+
+Reviewed at `622f896` (commit `7cc1611`): `src/modules/webhooks/service.ts`
+(warning text and branch), `.changeset/webhook-erasure-subscription-warning.md`,
+the upgrade-notes bullet, `docs/guides/webhooks.md` and erasure guide §4.
+Checked against D-100 Q-04, §31.5 and R-32-S1.
+
+**Verdict: accepted. No Must.**
+
+| Requirement (Q-04, §31.5)                          | Result                                                                                                             |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Keep the A04-S1 warning                            | Met. The create/update text now says "deleted or erased" (R-32-S1)                                                 |
+| Warn on re-enable without changed subscriptions    | Met (`service.ts` line ~281; test "warns once, with the webhook id only, when a disabled webhook … is re-enabled") |
+| No personal data, URL or secret in the warning     | Met. Re-enable variant: webhook id only; create/update: id and event names                                         |
+| Never add `contact.deleted` silently; never reject | Met, and stated in the changeset, upgrade notes, webhooks guide and §4                                             |
+| Upgrade docs: review v0.1.4 subscriptions by hand  | Met: "checked only when they are re-enabled or their events are updated: review … by hand"                         |
+| Advisory only; A04-M1 (docs) stays the Must        | Met. Docs still state who is and is not told                                                                       |
+| No promise of compliance in the text               | Met. The text is my §31.5 suggestion; it states a fact, not a remedy's effect                                      |
+
+**Observation (no requirement).** The branch fires on any update with
+`enabled: true` and no `events`, including one sent to a webhook that is
+already enabled. The docs say "re-enables a disabled webhook". This only
+errs towards more warnings, which is harmless for an advisory log. Whether
+to match the docs exactly is a technical choice for DX and the Auditor.
+
+No veto change. IMP-16 is accepted from the legal side.
+
+### 34.1 Correction to the §34 observation (2026-12-06)
+
+My §34 observation was wrong. `update.enabled` is set only when the
+requested value differs from the stored one (`service.ts` line 246), so the
+re-enable warning fires only for a webhook that was disabled. The docs'
+"re-enables a disabled webhook" is accurate. Checked in the source.
