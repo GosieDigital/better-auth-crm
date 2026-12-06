@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
  */
 const GUIDES: [guide: string, compiled: string, select?: (block: string) => boolean][] = [
   ["docs/guides/integration.md", "tests/type-tests/integration-guide.test-d.ts"],
+  ["docs/guides/retention.md", "tests/type-tests/retention-guide.test-d.ts"],
   // The README's hooks example.
   [
     "README.md",
