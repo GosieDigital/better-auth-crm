@@ -1249,3 +1249,36 @@ C-3, the §18.5 docs sentence, and IMP-14 matrix evidence on the fixed
 commit. Remaining for the veto overall: IMP-08 (R-02 incl. §16.2 point 6 and
 the M-4 list), IMP-13, and T-CLAIMS/T-EGRESS on the release commit. No new
 veto.
+
+### 18.7 Re-review of IMP-02-R1 (code `c0c4576`, branch head `e6d700f`)
+
+| Item                                   | Verdict     | Evidence                                                                                                                                                                                                                                                                                                                           |
+| -------------------------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| H-1 handlers after a failed final pass | **Closed**  | `deleteContactErasing`: a final-pass failure is caught; the `afterDelete` hooks run (a hook error is logged by class name only), `events.emit()` delivers `contact.deleted`, then the `500` is thrown. Verified in the code, plus the "H-1 (legal §18.3)" and throwing-hook tests (names reported in the evidence; not run by me). |
+| H-2 activity-record caveat             | **Closed**  | contacts.md "What it does not cover"; changeset sentence "kept with their text and only detached, by both calls".                                                                                                                                                                                                                  |
+| C-1 caveat in the changeset            | **Closed**  | As H-2.                                                                                                                                                                                                                                                                                                                            |
+| C-2 legacy residue wording             | **Closed**  | "keep their data until they are pruned or `crmEraseContact` is called with that contact's id" (changeset and docs).                                                                                                                                                                                                                |
+| C-3 integration behavior               | **Closed**  | "Erasure takes precedence over at-least-once delivery … a receiver can get `contact.deleted` for a contact it never received."                                                                                                                                                                                                     |
+| §18.5 Should: result counts            | **Closed**  | `eventsErased`, `deletedEventRecorded` returned.                                                                                                                                                                                                                                                                                   |
+| §18.5 Must: docs sentence              | **Closed**  | "Success is not proof" paragraph.                                                                                                                                                                                                                                                                                                  |
+| `eventsErased` wording                 | **Matches** | The docs say it counts rows that hold the marker after the call, including ones erased earlier, which is what the Orchestrator reports the code does. Correct for its purpose: it lets the caller tell "nothing stored" (0) from "events erased".                                                                                  |
+
+**Changeset wording (M-5): accepted** for this unit. It names the scope of
+"erases" (stored webhook events), describes the marker, states the residues
+(activity records, legacy rows, data already delivered), the best-effort
+failure behavior and the at-least-once exception, and makes no compliance
+claim. IMP-13 reviews the final release text as a whole.
+
+**VETO-LEG-001 status.** All my findings on IMP-02 and IMP-03 (§18) are
+closed. For this unit, the veto conditions are met **subject to** the IMP-14
+matrix evidence on `e6d700f` passing on every adapter in both outbox modes,
+and the Auditor's closure of P01 and P08. The veto as a whole stays
+**active** until these remain:
+
+1. IMP-14 evidence (all adapters, CI database versions, §17 F-7).
+2. IMP-08: the R-02 erasure contract with the M-4 list (§17 F-2), §16.2
+   point 6 in the webhook delivery guarantee, the §16.6 classes, the
+   segment residue procedure, the transactional-mode recommendation and the
+   §17.6 legacy-residue note.
+3. IMP-13: final changeset and upgrade notes.
+4. T-CLAIMS and T-EGRESS passing on the release commit.
