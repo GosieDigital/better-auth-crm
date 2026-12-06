@@ -35,6 +35,7 @@
 | Roadmap      | [mvp-completion-plan.md](roadmap/mvp-completion-plan.md)                  | MVP gap analysis and PR sequence to 0.1.0 (historical, completed)                    |
 |              | [0.1.2-quality-plan.md](roadmap/0.1.2-quality-plan.md)                    | 0.1.2 audit findings, hypotheses and work packages                                   |
 | Legal        | [privacy-requirements-v0.1.5.md](legal/privacy-requirements-v0.1.5.md)    | Privacy law applicability, requirements, veto and risks for 0.1.5 (not legal advice) |
+|              | [data-inventory.md](legal/data-inventory.md)                              | Every stored field, its category, and what contact and user deletion do to it        |
 | Decisions    | [adr/](adr/README.md)                                                     | Architecture Decision Records                                                        |
 
 Status markers used throughout: ✅ implemented · 🧱 types/scaffold only · ⏳ planned · ❓ open question.
