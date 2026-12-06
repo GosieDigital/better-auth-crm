@@ -1579,3 +1579,29 @@ beyond 10,000 rows.
   carries the qualification, which is necessary but covers only one of the
   three places. A04 closes on the legal side when IMP-08 and IMP-09 carry
   A04-M1. A04-S1 is not a closure condition.
+
+### 19.4 Review of A04-S1 as implemented (`9eb3a36`, 2026-12-06)
+
+Reviewed: `warnIfErasureNotSubscribed` in `src/modules/webhooks/service.ts`
+(diff only), `docs/guides/webhooks.md`, `docs/api/webhooks.md`, and
+`.changeset/webhook-erasure-subscription-warning.md`. I did not run the
+tests.
+
+**Accepted.**
+
+- The warning holds the webhook id and event names only, never the URL,
+  description or secret (as A04-S1 requires).
+- It is a warning only. A logger failure is caught and does not change the
+  request.
+- The in-scope list matches §16.6.
+- No text says the library "notifies recipients". Every text states the
+  negative case ("is not told when the contact is erased"), which is
+  accurate. The guide example now subscribes to `contact.deleted`.
+
+**Should (wording):** the guide paragraph should end with the deployer
+consequence from A04-M1 point (2): "Subscribe such webhooks to
+`contact.deleted`, or tell the receiver about erasures another way." This
+is not a condition here. A04-M1 itself is checked in IMP-08 and IMP-09.
+
+IMP-07-F1 (`1607080`, AUD-015-A05): no legal remark. It makes the "default
+unchanged" statements true, which §20 relied on.
