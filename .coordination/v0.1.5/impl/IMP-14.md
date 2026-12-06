@@ -211,3 +211,15 @@ covers it.
 | MongoDB    | 7.0.48                   | 92 passed / 2 skipped | 2715 passed / 21 skipped | 0    |
 
 Skips: 16 CRM_PERF-gated + the same 5 v0.1.4 skips as runs 8–11. No failures. Counters: pg xact_commit 134583; mysql Com_commit 11082; mongo inserts 17624 / commits 6148. Not yet covering IMP-13 (`3bf3f04`, +67 tests) or IMP-09-R2; run 13 follows on the R2 head.
+
+## Run 13 — `75f9a40` (IMP-13 + IMP-13-R1, IMP-09-R2 + R2b)
+
+First attempt at 16:56 was INVALID (docker daemon not running; no tests executed); daemon restarted, run repeated.
+
+| DB         | Version                  | Files                 | Tests                    | Exit |
+| ---------- | ------------------------ | --------------------- | ------------------------ | ---- |
+| PostgreSQL | 16.16                    | 94 passed / 2 skipped | 2799 passed / 21 skipped | 0    |
+| MySQL      | 8.4.13 (REPEATABLE-READ) | 94 passed / 2 skipped | 2799 passed / 21 skipped | 0    |
+| MongoDB    | 7.0.48                   | 94 passed / 2 skipped | 2799 passed / 21 skipped | 0    |
+
+Skips: 16 CRM_PERF-gated + the same 5 v0.1.4 skips per DB as runs 8–12. No failures. Counters: pg xact_commit 138388; mysql Com_commit 11145; mongo inserts 17716 / commits 6199. Covers `changeset-citations`, `privacy-guide-recipes` (guide blocks run verbatim) and the inverted Auditor IMP-09 probes.
