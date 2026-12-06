@@ -4458,6 +4458,108 @@ targeted IMP-04 files pass on every adapter.
 **IMP-04: verified. Approvable once D18 (text only) is corrected and
 re-audited.** No code change is required.
 
+## R30. Audit of IMP-16 (`7cc1611`, tip `622f896`): the re-enable warning, and the independent re-review of AUD-015-A04
+
+I audited a pinned worktree at `622f896`. The scope is maintainer decision
+D-100 Q-04. The re-audit criterion for A04 was R6: "the chosen mechanism is
+documented or tested". R11.2 listed three gaps for the Q-04 decision:
+
+1. webhooks from v0.1.4 are never checked;
+2. a re-enable without `events` does not warn;
+3. the warning is advisory only.
+
+### R30.1 Code
+
+The source change is confined to `src/modules/webhooks/service.ts`:
+
+- `warnIfErasureNotSubscribed` gains `reenabled`. Its text is Legal's:
+  "webhook `<id>` is enabled and receives contact data, but is not
+  subscribed to "contact.deleted": it is not told when a contact is deleted
+  or erased". It contains the webhook id only: no event names, URL,
+  description, secret or payload.
+- `updateWebhook` warns with the **stored** subscription when the request
+  sets no `events` and `update.enabled === true`. `update.enabled` is set
+  only when `data.enabled !== current.enabled` (line 246), so it means a
+  real false → true change.
+- With `events` in the request, only the events branch warns, so there is
+  no double warning. The "already enabled, nothing changed" early return is
+  unchanged.
+- Nothing is added to a subscription, and no request is rejected: the
+  warning runs after the update, inside `try`/`catch`.
+
+Combinations I traced:
+
+| Request                                                              | Warning                                            |
+| -------------------------------------------------------------------- | -------------------------------------------------- |
+| re-enable with `events`                                              | the events branch: one warning, for the new events |
+| re-enable with a URL or description change only                      | the re-enable warning                              |
+| `enabled: true` on an enabled webhook, with or without other changes | none                                               |
+| disable                                                              | none                                               |
+| a failed request (unknown or denied webhook)                         | none: it throws before the warning                 |
+
+### R30.2 Mutations
+
+Each mutation was restored afterwards. I ran DX's
+`webhook-erasure-warning` and the `webhooks*` tests on SQLite and memory
+(155 tests):
+
+| Mutation                                                                      | Failed                                                                            |
+| ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| A: DX's M2, the request flag `data.enabled === true` instead of the change    | 2 (**M2 gap closed**: the "already enabled, with another change" step catches it) |
+| B: warn on any change of `enabled`, including disable                         | 4                                                                                 |
+| C: re-enable text carries the URL                                             | 4                                                                                 |
+| D: re-enable silently adds `contact.deleted`                                  | 6                                                                                 |
+| E: re-enable rejects an unsafe stored subscription                            | 6                                                                                 |
+| F: re-enable checks only `contact.*` events (drops `note.*` and `activity.*`) | 2                                                                                 |
+| G: re-enable warns only when `enabled` is the only change                     | **0, survives DX's tests**; my probe: 6 failed                                    |
+
+**Coverage gap closed by my probe (nit, no finding).** DX's tests re-enable
+with no other change, or together with `events`. Nothing covered a
+re-enable together with a URL or description change. The code handles it
+correctly. My probe `tests/audit/imp16-reenable-probes.test.ts` (4 per
+adapter, committed) pins it, and pins a re-enable after the events were
+changed while the webhook was disabled.
+
+### R30.3 Docs
+
+I read the warning changeset, the upgrade-notes bullet, `webhooks.md` and
+erasure §4. All four say that:
+
+- create and update warn, and so does a re-enable with an unsafe stored
+  subscription, even without new events;
+- re-enable warnings carry only the webhook id, and create or update
+  warnings carry the event names;
+- nothing is added and no request is rejected;
+- webhooks created before 0.1.5 are checked only when they are re-enabled
+  or their events are updated, so operators must review their
+  subscriptions by hand.
+
+These statements match the code and my runs. No compliance claim and no
+"will be notified" wording appears. The upgrade note tells v0.1.4 users to
+review their subscriptions, as R11.2 recommended.
+
+### R30.4 Test evidence (`622f896`)
+
+| Run                                              | Result                                                                                                                                                       |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| default suite, my probe included                 | 2938 passed, 21 skipped (DX's 2,922 + my 16). The run's only errors were two unused imports in my probe file, now fixed; the probe alone has no type errors. |
+| `webhook-erasure-warning`, `webhooks*`, my probe | 163 / 163 on each of PostgreSQL 16, MySQL 8.4 and MongoDB 7 (memory included)                                                                                |
+
+The Docker daemon of my matrix stopped during the first adapter attempt,
+so 81 tests failed with `ECONNREFUSED`. That was environmental. After a
+restart (`db-up.sh`), all three passed as shown.
+
+### R30.5 Verdicts
+
+- **IMP-16: APPROVED from the audit side**, with no open finding.
+- **AUD-015-A04 (LOW): CLOSED**, on my own evidence:
+  - The mechanism is tested: R11 for S1, and here for the re-enable.
+  - Gap 2 is closed in code. Mutations A–G are caught, G by my probe.
+  - Gap 1 is documented: manual review of webhooks from v0.1.4, in the
+    changeset, the upgrade note, `webhooks.md` and erasure §4.
+  - Gap 3, the advisory log only, is the maintainer's accepted Q-04 scope
+    (D-100). I make no legal judgment of its sufficiency.
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
