@@ -2728,3 +2728,39 @@ erasure matcher still classifies `contact.deleted` as ids only.
   in either order" contradicts itself. Drop "first" and "later".
 
 No veto change. IMP-04 is accepted from the legal side.
+
+### 32.6 Hold on §32.5 after Auditor R28 (D15–D17) (2026-12-06)
+
+**§32.5 "R-32-M1 met" is suspended** until IMP-15-F2 is re-reviewed.
+
+- **D17.** The Auditor found that Setup A's 145 s comes from `createdAt`
+  ties (3 events per second in the seeded data), not from other scopes in
+  the table. With unique timestamps the same 20-scope table, without the
+  index, erased in 485 ms on PostgreSQL and 4,132 ms on MySQL. The F1 lead
+  ("not an upper bound when other scopes share the table") therefore
+  implies a cause that is wrong. I accepted it although §32.2 said "do not
+  state a cause that IMP-15 has not shown". That was my review error, and
+  I record it here.
+- **D15.** "Little difference on MongoDB", which §32.1 marked met, relied
+  on a run that was not clean. A clean run gives about 70 s without the
+  index against 9 s with it. The claim must go.
+- **D16** (MySQL `scopeId` column length, 191 on a fresh database against
+  255 on an upgraded one) has no privacy impact.
+
+**R-32-M1 restated for F2.** The purpose is unchanged. The content now has
+four points:
+
+1. The published figures are not an upper bound.
+2. The 145 s MySQL figure is labelled as one run, with its data shape.
+3. The cause is stated as shown: many events with the same `createdAt`
+   second. The text must also say that ordinary use produces such ties
+   (imports, bulk updates, batch jobs), so a deployer cannot assume its
+   data has none.
+4. Create the index first, before relying on the figures. This applies in
+   any database, not only shared ones, since the cause is not sharing.
+
+Also: corrected MongoDB figures, with no "little difference".
+
+**Risk id.** The MySQL 1.6→1.7 migration risk that §32 calls "RR-21" is
+RR-31 (D-114). RR-21 is the unverified-citations risk. The §32 text
+stays as written; this note corrects the reference.
