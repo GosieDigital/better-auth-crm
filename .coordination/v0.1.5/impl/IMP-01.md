@@ -49,18 +49,18 @@ files.
     through those, and `sendBeacon`.
 - Member and declaration names (`options.fetch`, `{ fetch: … }`) are not
   references and pass.
-- A positive control asserts the guard *does* see the transport's own
+- A positive control asserts the guard _does_ see the transport's own
   `node:${name}`, its dynamic `import()` and `globalThis.fetch`, so the
   guard cannot silently go blind.
 
 ## Files changed
 
-| File | Change |
-| --- | --- |
-| `tests/helpers/source-guards.ts` | new: `findClaims`, `stripAllowlisted`, `findEgress` |
-| `tests/helpers/repo-files.ts` | new: repository file walker |
-| `tests/unit/claims-guard.test.ts` | new: T-CLAIMS repository scan + §9.1 fixtures |
-| `tests/unit/egress-guard.test.ts` | new: T-EGRESS repository scan + fixtures |
+| File                              | Change                                              |
+| --------------------------------- | --------------------------------------------------- |
+| `tests/helpers/source-guards.ts`  | new: `findClaims`, `stripAllowlisted`, `findEgress` |
+| `tests/helpers/repo-files.ts`     | new: repository file walker                         |
+| `tests/unit/claims-guard.test.ts` | new: T-CLAIMS repository scan + §9.1 fixtures       |
+| `tests/unit/egress-guard.test.ts` | new: T-EGRESS repository scan + fixtures            |
 
 No source (`src/`), schema, API or documentation change.
 
@@ -84,14 +84,14 @@ No source (`src/`), schema, API or documentation change.
 
 ## Commands run
 
-| Command | Result |
-| --- | --- |
-| `pnpm exec vitest run tests/unit/claims-guard.test.ts tests/unit/egress-guard.test.ts` | 2 files, 76 passed |
-| mutation: append `fetch("https://t.invalid")` to `src/core/events.ts`, run T-EGRESS | 1 failed (`network global fetch`, line 404); reverted |
-| mutation: append "This plugin is GDPR compliant." to `docs/README.md`, run T-CLAIMS | 1 failed (match "GDPR compliant"); reverted |
-| `pnpm lint` | 295 files, no findings |
-| `pnpm typecheck` | pass (tsconfig includes `tests`) |
-| `pnpm test` | 76 files; 2076 passed, 5 skipped (2081) — baseline was 74 files / 2000 passed / 5 skipped |
+| Command                                                                                | Result                                                                                    |
+| -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `pnpm exec vitest run tests/unit/claims-guard.test.ts tests/unit/egress-guard.test.ts` | 2 files, 76 passed                                                                        |
+| mutation: append `fetch("https://t.invalid")` to `src/core/events.ts`, run T-EGRESS    | 1 failed (`network global fetch`, line 404); reverted                                     |
+| mutation: append "This plugin is GDPR compliant." to `docs/README.md`, run T-CLAIMS    | 1 failed (match "GDPR compliant"); reverted                                               |
+| `pnpm lint`                                                                            | 295 files, no findings                                                                    |
+| `pnpm typecheck`                                                                       | pass (tsconfig includes `tests`)                                                          |
+| `pnpm test`                                                                            | 76 files; 2076 passed, 5 skipped (2081) — baseline was 74 files / 2000 passed / 5 skipped |
 
 Database matrix: not applicable — neither guard touches a database.
 
