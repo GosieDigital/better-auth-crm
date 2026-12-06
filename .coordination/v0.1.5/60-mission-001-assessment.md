@@ -171,30 +171,30 @@ green; T-CLAIMS and T-EGRESS pass; accurate changeset.
 
 ## 11. Open questions
 
-| ID    | Question                                                                                                                        | Owner           |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| M-01  | Approve scope: Phase A + which of W5–W10 (recommended: + W5, W6, W8)                                                            | Maintainer      |
-| M-02  | Patch 0.1.5 vs minor 0.2.0 (additive server-only APIs)                                                                          | Maintainer      |
-| M-03  | Retention values (Legal suggests 30 d finished / ≤ 90 d failed)                                                                 | Maintainer      |
-| M-04  | Erasure signal: optional `reason: "erasure"` on `contact.deleted` vs new event                                                  | Maintainer      |
-| M-05  | Scope conflicts from the DX draft (TECH-003 consent, -004 retention engine, -005 audit table, -006 ids-only payloads) — `22` §3 | Maintainer      |
-| Q-01  | Confirm working branch `feature/v0.1.5-privacy-compliance` (session default was `claude/peaceful-davinci-eblfvn`)               | Maintainer      |
-| OQ-07 | CRA / Product Liability Directive status of the maintainer                                                                      | Owner / counsel |
-| OQ-08 | Verify `[u]` citations against official texts                                                                                   | Legal / counsel |
-| A02   | Classification of `segment.*`, `attribute.*`, `tag.created/updated`                                                             | Legal (WP-06b)  |
-| A01   | Legal condition for R-01 point 5 after DX revision                                                                              | Legal (WP-06b)  |
+| ID    | Question                                                                                                                                                                                                         | Owner                              |
+| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| M-01  | Approve scope: Phase A + which of W5–W10 (recommended: + W5, W6, W8)                                                                                                                                             | Maintainer                         |
+| M-02  | Patch 0.1.5 vs minor 0.2.0 (additive server-only APIs)                                                                                                                                                           | Maintainer                         |
+| M-03  | Retention values (Legal suggests 30 d finished / ≤ 90 d failed)                                                                                                                                                  | Maintainer                         |
+| M-04  | Erasure signal: optional `reason: "erasure"` on `contact.deleted` vs new event                                                                                                                                   | Maintainer                         |
+| M-05  | Scope conflicts from the DX draft (TECH-003 consent, -004 retention engine, -005 audit table, -006 ids-only payloads) — `22` §3                                                                                  | Maintainer                         |
+| Q-01  | Confirm working branch `feature/v0.1.5-privacy-compliance` (session default was `claude/peaceful-davinci-eblfvn`)                                                                                                | Maintainer                         |
+| OQ-07 | CRA / Product Liability Directive status of the maintainer                                                                                                                                                       | Owner / counsel                    |
+| OQ-08 | Verify `[u]` citations against official texts                                                                                                                                                                    | Legal / counsel                    |
+| A02   | Resolved in legal §16.6 (WP-06b): `segment.*` out of R-01 but a documented residue (R-02 procedure, R-13 recommends id/tag-based filters); attribute/tag/company/deal events out                                 | Legal — done, audit to verify      |
+| A01   | Resolved in design: `30` §3.3 attempt-time subject check (guarantee) + §3.4 delete-before-re-scan (narrows window); legal §16.2: attempt-time check implemented and A01 concurrency test passes on every adapter | DX + Legal — done, audit to verify |
 
 ## 12. Audit status
 
-| Item           | Status                                                                                                                                                                     |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Rounds         | 0, 1 (+3 addenda), 2 complete (`50-audit-report.md`)                                                                                                                       |
-| Closed         | G01, D03, D04, Q02, P01-registry correction                                                                                                                                |
-| Open HIGH      | P01, P08 (conditional veto, active)                                                                                                                                        |
-| Open MEDIUM    | A01, P03, D01                                                                                                                                                              |
-| Open LOW       | A02, D02 (until T-CLAIMS runs in CI), D05 (in correction), P02, P04, P05, P06, Q01                                                                                         |
-| Mission 001    | acceptable on conditions: (1) this document reviewed; (2) A01 in 30 and 40/41 — 40/41 done, 30 in progress (DX WP-04d); (3) D05 fixed — item 1 done, items 2–4 in progress |
-| v0.1.5 release | **not approvable** (no implementation)                                                                                                                                     |
+| Item           | Status                                                                                                                                                                                                       |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Rounds         | 0, 1 (+3 addenda), 2 complete (`50-audit-report.md`)                                                                                                                                                         |
+| Closed         | G01, D03, D04, Q02, P01-registry correction                                                                                                                                                                  |
+| Open HIGH      | P01, P08 (conditional veto, active)                                                                                                                                                                          |
+| Open MEDIUM    | A01, P03, D01                                                                                                                                                                                                |
+| Open LOW       | A02, D02 (until T-CLAIMS runs in CI), D05 (in correction), P02, P04, P05, P06, Q01                                                                                                                           |
+| Mission 001    | acceptable on conditions: (1) this document reviewed — **pending**; (2) A01 in 30 (`95b3de1`), 40/41, legal §16.2 (`3b3150e`) — done; (3) D05 items 1 (`8739fd4`), 2 and 4 (`95b3de1`), 3 (`3b3150e`) — done |
+| v0.1.5 release | **not approvable** (no implementation)                                                                                                                                                                       |
 
 ## 13. Veto registry (summary of `01-status.md`)
 
