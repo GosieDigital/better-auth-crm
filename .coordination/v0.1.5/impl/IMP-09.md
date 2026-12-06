@@ -142,3 +142,30 @@ added there, it is a one-character change.
 - The §4 heading is unchanged, so the
   `#4-requests-from-the-people-in-your-crm` anchor is stable
   (changeset-citations checks it).
+
+## F2 (D-88; Auditor R24.2, AUD-015-D10) and F3 (D-90; Legal §30.1)
+
+- **F2.** §4 `recipientsAfterErasure`: the delivery read now pages inside
+  each chunk of erased event ids (`sortBy: id`, `limit`, `offset`, until a
+  short page). Without `limit`, Better Auth's `defaultFindManyLimit ?? 100`
+  cut it to 100 rows. The outbox read already paged. The guide says why
+  every read pages. The IMP-12 scrub (§10) already paged.
+  - Test: `privacy-guide-recipes.test.ts` › "the recipient lookup pages:
+    more than 100 deliveries of one chunk of events are all found
+    (AUD-015-D10)". It uses 2 webhooks × 61 events = 122 delivery rows,
+    asserts that every stored row is listed, and expects 2 webhooks. It is
+    cited in §4.
+  - Auditor probe inverted: `found.length` must equal the stored deliveries.
+- **F3.** §5 `mayEmailMarketing` returns `false` when
+  `processing_restricted === true`, whatever the consent (Art. 18(2)). The
+  type-test copy is updated.
+  - Test: › "the send check refuses an objection or a restriction, whatever
+    the consent" covers four cases: consent → true; consent + restricted →
+    false; consent + objection → false; no consent → false. It is cited
+    before the block.
+  - The cascade test still holds: after the objection definition is
+    deleted, the objector is not restricted and is allowed.
+- **Mutations** (restored afterwards, then green):
+  - delivery read back to one unpaged `findMany` → the paging test fails
+    on both default kinds;
+  - restriction line removed → the send-check test fails on both kinds.

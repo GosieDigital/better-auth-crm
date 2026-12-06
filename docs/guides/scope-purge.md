@@ -12,13 +12,20 @@ adapter, and what it does not reach. It is information, not legal advice.
 Both functions below run as written
 (`tests/integration/scope-purge-guide.test.ts` › "purges every CRM model of
 the scope and leaves another scope untouched"; › "reads the scope's rows
-before the purge, for returning them").
+before the purge, for returning them"; › "reads and purges every link of a
+record with more links than one page (AUD-015-D10)"). Every read pages
+with `limit`: without one, Better Auth returns at most 100 rows by default and does not
+say that more exist.
 
 ## 1. Before you start
 
-- **Stop using the scope.** Make sure no request, job or integration writes
-  to it any more. A write during the purge can leave rows behind; the
-  check in step 4 finds them.
+- **Stop all writes to the scope.** Make sure no request, job or
+  integration writes to it any more before you start. This is required,
+  not just advisable: on a database without foreign-key cascades (MongoDB,
+  the memory adapter, or MySQL without them), a tag or deal-contact link
+  written during the purge can stay behind after its contact, tag or deal
+  is deleted. Neither the check in step 4 nor a rerun finds such a row,
+  because both find links only through records that are then gone.
 - **Disable its webhooks** (`crmUpdateWebhook` with `enabled: false`) and
   let any running dispatcher finish. An attempt that already read its
   payload can still send it.
@@ -120,12 +127,19 @@ async function scopeRows(scopeId: string): Promise<Record<string, unknown[]>> {
     const seen = new Set((result[model] ?? []).map((row) => (row as { id: string }).id));
     const ids = await scopeIds(scopeId, parent);
     for (let i = 0; i < ids.length; i += PAGE) {
-      const rows = await adapter.findMany<{ id: string }>({
-        model,
-        where: [{ field, operator: "in", value: ids.slice(i, i + PAGE) }],
-      });
-      result[model] = [...(result[model] ?? []), ...rows.filter((row) => !seen.has(row.id))];
-      for (const row of rows) seen.add(row.id);
+      // One chunk of records can have more links than one page: page them too.
+      for (let offset = 0; ; offset += PAGE) {
+        const rows = await adapter.findMany<{ id: string }>({
+          model,
+          where: [{ field, operator: "in", value: ids.slice(i, i + PAGE) }],
+          sortBy: { field: "id", direction: "asc" },
+          limit: PAGE,
+          offset,
+        });
+        result[model] = [...(result[model] ?? []), ...rows.filter((row) => !seen.has(row.id))];
+        for (const row of rows) seen.add(row.id);
+        if (rows.length < PAGE) break;
+      }
     }
   }
   return result;
@@ -158,7 +172,8 @@ stopped.
 ## 4. Check that nothing is left
 
 Run `scopeRows(scopeId)` again: every list must be empty. Repeat the purge
-if one is not (for example after a write you did not stop).
+if one is not. The check finds link rows only through the scope's records,
+so it cannot show a link left behind by a write during the purge (step 1).
 
 ## 5. What this does not reach
 

@@ -79,12 +79,19 @@ async function scopeRows(scopeId: string): Promise<Record<string, unknown[]>> {
     const seen = new Set((result[model] ?? []).map((row) => (row as { id: string }).id));
     const ids = await scopeIds(scopeId, parent);
     for (let i = 0; i < ids.length; i += PAGE) {
-      const rows = await adapter.findMany<{ id: string }>({
-        model,
-        where: [{ field, operator: "in", value: ids.slice(i, i + PAGE) }],
-      });
-      result[model] = [...(result[model] ?? []), ...rows.filter((row) => !seen.has(row.id))];
-      for (const row of rows) seen.add(row.id);
+      // One chunk of records can have more links than one page: page them too.
+      for (let offset = 0; ; offset += PAGE) {
+        const rows = await adapter.findMany<{ id: string }>({
+          model,
+          where: [{ field, operator: "in", value: ids.slice(i, i + PAGE) }],
+          sortBy: { field: "id", direction: "asc" },
+          limit: PAGE,
+          offset,
+        });
+        result[model] = [...(result[model] ?? []), ...rows.filter((row) => !seen.has(row.id))];
+        for (const row of rows) seen.add(row.id);
+        if (rows.length < PAGE) break;
+      }
     }
   }
   return result;

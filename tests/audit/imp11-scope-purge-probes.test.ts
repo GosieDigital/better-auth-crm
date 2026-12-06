@@ -108,7 +108,7 @@ describe.each(getTestKinds())("IMP-11 audit probes on %s", (kind) => {
     return { world, api, a, b, allRows };
   }
 
-  it("paging: 501 tagged contacts are purged, but scopeRows returns only part of their links (AUD-015-D10)", async () => {
+  it("paging: 501 tagged contacts are purged, and scopeRows returns all 502 of their links (AUD-015-D10, inverted after IMP-11-R1)", async () => {
     const { world, api, a, b, allRows } = await setup();
     for (let i = 0; i < 501; i++) {
       const c = await world.db.create<{ id: string }>({
@@ -135,12 +135,12 @@ describe.each(getTestKinds())("IMP-11 audit probes on %s", (kind) => {
     expect((await world.db.findMany({ model: CRM_MODELS.contactTag, limit: 100_000 })).length).toBe(
       503,
     );
-    // ... but OBSERVED: scopeRows returns fewer. Its link reads pass no
-    // `limit`, so Better Auth's default (`defaultFindManyLimit`, 100) cuts
-    // each read (AUD-015-D10).
+    // ... and scopeRows returns all of them. Before IMP-11-R1 its link reads
+    // passed no `limit`, so Better Auth's default (`defaultFindManyLimit`,
+    // 100) cut each read (AUD-015-D10, OBSERVED 102 or 184); they now page.
     const returned = before[CRM_MODELS.contactTag]?.length ?? 0;
     console.log(`R24-OBSERVED ${kind}: scopeRows contactTag rows=${returned} of 502`);
-    expect(returned).toBeLessThan(502);
+    expect(returned).toBe(502);
     // The purge itself pages its id reads and deletes without a limit.
     await guide.purgeScope("tenant-a");
     const after = await guide.scopeRows("tenant-a");
@@ -276,7 +276,7 @@ describe.each(getTestKinds())("IMP-11 audit probes on %s", (kind) => {
     );
   });
 
-  it("privacy.md §4 recipientsAfterErasure: more than 100 deliveries in a chunk are cut (AUD-015-D10)", async () => {
+  it("privacy.md §4 recipientsAfterErasure: more than 100 deliveries in a chunk are all found (AUD-015-D10, inverted after IMP-09-F2)", async () => {
     const { world, api, a } = await setup();
     for (const n of [1, 2]) {
       await api.crmCreateWebhook({
@@ -308,6 +308,7 @@ describe.each(getTestKinds())("IMP-11 audit probes on %s", (kind) => {
       `R24-OBSERVED ${kind}: recipientsAfterErasure=${found.length}; delivery rows=${truth}`,
     );
     expect(truth).toBeGreaterThan(100);
-    expect(found.length).toBeLessThan(truth);
+    // Before IMP-09-F2 the delivery read passed no `limit` and returned 100.
+    expect(found.length).toBe(truth);
   }, 120_000);
 });

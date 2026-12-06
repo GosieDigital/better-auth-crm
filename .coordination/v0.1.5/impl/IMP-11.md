@@ -71,3 +71,50 @@ I set it to 500. With that, the PostgreSQL run is green.
 4. §5 backups: "State in your contract how long backups keep the data."
 
 Code block unchanged; the guide test, docs-examples and T-CLAIMS pass.
+
+## R1 (D-88; Auditor R24, AUD-015-D10, D11)
+
+- **D10.** `scopeRows` link reads now page inside each chunk of parent ids
+  (`sortBy: id`, `limit: PAGE`, `offset`, until a short page). All other
+  reads in the block already paged. `deleteMany` takes no limit.
+  - The intro says every read pages, and why.
+  - Every `findMany` in the guides' ts blocks was checked:
+    - scope-purge: 3, now all paged;
+    - privacy: 3 (outbox, deliveries [IMP-09-F2], scrub), now all paged;
+    - erasure, retention and the other docs: none.
+- **Test.** `scope-purge-guide.test.ts` › "reads and purges every link of
+  a record with more links than one page (AUD-015-D10)".
+  - Setup: 600 more contacts with one tag, so one tag-id chunk matches 601
+    `contactTag` rows (more than PAGE 500 and the default 100).
+  - It asserts:
+    - `scopeRows` returns 601 distinct links and 601 contacts;
+    - after the purge, 0 links and an empty check;
+    - tenant-b keeps its link.
+  - The intro cites it.
+- **Guard (SHOULD).** New `tests/unit/docs-findmany-limit.test.ts` scans
+  every `ts` block in `README.md` and `docs/**/*.md`, finds each
+  `findMany(…)` call by balanced parentheses, and fails on any call
+  without `limit:`.
+  - It also asserts it sees at least 6 calls, plus a negative case.
+  - With either pre-fix read restored, it fails and names the file.
+- **D11.**
+  - §1 is now "Stop all writes to the scope", marked "required, not just
+    advisable". It names the databases without FK cascades (MongoDB, the
+    memory adapter, MySQL without them), where a link written during the
+    purge stays behind and neither step 4 nor a rerun finds it.
+  - "the check in step 4 finds them" is gone.
+  - §4 says the check cannot show such a link.
+  - No orphan scan was added (optional; not done).
+- **Auditor probes** (`tests/audit/imp11-scope-purge-probes.test.ts`),
+  inverted per R24.2 and not deleted:
+  - `scopeRows` returns 502 of 502;
+  - `recipientsAfterErasure` equals the stored delivery rows.
+  - Titles say "inverted after IMP-11-R1 / IMP-09-F2".
+  - The D11 probe is unchanged (it records observed behaviour).
+  - The file typechecks.
+- **Mutations** (restored afterwards, then green):
+
+| Mutation in the guide                              | Result                                                 |
+| -------------------------------------------------- | ------------------------------------------------------ |
+| `scopeRows` link read back to one unpaged findMany | new scope-purge test fails (2 of 2 kinds); guard fails |
+| privacy delivery read back to one unpaged findMany | new recipient test fails (2 of 2 kinds); guard fails   |

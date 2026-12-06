@@ -80,6 +80,8 @@ function mayEmailMarketing(contact: { attributes?: Record<string, unknown> }): b
   const attributes = contact.attributes ?? {};
   // An objection suppresses marketing whatever the lawful basis.
   if (attributes.marketing_objection === true) return false;
+  // Restricted data may not be used for marketing, whatever the consent.
+  if (attributes.processing_restricted === true) return false;
   return attributes.email_marketing_consent === true;
 }
 
@@ -107,17 +109,24 @@ async function recipientsAfterErasure(scopeId: string, contactId: string) {
     }
     if (rows.length < page) break;
   }
-  const deliveries: { webhookId: string; status: string; deliveredAt: Date | null }[] = [];
+  type Delivery = { webhookId: string; status: string; deliveredAt: Date | null };
+  const deliveries: Delivery[] = [];
   for (let i = 0; i < erasedEventIds.length; i += page) {
-    deliveries.push(
-      ...(await adapter.findMany<{ webhookId: string; status: string; deliveredAt: Date | null }>({
+    // One chunk of events can have more deliveries than one page: page them too.
+    for (let offset = 0; ; offset += page) {
+      const rows = await adapter.findMany<Delivery>({
         model: CRM_MODELS.webhookDelivery,
         where: [
           { field: "scopeId", value: scopeId },
           { field: "outboxId", operator: "in", value: erasedEventIds.slice(i, i + page) },
         ],
-      })),
-    );
+        sortBy: { field: "id", direction: "asc" },
+        limit: page,
+        offset,
+      });
+      deliveries.push(...rows);
+      if (rows.length < page) break;
+    }
   }
   return deliveries;
 }

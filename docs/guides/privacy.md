@@ -140,7 +140,10 @@ keeps its delivery rows, until they are pruned. The delivery rows name the
 webhooks that received the event. Until pruning, you can list them by
 reading those rows yourself
 (`tests/integration/privacy-guide-recipes.test.ts` › "the recipient lookup
-finds the webhook that received an erased contact's event"):
+finds the webhook that received an erased contact's event"; › "the
+recipient lookup pages: more than 100 deliveries of one chunk of events are
+all found (AUD-015-D10)"). Every read pages with `limit`: without one,
+Better Auth returns at most 100 rows by default and does not say that more exist:
 
 ```ts
 // Reads stored rows directly. Their shape, including the `{ json: "…" }`
@@ -167,17 +170,24 @@ async function recipientsAfterErasure(scopeId: string, contactId: string) {
     }
     if (rows.length < page) break;
   }
-  const deliveries: { webhookId: string; status: string; deliveredAt: Date | null }[] = [];
+  type Delivery = { webhookId: string; status: string; deliveredAt: Date | null };
+  const deliveries: Delivery[] = [];
   for (let i = 0; i < erasedEventIds.length; i += page) {
-    deliveries.push(
-      ...(await adapter.findMany<{ webhookId: string; status: string; deliveredAt: Date | null }>({
+    // One chunk of events can have more deliveries than one page: page them too.
+    for (let offset = 0; ; offset += page) {
+      const rows = await adapter.findMany<Delivery>({
         model: CRM_MODELS.webhookDelivery,
         where: [
           { field: "scopeId", value: scopeId },
           { field: "outboxId", operator: "in", value: erasedEventIds.slice(i, i + page) },
         ],
-      })),
-    );
+        sortBy: { field: "id", direction: "asc" },
+        limit: page,
+        offset,
+      });
+      deliveries.push(...rows);
+      if (rows.length < page) break;
+    }
   }
   return deliveries;
 }
@@ -302,13 +312,18 @@ async function recordConsent(
 > controllers keep honoring the objection. Whether you may keep it is your
 > assessment.
 
-Check the flags before every marketing send:
+Check the flags before every marketing send. Restricted data may not be
+used for marketing either, whatever the consent
+(`tests/integration/privacy-guide-recipes.test.ts` › "the send check
+refuses an objection or a restriction, whatever the consent"):
 
 ```ts
 function mayEmailMarketing(contact: { attributes?: Record<string, unknown> }): boolean {
   const attributes = contact.attributes ?? {};
   // An objection suppresses marketing whatever the lawful basis.
   if (attributes.marketing_objection === true) return false;
+  // Restricted data may not be used for marketing, whatever the consent.
+  if (attributes.processing_restricted === true) return false;
   return attributes.email_marketing_consent === true;
 }
 ```

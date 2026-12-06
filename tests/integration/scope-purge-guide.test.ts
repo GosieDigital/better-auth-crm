@@ -170,6 +170,56 @@ describe.each(getTestKinds())("scope purge guide on %s", (kind) => {
     expect(await counts(world, guide, "tenant-b")).toEqual(otherCounts);
   });
 
+  it("reads and purges every link of a record with more links than one page (AUD-015-D10)", async () => {
+    const { world, guide } = await setup();
+    const [tag] = await world.db.findMany<{ id: string }>({
+      model: CRM_MODELS.tag,
+      where: [{ field: "scopeId", value: "tenant-a" }],
+      limit: 1,
+    });
+    // 600 more contacts of the scope, all with the one tag: one chunk of tag
+    // ids matches 601 contactTag rows, more than the guide's page of 500
+    // and Better Auth's default of 100.
+    for (let i = 0; i < 600; i++) {
+      const created = await world.db.create<{ id: string }>({
+        model: CRM_MODELS.contact,
+        data: {
+          scopeId: "tenant-a",
+          email: `bulk${i}@tenant-a.example`,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      });
+      await world.db.create({
+        model: CRM_MODELS.contactTag,
+        data: { contactId: created.id, tagId: tag?.id, createdAt: new Date() },
+      });
+    }
+    const stored = await world.db.count({
+      model: CRM_MODELS.contactTag,
+      where: [{ field: "tagId", value: tag?.id as string }],
+    });
+    expect(stored).toBe(601);
+    const rows = await guide.scopeRows("tenant-a");
+    const links = rows[CRM_MODELS.contactTag] ?? [];
+    expect(links.length).toBe(601);
+    expect(new Set(links.map((row) => row.id)).size).toBe(601);
+    expect(rows[CRM_MODELS.contact]?.length).toBe(601);
+
+    await guide.purgeScope("tenant-a");
+    expect(
+      await world.db.count({
+        model: CRM_MODELS.contactTag,
+        where: [{ field: "tagId", value: tag?.id as string }],
+      }),
+    ).toBe(0);
+    expect(Object.values(await guide.scopeRows("tenant-a")).every((r) => r.length === 0)).toBe(
+      true,
+    );
+    // tenant-b keeps its one contact tag.
+    expect((await guide.scopeRows("tenant-b"))[CRM_MODELS.contactTag]?.length).toBe(1);
+  }, 120_000);
+
   it("reads the scope's rows before the purge, for returning them", async () => {
     const { guide } = await setup();
     const rows = await guide.scopeRows("tenant-a");

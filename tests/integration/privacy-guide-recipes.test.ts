@@ -134,6 +134,62 @@ describe.each(getTestKinds())("privacy guide recipes on %s", (kind) => {
     expect(await recipientsAfterErasure("default", other.id)).toEqual([]);
   });
 
+  it("the recipient lookup pages: more than 100 deliveries of one chunk of events are all found (AUD-015-D10)", async () => {
+    const { world, api, headers } = await setup();
+    for (const n of [1, 2]) {
+      await api.crmCreateWebhook({
+        body: { url: `https://h${n}.example.com/in`, events: ["*"] },
+        headers,
+      });
+    }
+    const subject = await api.crmCreateContact({ body: { email: "many@example.com" }, headers });
+    // 1 create + 60 updates = 61 events, each delivered to 2 webhooks: 122
+    // deliveries for one chunk of fewer than 100 events.
+    for (let i = 0; i < 60; i++) {
+      await api.crmUpdateContact({ body: { contactId: subject.id, firstName: `N${i}` }, headers });
+    }
+    for (let i = 0; i < 6; i++) await api.crmDispatchWebhooks({ body: {} });
+    await api.crmEraseContact({ body: { contactId: subject.id } });
+    const { recipientsAfterErasure } = runGuideCode(
+      guideBlock(GUIDE, "function recipientsAfterErasure"),
+      { auth: world.auth, CRM_MODELS },
+      ["recipientsAfterErasure"],
+    ) as {
+      recipientsAfterErasure: (
+        scopeId: string,
+        contactId: string,
+      ) => Promise<{ webhookId: string }[]>;
+    };
+    const found = await recipientsAfterErasure("default", subject.id);
+    const stored = await world.db.count({
+      model: CRM_MODELS.webhookDelivery,
+      where: [{ field: "scopeId", value: "default" }],
+    });
+    expect(stored).toBeGreaterThan(100);
+    // Every stored delivery belongs to the subject's events, so all are listed.
+    expect(found.length).toBe(stored);
+    expect(new Set(found.map((d) => d.webhookId)).size).toBe(2);
+  }, 120_000);
+
+  it("the send check refuses an objection or a restriction, whatever the consent", async () => {
+    const { api, headers, contact } = await setup();
+    const { mayEmailMarketing } = runGuideCode(
+      guideBlock(GUIDE, "function mayEmailMarketing"),
+      {},
+      ["mayEmailMarketing"],
+    ) as { mayEmailMarketing: (c: { attributes?: Record<string, unknown> }) => boolean };
+    const check = async (attributes: Record<string, boolean | null>) => {
+      const created = await contact("Send check", attributes);
+      return mayEmailMarketing(
+        await api.crmGetContact({ query: { contactId: created.id }, headers }),
+      );
+    };
+    expect(await check({ email_marketing_consent: true })).toBe(true);
+    expect(await check({ email_marketing_consent: true, processing_restricted: true })).toBe(false);
+    expect(await check({ email_marketing_consent: true, marketing_objection: true })).toBe(false);
+    expect(await check({})).toBe(false);
+  });
+
   it("the outreach segment excludes objections and restrictions, set or unset", async () => {
     const { world, api, headers, contact } = await setup();
     const allowed = await contact("Allowed", { email_marketing_consent: true });
