@@ -1150,6 +1150,348 @@ them, and code review stays part of the R-10 control.
 
 This approval lifts no veto. VETO-LEG-002 is Legal's.
 
+## R5. Audit of IMP-02+03 (erasure routine and dispatch guards; `5fb4a57`, src = `d103453`)
+
+Scope (D-26): `src/core/erasure.ts`, `src/modules/webhooks/erasure.ts`,
+`dispatcher.ts` guards, retry `409`, `deleteContact`, server-only
+`crmEraseContact` (D-27 recovery path), the classification test and the
+schema baseline. Evidence file: `impl/IMP-02.md`.
+
+### R5.1 Code review
+
+- **Matcher.** One structural path per type:
+  - `contact.id` for `contact.created/updated/linked/unlinked`;
+  - `note.contactId`;
+  - `activity.contactId`.
+
+  I checked these against the payload types in `events.ts:60-109`. Every
+  in-scope payload carries the contact at exactly that path, and none
+  carries a second contact. The marker is
+  `{erased:true, subject:{type:"contact", id}}` (AQ-01). `satisfies
+  Record<CrmEventName, …>` turns an unclassified event into a build error.
+- **Routine.** The order of steps:
+  1. `discover` runs outside the transaction (keyset scan per scope; ties
+     on `createdAt` are broken by id in `findCrmPage`, which my 250-row
+     probe confirms).
+  2. In best-effort mode, the discovered rows are redacted before the
+     delete.
+  3. Inside the delete transaction, the contact row is deleted and
+     `contact.deleted` recorded, **then** the rows since `T0 − leaseMs` are
+     re-scanned and redacted (A01 (b)).
+  4. In best-effort mode, a final pass runs after the commit.
+
+  Every write is scoped by `scopeId`, and redaction takes over leases with
+  a fresh `lockToken`. Only `pending` deliveries are canceled. Delivery
+  rows stay, as the Art. 19 record. A step failure becomes the fixed
+  `500 CONTACT_ERASURE_FAILED`, and the log line carries only the error
+  class and a sanitised code.
+- **Contact deletion sites.** `deleteContact` is the only path that
+  deletes a contact. The other `trx.delete` on contacts
+  (`service.ts:366`) is the P-15 undo of a failed create, which also
+  discards its held outbox rows. No schema cascades into contacts: they
+  only reference `user` and `company`, both with `set null`.
+- **Dispatcher.**
+  - The fan-out guard runs after the claim and **before** the subscription
+    filter, so a gone subject is redacted even when nothing subscribes.
+  - The attempt path checks, in this order: (1) the marker; (2) after the
+    request is built and the secrets decrypted, that the subject exists;
+    (3) that the lease is still held and the delivery still `pending`.
+    Then it sends.
+  - Step (3) is an awaited read after step (2). This is sound: an erasure
+    takes over the delivery's `lockToken` and cancels it in the same unit
+    as the contact delete (the transaction, or in best-effort mode the
+    pre-delete redaction), so an erasure committing between (2) and (3)
+    is seen by (3). Nothing is awaited between (3) and the `transport(...)`
+    call (AQ-02).
+- **Retry.** An erased event returns `409 WEBHOOK_EVENT_ERASED`. An
+  erasure that commits after this check is caught by the attempt-time
+  check.
+- **No schema change.** I ran `impl/schema-diff.sh` myself. The plugin
+  schema of `v0.1.4` and of the tree are identical (SHA-256 `468d5ddb…`
+  for both), and the committed fixture equals the regenerated `v0.1.4`
+  schema.
+- **Changeset wording.** It matches the code. The final wording is Legal's
+  under M-5.
+
+### R5.2 Independent tests
+
+I wrote `tests/audit/imp02-erasure-probes.test.ts`: 4 probes for every
+adapter kind and both modes.
+
+1. **Pagination ties.** 250 in-scope rows share one `createdAt`, and
+   `crmDeleteContact` erases them all.
+2. **Legacy residue.** A dead letter of a contact deleted the v0.1.4 way
+   (contact row only) is retried: nothing with PII is sent, and the row is
+   redacted.
+3. **Recovery, Q2.** A pending PII row written after `crmEraseContact`
+   returned is redacted by the dispatcher and never sent.
+4. **Recovery, Q1.** An id that never existed returns `success` and emits a
+   delivered `contact.deleted`.
+
+**Mutation check.** I made `subjectState` always return `"live"`. Probes 2
+and 3 then fail on every kind and mode (8 of 16 runs). So the probes do
+exercise the dispatcher guard. I reverted the mutation.
+
+**Database matrix.** I ran it myself at `5fb4a57` with `impl`-equivalent
+CI flags. The data directories are on tmpfs (R4.7). The command is
+`CRM_TEST_ADAPTERS=<adapter> pnpm vitest run`.
+
+| Adapter                    | Files | Passed | Skipped | Failed | Probes (`imp02-erasure-probes`) |
+| -------------------------- | ----- | ------ | ------- | ------ | ------------------------------- |
+| SQLite + memory (default)  | 80    | 2250   | 5       | 0      | 16/16                           |
+| PostgreSQL 16.16           | 80    | 2250   | 5       | 0      | 16/16                           |
+| MySQL 8.4.13               | 80    | 2250   | 5       | 0      | 16/16                           |
+| MongoDB 7.0.48 replica set | 80    | 2250   | 5       | 0      | 16/16                           |
+
+- MongoDB recorded 12,236 inserts and 4,441 committed transactions.
+- The skip count is the pre-existing 5 on every adapter. So the
+  transactional-mode erasure tests, and my probes, ran on every database,
+  not only best-effort mode.
+- The inverted audit tests (P01, P01-extended ×2, P08) pass on every
+  adapter.
+
+### R5.3 The Orchestrator's three questions
+
+**(1) Recovery records `contact.deleted` for an id that never existed in
+the scope.**
+
+- **Confirmed** by probe 4.
+- No confidentiality impact. The call is server-only and trusted, nothing
+  is read from another scope, and receivers holding no such id do nothing.
+- The cost is a false erasure signal, for example from a typo. Without a
+  contact row the library cannot tell "never existed" from "deleted, and
+  its history pruned", and legal §17.6 (e) forbids a _missing_ signal. So
+  emitting is the safe side.
+- Whether that trade-off is acceptable is Legal's decision. **No finding.**
+- **Recommendation:** add an additive `erasedEvents: number` to the
+  response, so the caller can see that nothing matched, and document the
+  unknown-id behaviour in IMP-08.
+
+**(2) In transactional mode, the recovery path redacts outside a
+transaction.**
+
+- **Acceptable.** No contact row exists, so no transaction could serialize
+  writers against it.
+- A row committed after `discover` is either `pending`, and caught by the
+  fan-out guard (probe 3), or reached only through fan-out, which runs the
+  same guard. Each chunk is idempotent, and a failure is a fixed `500`
+  that a repeat completes (DX test (f)).
+- **Recommendation (non-blocking):** run the same final re-scan
+  `since T0 − leaseMs` as best-effort mode, so a late row does not keep PII
+  in storage until the dispatcher next runs.
+
+**(3) `eraseContact` swallows `CONTACT_NOT_FOUND` from a concurrent delete.**
+
+- **Acceptable**, and it falls into the recovery path, which is correct
+  when the contact is gone.
+- The residual case is a `CONTACT_NOT_FOUND` raised while the contact
+  still exists, for example by a `beforeDelete` hook that throws that
+  code. The recovery would then redact a live contact's events and emit
+  `contact.deleted` for it.
+- **Recommendation (LOW, non-blocking):** after catching, re-read the
+  contact in the scope and rethrow if it exists. This is one indexed read.
+
+### R5.4 Minor
+
+- The header comment of `tests/integration/contact-erasure.test.ts` says
+  transactional mode is skipped on non-atomic kinds "(… memory adapter do
+  not …)". On memory and SQLite both modes ran (77 and 103 verbose lines;
+  0 skipped).
+- On the database adapters, the skip count is the pre-existing 5 (R5.2), so
+  no erasure test is skipped. The comment is stale: editorial.
+
+### R5.5 Legal §18 H-1 (reported during this audit)
+
+I confirm H-1 from the code at `d103453`.
+
+- In `deleteContact`, a failing best-effort `finalPass()` throws through
+  `erasing` before `runCrmAfterHooks(… "afterDelete" …)` and before
+  `events.emit()`.
+- `eraseContact` calls `emit()` only when it records a new
+  `contact.deleted`.
+- So after a final-pass failure followed by a recovery, the outbox holds
+  `contact.deleted`, and webhook receivers get it. But in-process
+  `CrmEventHandlers` and `afterDelete` hooks are never told.
+
+This is Legal's finding (R-14 signal). I record no separate AUD id.
+
+**Re-audit requires a test:** after a final-pass failure and a recovery,
+the in-process handler receives `contact.deleted` at least once on every
+kind. A duplicate is acceptable, a missing one is not.
+
+### R5.6 Interim verdict (`5fb4a57`; binding verdict on the IMP-02-R1 resubmission)
+
+**No package verdict yet.** A rework (IMP-02-R1: H-1, H-2, C-1…C-3) has
+been announced. My binding verdict will be on that commit.
+
+What the evidence at `5fb4a57` shows:
+
+| Finding              | Status at `5fb4a57`                                                                                                                                                                                                                                    |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **P01** (HIGH, veto) | R4.2 criteria (1)–(4) are **met in code and tests on every adapter and in both modes**. Criteria (5), D01 closed (IMP-08), and (6), the changeset and upgrade note (IMP-13 / Legal M-5 and C-1…C-3), are outstanding. **Open; the veto stays ACTIVE.** |
+| **P08** (HIGH)       | Criteria met: the inverted test passes, deliveries in any pending state are canceled by the erasure, and nothing is ever dispatched (probes 2 and 3). **To be closed on the R1 commit** once the matrix is repeated.                                   |
+| **A01** (MEDIUM)     | Criteria met: the deterministic interleaving test, M-3 (a)/(b), the AQ-02 window test and code review (R5.1). **To be closed on the R1 commit.**                                                                                                       |
+| **A02** (LOW)        | Criteria met: the classification test derives its list from `Object.keys(CRM_EVENT_SOURCES)`, `satisfies` fails the build on an unclassified type, and the table equals legal §16.6. **To be closed on the R1 commit.**                                |
+| **Q01** (LOW)        | My independent run on PostgreSQL, MySQL and MongoDB exists for this commit. **Open until the release commit.**                                                                                                                                         |
+
+**R1 must keep the following, or I will not close the findings above:**
+
+- `src/core/erasure.ts` and the redaction routine unchanged, or each
+  change covered by a test;
+- the inverted audit tests and `imp02-erasure-probes` passing;
+- the R5.3 recommendations, which are welcome but not required.
+
+## R6. Binding audit of IMP-02+03 after IMP-02-R1 (`e6d700f`, code `c0c4576`)
+
+R1 supersedes `5fb4a57`. R5.1 to R5.4 still apply, because the erasure
+routine, matcher and dispatcher are unchanged. The only change to
+`webhooks/erasure.ts` is that it now tracks the ids it has redacted
+(`erasedCount`).
+
+### R6.1 Review of the R1 changes
+
+- **H-1 fix (`deleteContactErasing`).** A failed best-effort final pass is
+  caught. `afterDelete` hooks run (an error from one is logged by class
+  name only), then `events.emit()`, then `CONTACT_ERASURE_FAILED` is
+  rethrown.
+  - DX tests "H-1 … once" and "H-1: a throwing afterDelete hook …" check
+    the order (hook, then event), that recovery does not notify a second
+    time, and that the hook's PII-bearing message stays hidden.
+  - This meets my R5.5 criterion.
+- **Orchestrator question (1): can `emit()` throw and replace the
+  error?** No. `emitCrmEvent` and `emitCrmAccessEvent`
+  (`core/events.ts:354-398`) catch handler errors, and failures of the
+  logger itself. The original `CONTACT_ERASURE_FAILED` always reaches the
+  caller.
+- **Orchestrator question (2): is `deletedEventRecorded` accurate?** It is
+  not. `enqueueCrmOutboxEvent` (`webhooks/outbox.ts:93-104`) writes a row
+  only when an enabled webhook in the scope subscribes to the event.
+  - The live path sets `deletedEventRecorded = webhooks !== undefined`, and
+    the recovery path sets it to `!recorded`.
+  - When no webhook subscribes to `contact.deleted`, both report `true`,
+    yet the outbox holds nothing.
+  - Because recovery decides "already recorded" from the outbox, every
+    repeat call emits `contact.deleted` to in-process handlers again.
+  - Reproduced: see AUD-015-A03 below.
+- **Orchestrator question (3): `eventsErased` counts earlier erasures.**
+  Confirmed, and documented in `CrmEraseContactResult`. It counts the ids
+  passed to the redaction, so a row pruned between discovery and redaction
+  is counted although no row was updated. This is negligible, but the
+  JSDoc should say "matched", not "hold the marker".
+- **R5.3 recommendations** (final re-scan in recovery; re-check the
+  contact before falling through on `CONTACT_NOT_FOUND`) were not adopted.
+  They stay non-blocking.
+
+### R6.2 New findings
+
+**AUD-015-A03 (LOW): `crmEraseContact` result misreports `contact.deleted`
+recording.**
+
+- **Requirement:** legal §18.5 (the result says what was found), R-14.
+- **Affected code:** `src/modules/contacts/service.ts`, `eraseContact`
+  (live path and recovery path).
+- **Evidence:** in `tests/audit/imp02-erasure-probes.test.ts`, "AUD-015-A03/A04":
+  - the only webhook subscribes to `contact.created`;
+  - three `crmEraseContact` calls each return
+    `deletedEventRecorded: true`;
+  - the outbox holds only `contact.created`;
+  - the in-process handler is called 3 times.
+- **Impact:**
+  - The caller is told an erasure signal was stored when it was not.
+  - The documented idempotency does not hold for in-process handlers. This
+    is at least once, so there is no privacy harm.
+- **Corrective action:** derive the flag from the result of the write
+  (`enqueueCrmOutboxEvent` returns `null` when gated). Either:
+  - report it as "stored in the webhook outbox", and document that
+    in-process handlers are notified on every recovery call; or
+  - make recovery idempotent for handlers by another marker.
+- **Re-audit:** the reproduction is inverted. The flag is `false` when
+  nothing was stored, and the documentation states the handler semantics.
+
+**AUD-015-A04 (LOW, needs legal input): receivers not subscribed to
+`contact.deleted` never learn of an erasure.**
+
+- **Requirement:** R-14 and legal §14.2, which say recipients are notified
+  through `contact.deleted`.
+- **Evidence:** the same probe. A webhook subscribed to `contact.created`
+  received the contact's data, but no `contact.deleted` is ever enqueued for
+  it, because of the subscription gate.
+- **Impact:** Art. 19 notification to that recipient depends on the
+  integrator choosing the right subscriptions. The library neither enforces
+  nor warns about this.
+- **Corrective action:** for Legal and DX to decide between:
+  - IMP-08 and the R-13 guide stating that every webhook receiving
+    `contact.*`, `note.*` or `activity.*` must also subscribe to
+    `contact.deleted`;
+  - `crmCreateWebhook` / `crmUpdateWebhook` warning, or implicitly adding
+    `contact.deleted`;
+  - erasure enqueuing `contact.deleted` for every webhook that had
+    deliveries of an erased event.
+- **Re-audit:** the chosen mechanism is documented or tested.
+
+### R6.3 Tests and database matrix (`e6d700f`)
+
+My runs at `e6d700f`:
+
+- the worktree also contained `tests/audit/imp02-erasure-probes.test.ts`
+  (16 runs per kind);
+- CI flags, data directories on tmpfs (R4.7);
+- command `CRM_TEST_ADAPTERS=<adapter> pnpm vitest run`.
+
+| Adapter                    | Files | Passed | Skipped | Failed |
+| -------------------------- | ----- | ------ | ------- | ------ |
+| SQLite + memory (default)  | 81    | 2295   | 5       | 0      |
+| PostgreSQL 16.16           | 81    | 2295   | 5       | 0      |
+| MySQL 8.4.13               | 81    | 2295   | 5       | 0      |
+| MongoDB 7.0.48 replica set | 81    | 2295   | 5       | 0      |
+
+- 2295 is the DX suite's 2279 plus my 16 probe runs.
+- MongoDB recorded 12,894 inserts and 4,515 committed transactions.
+- On every adapter the skip count is the pre-existing 5, so the
+  transactional-mode tests ran on every database.
+- `pnpm lint`, `pnpm typecheck` and `pnpm test:types` (95 passed) pass.
+- This agrees with the Orchestrator's IMP-14 run 3 (2279 / 5 / 0 on all
+  three).
+
+### R6.4 IMP-01b (`a769913`, included in `e6d700f`)
+
+I re-ran my R4.8 second-round probes:
+
+- **Now caught:** a `process` alias, `globalThis.process.getBuiltinModule`,
+  `import("data:…")`, `node:worker_threads`, `node:vm`, text inside an HTML
+  comment, and `{@link GDPR} compliant`.
+- **Still not caught:** the `Function` constructor reached through
+  `.constructor`. I did not recommend a fix for it, and it is covered by
+  the new scope statement in `impl/IMP-01.md`:199 ("regression guards, not
+  a sandbox").
+
+The guard suites pass in the full runs below. **IMP-01b: APPROVED.**
+
+### R6.5 Verdicts
+
+| Finding                      | Verdict                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **AUD-015-P08** (HIGH)       | **CLOSED.** R4.2 criteria met on every adapter and in both modes: the inverted test passes; held, pending, leased and retrying deliveries are canceled by the erasure itself; nothing is dispatched afterwards (DX T-ERASE, lifecycle; my probes 2–3); prune then removes the row.                                                                                                                                                                                                                         |
+| **AUD-015-A01** (MEDIUM)     | **CLOSED.** Criteria met: deterministic interleaving tests (A01 test, M-3 (a)/(b), AQ-02 window) on every adapter and in both modes, and the code review of the pre-send order (R5.1).                                                                                                                                                                                                                                                                                                                     |
+| **AUD-015-A02** (LOW)        | **CLOSED.** The classification test is derived from `CRM_EVENT_SOURCES`, an unclassified type fails the build, and the in/out table equals legal §16.6.                                                                                                                                                                                                                                                                                                                                                    |
+| **AUD-015-P01** (HIGH, veto) | **Criteria (1)–(4) met** (code and tests, every adapter, both modes, including the custom attribute value; the round-0 and round-1 tests are inverted). **Still open:** (5) D01, the erasure contract in the docs (IMP-08), and (6) the release text (IMP-13: changeset, which Legal has reviewed under §18 C-1…C-3, and the upgrade note). **P01 stays OPEN, and the conditional veto stays ACTIVE** until those two documentation items are submitted and verified. No further code is required for P01. |
+| **AUD-015-D03**              | Already closed in round 2. The R1 behaviour matches the final R-01 wording (§16.2).                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| **AUD-015-A03** (LOW, new)   | **Open.** See R6.2. Fix it before the release, because `deletedEventRecorded` is new public API and changing its meaning after release would be breaking.                                                                                                                                                                                                                                                                                                                                                  |
+| **AUD-015-A04** (LOW, new)   | **Open, needs legal input.** See R6.2.                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| **AUD-015-Q01** (LOW)        | Independent runs exist for `24faaee`, `5fb4a57` and `e6d700f`. **Open until the release commit.**                                                                                                                                                                                                                                                                                                                                                                                                          |
+
+**Package verdicts.**
+
+- **IMP-02+03: APPROVED** at `e6d700f` (code `c0c4576`). The erasure
+  routine, dispatch guards, retry refusal, recovery path and schema
+  invariance are verified. A03 is a separate LOW item; it is not a defect
+  in the erasure.
+- **IMP-01b: APPROVED** (R6.4).
+
+Neither approval lifts a veto. VETO-LEG-001 belongs to Legal. My
+conditional veto on P01 now waits only on D01 (IMP-08) and the release
+text (IMP-13). **v0.1.5 stays NOT APPROVABLE.**
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
