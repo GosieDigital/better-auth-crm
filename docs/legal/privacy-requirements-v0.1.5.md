@@ -1789,3 +1789,73 @@ No new veto. IMP-06 is not a VETO-LEG-001 condition.
 **For IMP-13:** the changeset still says "No migration is needed". That
 holds only if the maintainer does not choose option A (index) under Q-05
 (§22). I re-check it with the final release text.
+
+### 24.1 Review of IMP-06 as submitted (`f5b9789`, code `468e91e`, 2026-12-06)
+
+Reviewed: the export section of `docs/architecture/contacts.md` and
+`.changeset/contact-data-export.md`. For the code I rely on the DX mapping
+the Orchestrator reported. I did not read the code or run the tests; the
+Auditor does that.
+
+**Verdict: accepted. Every §24 docs Must is met.**
+
+- **Q1:** truncation is documented, and "a truncated export is not a
+  complete answer".
+- **Q3:** erased events are listed with their recipients.
+- **Q4:** the docs name Better Auth data and operator-created data.
+- **Q6 and Q7:** the "Not in the export (search yourself)" list is complete
+  against §24.
+- **Q8:** the URL is reduced, with "name the organization or category".
+- **Q9:** the consistency note is there.
+- **Other people's fields** stay separate.
+- **Raw material:** the output is described as "not a response ready to hand
+  over", and the docs never call it a complete answer.
+- **Identity verification (F-5):** there is a pointer to IMP-09.
+- **No logging:** stated.
+- **Server-only:** stated.
+
+The deals Should is **taken**: core fields and the company name are
+included. Deal description, owner and custom attributes are listed as
+exclusions. Nit: "Tags on companies and Tags on deals" should have a
+lowercase second "tags".
+
+**(1) Recipients lost when a webhook is deleted or pruned: docs-only is
+acceptable for v0.1.5. No Must.**
+
+- Knowing the recipients is the controller's duty. The deployer must be able
+  to name the recipients, or at least categories, under GDPR Art. 15(1)(c).
+  It keeps the categories in its records of processing (Art. 30(1)(d)).
+  According to CJEU C-154/21[u], it must name the actual recipients when
+  asked, unless that is impossible.
+- The deployer configures the webhooks and decides whether to delete or
+  prune them. It can keep that record itself.
+- §24 Q3 relied on AQ-01. AQ-01 kept delivery rows on **erasure**, which
+  still holds. It never promised to keep them on webhook deletion or
+  pruning.
+- Changing the v0.1.4 cascade would be a behavior change, and it is not
+  needed by law.
+
+**Should (docs):** make the sentence concrete: "Before you delete a webhook,
+record its URL, description and the period it was active (for example in
+your records of processing)." **Could (future, maintainer):** keep a minimal
+recipient record (webhook id, origin and path, description, active period)
+when a webhook is deleted.
+
+**(2) No export after the contact is deleted: docs-only is acceptable.** The
+ordering is a process duty of the deployer.
+
+**Must (IMP-09 guide):** when a person asks for both access and erasure,
+export first, then erase.
+
+**Should (IMP-09):** after an erasure, the recipients of erased events can
+still be found by the deployer's own query of `crmWebhookDelivery` for the
+marker events (subject id), as long as the rows have not been pruned.
+
+**O-1 (export latency): agreed.** IMP-08 item 10 states that the export's
+webhook section scans the scope's outbox, so the RR-20 cost and scale limit
+(§22 L-M1) apply. A `500 CONTACT_EXPORT_FAILED` or a timeout means "repeat",
+never "nothing found".
+
+**For IMP-13:** "No migration is needed" depends on Q-05, as in §23.2.
+
+No new veto.
