@@ -28,15 +28,16 @@ on PostgreSQL, MySQL and MongoDB, not only on SQLite.
 
 ## Per-package runs
 
-| Run | Commit    | Packages included                                                                                                   | PostgreSQL                       | MySQL                            | MongoDB                          |
-| --- | --------- | ------------------------------------------------------------------------------------------------------------------- | -------------------------------- | -------------------------------- | -------------------------------- |
-| 1   | `018a3f5` | — (discarded: environment fault)                                                                                    | invalid                          | invalid                          | invalid                          |
-| 1b  | `018a3f5` | IMP-01, IMP-02+03 before the recovery path (src = `ef41663`)                                                        | 2217 passed / 5 skipped, exit 0  | 2217 passed / 5 skipped, exit 0  | 2217 passed / 5 skipped, exit 0  |
-| 2   | `5fb4a57` | IMP-02+03 as first submitted (incl. `crmEraseContact`, src = `d103453`)                                             | 2250 passed / 5 skipped, exit 0  | stopped (superseded)             | not run (superseded)             |
-| 3   | `e6d700f` | IMP-02+03 after rework IMP-02-R1 (src = `c0c4576`); also covers `509d2bf`, `c960e98` (docs only)                    | 2279 passed / 5 skipped, exit 0  | 2279 passed / 5 skipped, exit 0  | 2279 passed / 5 skipped, exit 0  |
-| 4   | `6f42da6` | + IMP-07 (`534bb91`), IMP-01b, Auditor probes `tests/audit/imp02-erasure-probes.test.ts`, IMP-04 perf suite (gated) | 2313 passed / 13 skipped, exit 0 | 2313 passed / 13 skipped, exit 0 | 2313 passed / 13 skipped, exit 0 |
-| 5   | `a19c182` | + IMP-02-F1 (`653eed2`), IMP-10 (`31409a9`) + Legal §21 changes                                                     | 2340 passed / 13 skipped, exit 0 | 2340 passed / 13 skipped, exit 0 | 2340 passed / 13 skipped, exit 0 |
-| 6   | `87051ce` | + IMP-07-F1 (`1607080`), A04-S1 (`9eb3a36`), IMP-04-A perf-phases suite (gated)                                     | 2387 passed / 21 skipped, exit 0 | 2387 passed / 21 skipped, exit 0 | 2387 passed / 21 skipped, exit 0 |
+| Run | Commit    | Packages included                                                                                                   | PostgreSQL                                               | MySQL                                                                      | MongoDB                                                          |
+| --- | --------- | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| 1   | `018a3f5` | — (discarded: environment fault)                                                                                    | invalid                                                  | invalid                                                                    | invalid                                                          |
+| 1b  | `018a3f5` | IMP-01, IMP-02+03 before the recovery path (src = `ef41663`)                                                        | 2217 passed / 5 skipped, exit 0                          | 2217 passed / 5 skipped, exit 0                                            | 2217 passed / 5 skipped, exit 0                                  |
+| 2   | `5fb4a57` | IMP-02+03 as first submitted (incl. `crmEraseContact`, src = `d103453`)                                             | 2250 passed / 5 skipped, exit 0                          | stopped (superseded)                                                       | not run (superseded)                                             |
+| 3   | `e6d700f` | IMP-02+03 after rework IMP-02-R1 (src = `c0c4576`); also covers `509d2bf`, `c960e98` (docs only)                    | 2279 passed / 5 skipped, exit 0                          | 2279 passed / 5 skipped, exit 0                                            | 2279 passed / 5 skipped, exit 0                                  |
+| 4   | `6f42da6` | + IMP-07 (`534bb91`), IMP-01b, Auditor probes `tests/audit/imp02-erasure-probes.test.ts`, IMP-04 perf suite (gated) | 2313 passed / 13 skipped, exit 0                         | 2313 passed / 13 skipped, exit 0                                           | 2313 passed / 13 skipped, exit 0                                 |
+| 5   | `a19c182` | + IMP-02-F1 (`653eed2`), IMP-10 (`31409a9`) + Legal §21 changes                                                     | 2340 passed / 13 skipped, exit 0                         | 2340 passed / 13 skipped, exit 0                                           | 2340 passed / 13 skipped, exit 0                                 |
+| 6   | `87051ce` | + IMP-07-F1 (`1607080`), A04-S1 (`9eb3a36`), IMP-04-A perf-phases suite (gated)                                     | 2387 passed / 21 skipped, exit 0                         | 2387 passed / 21 skipped, exit 0                                           | 2387 passed / 21 skipped, exit 0                                 |
+| 7   | `bca80ec` | + IMP-10-F1 (`2ba213c`), docs follow-ups (`b0118d2`, `a373f87`)                                                     | 2399 passed / 21 skipped, exit 0 (`xact_commit` 120,527) | 2399 passed / 21 skipped, exit 0 (`Com_create_db` 631, `Com_commit` 9,092) | 2399 passed / 21 skipped, exit 0 (inserts 13,388, commits 4,777) |
 
 ### Run 1 — discarded (environment fault)
 
@@ -138,3 +139,8 @@ and 8 × `tests/perf/erasure-phases.test.ts` (both gated by `CRM_PERF=1`;
 `<db>`/memory × 2 modes × 2 sizes), plus the 5 pre-existing v0.1.4 skips
 listed under run 4. The 2 skipped files are the two perf files. Totals and
 skip names match the Auditor's own matrix at `87051ce` (§R11).
+
+### Run 7 — `bca80ec` (valid)
+
+84 files passed, 2 skipped, on each database; skips by name identical to run
+6 (16 `CRM_PERF`-gated + 5 v0.1.4). Counters in the table above.
