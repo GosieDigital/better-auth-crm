@@ -2840,6 +2840,153 @@ cover it (R18.2).
 **v0.1.5 stays NOT APPROVABLE.** The P01 veto waits only on (6) IMP-13, and
 the D-47 PENDING markers remain.
 
+## R21. Audit of IMP-09, the integrator privacy guide (`docs/guides/privacy.md`; head `b9a440c`)
+
+Pinned worktree at `b9a440c`. The change is docs and tests only (no `src`).
+
+**Tests I ran.**
+
+- The guide's own tests: claims guard, evidence checker, docs-examples,
+  the `privacy-guide.test-d.ts` type test and
+  `privacy-guide-recipes.test.ts`: 250 passed, no type errors.
+- **Matrix run 11, reproduced independently.** My full suite at
+  `a96e669` gives 2699 passed and 21 skipped on PostgreSQL 16, MySQL 8.4
+  and MongoDB 7, each with exit 0. The MongoDB counters are identical to the
+  Orchestrator's (17,577 inserts, 6,126 commits).
+- **New probes:** `tests/audit/imp09-privacy-guide-probes.test.ts`, two
+  probes, both passing on every adapter (default, PostgreSQL, MySQL,
+  MongoDB).
+
+### R21.1 The F-10 recipient lookup finds nothing (new AUD-015-D08, MEDIUM)
+
+`recipientsAfterErasure` (§4) parses each outbox row and tests
+`payload.erased === true`. The library does not store the payload that
+way:
+
+- `encodeOutboxPayload` wraps the JSON text in an object, so a stored row
+  holds `{ json: "<text>" }`;
+- the erasure marker is stored the same way (`webhooks/erasure.ts:136`);
+- after the guide's `JSON.parse`, `payload.erased` is therefore always
+  `undefined`.
+
+The recipe returns an empty list on every adapter. The type test compiles
+it, but cannot catch this: the payload is untyped. DX's runtime test does
+not run this recipe.
+
+- **Requirement:** R-13 / Legal §24.1 (2) and F-10. After an erasure, the
+  deployer's own query of the delivery rows answers "which receivers got
+  the data" (GDPR Art. 15(1)(c)). The guide itself says an error must never
+  be read as "nothing found".
+- **Reproduction:** probe 1. A contact is created, its event is delivered,
+  and the contact is erased. The stored truth, read with
+  `parseStoredOutboxPayload`, has the erased events with a `succeeded`
+  delivery. The guide's recipe, copied verbatim, returns `[]`.
+- **Impact:** a deployer answering an access request after an erasure
+  concludes, silently, that no receiver got the data. The primary path
+  (export first, then erase; `crmExportContactData` lists recipients) is
+  correct. This is why the severity is MEDIUM, not HIGH.
+- **Corrective action:**
+  - Decode the wrapper. I verified this fix on all four adapters: the
+    corrected recipe returns exactly the stored deliveries. The code is:
+
+    ```ts
+    const stored = typeof row.payload === "string" ? JSON.parse(row.payload) : row.payload;
+    const payload = typeof stored?.json === "string" ? JSON.parse(stored.json) : undefined;
+    ```
+
+    Alternatively, export a small parse helper, so deployers do not depend
+    on the storage shape at all.
+  - Add the recipe, verbatim, to `privacy-guide-recipes.test.ts` as a
+    runtime test.
+  - The label "the shape may change in a minor release" is adequate once the
+    recipe is right. It should name the wrapper as part of that shape.
+- **Re-audit:** I invert probe 1 (the guide's recipe returns the
+  `succeeded` delivery), and the new runtime test passes on every adapter.
+
+### R21.2 The restriction hook's stated scope is too broad (new AUD-015-D09, LOW)
+
+The guide says: "The hook covers updates of the contact through the CRM's
+API only." The contact `beforeUpdate` hook runs only in `updateContact`
+(`contacts/service.ts:475`).
+
+These API calls change a restricted contact, or its links, without that
+hook:
+
+- `crmLinkContactUser` / `crmUnlinkContactUser`. They write the contact's
+  own `linkedUserId` and have their own `beforeLinkUser` /
+  `beforeUnlinkUser` hooks.
+- `crmAssignTag` / `crmUnassignTag`, with the tag hooks `beforeAssign` /
+  `beforeUnassign`.
+- `crmLinkDealContact` / `crmUnlinkDealContact`, with the deal hooks
+  `beforeLinkContact` / `beforeUnlinkContact`.
+- Delete and erase (`beforeDelete`). Not blocking these is probably
+  intended; the guide should say so.
+
+The guide's list of what the hook does not stop covers reads, exports,
+notes and activity records, `crmTrackActivity` and the deployer's own code.
+It does not name these calls.
+
+- **Requirement:** R-13 / legal §27 F-6, the restriction recipe (Art. 18).
+- **Reproduction:** probe 2. With the guide's hook, `crmUpdateContact` is
+  refused with `CONTACT_RESTRICTED`. But linking a user, assigning a tag and
+  linking a deal all succeed, and the stored `linkedUserId`, `contactTag`
+  and `dealContact` rows confirm it.
+- **Impact:** a deployer who relies on the stated scope believes changes to
+  a restricted contact are refused, while three API paths still change it.
+- **Later commit `45ea36f`** (Legal §27.2 wording) only moves this
+  sentence into its own paragraph; D09 is unchanged.
+- **Corrective action:** either extend the recipe with the six veto hooks
+  above, or list these calls (and deletion) as not covered by the hook.
+- **Re-audit:** the text matches probe 2. If the recipe is extended, probe 2
+  is inverted and passes.
+
+### R21.3 Claims checked and found correct
+
+- **§1, "sends nothing to its maintainers".** The cited T-EGRESS test
+  scans every `src` file for network modules and globals, allowing only the
+  webhook transport (audited in R4). The claim is scoped to "the library",
+  which is accurate. Better Auth's own telemetry is opt-in (off by default)
+  and outside that scope.
+- **The `isNull` rule.** `engine.ts:443` refuses an attribute `isNull`
+  nested under `or`. At the top level, a top-level `and`'s conjuncts are
+  applied as an exclusion (`engine.ts:559`). The guide's segment uses it
+  that way, and DX's runtime test shows it works (objected, restricted, no
+  consent and withdrawn are excluded; lifted is included).
+  - **Nit:** "top level" means "directly, or in the filter's top-level
+    `and`". The pending `query.md` fix should say so.
+- **§12 and the claims allowlist.** There is one pair, in §12, and the only
+  other pair is in the exempt `docs/legal/`. The guard rejects unpaired,
+  nested or section-spanning markers. Outside the pair, the guard passes.
+- **`[u]` markers.** They follow Legal's register. DSG-AT § 1 uses Legal's
+  "wording checked, reading not settled" text. C-703/25 P is correct (my
+  earlier EUR-Lex spot check). I make no applicability decision.
+- **The cited tests.** §5, the timeline deleted with the contact; §10, user
+  deletion keeps the data and clears references; the outreach and
+  restriction recipes. They exist and pass, and are checked by the evidence
+  checker.
+
+### R21.4 Nits (no finding)
+
+- **§4.** "The calls below … are server-only" is not true for
+  `crmUpdateContact`, which has an HTTP route under `authorize`. Only the
+  export and the erasure are server-only.
+- **The runtime test copies the hook.** `privacy-guide-recipes.test.ts`
+  tests its own copy of the hook and filter. `docs-examples` keeps only the
+  type-test copy identical to the guide. A drift between the guide and the
+  runtime copy would go unnoticed. Consider importing one shared copy, or
+  checking that the runtime copy matches too.
+
+### R21.5 Verdict
+
+**IMP-09: NOT APPROVED.**
+
+- AUD-015-D08 (MEDIUM) must be fixed.
+- AUD-015-D09 (LOW) should be fixed with it.
+- The rest of the guide is accurate where I checked it.
+
+**v0.1.5 stays NOT APPROVABLE.** The P01 veto waits on (6) IMP-13, and the
+D-47 PENDING markers remain (the guide adds a Q-03 marker in §5).
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
