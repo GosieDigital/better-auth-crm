@@ -54,11 +54,12 @@ descriptions) and custom attribute values as ordinary database columns,
 and copies of contact data in stored webhook events until they are pruned.
 
 - **Special categories of data** (health, religion, political opinions,
-  trade-union membership and the like; GDPR Art. 9) and **data about
-  children** get no special handling in the CRM: no separate storage, no
-  extra protection, no marking. Do not store them unless you have a basis
-  under Art. 9(2) (for children, unless you have assessed that you may),
-  and decide how you protect them. They usually arrive through free text,
+  trade-union membership and the like; GDPR Art. 9), **data about criminal
+  convictions and offences** (Art. 10) and **data about children** get no
+  special handling in the CRM: no separate storage, no extra protection, no
+  marking. Do not store them unless you have a basis under Art. 9(2) or
+  Art. 10 (for children, unless you have assessed that you may), and decide
+  how you protect them. They usually arrive through free text,
   which the CRM stores as written:
   - notes (`content`) and activity records (`title`, `description`);
   - the `description` of contacts, companies, deals, tags and segments, a
@@ -466,7 +467,19 @@ tag, deal, user or the attribute still changes a restricted contact"):
 - deleting the `processing_restricted` attribute definition deletes the
   mark itself, from every contact.
 
-Guard those deletes in your own code if they matter to you. Apply the same
+**Never delete the `processing_restricted` or `marketing_objection`
+attribute definitions while they are in use.** Deleting a definition
+deletes its values from every contact: restricted contacts and people who
+objected to direct marketing then fall back into your outreach, silently.
+A send check such as `mayEmailMarketing` lets them through at once; a
+saved segment that filters on the flag fails with `409 SEGMENT_INVALID`
+until you change its filter or define the flag again, and then includes
+them (`tests/integration/privacy-guide-recipes.test.ts` › "deleting a
+company, tag, deal, user or the attribute still changes a restricted
+contact"). Grant `attribute:delete` only to administrators, and if you
+retire these flags, move them to their replacement first.
+
+Guard the other deletes in your own code if they matter to you. Apply the same
 exclusion wherever your application uses contacts for outreach or passes
 them to other systems.
 
@@ -569,8 +582,13 @@ async function scrubUserIdFromTimeline(userId: string, replacement = "[deleted u
 }
 ```
 
-It reads every timeline entry of every scope, so run it as a background
-job. The replacement is a string, so code that reads the built-in types
+Whether and when to run it is your decision. The id alone is pseudonymous:
+scrub it where it can still be linked to the person, for example while
+your logs, backups or other systems still map it to them. Run it after the
+user is deleted. The scrub changes timeline entries that are otherwise
+never changed, so an entry no longer shows exactly what was recorded at
+the time. It reads every timeline entry of every scope, so run it as a
+background job. The replacement is a string, so code that reads the built-in types
 still gets a string where it expects one. Stored webhook events also hold
 the id (for example in owner fields and in `contact.linked`); they are
 not rewritten, and go when you prune them

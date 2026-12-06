@@ -421,10 +421,66 @@ describe.each(getTestKinds())("privacy guide recipes on %s", (kind) => {
     expect(await mark()).toBe(1);
     // … which deletes the mark (the caller is a second operator: the owner is gone).
     const admin = await world.signUp("admin@example.com");
+    const marketed = await api.crmCreateContact({
+      body: {
+        firstName: "M",
+        attributes: { email_marketing_consent: true, processing_restricted: true },
+      },
+      headers: admin.headers,
+    });
+    const { createOutreachSegment } = runGuideCode(
+      guideBlock(GUIDE, "function createOutreachSegment"),
+      { auth: world.auth },
+      ["createOutreachSegment"],
+    ) as { createOutreachSegment: (headers: Headers) => Promise<{ id: string }> };
+    const segment = await createOutreachSegment(admin.headers);
+    const members = async () =>
+      (
+        await api.crmListSegmentMembers({ body: { segmentId: segment.id }, headers: admin.headers })
+      ).items.map((m) => m.id);
+    expect(await members()).not.toContain(marketed.id);
     await api.crmDeleteAttribute({
       body: { attributeId: attributeIds.processing_restricted as string },
       headers: admin.headers,
     });
     expect(await mark()).toBe(0);
+    // A saved segment on the deleted attribute fails until it is fixed …
+    expect(await rejection(members())).toEqual({
+      status: "CONFLICT",
+      code: "SEGMENT_INVALID",
+    });
+    // … and once the flag is defined again, the segment works and includes it (I-12-M1).
+    await api.crmCreateAttribute({
+      body: {
+        entityType: "contact",
+        key: "processing_restricted",
+        label: "Processing restricted",
+        type: "boolean",
+      },
+      headers: admin.headers,
+    });
+    expect(await members()).toContain(marketed.id);
+
+    // Deleting `marketing_objection` lets an objector through the guide's send check at once.
+    const objector = await api.crmCreateContact({
+      body: {
+        firstName: "O",
+        attributes: { email_marketing_consent: true, marketing_objection: true },
+      },
+      headers: admin.headers,
+    });
+    const { mayEmailMarketing } = runGuideCode(
+      guideBlock(GUIDE, "function mayEmailMarketing"),
+      {},
+      ["mayEmailMarketing"],
+    ) as { mayEmailMarketing: (c: { attributes?: Record<string, unknown> }) => boolean };
+    const read = () =>
+      api.crmGetContact({ query: { contactId: objector.id }, headers: admin.headers });
+    expect(mayEmailMarketing(await read())).toBe(false);
+    await api.crmDeleteAttribute({
+      body: { attributeId: attributeIds.marketing_objection as string },
+      headers: admin.headers,
+    });
+    expect(mayEmailMarketing(await read())).toBe(true);
   });
 });

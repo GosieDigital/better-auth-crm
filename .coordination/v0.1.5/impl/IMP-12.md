@@ -59,3 +59,16 @@ restricted contact" (with the guide's restriction hooks active):
 
 The scrub block is compiled in `tests/type-tests/privacy-guide.test-d.ts`
 (docs-examples). The recipes test now has 7 tests per kind.
+
+## R1 draft (D-87, Legal §30) — pending audit result and two decisions
+
+- I-12-M1: privacy §5, bold-led paragraph after the cascade list. Legal's
+  text, with the segment sentence made precise (pending Legal): a send
+  check such as `mayEmailMarketing` lets them through at once; a saved
+  segment fails with `409 SEGMENT_INVALID` until its filter changes or the
+  flag is defined again, then includes them. Asserted by the cascade test
+  (guide blocks run verbatim).
+- Should (a) Art. 10 data in §2; (b) when to run the scrub in §10;
+  (c) `blank_issues_enabled: false`.
+- Open: `mayEmailMarketing` ignores `processing_restricted` (approved
+  IMP-09 recipe); fix proposed, awaiting the Orchestrator.
