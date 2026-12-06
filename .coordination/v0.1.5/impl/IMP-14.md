@@ -233,3 +233,13 @@ Skips: 16 CRM_PERF-gated + the same 5 v0.1.4 skips per DB as runs 8–12. No fai
 | MongoDB    | 7.0.48                   | 96 passed / 2 skipped | 2831 passed / 21 skipped | 0    |
 
 Skips: 16 CRM_PERF-gated + the same 5 v0.1.4 skips per DB as runs 8–13. No failures. Counters: pg xact_commit 141307; mysql Com_commit 11403; mongo inserts 18129 / commits 6440. Includes `scope-purge-guide` (verbatim guide block) and the Auditor's R24 IMP-11 probes as committed at that head (they record AUD-015-D10/D11 behaviour, so green here does not mean D10 is fixed).
+
+## Run 15 — `1e494c3` (IMP-11-R1 + IMP-09-F2/F3 `fd5f304`, IMP-12-R1 final `f2455a8`)
+
+| DB         | Version                  | Files                  | Tests                    | Exit |
+| ---------- | ------------------------ | ---------------------- | ------------------------ | ---- |
+| PostgreSQL | 16.16                    | 100 passed / 2 skipped | 2861 passed / 21 skipped | 0    |
+| MySQL      | 8.4.13 (REPEATABLE-READ) | 100 passed / 2 skipped | 2861 passed / 21 skipped | 0    |
+| MongoDB    | 7.0.48                   | 100 passed / 2 skipped | 2861 passed / 21 skipped | 0    |
+
+Skips: 16 CRM_PERF-gated + the same 5 v0.1.4 skips per DB as runs 8–14. No failures. Counters: pg xact_commit 146100; mysql Com_commit 14054; mongo inserts 21159 / commits 6856. First run on MySQL and MongoDB of the D10 paging tests (601 links, 122 deliveries), the inverted R24 probes, the D11 probe and the new `docs-findmany-limit` and `user-reference-table` guards. Matches DX-reported 2861/21 (default, Postgres).

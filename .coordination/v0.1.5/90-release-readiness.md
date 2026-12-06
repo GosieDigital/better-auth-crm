@@ -49,7 +49,7 @@ Test evidence (Orchestrator's local Docker matrix, IMP-14; see `impl/IMP-14.md`)
 | --- | --------- | ------------------------ | --------- | --------- |
 | 13  | `75f9a40` | 2799 passed / 21 skipped | same      | same      |
 | 14  | `f25c129` | 2831 / 21                | same      | same      |
-| 15  | `1e494c3` | running                  | running   | running   |
+| 15  | `1e494c3` | 2861 / 21                | same      | same      |
 
 The 21 skips are the same in every run: 16 are gated on `CRM_PERF`, and 5
 were already skipped in v0.1.4. No CI evidence exists yet (Q-02).
