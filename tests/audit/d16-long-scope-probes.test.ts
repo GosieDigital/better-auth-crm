@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { crm } from "../../src";
 import { getTestKinds } from "../helpers/test-instance";
 import { createCrmWorld } from "../helpers/world";
+import { supportedOutbox } from "./outbox-mode";
 
 /**
  * Auditor probe for AUD-015-D16 (R31): on a database created fresh by
@@ -26,7 +27,14 @@ describe.each(getTestKinds())("D16 long scope ids on %s", (kind) => {
         lifecycle: { models: { deal: { stages: ["open", "won"] } } },
         authorize: () => true,
         scope: { resolve: () => scopeId },
-        ...(webhooks ? { webhooks: { transport: async () => ({ status: 200 }) } } : {}),
+        ...(webhooks
+          ? {
+              webhooks: {
+                outbox: await supportedOutbox(kind),
+                transport: async () => ({ status: 200 }),
+              },
+            }
+          : {}),
       } as never),
     );
     const me = await world.signUp("ops@example.com");

@@ -4,6 +4,7 @@ import { CRM_MODELS, type CrmWebhookRequest, crm } from "../../src";
 import { decodeOutboxPayload } from "../../src/modules/webhooks/outbox";
 import { getTestKinds } from "../helpers/test-instance";
 import { createCrmWorld } from "../helpers/world";
+import { supportedOutbox } from "./outbox-mode";
 
 /**
  * Auditor probes for IMP-04 (R29): `reason: "erasure"` on contact.deleted.
@@ -25,6 +26,7 @@ describe.each(getTestKinds())("IMP-04 auditor probes on %s", (kind) => {
         activities: true,
         authorize: () => true,
         webhooks: {
+          outbox: await supportedOutbox(kind),
           transport: async (r: CrmWebhookRequest) => {
             requests.push(r);
             return { status: 200 };
