@@ -1,0 +1,65 @@
+// TEMPORARY (IMP-07-F1 evidence); not committed.
+import { betterAuth } from "better-auth";
+import type { DBAdapter } from "better-auth/types";
+import { describe, expect, it } from "vitest";
+import { CRM_MODELS, crm } from "../../src";
+import { resolveCrmOptions } from "../../src/core/options";
+import { dispatchCrmWebhooks } from "../../src/modules/webhooks/dispatcher";
+import { pruneCrmWebhookEvents as current } from "../../src/modules/webhooks/maintenance";
+import { pruneCrmWebhookEvents as legacy } from "../../src/modules/webhooks/maintenance-v014.tmp";
+import { getTestKinds } from "../helpers/test-instance";
+import { createCrmWorld } from "../helpers/world";
+
+const DAY = 86_400_000;
+type Auth = ReturnType<typeof typedAuth>;
+const typedAuth = () => betterAuth({ plugins: [crm({ webhooks: true })] });
+
+function recorder(db: DBAdapter, log: unknown[]): DBAdapter {
+  return new Proxy(db, {
+    get(target, key, receiver) {
+      if (key === "findMany" || key === "count")
+        return async (q: unknown) => {
+          log.push([key, q]);
+          return (target as never as Record<string, (q: unknown) => unknown>)[key](q);
+        };
+      if (key === "deleteMany" || key === "delete")
+        return async (q: unknown) => {
+          log.push([key, q]);
+          return 0; // no-op, so both runs see identical data
+        };
+      return Reflect.get(target, key, receiver);
+    },
+  });
+}
+
+describe.each(getTestKinds())("IMP-07-F1 equivalence on %s", (kind) => {
+  it("unset option: identical adapter calls to v0.1.4", async () => {
+    let status = 503;
+    const options = { authorize: () => true, webhooks: { outbox: "best-effort", retry: { maxAttempts: 1 }, transport: async () => ({ status }) } };
+    const w = await createCrmWorld<Auth>(kind, crm(options as never));
+    const me = await w.signUp("ops@example.com");
+    const ctx = await (w.auth as never as { $context: Promise<{ secret: string }> }).$context;
+    const resolved = resolveCrmOptions(options as never);
+    for (let i = 0; i < 3; i++) await w.auth.api.crmCreateWebhook({ body: { url: `https://h${i}.example.com/x`, events: ["*"] }, headers: me.headers });
+    const at = (ms: number) => () => new Date(Date.now() + ms);
+    for (let round = 0; round < 6; round++) {
+      status = round % 2 ? 200 : 503;
+      await w.auth.api.crmCreateContact({ body: { email: `c${round}@example.com` }, headers: me.headers });
+      await dispatchCrmWebhooks({ adapter: w.db, options: resolved, authSecret: ctx.secret, now: at(round * DAY) }, {});
+      await dispatchCrmWebhooks({ adapter: w.db, options: resolved, authSecret: ctx.secret, now: at(round * DAY) }, {});
+    }
+    const inputs = [{}, { includeFailed: true }, { includeFailed: true, limit: 2 }, { limit: 1 }, { includeFailed: true, limit: 3, olderThanSeconds: 86_400 }, { scopeId: "default", includeFailed: true, limit: 2 }, { includeFailed: false, limit: 5, olderThanSeconds: 0 }];
+    let compared = 0;
+    for (const input of inputs) {
+      const a: unknown[] = []; const b: unknown[] = [];
+      const fixed = new Date(Date.now() + 40 * DAY); const now = () => fixed;
+      const ra = await legacy({ adapter: recorder(w.db, a), now }, input);
+      const rb = await current({ adapter: recorder(w.db, b), now }, input);
+      const norm = (x: unknown) => JSON.parse(JSON.stringify(x));
+      expect(norm(b)).toEqual(norm(a));
+      expect(rb).toEqual(ra);
+      compared += a.length;
+    }
+    console.log(`[imp07f1] ${kind}: ${inputs.length} inputs, ${compared} adapter calls identical`);
+  });
+});

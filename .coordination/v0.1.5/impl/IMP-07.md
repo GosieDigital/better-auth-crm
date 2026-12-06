@@ -28,8 +28,9 @@ Implementation (`src/modules/webhooks/maintenance.ts`):
   each row to its own status's age (`isDue`). The reference check is
   unchanged (`unreferencedEvents`). Deletes are split by status, each with
   its own `where`.
-- With the option unset, both groups use exactly the old conditions, so the
-  default behaviour is unchanged (D-19). No schema change, no migration.
+- With the option unset, every statement is exactly v0.1.4's (since
+  IMP-07-F1, below; the first version split the delivery query, AUD-015-A05).
+  No schema change, no migration.
 - No IMP-02/03 erasure code was touched. `contact-erasure.test.ts` uses the
   prune only in its lifecycle test, which passes unchanged.
 
@@ -99,3 +100,56 @@ The first PostgreSQL run failed 44 tests with "too many clients". The local
 server had restarted with the default `max_connections=100`. After a restart
 with `max_connections=300`, which is the setting the earlier runs used, all
 passed.
+
+## Follow-up IMP-07-F1 — v0.1.4 statements restored (AUD-015-A05)
+
+Date: 2026-12-06 · Status: **TESTED** · submitted for re-audit. Implementation
+id: TECH-130 (unchanged).
+
+**Finding (Auditor §R7, D-34).** With `includeFailed` and no
+`failedOlderThanSeconds`, IMP-07 queried `succeeded` deliveries before the
+dead letters. v0.1.4 ran one query over all three statuses ordered by
+`updatedAt`, so under `limit` an older dead letter went first. "Default
+unchanged" (D-19) was therefore not literally true.
+
+**Fix (`src/modules/webhooks/maintenance.ts`).** `ownDeadLetterAge =
+failedOlderThanSeconds !== undefined`. When it is false:
+
+- Deliveries: one query, `status in (includeFailed ? succeeded, failed,
+  canceled : succeeded)`, `updatedAt <= cutoff`, scope, ordered by
+  `updatedAt` asc, `limit`. Deleted with the same `where`. (v0.1.4 verbatim.)
+- Outbox: the v0.1.4 condition (`processed`, plus `failed` with
+  `includeFailed`) for the keyset scan **and** a single delete with that
+  condition, without the per-status split or `isDue`.
+- `hasMore` is unchanged (it equals v0.1.4's with one delivery query).
+
+With the option set, nothing changes compared with the approved IMP-07.
+
+**Evidence that the unset path is v0.1.4's.** The v0.1.4 `maintenance.ts`
+(`git show v0.1.4:src/modules/webhooks/maintenance.ts`) and the fixed one
+ran against the same data: 3 webhooks, 6 dispatch rounds of mixed
+`succeeded`/`failed` deliveries over 6 days. They ran through a recording
+adapter whose deletes are no-ops, so both see identical rows, with a fixed
+clock. Seven inputs were compared (`{}`, `includeFailed`, `limit` 1/2/3/5,
+`olderThanSeconds` 0 and 1 d, `scopeId`). Result: the **adapter call logs
+(every `findMany`/`count`/`deleteMany` with its full arguments) and the
+results are identical, 57 calls**, on SQLite, memory and PostgreSQL 16.15.
+Control: the same comparison against the pre-fix code fails. The script is
+attached as `IMP-07-F1-equivalence.test.ts.txt`. To rerun it, copy the
+v0.1.4 file to `src/modules/webhooks/maintenance-v014.tmp.ts` and the script
+to `tests/integration/`. It is not committed as a test because it needs the
+v0.1.4 source.
+
+**Auditor probe.** Probe 1 of `tests/audit/imp07-prune-probes.test.ts` is
+inverted, with its assertions kept strict. After the first `limit: 1` prune,
+the remaining delivery is now `succeeded`, meaning the older `failed` one
+went first. The two later calls still empty both tables. Probe 2 is
+unchanged and passes.
+
+| Command                                                                                          | Result                                        |
+| ------------------------------------------------------------------------------------------------ | --------------------------------------------- |
+| `pnpm exec vitest run tests/audit/imp07-prune-probes.test.ts tests/integration/webhooks.test.ts` | 95 passed                                     |
+| equivalence script (sqlite + memory; postgres)                                                   | 57 identical calls each; control fails        |
+| `pnpm lint` / `pnpm typecheck`                                                                   | clean / pass                                  |
+| `pnpm test`                                                                                      | 86 files (2 skipped); 2387 passed, 21 skipped |
+| `CRM_TEST_ADAPTERS=postgres pnpm test`                                                           | 86 files (2 skipped); 2387 passed, 21 skipped |

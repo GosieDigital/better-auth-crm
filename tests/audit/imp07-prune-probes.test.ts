@@ -64,7 +64,9 @@ async function setup(kind: Parameters<typeof createCrmWorld>[0]) {
 }
 
 describe.each(getTestKinds())("IMP-07 audit probes on %s", (kind) => {
-  it("includeFailed under limit pressure: finished rows now go before older dead letters; repeated calls still empty both", async () => {
+  // Inverted by DX for IMP-07-F1 (AUD-015-A05): the probe recorded IMP-07's
+  // changed order; it now asserts the v0.1.4 order restored (D-19).
+  it("includeFailed under limit pressure (fixed by IMP-07-F1): the older dead letter goes first, as in v0.1.4; repeated calls still empty both", async () => {
     const t = await setup(kind);
     await t.contact("old-failure@example.com");
     await t.dispatch(0); // fan-out
@@ -74,10 +76,10 @@ describe.each(getTestKinds())("IMP-07 audit probes on %s", (kind) => {
     await t.dispatch(DAY_MS); // fan-out
     await t.dispatch(DAY_MS); // succeeded (newer)
     expect(await t.deliveries()).toEqual(["failed", "succeeded"]);
-    // v0.1.4 ordered one query by updatedAt and would take the older failed
-    // row first; IMP-07 queries finished rows first.
+    // v0.1.4 ordered one query by updatedAt and takes the older failed row
+    // first; with `failedOlderThanSeconds` unset, so does 0.1.5.
     await t.prune({ includeFailed: true, limit: 1 }, 40 * DAY_MS);
-    expect(await t.deliveries()).toEqual(["failed"]);
+    expect(await t.deliveries()).toEqual(["succeeded"]);
     await t.prune({ includeFailed: true, limit: 1 }, 40 * DAY_MS);
     await t.prune({ includeFailed: true, limit: 1 }, 40 * DAY_MS);
     expect(await t.deliveries()).toEqual([]);

@@ -256,9 +256,22 @@ export async function pruneCrmWebhookEvents(
     ...scope,
   ];
 
-  // Deliveries: finished ones first, then dead letters, `limit` in all.
-  const deliveryGroups: Where[][] = [olderThanCutoff(["succeeded"], cutoff)];
-  if (failedCutoff !== null)
+  // Without `failedOlderThanSeconds` every statement is exactly v0.1.4's
+  // (D-19; AUD-015-A05): one query per table, ordered by `updatedAt`, so
+  // under `limit` older dead letters go before newer finished rows.
+  const ownDeadLetterAge = input.failedOlderThanSeconds !== undefined;
+
+  // Deliveries. With the option: finished ones first, then dead letters,
+  // `limit` in all.
+  const deliveryGroups: Where[][] = !ownDeadLetterAge
+    ? [
+        olderThanCutoff(
+          input.includeFailed ? ["succeeded", "failed", "canceled"] : ["succeeded"],
+          cutoff,
+        ),
+      ]
+    : [olderThanCutoff(["succeeded"], cutoff)];
+  if (ownDeadLetterAge && failedCutoff !== null)
     deliveryGroups.push(olderThanCutoff(["failed", "canceled"], failedCutoff));
   let foundDeliveries = 0;
   let deletedDeliveries = 0;
@@ -280,16 +293,21 @@ export async function pruneCrmWebhookEvents(
   }
 
   // Outbox events: one keyset scan over the candidates of both ages (the
-  // later cutoff), each row then held to its own status's age.
+  // later cutoff), each row then held to its own status's age. Without the
+  // option: v0.1.4's single condition, for the scan and the delete.
+  const legacyWhere: Where[] | null = ownDeadLetterAge
+    ? null
+    : olderThanCutoff(input.includeFailed ? ["processed", "failed"] : ["processed"], cutoff);
   const processedWhere = olderThanCutoff(["processed"], cutoff);
   const failedWhere = failedCutoff === null ? null : olderThanCutoff(["failed"], failedCutoff);
   const eventWhere: Where[] =
-    failedCutoff === null
+    legacyWhere ??
+    (failedCutoff === null
       ? processedWhere
       : olderThanCutoff(
           ["processed", "failed"],
           failedCutoff.getTime() > cutoff.getTime() ? failedCutoff : cutoff,
-        );
+        ));
   const isDue = (row: Pick<StoredOutboxEvent, "status" | "updatedAt">): boolean => {
     const changed = new Date(row.updatedAt as unknown as string | Date).getTime();
     if (row.status === "processed") return changed <= cutoff.getTime();
@@ -315,6 +333,15 @@ export async function pruneCrmWebhookEvents(
     );
     examined += page.items.length;
     cursor = page.nextCursor;
+    if (legacyWhere !== null) {
+      const unreferenced = await unreferencedEvents(
+        adapter,
+        page.items.map((row) => String(row.id)),
+      );
+      deletedEvents += await deleteCounted(adapter, CRM_MODELS.outbox, unreferenced, legacyWhere);
+      if (page.items.length === 0) break;
+      continue;
+    }
     const due = page.items.filter(isDue);
     const unreferenced = new Set(
       await unreferencedEvents(
