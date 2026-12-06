@@ -1,0 +1,12 @@
+
+ RUN  v5.1.2 /tmp/tmp.9NVt5ZpZTg
+
+(node:6554) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  18:58:31
+   Duration  9.29s (tests 89%, transform 6%, import 5%)
+

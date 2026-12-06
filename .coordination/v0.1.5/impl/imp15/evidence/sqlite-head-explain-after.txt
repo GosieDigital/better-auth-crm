@@ -1,0 +1,31 @@
+## select "primary".* from (select * from "crmOutbox" where "crmOutbox"."scopeId" = ? order by "createdAt" asc limit ?) as "primary" order by "createdAt" asc
+params: ["s05",102]
+2 | 0 | 0 | CO-ROUTINE primary
+9 | 2 | 155 | SEARCH crmOutbox USING INDEX crmOutbox_scopeId_createdAt_idx (scopeId=?)
+33 | 0 | 148 | SCAN primary
+
+## select "primary".* from (select * from "crmOutbox" where ("crmOutbox"."scopeId" = ? and "crmOutbox"."createdAt" = ?) order by "id" asc limit ?) as "primary" order by "id" asc
+params: ["s05","2026-01-01T00:00:00.000Z",101]
+2 | 0 | 0 | CO-ROUTINE primary
+9 | 2 | 51 | SEARCH crmOutbox USING INDEX crmOutbox_scopeId_createdAt_idx (scopeId=? AND createdAt=?)
+38 | 2 | 0 | USE TEMP B-TREE FOR ORDER BY
+56 | 0 | 32 | SCAN primary
+
+## select "primary".* from (select * from "crmOutbox" where ("crmOutbox"."scopeId" = ? and "crmOutbox"."createdAt" > ?) order by "createdAt" asc limit ?) as "primary" order by "createdAt" asc
+params: ["s05","2026-01-01T00:00:00.000Z",99]
+2 | 0 | 0 | CO-ROUTINE primary
+9 | 2 | 135 | SEARCH crmOutbox USING INDEX crmOutbox_scopeId_createdAt_idx (scopeId=? AND createdAt>?)
+35 | 0 | 128 | SCAN primary
+
+## select "primary".* from (select * from "crmOutbox" where ("crmOutbox"."scopeId" = ? and "crmOutbox"."createdAt" = ? and "crmOutbox"."id" > ?) order by "id" asc limit ?) as "primary" order by "id" asc
+params: ["s05","2026-01-01T00:00:33.000Z","o5_100",101]
+2 | 0 | 0 | CO-ROUTINE primary
+9 | 2 | 51 | SEARCH crmOutbox USING INDEX crmOutbox_scopeId_createdAt_idx (scopeId=? AND createdAt=?)
+40 | 2 | 0 | USE TEMP B-TREE FOR ORDER BY
+58 | 0 | 31 | SCAN primary
+
+## select "primary".* from (select * from "crmOutbox" where ("crmOutbox"."scopeId" = ? and "crmOutbox"."event" = ?) order by "createdAt" asc limit ?) as "primary" order by "createdAt" asc
+params: ["s05","contact.deleted",102]
+2 | 0 | 0 | CO-ROUTINE primary
+9 | 2 | 155 | SEARCH crmOutbox USING INDEX crmOutbox_scopeId_createdAt_idx (scopeId=?)
+35 | 0 | 147 | SCAN primary

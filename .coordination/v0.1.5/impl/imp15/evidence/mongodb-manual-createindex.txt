@@ -1,0 +1,13 @@
+$ db.crmOutbox.createIndex({ scopeId: 1, createdAt: 1 }, { name: "crmOutbox_scopeId_createdAt_idx" })  # as in docs/guides/upgrading.md
+_id_, crmOutbox_scopeId_idx, crmOutbox_eventId_uidx, crmOutbox_status_updatedAt_idx, crmOutbox_status_availableAt_idx
+crmOutbox_scopeId_createdAt_idx
+[
+  {
+    v: 2,
+    key: {
+      scopeId: 1,
+      createdAt: 1
+    },
+    name: 'crmOutbox_scopeId_createdAt_idx'
+  }
+]

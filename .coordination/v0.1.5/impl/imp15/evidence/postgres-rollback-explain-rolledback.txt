@@ -1,0 +1,77 @@
+## select "primary".* from (select * from "crmOutbox" where "crmOutbox"."scopeId" = $1 order by "createdAt" asc limit $2) as "primary" order by "createdAt" asc
+params: ["s05",102]
+Limit (actual rows=102 loops=1)
+  Buffers: shared hit=282
+  ->  Sort (actual rows=102 loops=1)
+        Sort Key: "crmOutbox"."createdAt"
+        Sort Method: top-N heapsort  Memory: 51kB
+        Buffers: shared hit=282
+        ->  Index Scan using "crmOutbox_scopeId_idx" on "crmOutbox" (actual rows=10000 loops=1)
+              Index Cond: ("scopeId" = 's05'::text)
+              Buffers: shared hit=282
+Planning Time: 0.044 ms
+Execution Time: 1.191 ms
+
+## select "primary".* from (select * from "crmOutbox" where ("crmOutbox"."scopeId" = $1 and "crmOutbox"."createdAt" = $2) order by "id" asc limit $3) as "primary" order by "id" asc
+params: ["s05","2026-01-01T00:00:00.000Z",101]
+Limit (actual rows=3 loops=1)
+  Buffers: shared hit=282
+  ->  Sort (actual rows=3 loops=1)
+        Sort Key: "crmOutbox".id
+        Sort Method: quicksort  Memory: 25kB
+        Buffers: shared hit=282
+        ->  Index Scan using "crmOutbox_scopeId_idx" on "crmOutbox" (actual rows=3 loops=1)
+              Index Cond: ("scopeId" = 's05'::text)
+              Filter: ("createdAt" = '2026-01-01 00:00:00+00'::timestamp with time zone)
+              Rows Removed by Filter: 9997
+              Buffers: shared hit=282
+Planning Time: 0.082 ms
+Execution Time: 0.758 ms
+
+## select "primary".* from (select * from "crmOutbox" where ("crmOutbox"."scopeId" = $1 and "crmOutbox"."createdAt" > $2) order by "createdAt" asc limit $3) as "primary" order by "createdAt" asc
+params: ["s05","2026-01-01T00:00:00.000Z",99]
+Limit (actual rows=99 loops=1)
+  Buffers: shared hit=282
+  ->  Sort (actual rows=99 loops=1)
+        Sort Key: "crmOutbox"."createdAt"
+        Sort Method: top-N heapsort  Memory: 50kB
+        Buffers: shared hit=282
+        ->  Index Scan using "crmOutbox_scopeId_idx" on "crmOutbox" (actual rows=9997 loops=1)
+              Index Cond: ("scopeId" = 's05'::text)
+              Filter: ("createdAt" > '2026-01-01 00:00:00+00'::timestamp with time zone)
+              Rows Removed by Filter: 3
+              Buffers: shared hit=282
+Planning Time: 0.046 ms
+Execution Time: 1.599 ms
+
+## select "primary".* from (select * from "crmOutbox" where ("crmOutbox"."scopeId" = $1 and "crmOutbox"."createdAt" = $2 and "crmOutbox"."id" > $3) order by "id" asc limit $4) as "primary" order by "id" asc
+params: ["s05","2026-01-01T00:00:33.000Z","o5_100",101]
+Limit (actual rows=2 loops=1)
+  Buffers: shared hit=282
+  ->  Sort (actual rows=2 loops=1)
+        Sort Key: "crmOutbox".id
+        Sort Method: quicksort  Memory: 25kB
+        Buffers: shared hit=282
+        ->  Index Scan using "crmOutbox_scopeId_idx" on "crmOutbox" (actual rows=2 loops=1)
+              Index Cond: ("scopeId" = 's05'::text)
+              Filter: ((id > 'o5_100'::text) AND ("createdAt" = '2026-01-01 00:00:33+00'::timestamp with time zone))
+              Rows Removed by Filter: 9998
+              Buffers: shared hit=282
+Planning Time: 0.053 ms
+Execution Time: 1.059 ms
+
+## select "primary".* from (select * from "crmOutbox" where ("crmOutbox"."scopeId" = $1 and "crmOutbox"."event" = $2) order by "createdAt" asc limit $3) as "primary" order by "createdAt" asc
+params: ["s05","contact.deleted",102]
+Limit (actual rows=0 loops=1)
+  Buffers: shared hit=282
+  ->  Sort (actual rows=0 loops=1)
+        Sort Key: "crmOutbox"."createdAt"
+        Sort Method: quicksort  Memory: 25kB
+        Buffers: shared hit=282
+        ->  Index Scan using "crmOutbox_scopeId_idx" on "crmOutbox" (actual rows=0 loops=1)
+              Index Cond: ("scopeId" = 's05'::text)
+              Filter: (event = 'contact.deleted'::text)
+              Rows Removed by Filter: 10000
+              Buffers: shared hit=282
+Planning Time: 0.054 ms
+Execution Time: 0.782 ms

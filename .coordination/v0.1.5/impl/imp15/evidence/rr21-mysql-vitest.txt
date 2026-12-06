@@ -1,0 +1,40 @@
+
+ RUN  v5.1.2 /tmp/claude-0/s/189865285575/scratchpad/ba16
+
+·
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  19:42:26
+   Duration  1.33s (tests 57%, import 25%, transform 17%)
+
+
+ RUN  v5.1.2 /home/user/better-auth-crm
+
+·
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  19:42:27
+   Duration  674ms (import 59%, transform 30%, tests 10%, worker 1%)
+
+
+ RUN  v5.1.2 /home/user/better-auth-crm
+
+·
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  19:42:28
+   Duration  691ms (import 57%, transform 34%, tests 9%, worker 1%)
+
+
+ RUN  v5.1.2 /home/user/better-auth-crm
+
+·
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  19:42:29
+   Duration  742ms (import 56%, transform 33%, tests 11%, worker 1%)
+

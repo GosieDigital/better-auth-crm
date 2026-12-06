@@ -1,0 +1,1 @@
+create index `crmOutbox_scopeId_createdAt_idx` on `crmOutbox` (`scopeId`, `createdAt`);

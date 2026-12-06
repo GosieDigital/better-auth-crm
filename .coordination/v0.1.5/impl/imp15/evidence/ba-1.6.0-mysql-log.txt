@@ -1,0 +1,4 @@
+migrate: plan mentions scopeId_createdAt: false; statements: 79
+migrate: indexes after: [{"INDEX_NAME":"crmOutbox_scopeId_idx"},{"INDEX_NAME":"eventId"},{"INDEX_NAME":"PRIMARY"}]
+plan: plan mentions scopeId_createdAt: false; statements: 0
+plan: indexes after: [{"INDEX_NAME":"crmOutbox_scopeId_createdAt_idx"},{"INDEX_NAME":"crmOutbox_scopeId_idx"},{"INDEX_NAME":"eventId"},{"INDEX_NAME":"PRIMARY"}]

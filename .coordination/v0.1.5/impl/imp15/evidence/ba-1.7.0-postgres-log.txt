@@ -1,0 +1,4 @@
+migrate: plan mentions scopeId_createdAt: true; statements: 110
+migrate: indexes after: [{"indexname":"crmOutbox_eventId_key"},{"indexname":"crmOutbox_pkey"},{"indexname":"crmOutbox_scopeId_createdAt_idx"},{"indexname":"crmOutbox_scopeId_idx"},{"indexname":"crmOutbox_status_availableAt_idx"},{"indexname":"crmOutbox_status_updatedAt_idx"}]
+plan: plan mentions scopeId_createdAt: true; statements: 1
+plan: indexes after: [{"indexname":"crmOutbox_eventId_key"},{"indexname":"crmOutbox_pkey"},{"indexname":"crmOutbox_scopeId_idx"},{"indexname":"crmOutbox_status_availableAt_idx"},{"indexname":"crmOutbox_status_updatedAt_idx"}]
