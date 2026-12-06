@@ -38,6 +38,7 @@ on PostgreSQL, MySQL and MongoDB, not only on SQLite.
 | 5   | `a19c182` | + IMP-02-F1 (`653eed2`), IMP-10 (`31409a9`) + Legal §21 changes                                                     | 2340 passed / 13 skipped, exit 0                         | 2340 passed / 13 skipped, exit 0                                           | 2340 passed / 13 skipped, exit 0                                 |
 | 6   | `87051ce` | + IMP-07-F1 (`1607080`), A04-S1 (`9eb3a36`), IMP-04-A perf-phases suite (gated)                                     | 2387 passed / 21 skipped, exit 0                         | 2387 passed / 21 skipped, exit 0                                           | 2387 passed / 21 skipped, exit 0                                 |
 | 7   | `bca80ec` | + IMP-10-F1 (`2ba213c`), docs follow-ups (`b0118d2`, `a373f87`)                                                     | 2399 passed / 21 skipped, exit 0 (`xact_commit` 120,527) | 2399 passed / 21 skipped, exit 0 (`Com_create_db` 631, `Com_commit` 9,092) | 2399 passed / 21 skipped, exit 0 (inserts 13,388, commits 4,777) |
+| 8   | `4c1b760` | + IMP-05 (`9b80e48`, `crmEraseContact` activity records)                                                            | 2466 passed / 21 skipped, exit 0 (`xact_commit` 131,861) | 2466 passed / 21 skipped, exit 0 (`Com_create_db` 664, `Com_commit` 9,712) | 2466 passed / 21 skipped, exit 0 (inserts 14,665, commits 5,051) |
 
 ### Run 1 — discarded (environment fault)
 
@@ -144,3 +145,13 @@ skip names match the Auditor's own matrix at `87051ce` (§R11).
 
 84 files passed, 2 skipped, on each database; skips by name identical to run
 6 (16 `CRM_PERF`-gated + 5 v0.1.4). Counters in the table above.
+
+### Run 8 — `4c1b760` (valid)
+
+85 files passed, 2 skipped, on each database (PostgreSQL 16.16, MySQL 8.4.13
+REPEATABLE-READ, MongoDB 7.0.48 replica set); skips by name identical to run
+7 (16 `CRM_PERF`-gated + 5 v0.1.4: custom-attributes memory race,
+lifecycle-cas ×2, version-counter ×2). +67 tests against run 7 are IMP-05's
+(`contact-erasure-activity-records` and related). IMP-05-R1 (`021f08f`) is
+docs-only and is not in this run; IMP-06 work-in-progress (`303c743`) is not
+in this run either.
