@@ -1393,3 +1393,83 @@ with the dead letter, set `failedOlderThanSeconds` at least as long as
   retention section of IMP-08, not to IMP-07.
 
 No new veto. VETO-LEG-002 is not affected (no egress).
+
+## 21. IMP-10 review: published data inventory (R-04) (2026-12-06)
+
+Reviewed at `31409a9`: `docs/legal/data-inventory.md` and
+`.coordination/v0.1.5/impl/IMP-10.md`. I checked the text against this
+register. I did not check every field row against the code (the DX unit
+test does that for field coverage) and did not run the tests.
+
+**Verdict: accepted with two Musts and four Shoulds.**
+
+What is right:
+
+- The document carries a "not legal advice" sentence and makes no compliance
+  claim.
+- Retention is stated as behavior, without recommended values (D-19): "The
+  plugin deletes nothing on a schedule", and failed rows are kept
+  indefinitely without `includeFailed` or `failedOlderThanSeconds`.
+- It states the known residues: activity-record text, notes on companies or
+  deals, segment filters, timeline `properties`, linked user not deleted,
+  legacy rows, and logs and URLs.
+
+### 21.1 The three points DX flagged
+
+1. **Timestamps "personal data together with that row": accepted.** Data
+   relating to an identified person is personal data (GDPR Art. 4(1)). A
+   row's timestamps relate to the person the row is about. The sentence
+   says this correctly, and the "—" category in the table is consistent
+   with it.
+2. **Company fields for sole traders: accepted, with a wording Should
+   (I-S1).** Data about a legal person is generally not personal data under
+   the GDPR (Recital 14). It becomes personal data when it identifies a
+   natural person: a sole trader, a firm named after its owner, or a
+   one-person company. In Austria, § 1 DSG may also protect data of legal
+   persons (LEG-016, contested). That note belongs in the R-13 guide
+   (IMP-09), not in this technical inventory.
+3. **"Separate recipients": change required (I-M2).** A webhook receiver is
+   a recipient whether it is the deployer's own system, a processor or
+   another controller (Art. 4(9): "whether a third party or not").
+   "Separate" suggests another controller, which depends on the setup.
+
+### 21.2 Required changes (Must)
+
+- **I-M1 (A04-M1, §19):** two sentences say, without the qualification,
+  that receivers learn of a deletion from `contact.deleted`:
+  - after the `crmWebhookDelivery` table: "it learns of the deletion from
+    the `contact.deleted` event";
+  - in the event table: "`contact.deleted` tells receivers".
+
+  Both must say that only webhooks subscribed to `contact.deleted` (or `"*"`)
+  get it. Example: "A receiver keeps what it received. It learns of the
+  deletion only if its webhook subscribes to `contact.deleted` (or `*`);
+  otherwise you must tell it another way." This falls under the VETO-LEG-001
+  extension on release wording.
+- **I-M2:** replace "They are separate recipients of the data, chosen by the
+  operators who configure webhooks" with, for example: "They receive copies
+  of the data, chosen by the operators who configure webhooks. Whether a
+  receiver is one of your own systems, a service provider working for you,
+  or another organization depends on your setup."
+
+### 21.3 Recommended changes (Should)
+
+- **I-S1:** company `name`, `domain` and `website`: "— (identifies a person
+  for a sole trader, or a firm named after its owner)".
+- **I-S2:** `crmContact.phone` is "CD" only, but the legend lists a phone
+  number as an example of DI. Make it "DI, CD", like `email`.
+- **I-S3:** the FT legend "It can hold anything" should add "including
+  sensitive data such as health information". This matches the
+  `crmAttributeValue` note and the special-category risk (Art. 9).
+- **I-S4:** state the scope limit in the introduction: Better Auth's own
+  tables (users, sessions, accounts) and your application's tables are not
+  covered. This supports AQ-06 (export does not include Better Auth account
+  data).
+
+**For DX to verify (not a legal point):** the "Logs" bullet says errors from
+your own hooks "are logged as they are". The §18.7 evidence says that on the
+erasure path a hook error is logged by class name only. Make sure the bullet
+is true for every path, or narrow it.
+
+No new veto. VETO-LEG-002 is not affected. I-M1 must be fixed before the
+release (VETO-LEG-001 extension). The rest of R-04 stays a Should.
