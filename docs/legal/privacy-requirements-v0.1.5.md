@@ -3124,3 +3124,21 @@ waits only on the release-commit run (a)–(c) of §35.5.
   deployer has not configured) stays **armed, not triggered**. T-EGRESS
   passes at `624ba54`. Any change to egress code triggers it for review.
 - No new veto is raised.
+
+### 37.5 Status after CI run 47702392188 failed (2026-12-06)
+
+The Orchestrator reports that `624ba54` will not be the release candidate.
+The "Better Auth 1.6.0" CI job failed: 90 tests in 12 files. The cause so
+far looks like test gating, with the new suites not switching to
+best-effort mode on Better Auth 1.6. T-CLAIMS, T-EGRESS and IMP-19 passed
+in that job.
+
+- §37 stays as written. It covers `624ba54` only (§37.3 point 2), so it
+  does not cover the new candidate.
+- **For the new candidate commit:** a fresh run of steps (a)–(c), then a
+  new short decision naming that hash. If the change is test-only, I need
+  only to confirm the diff and the run. If it changes release text or a
+  documented recipe, for example because a recipe fails on Better Auth
+  1.6, I review that text first.
+- Until then, VETO-LEG-001 counts as **not lifted** for any commit other
+  than `624ba54`, and `624ba54` is not a candidate.
