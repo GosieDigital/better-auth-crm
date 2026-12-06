@@ -823,12 +823,23 @@ async function erasing<T>(
  * only the contact id and their pending deliveries are canceled
  * (`webhooks/erasure.ts`). In the `"transactional"` outbox mode this happens
  * in the delete's transaction; in `"best-effort"` mode before and after it,
- * and any failure is reported, never a partial success.
+ * and any failure is reported, never a partial success. A failure after the
+ * delete has committed is reported only after the after-delete hooks and
+ * the in-process event handlers have run.
  */
 export async function deleteContact(
   access: CrmAccess,
   data: { contactId: string },
 ): Promise<{ success: true }> {
+  await deleteContactErasing(access, data);
+  return { success: true };
+}
+
+/** `deleteContact`, reporting how many stored events were erased. */
+async function deleteContactErasing(
+  access: CrmAccess,
+  data: { contactId: string },
+): Promise<{ eventsErased: number }> {
   const contact = await findCrmRecord(access, {
     type: "contact",
     id: data.contactId,
@@ -880,10 +891,55 @@ export async function deleteContact(
     await erasing(access, () => erasure?.eraseIn(trx));
   });
   // Best-effort mode: rows written while the delete ran (30 §3.5).
-  if (bestEffort) await erasing(access, () => erasure?.finalPass());
-  await runCrmAfterHooks(access, "contact", "afterDelete", { contact: deleted });
+  let finalPassFailure: unknown;
+  if (bestEffort) {
+    try {
+      await erasing(access, () => erasure?.finalPass());
+    } catch (error) {
+      finalPassFailure = error;
+    }
+  }
+  if (finalPassFailure === undefined) {
+    await runCrmAfterHooks(access, "contact", "afterDelete", { contact: deleted });
+    await events.emit();
+    return { eventsErased: erasure?.erasedCount ?? 0 };
+  }
+  // The delete has committed: after-delete hooks and in-process handlers
+  // still learn of it (`contact.deleted`, legal §18.3 H-1) before the
+  // incomplete erasure is reported. The recovery (`crmEraseContact`) finds
+  // the recorded `contact.deleted` and does not emit it again.
+  try {
+    await runCrmAfterHooks(access, "contact", "afterDelete", { contact: deleted });
+  } catch (error) {
+    // The erasure failure is what the caller must act on; the hook's error
+    // is logged by class name only (no personal data).
+    access.logger?.error?.(
+      `[crm] contacts: an afterDelete hook failed after an incomplete erasure (${
+        error instanceof Error ? error.name : typeof error
+      })`,
+    );
+  }
   await events.emit();
-  return { success: true };
+  throw finalPassFailure;
+}
+
+/** Result of `crmEraseContact`. */
+export interface CrmEraseContactResult {
+  success: true;
+  /** The contact existed in the scope and was deleted by this call. */
+  contactDeleted: boolean;
+  /**
+   * The scope's stored webhook events about the contact id that hold the
+   * erasure marker after this call, including those erased by an earlier
+   * call. `0` with webhooks disabled.
+   */
+  eventsErased: number;
+  /**
+   * This call recorded a `contact.deleted` event in the webhook outbox
+   * (`false` when the outbox already held one for the id, or with webhooks
+   * disabled).
+   */
+  deletedEventRecorded: boolean;
 }
 
 /**
@@ -903,11 +959,15 @@ export async function deleteContact(
  *   missing one is not). Only rows of the given scope are read or changed.
  *
  * Idempotent; a failure is `500 CONTACT_ERASURE_FAILED`, never success.
+ *
+ * The result says what was found (legal §18.5): success for an id that
+ * matches nothing (`contactDeleted: false`, `eventsErased: 0`) does not
+ * prove that the intended person was erased.
  */
 export async function eraseContact(
   access: CrmAccess,
   data: { contactId: string },
-): Promise<{ success: true; contactDeleted: boolean }> {
+): Promise<CrmEraseContactResult> {
   const where = [{ field: "id", value: data.contactId }, ...crmScopeWhere(access)];
   const existing = await access.adapter.findOne<StoredContact>({
     model: CRM_MODELS.contact,
@@ -915,8 +975,13 @@ export async function eraseContact(
   });
   if (existing && existing.scopeId === access.scopeId) {
     try {
-      await deleteContact(access, data);
-      return { success: true, contactDeleted: true };
+      const { eventsErased } = await deleteContactErasing(access, data);
+      return {
+        success: true,
+        contactDeleted: true,
+        eventsErased,
+        deletedEventRecorded: access.options.webhooks !== undefined,
+      };
     } catch (error) {
       // Deleted concurrently: continue with the erasure of what is left.
       const code = (error as { body?: { code?: string } } | null)?.body?.code;
@@ -924,7 +989,9 @@ export async function eraseContact(
     }
   }
   const webhooks = access.options.webhooks;
-  if (!webhooks) return { success: true, contactDeleted: false };
+  if (!webhooks) {
+    return { success: true, contactDeleted: false, eventsErased: 0, deletedEventRecorded: false };
+  }
   const subject = { scopeId: access.scopeId, contactId: data.contactId };
   const erasure = crmContactEventErasure(access.adapter, subject, webhooks);
   await erasing(access, () => erasure.discover());
@@ -939,7 +1006,12 @@ export async function eraseContact(
     );
     await events.emit();
   }
-  return { success: true, contactDeleted: false };
+  return {
+    success: true,
+    contactDeleted: false,
+    eventsErased: erasure.erasedCount,
+    deletedEventRecorded: !recorded,
+  };
 }
 
 /**

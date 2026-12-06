@@ -198,21 +198,38 @@ export function crmContactEventErasure(
 ) {
   let since: Date | undefined;
   let discovered: string[] = [];
+  /** Ids of the rows redacted so far (already-erased matches included). */
+  const erased = new Set<string>();
+  const redact = async (
+    target: Pick<DBAdapter, "updateMany">,
+    ids: readonly string[],
+  ): Promise<void> => {
+    await redactCrmContactEvents(target, subject, ids, clock());
+    for (const id of ids) erased.add(id);
+  };
   return {
+    /**
+     * How many of the scope's stored events about the contact hold the
+     * erasure marker after the steps run so far, including rows already
+     * erased by an earlier call (for a transaction step: once it commits).
+     */
+    get erasedCount(): number {
+      return erased.size;
+    },
     async discover(): Promise<void> {
       since = new Date(clock().getTime() - settings.leaseMs);
       discovered = await findCrmContactEventIds(adapter, subject);
     },
     async redactDiscovered(): Promise<void> {
-      await redactCrmContactEvents(adapter, subject, discovered, clock());
+      await redact(adapter, discovered);
     },
     async eraseIn(trx: Pick<DBAdapter, "id" | "findMany" | "updateMany">): Promise<void> {
       const recent = await findCrmContactEventIds(trx, subject, since);
-      await redactCrmContactEvents(trx, subject, [...discovered, ...recent], clock());
+      await redact(trx, [...discovered, ...recent]);
     },
     async finalPass(): Promise<void> {
       const recent = await findCrmContactEventIds(adapter, subject, since);
-      await redactCrmContactEvents(adapter, subject, recent, clock());
+      await redact(adapter, recent);
     },
   };
 }

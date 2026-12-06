@@ -97,6 +97,7 @@ async function setup(
   kind: Parameters<typeof createCrmWorld>[0],
   mode: Mode,
   authorize: CrmAuthorize = () => true,
+  extra: Record<string, unknown> = {},
 ) {
   const requests: CrmWebhookRequest[] = [];
   const respond = { ok: (): CrmWebhookResponse => ({ status: 200 }) };
@@ -108,6 +109,7 @@ async function setup(
     customAttributes: true,
     lifecycle,
     authorize,
+    ...extra,
     webhooks: {
       outbox: mode,
       leaseMs: LEASE_MS,
@@ -811,9 +813,12 @@ describe.each(getTestKinds())("R-01 contact erasure on %s", (kind) => {
       const erase = (t: Awaited<ReturnType<typeof setup>>, body: Record<string, unknown>) =>
         (
           t.api as unknown as {
-            crmEraseContact: (input: {
-              body: Record<string, unknown>;
-            }) => Promise<{ success: true; contactDeleted: boolean }>;
+            crmEraseContact: (input: { body: Record<string, unknown> }) => Promise<{
+              success: true;
+              contactDeleted: boolean;
+              eventsErased: number;
+              deletedEventRecorded: boolean;
+            }>;
           }
         ).crmEraseContact({ body });
       const deletedEvents = async (t: Awaited<ReturnType<typeof setup>>, contactId: string) =>
@@ -823,6 +828,13 @@ describe.each(getTestKinds())("R-01 contact erasure on %s", (kind) => {
             row.scopeId === "default" &&
             (JSON.parse(text(row)) as { contactId?: string }).contactId === contactId,
         );
+
+      /** The scope's outbox rows holding the erasure marker for the id. */
+      const markers = async (t: Awaited<ReturnType<typeof setup>>, contactId: string) =>
+        (await t.outbox()).filter(
+          (row) =>
+            row.scopeId === "default" && text(row) === JSON.stringify(crmErasureMarker(contactId)),
+        ).length;
 
       it("(c) completes an erasure after a failed delete, and is idempotent (f)", async (ctx) => {
         if (!(await runnable(mode))) return ctx.skip();
@@ -841,12 +853,17 @@ describe.each(getTestKinds())("R-01 contact erasure on %s", (kind) => {
         });
         failing.restore();
         // Recovery through the documented call.
-        await expect(erase(t, { contactId: contact.id })).resolves.toEqual({
-          success: true,
-          contactDeleted: true,
-        });
+        const first = await erase(t, { contactId: contact.id });
         for (const row of await t.outbox()) expect(hasPii(text(row)), row.event).toBe(false);
         expect(await deletedEvents(t, contact.id)).toHaveLength(1);
+        // §18.5: the result reports what was found.
+        expect(first).toEqual({
+          success: true,
+          contactDeleted: true,
+          eventsErased: await markers(t, contact.id),
+          deletedEventRecorded: true,
+        });
+        expect(first.eventsErased).toBeGreaterThanOrEqual(2);
         // (f) idempotent: again on the now-deleted id, nothing changes.
         const before = JSON.stringify(
           (await t.outbox()).map((row) => [row.id, text(row), row.status]),
@@ -854,6 +871,8 @@ describe.each(getTestKinds())("R-01 contact erasure on %s", (kind) => {
         await expect(erase(t, { contactId: contact.id })).resolves.toEqual({
           success: true,
           contactDeleted: false,
+          eventsErased: first.eventsErased,
+          deletedEventRecorded: false,
         });
         expect(
           JSON.stringify((await t.outbox()).map((row) => [row.id, text(row), row.status])),
@@ -900,12 +919,82 @@ describe.each(getTestKinds())("R-01 contact erasure on %s", (kind) => {
             status: "NOT_FOUND",
             code: "CONTACT_NOT_FOUND",
           });
-          await expect(erase(t, { contactId: contact.id })).resolves.toEqual({
+          const result = await erase(t, { contactId: contact.id });
+          for (const row of await t.outbox()) expect(hasPii(text(row)), row.event).toBe(false);
+          expect(await deletedEvents(t, contact.id)).toHaveLength(1);
+          expect(result).toEqual({
             success: true,
             contactDeleted: false,
+            eventsErased: await markers(t, contact.id),
+            // The failed delete already recorded it.
+            deletedEventRecorded: false,
           });
-          for (const row of await t.outbox()) expect(hasPii(text(row)), row.event).toBe(false);
-          expect((await deletedEvents(t, contact.id)).length).toBeGreaterThanOrEqual(1);
+        });
+
+        it("H-1 (legal §18.3): a failed final pass still runs afterDelete hooks and in-process handlers, once", async () => {
+          const seen: string[] = [];
+          const t = await setup(kind, mode, () => true, {
+            events: {
+              "contact.deleted": (payload: { contactId: string }) =>
+                void seen.push(`event:${payload.contactId}`),
+            },
+            hooks: {
+              contact: {
+                afterDelete: ({ contact }: { contact: { id: string } }) =>
+                  void seen.push(`hook:${contact.id}`),
+              },
+            },
+          });
+          await t.hooks();
+          const contact = await t.createContact();
+          const failing = injectOutboxUpdateFailure(t.endpointAdapter, async (inTransaction) => {
+            if (inTransaction) return false;
+            const row = await t.world.db.findOne({
+              model: CRM_MODELS.contact,
+              where: [{ field: "id", value: contact.id }],
+            });
+            return row === null;
+          });
+          expect(await rejection(t.deleteContact(contact.id))).toEqual({
+            status: "INTERNAL_SERVER_ERROR",
+            code: "CONTACT_ERASURE_FAILED",
+          });
+          failing.restore();
+          expect(seen).toEqual([`hook:${contact.id}`, `event:${contact.id}`]);
+          // The recovery completes the erasure without a second notification.
+          await erase(t, { contactId: contact.id });
+          expect(seen).toEqual([`hook:${contact.id}`, `event:${contact.id}`]);
+          expect(await deletedEvents(t, contact.id)).toHaveLength(1);
+        });
+
+        it("H-1: a throwing afterDelete hook does not hide the incomplete erasure", async () => {
+          const seen: string[] = [];
+          const t = await setup(kind, mode, () => true, {
+            events: { "contact.deleted": () => void seen.push("event") },
+            hooks: {
+              contact: {
+                afterDelete: () => {
+                  throw new Error(`hook failed for ${PII.email}`);
+                },
+              },
+            },
+          });
+          await t.hooks();
+          const contact = await t.createContact();
+          const failing = injectOutboxUpdateFailure(t.endpointAdapter, async (inTransaction) => {
+            if (inTransaction) return false;
+            const row = await t.world.db.findOne({
+              model: CRM_MODELS.contact,
+              where: [{ field: "id", value: contact.id }],
+            });
+            return row === null;
+          });
+          expect(await rejection(t.deleteContact(contact.id))).toEqual({
+            status: "INTERNAL_SERVER_ERROR",
+            code: "CONTACT_ERASURE_FAILED",
+          });
+          failing.restore();
+          expect(seen).toEqual(["event"]);
         });
       }
 
@@ -934,6 +1023,8 @@ describe.each(getTestKinds())("R-01 contact erasure on %s", (kind) => {
         await expect(erase(t, { contactId: legacyId })).resolves.toEqual({
           success: true,
           contactDeleted: false,
+          eventsErased: 2,
+          deletedEventRecorded: true,
         });
         for (const row of await t.outbox()) expect(hasPii(text(row)), row.event).toBe(false);
         expect(await deletedEvents(t, legacyId)).toHaveLength(1);
@@ -1009,6 +1100,31 @@ describe.each(getTestKinds())("R-01 contact erasure on %s", (kind) => {
         for (const row of await t.outbox()) expect(hasPii(text(row)), row.event).toBe(false);
       });
 
+      it("§18.5: an id that matches nothing succeeds and says so", async (ctx) => {
+        if (!(await runnable(mode))) return ctx.skip();
+        const t = await setup(kind, mode);
+        await t.hooks();
+        const contact = await t.createContact();
+        const before = (await t.outbox()).length;
+        await expect(erase(t, { contactId: "no_such_contact" })).resolves.toEqual({
+          success: true,
+          contactDeleted: false,
+          eventsErased: 0,
+          deletedEventRecorded: true,
+        });
+        // Only the ids-only contact.deleted was added; the real contact is untouched.
+        const rows = await t.outbox();
+        expect(rows).toHaveLength(before + 1);
+        expect(await deletedEvents(t, "no_such_contact")).toHaveLength(1);
+        expect(rows.filter((row) => hasPii(text(row))).length).toBeGreaterThan(0);
+        expect(
+          await t.world.db.findOne({
+            model: CRM_MODELS.contact,
+            where: [{ field: "id", value: contact.id }],
+          }),
+        ).not.toBeNull();
+      });
+
       it("is server-only and does not consult the authorize policy", async (ctx) => {
         if (!(await runnable(mode))) return ctx.skip();
         const policy = { deny: false };
@@ -1056,6 +1172,8 @@ describe.each(getTestKinds())("R-01 contact erasure on %s", (kind) => {
         await expect(erase(t, { contactId: contact.id })).resolves.toEqual({
           success: true,
           contactDeleted: true,
+          eventsErased: 0,
+          deletedEventRecorded: true,
         });
         expect(
           await t.world.db.findOne({

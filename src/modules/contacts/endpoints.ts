@@ -8,6 +8,7 @@ import type { CrmPage } from "../../core/listing";
 import type { ResolvedCrmOptions } from "../../core/options";
 import { queryInputSchema } from "../../core/query/schema";
 import {
+  type CrmEraseContactResult,
   createContact,
   deleteContact,
   eraseContact,
@@ -146,7 +147,7 @@ export function createContactEndpoints<M>(options: ResolvedCrmOptions) {
      */
     crmEraseContact: createAuthEndpoint(
       { method: "POST", body: eraseContactInputSchema, metadata: SERVER_ONLY_METADATA },
-      async (ctx): Promise<{ success: true; contactDeleted: boolean }> => {
+      async (ctx): Promise<CrmEraseContactResult> => {
         const { scopeId, ...data } = ctx.body;
         return eraseContact(crmTrustedAccess(ctx, options, scopeId), data);
       },

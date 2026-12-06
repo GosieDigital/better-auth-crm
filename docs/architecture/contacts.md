@@ -219,27 +219,56 @@ With the webhooks module enabled, the delete also erases the contact's
 stored webhook events: payloads of `contact.created/updated/linked/unlinked`
 and of notes and activities about the contact are replaced by
 `{ "erased": true, "subject": { "type": "contact", "id": "…" } }`, and their
-pending deliveries are canceled (see the webhooks architecture). If that
-erasure fails, the call answers `500 CONTACT_ERASURE_FAILED` and never
-`{ success: true }`.
+pending deliveries are canceled (see the webhooks architecture). Erasure
+takes precedence over at-least-once delivery: a receiver can get
+`contact.deleted` for a contact whose earlier events it never received. If
+that erasure fails, the call answers `500 CONTACT_ERASURE_FAILED` and never
+`{ success: true }`. In the `"best-effort"` outbox mode a failure can come
+after the delete has committed; the `afterDelete` hooks and the in-process
+`contact.deleted` handler still run before the failure is reported. Complete
+the erasure with `crmEraseContact` (below).
 
 ### Completing an erasure (`crmEraseContact`, server-only)
 
 ```ts
 await auth.api.crmEraseContact({ body: { contactId, scopeId } });
-// → { success: true, contactDeleted: boolean }
+// → { success: true, contactDeleted: boolean, eventsErased: number,
+//     deletedEventRecorded: boolean }
 ```
 
 Server-only: `auth.api` only, no HTTP route, no client method, and the
 `authorize` policy is not consulted. Trusted server code names the scope
 (`scopeId`, validated like `crmTrackActivity`'s: required with resolved
-scopes, the default scope otherwise), and only that scope's rows are read or changed. If the contact still
-exists, the call deletes it as `crmDeleteContact` does (`contactDeleted:
-true`). If it is already gone — after a `500 CONTACT_ERASURE_FAILED`, or for a
-contact deleted before 0.1.5 — the call re-runs the erasure of its stored
-webhook events and records a `contact.deleted` event if the scope has none for
-that id (`contactDeleted: false`). It is idempotent; a failure answers
-`500 CONTACT_ERASURE_FAILED`, never success, and a repeat completes it.
+scopes, the default scope otherwise), and only that scope's rows are read or
+changed.
+
+- If the contact still exists, the call deletes it as `crmDeleteContact` does
+  (`contactDeleted: true`).
+- If it is already gone — after a `500 CONTACT_ERASURE_FAILED`, or for a
+  contact deleted before 0.1.5 — the call re-runs the erasure of its stored
+  webhook events and records a `contact.deleted` event if the scope has none
+  for that id (`contactDeleted: false`). Stored events of contacts deleted
+  before 0.1.5 keep their data until they are pruned or this call is made
+  with that contact's id.
+- `eventsErased` counts the scope's stored events about the id that hold the
+  erasure marker after the call (including ones erased earlier);
+  `deletedEventRecorded` says whether this call added `contact.deleted` to
+  the outbox.
+
+The call is idempotent; a failure answers `500 CONTACT_ERASURE_FAILED`, never
+success, and a repeat completes it.
+
+**What it does not cover.** Activity records about the contact
+(`crmActivityRecord`: calls, meetings, emails, tasks) are **kept with their
+text** and only detached (`contactId` set to `null`), exactly as by
+`crmDeleteContact`. Erase or edit them separately if they hold the person's
+data.
+
+**Success is not proof.** The call cannot tell a contact deleted long ago
+from a mistyped id: both succeed, with `contactDeleted: false` and, when
+nothing was stored, `eventsErased: 0`. Success for an unknown id does not
+prove that the intended person was erased. Pass the id of the record that was
+actually deleted, and check the counts.
 
 ### When a Better Auth user is deleted
 

@@ -1,7 +1,7 @@
 # IMP-02 — Outbox erasure in `crmDeleteContact` (R-01)
 
 Owner: DX Engineer · Date: 2026-12-06 · Branch:
-`feature/v0.1.5-privacy-compliance` · Status: **TESTED** (SQLite, memory, PostgreSQL 16.15 local;
+`feature/v0.1.5-privacy-compliance` · Status: **TESTED (rework IMP-02-R1)** (SQLite, memory, PostgreSQL 16.15 local;
 MySQL 8.4 and MongoDB 7 not available in this container → IMP-14 /
 Auditor R4.4) · submitted for audit
 
@@ -246,3 +246,29 @@ without the `contact.deleted` recording, 4 runs fail.
 | `CRM_TEST_ADAPTERS=postgres pnpm test` (PostgreSQL 16.15)        | 80 files; 2250 passed, 5 skipped                          |
 | `pnpm exec vitest run tests/integration/contact-erasure.test.ts` | 68 passed (sqlite + memory; postgres + memory: 68 passed) |
 | `pnpm test:types`                                                | 14 files, 95 passed, no type errors                       |
+
+## Rework IMP-02-R1 (legal §18, D-29)
+
+| Item                                        | Change                                                                                                                                                                                                                                                                                   | Evidence (`tests/integration/contact-erasure.test.ts`)                                                                                                                                                                      |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| H-1 (Must) handlers miss `contact.deleted`  | `deleteContact`, best-effort: a `finalPass` failure is caught; the `afterDelete` hooks run and `events.emit()` delivers the committed `contact.deleted`, then the failure is thrown. A throwing hook in that case is logged by class name only and does not replace the erasure failure. | "H-1 (legal §18.3) …": hook and handler each called once by the failed call; recovery adds no second call; one `contact.deleted` row. "H-1: a throwing afterDelete hook …": still `500 CONTACT_ERASURE_FAILED`, handler ran |
+| H-2 (Must) activity-record caveat           | `docs/architecture/contacts.md` › "What it does not cover"; JSDoc of `eraseContact`                                                                                                                                                                                                      | docs                                                                                                                                                                                                                        |
+| C-1 caveat in changeset                     | "Activity records about the contact (`crmActivityRecord`) are kept with their text and only detached, by both calls."                                                                                                                                                                    | changeset                                                                                                                                                                                                                   |
+| C-2 legacy rows not automatic               | "Stored events of contacts deleted before this release keep their data until they are pruned or `crmEraseContact` is called with that contact's id." (changeset and docs)                                                                                                                | changeset, docs                                                                                                                                                                                                             |
+| C-3 behaviour change for integrations (F-8) | "Erasure takes precedence over at-least-once delivery: … a receiver can get `contact.deleted` for a contact it never received." (changeset and docs)                                                                                                                                     | changeset, docs                                                                                                                                                                                                             |
+| §18.5 (1) Should: report what was found     | result `{ success, contactDeleted, eventsErased, deletedEventRecorded }`; `eventsErased` = rows holding the marker for the id after the call (earlier erasures included), tracked by the erasure object (`erasedCount`)                                                                  | every recovery test asserts the counts; `eventsErased` equals the marker rows counted in the outbox; "§18.5: an id that matches nothing …" → `0` / `true`, real contact untouched                                           |
+| §18.5 (2) Must: success is not proof (docs) | `docs/architecture/contacts.md` › "Success is not proof"; changeset sentence                                                                                                                                                                                                             | docs                                                                                                                                                                                                                        |
+
+Mutation check (H-1): throwing the final-pass failure before the hooks and
+`emit` fails the four H-1 runs.
+
+### Commands run (IMP-02-R1)
+
+| Command                                                          | Result                              |
+| ---------------------------------------------------------------- | ----------------------------------- |
+| `pnpm lint`                                                      | 305 files, no findings              |
+| `pnpm typecheck`                                                 | pass                                |
+| `pnpm test`                                                      | 80 files; 2279 passed, 5 skipped    |
+| `CRM_TEST_ADAPTERS=postgres pnpm test` (PostgreSQL 16.15)        | 80 files; 2279 passed, 5 skipped    |
+| `pnpm exec vitest run tests/integration/contact-erasure.test.ts` | 76 passed                           |
+| `pnpm test:types`                                                | 14 files, 95 passed, no type errors |
