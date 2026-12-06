@@ -42,7 +42,8 @@ Constraints:
    not a text search. Events that carry only ids are kept. Delivery rows
    are kept. It detaches activity records and keeps their text, so it is
    never described as a complete erasure; `crmEraseContact` (decision 3)
-   is the complete operation.
+   is the CRM's complete erasure operation, within the limits stated
+   there.
 2. **Erasure takes precedence over at-least-once delivery.** After a
    contact is deleted or erased, its pending events may not be delivered:
    fan-out and every attempt check that the contact still exists; an
@@ -56,7 +57,9 @@ Constraints:
    outcome is discarded, and it is never retried. A test covers it
    (`tests/integration/contact-erasure.test.ts` › "AQ-02: erasure after the
    final pre-send check: the outcome is discarded and never retried").
-3. **`crmEraseContact` completes an erasure** (server-only). It deletes
+3. **`crmEraseContact` is the CRM's complete erasure operation**
+   (server-only). It does not reach what decision 5 lists, and with
+   `activityRecords: "keep"` it keeps the activity records' text. It deletes
    the contact like `crmDeleteContact`, handles its activity records
    (`activityRecords`: `"erase"` by default, or `"keep"`), and, for a
    contact that is already gone, re-runs the event erasure and records a
@@ -160,6 +163,10 @@ Deployer responsibilities, documented in the guides:
 - create the outbox index by hand on Better Auth 1.6, and keep scope ids
   at 191 characters or fewer on MySQL
   ([upgrading guide](../guides/upgrading.md));
+- never expose `crmEraseContact` or `crmExportContactData` on a route
+  without your own authentication, authorization and, for requests from
+  data subjects, identity verification
+  ([privacy guide §4](../guides/privacy.md#4-requests-from-the-people-in-your-crm));
 - erase data outside the CRM: Better Auth's tables, backups, logs and
   free text that names the person
   ([erasure guide](../guides/erasure.md)).

@@ -18,3 +18,20 @@ changeset (D-24).
 
 No compliance claim. Checks: lint 0 (1 pre-existing size warning), default
 suite 2939 passed / 21 skipped. Source unchanged since `7cc1611`.
+
+## IMP-18-F1 (Legal §36 R-36-S1, R-36-S2)
+
+Docs only.
+
+- R-36-S1: decision 1 now says "`crmEraseContact` (decision 3) is the
+  CRM's complete erasure operation, within the limits stated there";
+  decision 3's title is "the CRM's complete erasure operation", followed by
+  "It does not reach what decision 5 lists, and with `activityRecords:
+  "keep"` it keeps the activity records' text". No other "complete" in the
+  ADR names `crmEraseContact`.
+- R-36-S2: deployer responsibilities gain "never expose `crmEraseContact`
+  or `crmExportContactData` on a route without your own authentication,
+  authorization and, for requests from data subjects, identity
+  verification", linking privacy guide §4.
+
+Checks: lint 0, unit 1450, default suite 2945 passed / 21 skipped.
