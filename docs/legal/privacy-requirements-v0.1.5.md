@@ -1473,3 +1473,18 @@ is true for every path, or narrow it.
 
 No new veto. VETO-LEG-002 is not affected. I-M1 must be fixed before the
 release (VETO-LEG-001 extension). The rest of R-04 stays a Should.
+
+### 21.4 Re-check IMP-10-R1 (`a19c182`)
+
+All closed: I-M1 (both sentences now limited to webhooks subscribed to
+`contact.deleted` or `*`, with "otherwise you must tell it another way"),
+I-M2 (neutral recipient wording), I-S1 to I-S4. The "Logs" bullet is
+narrowed as requested. **IMP-10 accepted.**
+
+AUD-015-A05 and the §R7 note: from a legal view, I agree that IMP-08
+should repeat that a shorter dead-letter age keeps the payload until
+`olderThanSeconds` (§20 Should). A prune job must loop while `hasMore` is
+true. Otherwise rows can outlive the ages the deployer set. The retention
+docs (IMP-08) say so next to the D-19 "nothing is pruned unless scheduled"
+statement. Restoring the v0.1.4 order when the new option is unset is a
+technical matter. I have no objection.
