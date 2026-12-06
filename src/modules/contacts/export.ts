@@ -51,7 +51,11 @@ export interface CrmContactExportSection {
 /** A receiver of a stored event (legal §16 M-1, §24 Q8). */
 export interface CrmContactExportRecipient {
   webhookId: string;
-  /** Origin and path of the webhook URL (no query, fragment or credentials); `null` if the webhook was deleted. */
+  /**
+   * The webhook URL's origin only (scheme, host, port): the path, query,
+   * fragment and credentials are left out, as they can carry a receiver's
+   * credential (AUD-015-A09). `null` if the webhook was deleted.
+   */
   url: string | null;
   description: string | null;
   deliveryStatus: string;
@@ -199,12 +203,17 @@ async function scopedById(access: CrmAccess, model: string, ids: readonly string
   return new Map(rows.map((row) => [row.id, row]));
 }
 
-/** Origin and path only: a query string or credentials can hold secrets (§24 Q8). */
-export function crmExportUrl(value: unknown): string | null {
+/**
+ * The origin only (scheme, host, port). A path can carry a receiver's
+ * credential (for example `/services/T0/B0/<token>`), and so can a query,
+ * fragment or user info, so none of them is exported (§24 Q8, §24.2;
+ * AUD-015-A09). Opaque origins (`null`) are not exported either.
+ */
+export function crmExportOrigin(value: unknown): string | null {
   if (typeof value !== "string") return null;
   try {
-    const url = new URL(value);
-    return `${url.origin}${url.pathname}`;
+    const origin = new URL(value).origin;
+    return origin === "null" ? null : origin;
   } catch {
     return null;
   }
@@ -263,7 +272,7 @@ async function webhookSections(access: CrmAccess, contactId: string, max: number
     const list = recipients.get(String(delivery.outboxId)) ?? [];
     list.push({
       webhookId: String(delivery.webhookId),
-      url: webhook ? crmExportUrl(webhook.url) : null,
+      url: webhook ? crmExportOrigin(webhook.url) : null,
       description: webhook ? orNull<string>(webhook.description) : null,
       deliveryStatus: String(delivery.status),
       deliveredAt: orNull<Date>(delivery.deliveredAt),

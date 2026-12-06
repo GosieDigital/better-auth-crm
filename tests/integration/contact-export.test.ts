@@ -7,7 +7,7 @@ import { resolveCrmOptions } from "../../src/core/options";
 import {
   CRM_EXPORT_MAX_RECORDS_DEFAULT,
   type CrmContactExport,
-  crmExportUrl,
+  crmExportOrigin,
   exportContactData,
 } from "../../src/modules/contacts/export";
 import { dispatchCrmWebhooks } from "../../src/modules/webhooks/dispatcher";
@@ -231,7 +231,7 @@ describe.each(getTestKinds())("IMP-06 crmExportContactData on %s", (kind) => {
       expect(event.recipients).toEqual([
         {
           webhookId: webhook.webhook.id,
-          url: "https://receiver.example.com/crm/in",
+          url: "https://receiver.example.com",
           description: "Newsletter tool",
           deliveryStatus: "succeeded",
           deliveredAt: expect.any(Date),
@@ -247,6 +247,8 @@ describe.each(getTestKinds())("IMP-06 crmExportContactData on %s", (kind) => {
     const text = JSON.stringify(out);
     expect(text).not.toContain("hook-secret-123");
     expect(text).not.toContain("user:pw");
+    // Origin only (AUD-015-A09): the path can carry a receiver credential.
+    expect(text).not.toContain("/crm/in");
     // Machine-readable (DSR-02): JSON round trip.
     expect(JSON.parse(text)).toEqual(json(out));
     expect(out.sections).toEqual({
@@ -372,7 +374,7 @@ describe.each(getTestKinds())("IMP-06 crmExportContactData on %s", (kind) => {
       expect(event.recipients).toEqual([
         expect.objectContaining({
           webhookId: webhook.webhook.id,
-          url: "https://h.example.com/x",
+          url: "https://h.example.com",
           deliveryStatus: "succeeded",
           deliveredAt: expect.any(Date),
         }),
@@ -586,16 +588,30 @@ describe.each(getTestKinds())("IMP-06 crmExportContactData on %s", (kind) => {
 });
 
 describe("IMP-06 helpers", () => {
+  const PATH_TOKEN = "XyZpathTokenSecret123";
   it.each([
-    [HOOK_URL, "https://receiver.example.com/crm/in"],
-    [URL_WITH_CREDENTIALS, "https://receiver.example.com/crm/in"],
-    ["https://h.example.com/p?q=1#frag", "https://h.example.com/p"],
-    ["http://localhost:8080/a/b?x=1", "http://localhost:8080/a/b"],
-    ["https://h.example.com", "https://h.example.com/"],
+    [HOOK_URL, "https://receiver.example.com"],
+    [URL_WITH_CREDENTIALS, "https://receiver.example.com"],
+    ["https://h.example.com/p?q=1#frag", "https://h.example.com"],
+    ["http://localhost:8080/a/b?x=1", "http://localhost:8080"],
+    ["https://h.example.com:8443/x", "https://h.example.com:8443"],
+    [`https://hooks.example.com/services/T0/B0/${PATH_TOKEN}`, "https://hooks.example.com"],
+    ["https://h.example.com", "https://h.example.com"],
     ["not a url", null],
+    ["data:text/plain,secret", null],
     [undefined, null],
-  ])("crmExportUrl(%s) → %s", (input, expected) => {
-    expect(crmExportUrl(input)).toBe(expected);
+  ])("crmExportOrigin(%s) → %s (AUD-015-A09: origin only)", (input, expected) => {
+    expect(crmExportOrigin(input)).toBe(expected);
+  });
+
+  it("never keeps a path, query, fragment or user info (AUD-015-A09)", () => {
+    const out = crmExportOrigin(
+      `https://user:pass@hooks.example.com:444/services/T0/B0/${PATH_TOKEN}?k=v#f`,
+    );
+    expect(out).toBe("https://hooks.example.com:444");
+    for (const part of [PATH_TOKEN, "/services", "?", "#", "user", "pass", "@"]) {
+      expect(out).not.toContain(part);
+    }
   });
 });
 

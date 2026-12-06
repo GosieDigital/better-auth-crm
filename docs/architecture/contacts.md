@@ -387,15 +387,17 @@ export's content. The output is personal data: deliver it securely.
 | `erasedEvents`    | events about the contact whose data was already erased: `eventId`, `event`, `createdAt`, `recipients` only; `erasedEventCount` counts them                  |
 
 - **Recipients.** Each event lists the webhooks it went or goes to:
-  `webhookId`, `url` (origin and path only; a query string, fragment or
-  credentials are removed, as they can hold secrets), `description`,
-  `deliveryStatus` and `deliveredAt`. Deleting a webhook deletes its
-  delivery rows, and pruning deletes old ones: such deliveries are no
-  longer listed, so keep your own record of past recipients if you delete
-  webhooks or prune. Before you delete a webhook, record its URL,
-  description and the period it was active (for example in your records
-  of processing). These are technical endpoints: in your answer,
-  name the organization or category of recipient behind each one.
+  `webhookId`, `url` (the origin only: scheme, host and port), `description`,
+  `deliveryStatus` and `deliveredAt`. The path, query string, fragment and
+  credentials of the webhook URL are left out, because they can carry a
+  receiver's credential (a token in the path, for example). An origin alone
+  (for example a shared automation host) may not identify the recipient: in
+  your answer, name the recipient's organization or category behind each
+  one. Deleting a webhook deletes its delivery rows, and pruning deletes old
+  ones: such deliveries are no longer listed, so keep your own record of
+  past recipients if you delete webhooks or prune. Before you delete a
+  webhook, record its URL, description and the period it was active (for
+  example in your records of processing).
 - **Other people.** References to other people stay in their own fields
   (`authorUserId`, `actorUserId`, `ownerUserId`, ids inside `properties`),
   never merged into the contact's data, so you can filter them.

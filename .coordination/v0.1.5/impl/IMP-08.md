@@ -69,6 +69,21 @@ B = `docs/guides/retention.md`. ADR = `docs/adr/0038-contact-erasure-contract.md
 | `contacts.md`                                                                                      | pointers to A and B; F-11 line; "tags" nit                            |
 | F-2 checklist                                                                                      | below                                                                 |
 
+## IMP-08-R1 delta (Orchestrator D-51 points 1–10)
+
+| #   | Point                                    | Where                                                                                                                                                                                                           |
+| --- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | PENDING markers                          | `retention.md` `<!-- PENDING: Q-03 -->` + "pending maintainer confirmation"; `erasure.md` §9 `<!-- PENDING: Q-05 -->`; ADR 0038 `<!-- PENDING: ADR-0038 -->` above "Proposed (pending maintainer confirmation)" |
+| 2   | item 12 closure, P02 citation, G-1 hints | `erasure.md` §1 paragraph 1 and §2 activity-record row                                                                                                                                                          |
+| 3   | export first; identity; keep decision    | `erasure.md` §10 steps 1–3                                                                                                                                                                                      |
+| 4   | item 15 extension                        | `erasure.md` §9 first paragraph; §7 "The same holds for the export"                                                                                                                                             |
+| 5   | item 16                                  | `erasure.md` §4 last paragraph                                                                                                                                                                                  |
+| 6   | F-11; "tags" nit                         | `erasure.md` §4; `contacts.md` "Recipients"; `contacts.md` exclusion list                                                                                                                                       |
+| 7   | §4 opens with M-4 sentence               | `erasure.md` §4 first paragraph                                                                                                                                                                                 |
+| 8   | ADR records AQ-02                        | ADR 0038 decision 2                                                                                                                                                                                             |
+| 9   | A7 → B; A2, A7 → D-19                    | `erasure.md` paragraph before §3, §7 timeout bullet, §9 prune paragraph                                                                                                                                         |
+| 10  | "origin", not "URL", for the export      | `erasure.md` §4 ("by webhook id, origin (scheme, host, port) and description, never the full URL"); `contacts.md` "Recipients"; `webhooks.md` does not describe the export's fields                             |
+
 ## Evidence checking
 
 `tests/unit/erasure-contract-docs.test.ts` parses every citation

@@ -1,5 +1,7 @@
 # 0038. The contact erasure contract
 
+<!-- PENDING: ADR-0038 -->
+
 - **Status:** Proposed (pending maintainer confirmation)
 - **Date:** 2026-12-06
 - **Builds on:** [ADR 0034](0034-webhooks-transactional-outbox.md) (the

@@ -67,9 +67,8 @@ describe.each(getTestKinds())("IMP-06 audit probes on %s", (kind) => {
     });
     await t.dispatch();
     const out = await t.exportData({ contactId: contact.id });
-    expect(out.webhookEvents[0]?.recipients[0]?.url).toBe(
-      `https://hooks.example.com/services/T0/B0/${PATH_TOKEN}`,
-    );
+    // Inverted for IMP-06-R1 (D-50): the token must be absent.
+    expect(out.webhookEvents[0]?.recipients[0]?.url).not.toContain(PATH_TOKEN);
   });
 
   it("join rows pointing into another scope are not exported (deal, tag)", async () => {

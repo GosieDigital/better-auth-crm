@@ -30,7 +30,7 @@ Implementation id: TECH-160.
 | --- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1   | flag, not 413; default 10,000, no cap; per section; docs                                 | `section()` keeps `max + 1`, cuts, sets `truncated`; `complete` = no section truncated; tests at max−1/max/max+1, 0, webhook section, 230 rows past one page; docs "Size and completeness"                                |
 | 2   | erased events: no content, `erasedEventCount`, recipients listed                         | `webhookSections`: markers go to `erasedEvents` (`eventId`, `event`, `createdAt`, `recipients` only); test "erased events"                                                                                                |
-| 3   | recipients origin + path + `webhookId` + `description`; Should: deployer names recipient | `crmExportUrl` (query, fragment, credentials dropped; unit cases); docs paragraph "Recipients"                                                                                                                            |
+| 3   | recipients origin + path + `webhookId` + `description`; Should: deployer names recipient | superseded by R1: `crmExportOrigin`, origin only (see R1); docs paragraph "Recipients"                                                                                                                                    |
 | 4   | timeline `contactId` only; docs on `properties` mentions                                 | `section(... activity, contactId)`; exclusion list                                                                                                                                                                        |
 | 5   | exclusion list ("search yourself")                                                       | `docs/architecture/contacts.md` "Not in the export"; completeness test checks the phrases                                                                                                                                 |
 | 6   | no content logged; error codes only                                                      | tests: a successful export logs nothing; a failure logs neither data, contact id nor the database message                                                                                                                 |
@@ -95,7 +95,7 @@ point to are read with the scope again.
 | modules      | disabled modules give empty sections                                                                                                             |
 | errors, logs | adapter failure → 500 `CONTACT_EXPORT_FAILED`, log holds no data, id or database message; a successful export logs nothing                       |
 | server-only  | no HTTP route; endpoint has no path                                                                                                              |
-| helpers      | `crmExportUrl`: query, fragment, credentials, bare origin, invalid, undefined                                                                    |
+| helpers      | `crmExportOrigin` (R1): query, fragment, credentials, bare origin, invalid, undefined                                                            |
 | completeness | inventory stores = coverage map; each exclusion named in the docs; every §24 exclusion phrase present                                            |
 
 `tests/type-tests/contacts.test-d.ts`: client has no `export`,
@@ -142,3 +142,25 @@ change behaviour; removing both is caught.
 | skipped by name                                                  | `tests/perf/erasure-latency.test.ts` 8, `tests/perf/erasure-phases.test.ts` 8 (`CRM_PERF` gate), `custom-attributes` 1, `lifecycle-cas` 2, `version-counter` 2: all pre-existing, unchanged |
 | `pnpm test:types`                                                | 14 files, 96 passed                                                                                                                                                                         |
 | `pnpm lint` / `pnpm typecheck`                                   | clean / exit 0                                                                                                                                                                              |
+
+## R1 — export URL origin only (AUD-015-A09; D-50, D-52)
+
+Status: **TESTED**, for re-audit (criterion: probe 1 inverted).
+Requirements: LEG-002, RR-11; Legal §24 Q8, §24.2.
+
+| Deliverable                                    | Where                                                                                                                                                                                                                                                                                                                     |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. origin only                                 | `src/modules/contacts/export.ts`: `crmExportUrl` → **`crmExportOrigin`**, returns `new URL(value).origin` (`null` for an opaque origin such as `data:` and for invalid input)                                                                                                                                             |
+| 1. tests                                       | `tests/integration/contact-export.test.ts`: helper cases (query, credentials, fragment, port, `/services/T0/B0/<token>`, bare origin, `data:`, invalid, undefined) and one case asserting no path, query, fragment or user info; integration expectations now the origin; the JSON of a full export contains no `/crm/in` |
+| 2. probe 1 inverted                            | `tests/audit/imp06-export-probes.test.ts`: only the assertion changed, to `.not.toContain(PATH_TOKEN)` (title and setup unchanged)                                                                                                                                                                                        |
+| 3. docs + changeset                            | `docs/architecture/contacts.md` "Recipients": "origin only: scheme, host and port"; path left out because it can carry a credential; deployer names the recipient's organization or category (Q8 MUST, §24.2); `.changeset/contact-data-export.md`                                                                        |
+| 4. naming                                      | field stays `url` (the probe reads `.url`, and the field still holds the URL's origin; docs say "origin only"); the helper is renamed to `crmExportOrigin` (not in the public index)                                                                                                                                      |
+| No opt-in flag; no "erased-events-only" export | none added (D-50, D-52; F-12 is future)                                                                                                                                                                                                                                                                                   |
+
+Mutation (reverted; `export.ts` restored from backup): helper returns
+origin + pathname again → **14 of 56 fail**, including probe 1 on both
+adapter kinds, both integration expectations and every helper case.
+
+R1 commands: `pnpm test` and `CRM_TEST_ADAPTERS=postgres pnpm test`: 90 files
+(2 skipped), 2598 passed, 21 skipped; `pnpm test:types` 97 passed; lint and
+typecheck exit 0. Export test file + probes: 56 passed.
