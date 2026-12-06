@@ -4750,6 +4750,138 @@ users.
 **v0.1.5 stays NOT APPROVABLE** until these are resolved and the
 release-commit checks pass.
 
+## R32. Audit of IMP-17 (`68ecd6d`, tip `4bab97c`) and DX's tie probe
+
+### R32.1 IMP-17: Q-03 A/B/C documentation
+
+I read the diff of `68ecd6d` (docs only; `src` is unchanged since
+`7cc1611`). I checked it against the D-100 text in `01-status.md` and
+against Legal §31.2–31.4, not against `impl/IMP-17.md`.
+
+**Q-03 A.** D-100 names four consequences. All four are in the docs:
+
+| D-100 Q-03 A                                                        | Where                                                                                                                                                                            | Result                                                                                                                                                                |
+| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| pending contact events may not be delivered                         | erasure guide §3: "After a contact is deleted or erased, its pending events may not be delivered … canceled, never sent, and a retry is refused with `409 WEBHOOK_EVENT_ERASED`" | Met. Uses Legal's §31.2 wording "deleted or erased" because it covers both calls. A grep finds no "after erasure" in `docs/guides`, `docs/api`, README or changesets. |
+| a receiver may get `contact.deleted` without earlier contact events | erasure guide §3, last sentence                                                                                                                                                  | Met                                                                                                                                                                   |
+| erasure takes precedence over at-least-once delivery                | erasure guide §3 (bold lead); ADR 0038 consequence 2                                                                                                                             | Met                                                                                                                                                                   |
+| never call `crmDeleteContact` complete erasure                      | erasure guide §4: "not a complete erasure on its own", citing activity-record text (§6)                                                                                          | Met. A grep finds no text that calls it complete.                                                                                                                     |
+
+**Q-03 B.** `docs/guides/retention.md`:
+
+- It opens with a section headed "Nothing is pruned unless you schedule
+  it". That section says that failed deliveries stay indefinitely unless
+  pruned. This meets "prominently".
+- The values are labelled "Recommended starting point … not mandatory;
+  no law fixes a period, and using them does not by itself make your
+  retention lawful". This meets Legal §31.3, including the
+  no-compliance-implication guard.
+- A paragraph restates three rules:
+  - values take effect only in the deployer's job;
+  - loop until `hasMore` is `false`;
+  - dead letters stay indefinitely unless `failedOlderThanSeconds` or
+    `includeFailed` is set.
+
+  The code sample loops on `hasMore`.
+- Stated defaults checked against the code:
+  - `olderThanSeconds` omitted = 30 days. In
+    `src/modules/webhooks/maintenance.ts` this is
+    `pruneOlderThanSeconds: 30 * DAY_SECONDS`. v0.1.4 has the same value
+    (there at line 124).
+  - `failedOlderThanSeconds` has no default.
+  - `docs/api/webhooks.md` matches (default 2592000, "unset by default").
+- No text presents 30 or 90 days as a plugin default.
+
+**Q-03 C.** `docs/guides/privacy.md` §5:
+
+- There is no consent table, API or entity ("this release adds none").
+  No `src` change.
+- The four concepts are numbered separately:
+  - Art. 6 basis;
+  - Art. 7 consent or permission, with the national e-mail rules;
+  - preferences;
+  - evidence and history.
+- "A custom attribute is not, on its own, evidence of consent (GDPR
+  Art. 7(1))". The section says what such an attribute lacks, and that
+  timeline entries are deleted with the contact.
+- CCPA/CPRA: an opt-out is not consent and is not stored.
+- A grep for "consent" outside `privacy.md` finds no claim in README,
+  guides, API docs, architecture docs or changesets.
+
+**Markers.** One `PENDING` marker remains in shipped docs:
+`docs/adr/0038-contact-erasure-contract.md:3` (IMP-18). The other hits are
+`WEBHOOK_DELIVERY_PENDING` or historical text in the Legal register.
+
+**Tests at `4bab97c`.** Default suite: 2,939 passed, 21 skipped, no type
+errors. This includes `erasure-contract-docs`, which checks the cited
+test names.
+
+### R32.2 Verdict on IMP-17 and P03
+
+- **IMP-17: approved.** No new finding.
+- **AUD-015-P03: CLOSED** for the Q-03 markers and texts. Its last open
+  part, the ADR 0038 marker, moves to IMP-18. I re-audit it there. If
+  IMP-18 leaves the marker, it is a release blocker under T-CLAIMS, not a
+  reopening of P03.
+
+### R32.3 DX's tie probe (`impl/imp15/ties.test.ts`, `evidence/ties-sqlite.txt`)
+
+**Reproduced independently.** I copied the test into a scratch worktree at
+`4bab97c`, changed only its output path, ran it on SQLite, and removed it.
+Outbox reads for 10,000 events:
+
+| k (events per ms) |     DX | Auditor |
+| ----------------: | -----: | ------: |
+|                 1 |    100 |     100 |
+|                 2 | 10,199 |  10,199 |
+|                 3 |  6,799 |   6,799 |
+|                10 |  2,199 |   2,199 |
+|                50 |    599 |     599 |
+|               200 |    249 |     249 |
+|           setup B |    538 |     519 |
+
+Setup B depends on timing: batches of 200 share a millisecond, but where
+the boundaries fall varies. Every other value matches exactly.
+
+**Why k = 2 gives 10,199, not 2·100/k = 100.** My R31 estimate counted
+one extra read per tie group a page meets. That is wrong. The actual cost
+comes from `findCrmPage` (`src/core/listing.ts:254-358`, unchanged since
+v0.1.4):
+
+1. It asks for `wanted = limit + 1 = 101` rows.
+2. It keeps only the rows before the first tie as `determinedPrefix`.
+3. It reads the tie group by `id`, then starts a new range read after
+   that group.
+
+With groups of k, each range read gets about k determined rows plus one
+tie group, so filling 101 rows takes about ⌈101/k⌉ rounds. Each round is
+two reads (the range and the group), so a page costs 2·⌈101/k⌉ reads:
+
+|   k | Reads per page | × 100 pages | Measured |
+| --: | -------------: | ----------: | -------: |
+|   2 |     2·51 = 102 |      10,200 |   10,199 |
+|   3 |      2·34 = 68 |       6,800 |    6,799 |
+|  10 |      2·11 = 22 |       2,200 |    2,199 |
+|  50 |        2·3 = 6 |         600 |      599 |
+
+The last page saves one read. For k ≥ 101 a group fills the page by
+itself, so the cost falls to about one read per page (k = 200: 249).
+**The cost driver is many small tie groups, not large ones.** k = 2 is
+the worst case, about 100 times the tie-free cost. This confirms D19's
+point and corrects my own R31 formula.
+
+**Proposed IMP-15-F3 wording.** D14 and D17 were already closed in R31,
+so F3 does not need to close them. F3 is the corrective for **D19**. Its
+re-audit criteria stay as set in R31:
+
+- no text calls setup B tie-free or low-tie;
+- the text names many small tie groups as the cost driver, not group size.
+
+A good F3 should also give the measured k = 2 figure or the per-page
+formula. F3 (`c9396eb`) reached the feature branch while I was writing
+this section. This section does not audit it. I will rule on D19 when F3
+is routed to me.
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
