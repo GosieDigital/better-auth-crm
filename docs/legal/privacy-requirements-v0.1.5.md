@@ -2317,3 +2317,26 @@ needs.
 it without a further Legal pass. That closes the last Legal dependency of
 condition (1) (P01). The Auditor confirms P01. Condition (4), T-CLAIMS and
 T-EGRESS on the release commit, remains.
+
+### 28.1 Condition (3) confirmed; IMP-09-R2 re-check (2026-12-06)
+
+- **I-13-M1** is present in all three changesets ("Never expose …"),
+  including the Should in the export and erasure changesets. **Lift
+  condition (3) is met** (D-80).
+- **IMP-09-R2 (`e0bd166`, `21b5fdf`): accepted.**
+  - §5 now covers the six further veto points (user link and unlink, tag
+    assign and unassign, deal link and unlink).
+  - The §27.3 text is verbatim. The test it cites shows that a
+    `beforeDelete` veto stops both delete calls and that erasure works once
+    the veto is lifted, which supports the "hard stop that your erasure
+    procedure can lift" advice.
+  - The §27.2 Should ("technically readable and exportable") landed.
+  - The F-10 recipe now unwraps `{ json }`, and its label names the wrapper.
+    DX reports a runtime test; I did not run it. AUD-015-D08 and D09 are met
+    on the legal side; the Auditor closes them.
+  - §4 now correctly limits "server-only" to the export and erase calls.
+
+VETO-LEG-001 remains **active**. The only conditions left are (1) the
+Auditor's closure of P01 and (4) T-CLAIMS and T-EGRESS passing on the
+release commit. When both are reported, I issue the lift decision with the
+release commit hash.
