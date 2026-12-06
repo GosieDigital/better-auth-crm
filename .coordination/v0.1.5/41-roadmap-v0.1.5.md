@@ -47,6 +47,16 @@ Further findings for Phase B / matrix: **M-1** W6 export must list recipients
 `maxRecords` for export; **M-7** `22` lacks rows for LEG-010 and LEG-016
 (DX to add).
 
+### 1.2 Audit round 2 additions (`50-audit-report.md` §R2)
+
+- **AUD-015-A01** (MEDIUM, design; RR-27): W1 must add a subject-existence
+  check at **attempt time** (and/or write the contact row before the
+  in-transaction re-scan) plus a test that fans out inside the commit window.
+  Without it W1 does not meet Legal's final R-01 point 5 and the Auditor treats
+  it as release-blocking under P01.
+- **AUD-015-A02** (LOW; RR-28): Legal classifies `segment.*`, `attribute.*`,
+  `tag.created/updated` for R-01 scope before W1 starts.
+
 ## 2. Phases and packages
 
 Ordering follows dependencies and priority. Effort from `22` §3.

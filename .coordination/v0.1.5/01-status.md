@@ -5,24 +5,26 @@
 Restriction: no major code changes in this mission. Exit criterion: Auditor
 has reviewed the consolidated assessment; all vetoes documented.
 
-| #   | Deliverable                        | File                                                     | Owner                           | Status                                                       |
-| --- | ---------------------------------- | -------------------------------------------------------- | ------------------------------- | ------------------------------------------------------------ |
-| 1   | Project Baseline                   | `00-project-baseline.md`                                 | Orchestrator (+DX verification) | done                                                         |
-| 2   | Data Inventory                     | `20-data-inventory.md`                                   | DX                              | done (WP-04 corrections)                                     |
-| 3   | Data Flow Map                      | `20-data-inventory.md` § data flows                      | DX                              | done (WP-04)                                                 |
-| 4   | Legal Applicability Matrix         | `10-legal-assessment.md`                                 | Legal                           | revision (WP-01b: primary sources)                           |
-| 5   | Legal Requirements Matrix          | `10-legal-assessment.md`                                 | Legal                           | revision (WP-01b)                                            |
-| 6   | Technical Gap Matrix               | `21-technical-gap-analysis.md` / `02-dx-gap-analysis.md` | DX                              | done (WP-04: `22-technical-gap-matrix.md`; 02/21 superseded) |
-| 7   | Privacy Architecture Proposal      | `30-privacy-architecture.md`                             | DX (WP-04)                      | done; Legal review WP-06                                     |
-| 8   | Security Assessment                | `31-security-assessment.md`                              | DX (WP-04), verified by Auditor | done; audit round 2                                          |
-| 9   | Risk Register                      | `40-risk-register.md`                                    | Orchestrator                    | draft done                                                   |
-| 10  | Prioritized Implementation Roadmap | `41-roadmap-v0.1.5.md` (+ `42-future-backlog.md`)        | Orchestrator                    | draft done; needs maintainer decisions M-01…M-04             |
-| 11  | Independent Audit Report           | `50-audit-report.md`                                     | Auditor (WP-05)                 | pending                                                      |
-| 12  | Decision Log                       | this file                                                | Orchestrator                    | ongoing                                                      |
-| —   | Consolidated assessment            | `60-mission-001-assessment.md`                           | Orchestrator                    | pending                                                      |
+| #   | Deliverable                        | File                                                         | Owner                           | Status                                                                        |
+| --- | ---------------------------------- | ------------------------------------------------------------ | ------------------------------- | ----------------------------------------------------------------------------- |
+| 1   | Project Baseline                   | `00-project-baseline.md`                                     | Orchestrator (+DX verification) | done                                                                          |
+| 2   | Data Inventory                     | `20-data-inventory.md`                                       | DX                              | done (WP-04 corrections)                                                      |
+| 3   | Data Flow Map                      | `20-data-inventory.md` § data flows                          | DX                              | done (WP-04)                                                                  |
+| 4   | Legal Applicability Matrix         | `docs/legal/privacy-requirements-v0.1.5.md` §3               | Legal                           | done (WP-01…01d, WP-06); not assessed on the merits by the Auditor (mandate)  |
+| 5   | Legal Requirements Matrix          | `docs/legal/privacy-requirements-v0.1.5.md` §4, §9, §14, §16 | Legal                           | done (WP-01d + WP-06); audit: accepted                                        |
+| 6   | Technical Gap Matrix               | `21-technical-gap-analysis.md` / `02-dx-gap-analysis.md`     | DX                              | done (WP-04: `22-technical-gap-matrix.md`; 02/21 superseded)                  |
+| 7   | Privacy Architecture Proposal      | `30-privacy-architecture.md`                                 | DX (WP-04)                      | done; Legal review WP-06                                                      |
+| 8   | Security Assessment                | `31-security-assessment.md`                                  | DX (WP-04), verified by Auditor | done; audit round 2                                                           |
+| 9   | Risk Register                      | `40-risk-register.md`                                        | Orchestrator                    | draft done                                                                    |
+| 10  | Prioritized Implementation Roadmap | `41-roadmap-v0.1.5.md` (+ `42-future-backlog.md`)            | Orchestrator                    | draft done; needs maintainer decisions M-01…M-04                              |
+| 11  | Independent Audit Report           | `50-audit-report.md`                                         | Auditor (WP-05)                 | round 2 done (`87043ed`): mission acceptable on conditions; 60 review pending |
+| 12  | Decision Log                       | this file                                                    | Orchestrator                    | ongoing                                                                       |
+| —   | Consolidated assessment            | `60-mission-001-assessment.md`                               | Orchestrator                    | pending                                                                       |
 
 Baseline re-verified for Mission 001: `origin/main` = tag `v0.1.4` = `2533f41`;
-branch differs from the tag only under `.coordination/`.
+branch differs from the tag only in non-shipped planning and evidence files:
+`.coordination/`, `docs/legal/`, `docs/README.md` (link) and `tests/audit/`
+(corrected per AUD-015-D05).
 
 ## Phase status
 
@@ -51,6 +53,7 @@ branch differs from the tag only under `.coordination/`.
 | D-11 | 2026-12-06 | Auditor round 1 merged (`53efcd4`). Consequence of P08: the v0.1.5 roadmap plans **code** for the VETO-LEG-001 / P01 lift (an erasure path for outbox payloads); a docs-only interim lift is not an option                                                                                                                                                                                                                                                                                                                                             | Audit evidence: prune cannot remove pending/retrying rows                    |
 | D-12 | 2026-12-06 | DX WP-04 accepted for audit (`2414eda`): 22 is the single technical register (TGAP-01…33), packages W1…W10. Orchestrator drafted 40 (risk register, RR-01…26) and 41 (roadmap: Phase A Musts W1–W4; Phase B W5–W9 need approval; Phase C W10)                                                                                                                                                                                                                                                                                                          | Audit §7 items 1–3, 7                                                        |
 | D-13 | 2026-12-06 | Legal WP-06 merged (`ae30aa9`): AQ-01/02/03/04/06 decided; final R-01 wording §16.2; veto-lift conditions extended by M-3 (2 tests), M-4 (R-02 contents, recommend transactional mode), M-5 (changeset as deliverable); no new veto. Roadmap 41 §1.1 updated                                                                                                                                                                                                                                                                                           | Legal domain decisions                                                       |
+| D-14 | 2026-12-06 | Audit round 2 merged (`87043ed`): G01, D03 closed; new A01 (MEDIUM, attempt-time subject check missing → breaks R-01 point 5), A02 (LOW, event classification), D05 (LOW, stale statements). Routed: A01 → DX (30, 31) + Legal (§16.2); A02 → Legal; D05 items 2, 4 → DX, item 3 → Legal, item 1 → Orchestrator (fixed). A01/A02 added to 40/41. Mission 001 acceptable on conditions (60 + A01 recorded + D05 fixed)                                                                                                                                  | Audit veto model                                                             |
 | D-04 | 2026-12-05 | Implementation does not start before maintainer approves the v0.1.5 scope (after WP-03)                                                                                                                                                                                                                                                                                                                                                                                                                                                                | "No speculative functionality without approval"                              |
 
 ## Veto registry
