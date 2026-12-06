@@ -5,6 +5,7 @@ import { CRM_MODELS, crm } from "../../src";
 import { parseStoredOutboxPayload } from "../../src/modules/webhooks/erasure";
 import { getTestKinds } from "../helpers/test-instance";
 import { createCrmWorld } from "../helpers/world";
+import { supportedOutbox } from "./outbox-mode";
 
 /**
  * Independent audit probes for IMP-09, docs/guides/privacy.md
@@ -16,14 +17,14 @@ import { createCrmWorld } from "../helpers/world";
  * The copies below follow the corrected guide.
  */
 
-const plugin = (hooks?: unknown) =>
+const plugin = (hooks?: unknown, outbox: "transactional" | "best-effort" = "transactional") =>
   crm({
     authorize: () => true,
     customAttributes: true,
     deals: true,
     lifecycle: { models: { deal: { stages: ["open", "won"] } } },
     tags: true,
-    webhooks: { outbox: "transactional", transport: async () => ({ status: 200 }) },
+    webhooks: { outbox, transport: async () => ({ status: 200 }) },
     hooks: (hooks ?? {}) as never,
   });
 const typed = () => betterAuth({ plugins: [plugin()] });
@@ -154,7 +155,7 @@ const restrictionHook = {
 };
 
 async function setup(kind: Kind, hooks?: unknown) {
-  const world = await createCrmWorld<Auth>(kind, plugin(hooks));
+  const world = await createCrmWorld<Auth>(kind, plugin(hooks, await supportedOutbox(kind)));
   probeAuth.current = world.auth;
   const me = await world.signUp("ops@example.com");
   return { world, api: world.auth.api, headers: me.headers, me };

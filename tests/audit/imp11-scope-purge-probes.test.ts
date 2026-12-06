@@ -4,6 +4,7 @@ import { CRM_MODELS, crm } from "../../src";
 import { guideBlock, runGuideCode } from "../helpers/guide-code";
 import { getTestKinds } from "../helpers/test-instance";
 import { createCrmWorld } from "../helpers/world";
+import { supportedOutbox } from "./outbox-mode";
 
 /**
  * Independent audit probes for IMP-11, docs/guides/scope-purge.md
@@ -14,7 +15,7 @@ import { createCrmWorld } from "../helpers/world";
 
 const GUIDE = "docs/guides/scope-purge.md";
 
-const full = (tenantOf: Map<string, string>) =>
+const full = (tenantOf: Map<string, string>, outbox: "transactional" | "best-effort") =>
   crm({
     companies: true,
     customAttributes: true,
@@ -24,11 +25,11 @@ const full = (tenantOf: Map<string, string>) =>
     tags: true,
     deals: true,
     lifecycle: { models: { deal: { stages: ["open", "won"] } } },
-    webhooks: { outbox: "transactional", transport: async () => ({ status: 200 }) },
+    webhooks: { outbox, transport: async () => ({ status: 200 }) },
     authorize: () => true,
     scope: { resolve: ({ session }) => tenantOf.get(session.user.id) ?? null },
   });
-const typed = () => betterAuth({ plugins: [full(new Map())] });
+const typed = () => betterAuth({ plugins: [full(new Map(), "transactional")] });
 type Auth = ReturnType<typeof typed>;
 
 type Guide = {
@@ -76,7 +77,7 @@ function intercept(
 describe.each(getTestKinds())("IMP-11 audit probes on %s", (kind) => {
   async function setup() {
     const tenantOf = new Map<string, string>();
-    const world = await createCrmWorld<Auth>(kind, full(tenantOf));
+    const world = await createCrmWorld<Auth>(kind, full(tenantOf, await supportedOutbox(kind)));
     const api = world.auth.api;
     async function tenant(email: string, scopeId: string) {
       const user = await world.signUp(email);

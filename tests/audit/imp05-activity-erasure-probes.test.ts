@@ -5,6 +5,7 @@ import { CRM_MODELS, crm } from "../../src";
 import { decodeOutboxPayload } from "../../src/modules/webhooks/outbox";
 import { getTestKinds } from "../helpers/test-instance";
 import { createCrmWorld, rejection } from "../helpers/world";
+import { runsTransactions } from "./outbox-mode";
 
 /**
  * Independent audit probes for IMP-05 (50-audit-report.md §R13).
@@ -79,8 +80,19 @@ async function setup(kind: Kind, mode: Mode, hooks?: unknown) {
   return { world, api, headers, deal, contact, activity, erase, records, outbox, outboxText };
 }
 
+/** Adapters without real transactions (Better Auth 1.6 SQLite) refuse the transactional outbox. */
+const ATOMIC = new Map(
+  await Promise.all(
+    getTestKinds().map(async (kind) => [kind, await runsTransactions(kind)] as const),
+  ),
+);
+
 describe.each(getTestKinds())("IMP-05 audit probes on %s", (kind) => {
-  describe.each(["transactional", "best-effort"] as const)("%s outbox", (mode) => {
+  describe.each(
+    (["transactional", "best-effort"] as const).filter(
+      (mode) => mode === "best-effort" || ATOMIC.get(kind),
+    ),
+  )("%s outbox", (mode) => {
     it("230 mixed records (130 sole-subject, 100 deal-linked) across batches: counts exact, no text left anywhere", {
       timeout: 60_000,
     }, async () => {

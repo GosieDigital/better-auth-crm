@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { type CrmWebhookEventSelector, crm } from "../../src";
 import { getTestKinds } from "../helpers/test-instance";
 import { createCrmWorld } from "../helpers/world";
+import { supportedOutbox } from "./outbox-mode";
 
 /**
  * A04-S1 (legal §19, AUD-015-A04; R-14): `crmCreateWebhook` and
@@ -33,6 +34,7 @@ async function setup(
       notes: true,
       activities: true,
       webhooks: {
+        outbox: await supportedOutbox(kind),
         transport: async () => ({ status: 200 }),
         ...(options.maxWebhooksPerScope === undefined
           ? {}
