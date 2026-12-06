@@ -2943,3 +2943,34 @@ privacy impact.
 No veto change. All implementation packages are now accepted from the
 legal side. VETO-LEG-001 condition (4) waits only on IMP-15-F3 as landed
 and on T-CLAIMS and T-EGRESS on the release commit.
+
+### 35.3 IMP-15-F3 as landed (`c9396eb`, 2026-12-06): accepted
+
+I checked the upgrading guide ("Why ties matter"), erasure guide §9, the
+upgrade notes line 18 and ADR 0038 against the §35.2 conditions:
+
+- **Both required sentences kept.** "Do not assume … your outbox has
+  none" and "create the index before you rely on any of these figures, on
+  every database" are present in all three texts.
+- **Nothing suggests large batches are safe.** Only k = 1, 2, 3 and 10 are
+  given; the k = 50 and k = 200 counts are not shown, and there is no
+  advice to shape writes.
+- **Labelled.** The text says "one run on SQLite", with the evidence file
+  cited.
+- **"Few ties" fully replaced** by the seed sentence. A `grep` for "few
+  ties" and "many events share" finds nothing.
+- **Points (1), (2) and (4) unchanged.**
+
+ADR 0038 changes in the same commit:
+
+- The consequences use the F3 cause.
+- Decision 7 adds that Better Auth 1.6 with MongoDB creates no index, and
+  that the MySQL 1.6→1.7 migration fails and applies nothing; in both
+  cases the deployer creates the index by hand.
+
+Both are accurate and match the upgrading guide. They do not affect my
+§36 acceptance.
+
+**R-32-M1 is closed.** No veto change. VETO-LEG-001 condition (4) now
+waits only on T-CLAIMS and T-EGRESS on the release commit. R-36-S1 and
+R-36-S2 (IMP-18-F1) are Shoulds and do not block.
