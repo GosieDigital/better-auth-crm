@@ -604,6 +604,78 @@ WP-06-dependent items (§R2.8) against `docs/legal/privacy-requirements-v0.1.5.m
 - **LOW:** A02, D02, D05, P02, P04, P05, P06, Q01.
 - **Closed:** G01, D03, D04, Q02.
 
+## R3. Exit-criterion review of `60-mission-001-assessment.md` (WP-05c, `b2e262d`)
+
+Reviewed at `b2e262d`, which contains `60-` (`b615e88`) and the DX WP-04d
+revision (`95b3de1`). Production code is unchanged:
+`git diff 2533f41 -- src package.json pnpm-lock.yaml` is empty (verified).
+
+### R3.1 Accuracy, evidence and claims discipline of `60-`
+
+- **Accuracy.** I checked every status and figure in §1, §2, §6, §8, §12 and
+  §13 against `22-`, `40-`, `41-`, `01-`, this report and the repository:
+  test counts, RR-27 and RR-28 present, veto states, the no-source-change
+  claim, and the 33 + 10 TGAP rows. They are correct, apart from D06 below.
+- **Evidence.** Every [F] item names its source. The [L] items point to the
+  canonical legal register. The open citations are marked unverified (§5,
+  OQ-08), and no veto depends on them.
+- **No compliance claim.** The §9.1 T-CLAIMS patterns run over `60-` give
+  **0 hits**. The document states explicitly that it is not legal advice and
+  makes no compliance claim. The vetoes are reported as active, and none is
+  overridden.
+
+### AUD-015-D06 — Editorial corrections to `60-` (LOW)
+
+1. §11, M-05 swaps the TECH IDs: TECH-003 is the retention engine and
+   TECH-004 is consent records (`02-` §4; `22-` §3).
+2. §9: Markdown escaping turned `contact.*, note.*` into
+   `contact._, note._`. Write them as code spans.
+3. §1 calls P01 "one critical privacy defect", and §7 is headed "Critical
+   findings". In the audit severity scale, P01 and P08 are **HIGH**, not
+   CRITICAL. Use "high-severity".
+4. §7: the A01 row has no severity. It should read MEDIUM, with status
+   "design resolved (WP-04d), open until implemented".
+5. §12 predates WP-04d. A01 is now resolved in `30-`, and D05 items 2 and 4
+   are fixed (see R3.2).
+6. Minor: §3 says the join tables hold "ids only", but `crmDealContact.role`
+   is short free text (`20-` §2.3).
+
+### R3.2 Status of the round-2 conditions (§R2.6)
+
+| Condition                       | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                     | Status                                                                                                                                                     |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. `60-` exists and is reviewed | R3.1                                                                                                                                                                                                                                                                                                                                                                                                                         | **Met.** D06 corrections required (LOW, non-blocking).                                                                                                     |
+| 2. A01 in `30-` and `40-`/`41-` | `30-` §3.3 item 2(iii): attempt-time subject check inside the final pre-send check, which redacts and cancels when the contact is gone. §3.4: the contact row is deleted before the in-transaction re-scan, explicitly only _narrowing_ the window, with the attempt-time check as the guarantee. §3.6: a test that fans out inside the commit window on every adapter, in both modes. `31-` S-R12; `40-` RR-27; `41-` §1.2. | **Met (design).** A01 now meets legal §16.2 point 5 by design. **A01 stays open (MEDIUM)** until it is implemented and its test passes, together with P01. |
+| 3. D05 corrected                | Item 1 (`01-` branch sentence and status rows), `8739fd4`. Item 2 (`31-` S-R4 now covers the automatic re-send and P08), `95b3de1`. Item 4 (`20-` §2.7 lists `crmCompanyTag` and `crmDealTag`), `95b3de1`. Item 3 (legal R-01 test cell) is not yet changed (Legal WP-06b).                                                                                                                                                  | **Mostly met.** Item 3 is outstanding (LOW).                                                                                                               |
+| 4. WP-06 recorded               | D-13                                                                                                                                                                                                                                                                                                                                                                                                                         | Met (§R2.9).                                                                                                                                               |
+
+A02: the DX Engineer classified every remaining event type in `30-` §3.2,
+which I verified against `events.ts`. Only `segment.created/updated` remains
+for Legal (WP-06b). A02 stays open (LOW).
+
+### R3.3 Verdict
+
+**The Mission 001 assessment is ACCEPTED.** Its findings, vetoes, risks and
+roadmap are accurate and evidence-based, and they agree with this audit. No
+compliance claim is made. The items still open are LOW and editorial or
+Legal-pending (D06; D05 item 3; A02), and they do not change any
+conclusion. They carry into Mission 002, and I will verify them at its
+first audit.
+
+This acceptance:
+
+- approves **no implementation** (none exists);
+- lifts **no veto**: AUD-015-P01 (+ P08) stays **ACTIVE, conditional**, and
+  VETO-LEG-001 is Legal's;
+- says nothing about release readiness. **v0.1.5 stays NOT APPROVABLE.**
+
+**Open findings.**
+
+- **HIGH:** P01 (veto), P08.
+- **MEDIUM:** A01 (design resolved), D01, P03.
+- **LOW:** A02, D02, D05 (item 3), D06, P02, P04, P05, P06, Q01.
+- **Closed:** G01, D03, D04, Q02.
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
