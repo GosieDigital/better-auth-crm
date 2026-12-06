@@ -231,9 +231,12 @@ the erasure with `crmEraseContact` (below).
 ### Completing an erasure (`crmEraseContact`, server-only)
 
 ```ts
-await auth.api.crmEraseContact({ body: { contactId, scopeId } });
+await auth.api.crmEraseContact({
+  body: { contactId, scopeId, activityRecords: "erase" }, // or "keep"; default "erase"
+});
 // → { success: true, contactDeleted: boolean, eventsErased: number,
-//     deletedEventRecorded: boolean }
+//     deletedEventRecorded: boolean, activityRecordsDeleted: number,
+//     activityRecordsRedacted: number, activityRecords: "erase" | "keep" }
 ```
 
 Server-only: `auth.api` only, no HTTP route, no client method, and the
@@ -243,7 +246,8 @@ scopes, the default scope otherwise), and only that scope's rows are read or
 changed.
 
 - If the contact still exists, the call deletes it as `crmDeleteContact` does
-  (`contactDeleted: true`).
+  (`contactDeleted: true`), and handles its activity records as
+  `activityRecords` says (below).
 - If it is already gone — after a `500 CONTACT_ERASURE_FAILED`, or for a
   contact deleted before 0.1.5 — the call re-runs the erasure of its stored
   webhook events and writes a `contact.deleted` event to the outbox if the
@@ -261,11 +265,47 @@ changed.
 The call is idempotent; a failure answers `500 CONTACT_ERASURE_FAILED`, never
 success, and a repeat completes it.
 
-**What it does not cover.** Activity records about the contact
-(`crmActivityRecord`: calls, meetings, emails, tasks) are **kept with their
-text** and only detached (`contactId` set to `null`), exactly as by
-`crmDeleteContact`. Erase or edit them separately if they hold the person's
-data.
+**Activity records** (`crmActivityRecord`: calls, meetings, e-mails, tasks)
+linked to the contact, when the contact still exists:
+
+| `activityRecords`   | Record linked only to the contact                                       | Record also linked to a company or deal                                                              |
+| ------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `"erase"` (default) | deleted, with its tag assignments                                       | kept for the company or deal; `title` becomes `"[erased]"`, `description` `null`, `contactId` `null` |
+| `"keep"`            | kept with its text; `contactId` set to `null`, as by `crmDeleteContact` | the same                                                                                             |
+
+- `"[erased]"` is a fixed constant: the same in every locale, never derived
+  from input, and free of personal data, so receivers and UIs can recognize
+  a redacted record by it.
+- `"keep"` is for a retention duty or legal claims you have assessed
+  (GDPR Art. 17(3)(b) or (e)). It is not an erasure of that text. The stored
+  webhook events about the records are erased either way.
+- `activityRecords` in the result is the mode the call ran with.
+  `activityRecordsDeleted` and `activityRecordsRedacted` count what the call
+  did. They are `0` with `"keep"`, without the activities module, and when the
+  contact no longer exists. On such a call `0` means that no records **could
+  be found**, not that none existed (see "Contacts already deleted").
+- The changes run in the delete's transaction (in the `"best-effort"` outbox
+  mode: before the contact row is deleted), and they record the usual events:
+  `activity.deleted` (ids only) and `activity.updated` (the redacted record
+  and the changed field names, never the previous text).
+- Hooks: every affected record's `activity` `beforeDelete` / `beforeUpdate`
+  hooks run **before anything is written**. A veto fails the whole call, and
+  nothing is erased. Hooks can veto the erasure's change, not alter it; a
+  record changed after its hook saw it fails the call with
+  `409 RECORD_CONFLICT`, and a repeat completes it. Records created after
+  that check are erased without a before-hook: a record nobody knew about
+  is not held back, so a before-hook used as a retention hold covers only
+  the records that existed when the call started. `"keep"` is the supported
+  way to keep records. The `afterDelete` /
+  `afterUpdate` hooks run after the commit (in process, with the records as
+  they were).
+- **Contacts already deleted.** `crmDeleteContact`, and every delete before
+  0.1.5, detaches the records from the contact, so a later `crmEraseContact`
+  with that id cannot find them and changes none of them; their text stays
+  in unlinked records. Use `crmEraseContact` instead of `crmDeleteContact`
+  when the records may hold the person's data. For contacts already deleted,
+  find the records another way (by date, owner, company or deal, or by
+  searching their text) and edit or delete them yourself.
 
 **Success is not proof.** The call cannot tell a contact deleted long ago
 from a mistyped id: both succeed, with `contactDeleted: false` and, when

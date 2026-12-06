@@ -145,22 +145,29 @@ old ones.
 
 Calls, meetings, e-mails and tasks written by operators.
 
-| Field         | Category | On contact delete                                     | On user delete |
-| ------------- | -------- | ----------------------------------------------------- | -------------- |
-| `type`        | —        | kept                                                  | kept           |
-| `title`       | FT       | **kept**                                              | kept           |
-| `description` | FT       | **kept**                                              | kept           |
-| `status`      | —        | kept                                                  | kept           |
-| `dueAt`       | —        | kept                                                  | kept           |
-| `completedAt` | —        | kept                                                  | kept           |
-| `occurredAt`  | —        | kept                                                  | kept           |
-| `ownerUserId` | PR       | kept                                                  | set to `null`  |
-| `contactId`   | PR       | set to `null`: the record and its text stay, unlinked | —              |
-| `companyId`   | —        | kept                                                  | —              |
-| `dealId`      | —        | kept                                                  | —              |
+| Field         | Category | On contact delete                                                                                         | On user delete |
+| ------------- | -------- | --------------------------------------------------------------------------------------------------------- | -------------- |
+| `type`        | —        | kept                                                                                                      | kept           |
+| `title`       | FT       | **kept** by `crmDeleteContact`; `crmEraseContact`: see below                                              | kept           |
+| `description` | FT       | **kept** by `crmDeleteContact`; `crmEraseContact`: see below                                              | kept           |
+| `status`      | —        | kept                                                                                                      | kept           |
+| `dueAt`       | —        | kept                                                                                                      | kept           |
+| `completedAt` | —        | kept                                                                                                      | kept           |
+| `occurredAt`  | —        | kept                                                                                                      | kept           |
+| `ownerUserId` | PR       | kept                                                                                                      | set to `null`  |
+| `contactId`   | PR       | set to `null` by `crmDeleteContact`: the record and its text stay, unlinked; `crmEraseContact`: see below | —              |
+| `companyId`   | —        | kept                                                                                                      | —              |
+| `dealId`      | —        | kept                                                                                                      | —              |
 
-Erase or edit activity records separately if their text holds the person's
-data.
+`crmEraseContact` (server-only) handles the records of a contact that
+still exists by its `activityRecords` option. With `"erase"`, the default, a
+record linked only to the contact is deleted, and a record also linked to a
+company or deal keeps that link while its `title` becomes `"[erased]"`, its
+`description` becomes `null` and its `contactId` is cleared. With `"keep"`,
+the records stay as `crmDeleteContact` leaves them; that is a retention
+exception you must justify (GDPR Art. 17(3)(b) or (e)), not an erasure of
+the text. Records of a contact that is already deleted are no longer linked
+to it, so no later call finds them: find and edit them yourself.
 
 ## Notes
 

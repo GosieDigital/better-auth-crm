@@ -92,6 +92,8 @@ export const deleteContactInputSchema = z.object({ contactId: idSchema });
 export const eraseContactInputSchema = z.object({
   scopeId: idSchema.optional(),
   contactId: idSchema,
+  /** R-06: what happens to the contact's activity records (default `"erase"`). */
+  activityRecords: z.enum(["erase", "keep"]).optional(),
 });
 
 export const linkContactUserInputSchema = z.object({ contactId: idSchema, userId: idSchema });

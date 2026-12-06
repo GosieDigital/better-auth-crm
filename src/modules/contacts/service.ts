@@ -42,6 +42,12 @@ import { applyCrmDeleteActions } from "../../core/relationships";
 import { CRM_MODELS } from "../../core/schema";
 import type { CrmUserReferenceKind } from "../../core/scope";
 import {
+  CRM_ERASE_ACTIVITY_RECORDS_DEFAULT,
+  type CrmContactActivityRecordErasure,
+  type CrmEraseActivityRecords,
+  crmContactActivityRecordErasure,
+} from "../activities/erasure";
+import {
   attachAttributes,
   attachRecordAttributes,
   attributeConflict,
@@ -842,6 +848,7 @@ export async function deleteContact(
 async function deleteContactErasing(
   access: CrmAccess,
   data: { contactId: string },
+  activities?: CrmContactActivityRecordErasure,
 ): Promise<{ eventsErased: number; deletedEventRecorded: boolean }> {
   const contact = await findCrmRecord(access, {
     type: "contact",
@@ -867,6 +874,9 @@ async function deleteContactErasing(
     : undefined;
   const bestEffort = webhooks?.outbox === "best-effort";
   let deletedEventRecorded = false;
+  // `crmEraseContact` only (IMP-05): a veto of an activity-record hook
+  // fails the call before anything is written.
+  await activities?.prepare();
   await erasing(access, () => erasure?.discover());
   if (bestEffort) await erasing(access, () => erasure?.redactDiscovered());
   await events.transaction(async (trx: DBTransactionAdapter) => {
@@ -876,6 +886,8 @@ async function deleteContactErasing(
       expected,
       notFound: CRM_ERROR_CODES.CONTACT_NOT_FOUND,
     });
+    // `crmEraseContact` only: while the records still name the contact.
+    await activities?.inTransaction(trx, events);
     await applyCrmDeleteActions(trx, access.options, {
       model: CRM_MODELS.contact,
       id: contact.id,
@@ -903,6 +915,7 @@ async function deleteContactErasing(
       finalPassFailure = error;
     }
   }
+  await activities?.afterCommit();
   if (finalPassFailure === undefined) {
     await runCrmAfterHooks(access, "contact", "afterDelete", { contact: deleted });
     await events.emit();
@@ -947,6 +960,24 @@ export interface CrmEraseContactResult {
    * recovery call.
    */
   deletedEventRecorded: boolean;
+  /**
+   * Activity records this call deleted: those whose only subject was the
+   * contact (`activityRecords: "erase"`). `0` with `"keep"`, when the
+   * contact did not exist, or without the activities module.
+   */
+  activityRecordsDeleted: number;
+  /**
+   * Activity records this call kept for their company or deal link, with
+   * their free text replaced and the contact link cleared.
+   */
+  activityRecordsRedacted: number;
+  /**
+   * The `activityRecords` mode the call ran with (AQ-04): `"keep"` is a
+   * retention exception, not an erasure of the records' text. On a call
+   * that finds no contact, `0`/`0` means the records could not be found,
+   * not that none existed.
+   */
+  activityRecords: CrmEraseActivityRecords;
 }
 
 /**
@@ -956,8 +987,13 @@ export interface CrmEraseContactResult {
  *
  * - **The contact exists in the scope:** it is deleted exactly as by
  *   `crmDeleteContact` (dependent rows, outbox erasure, `contact.deleted`).
- *   Activity records about the contact are kept and detached, as by
- *   `crmDeleteContact`; their handling is not part of this call yet.
+ *   Its activity records follow `activityRecords` (R-06, legal §15 Q-L-01;
+ *   `modules/activities/erasure.ts`): with `"erase"` (the default) a record
+ *   whose only subject is the contact is deleted, and a record also linked
+ *   to a company or deal keeps those links with its free text replaced and
+ *   its contact link cleared; with `"keep"` they are kept and detached, as
+ *   by `crmDeleteContact` (a retention exception, AQ-04). Their stored
+ *   webhook events are erased in both cases.
  * - **No such contact in the scope** (already deleted, for example by a
  *   `crmDeleteContact` that failed with `CONTACT_ERASURE_FAILED` after the
  *   delete, or by a version before 0.1.5): the scope's stored webhook events
@@ -965,7 +1001,9 @@ export interface CrmEraseContactResult {
  *   the outbox if the scope's outbox holds none for the id and an enabled
  *   webhook subscribes to it (a duplicate is possible, a missing one is
  *   not). In-process handlers are not called again. Only rows of the given
- *   scope are read or changed.
+ *   scope are read or changed. Activity records are not changed: the
+ *   earlier delete already detached them from the contact, so they can no
+ *   longer be found by it.
  *
  * Idempotent; a failure is `500 CONTACT_ERASURE_FAILED`, never success.
  *
@@ -975,17 +1013,37 @@ export interface CrmEraseContactResult {
  */
 export async function eraseContact(
   access: CrmAccess,
-  data: { contactId: string },
+  data: { contactId: string; activityRecords?: CrmEraseActivityRecords | undefined },
 ): Promise<CrmEraseContactResult> {
   const where = [{ field: "id", value: data.contactId }, ...crmScopeWhere(access)];
   const existing = await access.adapter.findOne<StoredContact>({
     model: CRM_MODELS.contact,
     where,
   });
+  const activityRecords = data.activityRecords ?? CRM_ERASE_ACTIVITY_RECORDS_DEFAULT;
   if (existing && existing.scopeId === access.scopeId) {
+    const activities =
+      activityRecords === "erase" && access.options.modules.activities
+        ? crmContactActivityRecordErasure(access, {
+            scopeId: existing.scopeId,
+            contactId: existing.id,
+          })
+        : undefined;
     try {
-      const { eventsErased, deletedEventRecorded } = await deleteContactErasing(access, data);
-      return { success: true, contactDeleted: true, eventsErased, deletedEventRecorded };
+      const { eventsErased, deletedEventRecorded } = await deleteContactErasing(
+        access,
+        { contactId: data.contactId },
+        activities,
+      );
+      return {
+        success: true,
+        contactDeleted: true,
+        eventsErased,
+        deletedEventRecorded,
+        activityRecordsDeleted: activities?.deletedCount ?? 0,
+        activityRecordsRedacted: activities?.redactedCount ?? 0,
+        activityRecords,
+      };
     } catch (error) {
       // Deleted concurrently: continue with the erasure of what is left.
       const code = (error as { body?: { code?: string } } | null)?.body?.code;
@@ -994,7 +1052,15 @@ export async function eraseContact(
   }
   const webhooks = access.options.webhooks;
   if (!webhooks) {
-    return { success: true, contactDeleted: false, eventsErased: 0, deletedEventRecorded: false };
+    return {
+      success: true,
+      contactDeleted: false,
+      eventsErased: 0,
+      deletedEventRecorded: false,
+      activityRecordsDeleted: 0,
+      activityRecordsRedacted: 0,
+      activityRecords,
+    };
   }
   const subject = { scopeId: access.scopeId, contactId: data.contactId };
   const erasure = crmContactEventErasure(access.adapter, subject, webhooks);
@@ -1019,6 +1085,9 @@ export async function eraseContact(
     contactDeleted: false,
     eventsErased: erasure.erasedCount,
     deletedEventRecorded,
+    activityRecordsDeleted: 0,
+    activityRecordsRedacted: 0,
+    activityRecords,
   };
 }
 

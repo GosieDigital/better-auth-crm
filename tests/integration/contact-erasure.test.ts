@@ -862,6 +862,9 @@ describe.each(getTestKinds())("R-01 contact erasure on %s", (kind) => {
           contactDeleted: true,
           eventsErased: await markers(t, contact.id),
           deletedEventRecorded: true,
+          activityRecordsDeleted: 0,
+          activityRecordsRedacted: 0,
+          activityRecords: "erase",
         });
         expect(first.eventsErased).toBeGreaterThanOrEqual(2);
         // (f) idempotent: again on the now-deleted id, nothing changes.
@@ -873,6 +876,9 @@ describe.each(getTestKinds())("R-01 contact erasure on %s", (kind) => {
           contactDeleted: false,
           eventsErased: first.eventsErased,
           deletedEventRecorded: false,
+          activityRecordsDeleted: 0,
+          activityRecordsRedacted: 0,
+          activityRecords: "erase",
         });
         expect(
           JSON.stringify((await t.outbox()).map((row) => [row.id, text(row), row.status])),
@@ -928,6 +934,9 @@ describe.each(getTestKinds())("R-01 contact erasure on %s", (kind) => {
             eventsErased: await markers(t, contact.id),
             // The failed delete already recorded it.
             deletedEventRecorded: false,
+            activityRecordsDeleted: 0,
+            activityRecordsRedacted: 0,
+            activityRecords: "erase",
           });
         });
 
@@ -1025,6 +1034,9 @@ describe.each(getTestKinds())("R-01 contact erasure on %s", (kind) => {
           contactDeleted: false,
           eventsErased: 2,
           deletedEventRecorded: true,
+          activityRecordsDeleted: 0,
+          activityRecordsRedacted: 0,
+          activityRecords: "erase",
         });
         for (const row of await t.outbox()) expect(hasPii(text(row)), row.event).toBe(false);
         expect(await deletedEvents(t, legacyId)).toHaveLength(1);
@@ -1163,6 +1175,9 @@ describe.each(getTestKinds())("R-01 contact erasure on %s", (kind) => {
           contactDeleted: false,
           eventsErased: 0,
           deletedEventRecorded: true,
+          activityRecordsDeleted: 0,
+          activityRecordsRedacted: 0,
+          activityRecords: "erase",
         });
         // Only the ids-only contact.deleted was added; the real contact is untouched.
         const rows = await t.outbox();
@@ -1227,6 +1242,9 @@ describe.each(getTestKinds())("R-01 contact erasure on %s", (kind) => {
           eventsErased: 0,
           // No webhook in this scope: nothing is stored (AUD-015-A03).
           deletedEventRecorded: false,
+          activityRecordsDeleted: 0,
+          activityRecordsRedacted: 0,
+          activityRecords: "erase",
         });
         expect(
           await t.world.db.findOne({
