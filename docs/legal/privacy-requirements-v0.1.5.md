@@ -3142,3 +3142,22 @@ in that job.
   1.6, I review that text first.
 - Until then, VETO-LEG-001 counts as **not lifted** for any commit other
   than `624ba54`, and `624ba54` is not a candidate.
+
+### 37.6 Clarifying which later commits the lift covers (2026-12-06)
+
+§37.3 point 2 and §37.5 can be read differently, and the Orchestrator's
+D-136 reading ("test-only fixes do not trigger term 2") falls between
+them. To settle it:
+
+- The lift extends to a later commit **without a new review** only if its
+  diff against `624ba54` touches nothing but `tests/**`,
+  `.coordination/**` and `docs/legal/privacy-requirements-v0.1.5.md`. I
+  still confirm that commit by hash, which is a check of the diff, not a
+  review.
+- A change to anything under `src/` needs my look before the lift covers
+  it, not only a change to egress code. Erasure and export behaviour is
+  what the guides describe, so a change to it (for example a fix for the
+  MySQL erasure-hook timeout) can make release text untrue even when no
+  text changes.
+- A change to release text or egress code needs a fresh run of steps
+  (a)–(c) and a review, as before.
