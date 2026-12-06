@@ -3421,6 +3421,157 @@ D10 must be fixed in both guides. D11 needs a sentence.
 - the seven D-47 PENDING markers are not resolved;
 - the release-commit checks have not run.
 
+## R25. Audit of IMP-12 (`a1e774e`) and IMP-11-F1 (`5a37abf`); head `3433681`, D-86/D-87
+
+Pinned worktree at `3433681`. No `src` file changed since `75f9a40`. Up to
+`fdcf3ca` (D-90) only `.coordination/`, `docs/legal/` and my own R24
+probe changed; IMP-09-F3 is a ruling with no guide or test change yet. My
+probe is in `tests/audit/imp12-user-scrub-probes.test.ts`. It runs the
+guide's `scrubUserIdFromTimeline` block through
+`tests/helpers/guide-code.ts` and asserts the behaviour I observed.
+
+### R25.1 privacy.md §10: user ids kept after a user delete; `scrubUserIdFromTimeline`
+
+- **Built-in type list: complete.** In `src/core/activity-log.ts:35-61`,
+  the only built-in timeline types that hold a Better Auth user id are:
+  - `crm.contact.linked` and `crm.contact.unlinked` (`userId`);
+  - `crm.contact.owner_changed`, `crm.company.owner_changed` and
+    `crm.deal.owner_changed` (`from`, `to`).
+
+  The other 13 types hold stage names, field names, or company and contact
+  ids. The guide names exactly these five.
+- **Can the deep replace damage an unrelated value? No.** It replaces only
+  values that are strictly equal to the id (`value === userId`), at any
+  depth in objects and arrays. My probe ran on all five adapters, with two
+  scopes:
+  - whole values, nested values and array items are replaced in both
+    scopes (so it covers every scope, as stated);
+  - numbers, booleans, `null` and other strings keep their type and value;
+  - an entry that does not hold the id is not rewritten (it is equal
+    before and after);
+  - `properties` is a `json` field (`activities/schema.ts:42`), and the
+    update round-trips on PostgreSQL, MySQL and MongoDB.
+- **The flip side: new AUD-015-D13 (LOW).**
+- **DX's test** runs the block as written. It covers the residue before,
+  then the id gone, the owner's id kept, the entries kept, and the repeat
+  returning 0. It passes on all five adapters.
+
+### R25.2 New finding AUD-015-D13 (LOW): the scrub keeps the id inside longer text and as a key
+
+- **Requirement.** privacy.md §10: "To remove the id from the timeline,
+  replace it in every entry".
+- **Affected text.** The `scrubUserIdFromTimeline` recipe and the sentence
+  before it.
+- **Evidence.** These are the OBSERVED values on sqlite, memory, PG 16,
+  MySQL 8.4 and Mongo 7, in a `crmTrackActivity` entry:
+  - `text: "assigned by <id>"` and `prefixed: "user:<id>"` keep the id;
+  - a property _named_ by the id (`{ "<id>": true }`) keeps it.
+
+  The pre-check matches the quoted id, so a key also counts as a hit. A
+  second run therefore reports `changed = 2` and rewrites both entries
+  without changing anything.
+- **Impact.** Built-in entries are fully handled, because they hold the id
+  only as a whole value. Entries that the deployer's own code writes may
+  keep the id after the deployer believes it was removed. The returned
+  count overstates what changed.
+- **Corrective action.** Say what the recipe replaces: "values that are
+  exactly the id; an id inside longer text, or used as a property name, is
+  not changed: search your own entry types for it". Optionally, count only
+  entries whose value changed.
+- **Re-audit.** I read the text, and my probe stays as is.
+
+### R25.3 security.md user-reference table: "Declared in"
+
+- **The table is correct today.** All nine fields are declared with
+  `references: { model: "user", onDelete: "set null" }` in the files the
+  column names. This matches the nine `user` references in the schemas
+  (R24.1 list; `crmReferencesTo(resolved, "user")` in `plugin.ts:183`).
+  `user.delete.after` applies them.
+- **New AUD-015-D12 (LOW): the guard checks file existence only.**
+  - **Requirement.** IMP-12, the new column "checked by the evidence
+    checker".
+  - **Evidence.** I mutated `security.md` and ran
+    `tests/unit/erasure-contract-docs.test.ts` after each change (restored
+    afterwards):
+
+    | Mutation                                                              | Result       |
+    | --------------------------------------------------------------------- | ------------ |
+    | segments row cites `src/modules/notes/schema.ts` (exists, wrong file) | 188/188 pass |
+    | `crmWebhook.createdByUserId` row removed                              | 188/188 pass |
+    | segments row cites a missing file                                     | 1 failed     |
+
+  - **Impact.** A new user reference added to a schema, or a row pointing
+    at the wrong file, leaves the table green. The table is the
+    documented answer to "what happens to a deleted user's data".
+  - **Corrective action.** Compare the table's rows with
+    `crmReferencesTo(<all modules on>, "user")` (model and field), and
+    check that each cited file declares that field with `set null`.
+  - **Re-audit.** I repeat the first two mutations; each must fail.
+
+### R25.4 privacy.md §2 (special categories) and §5 (cascades)
+
+- **§2.** Every free-text field the list names exists in the schemas: the
+  `description` of contacts, companies, deals, tags and segments; `jobTitle`;
+  deal and tag `name`; note `content`; record `title` and `description`.
+  **Nit.** Also name segment `name`, which a segment like "patients on X"
+  turns into a special-category statement, and the deal-contact `role`.
+- **§5 cascades (my R23 nit).** The text names all five effects. The cited
+  test asserts each one, the attribute-definition delete included, on all
+  five adapters. It is labelled as a record of behaviour, not a guard,
+  which is accurate. **Nit closed.**
+
+### R25.5 SECURITY.md and issue forms
+
+- The SECURITY.md paragraph and the bug form's "no real personal data"
+  checkbox are accurate and useful.
+- **Nit.** `config.yml` has `blank_issues_enabled: true`, so a reporter
+  can bypass the form and its checkbox. The feature-request form has no
+  personal-data note.
+
+### R25.6 IMP-11-F1 (scope-purge.md prose, Legal §29)
+
+- The change is prose only; the code block is unchanged.
+- The new "give the customer the list of webhook receivers" bullet relies
+  on `crmWebhook` and `crmWebhookDelivery` as `scopeRows` reads them.
+  These are scoped models, read in pages with a `limit`, so D10 does not
+  affect them.
+- The users and backups sentences in §5 are consistent with the code.
+- **D10 and D11 are unchanged**, and both stay open (R24). The §1 sentence
+  of D11 is still there.
+
+### R25.7 Test evidence (`3433681`)
+
+| Run                                                                       | Result                                                                    |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `pnpm -s typecheck`                                                       | 0 `error TS`                                                              |
+| default suite (without my new probe file)                                 | 2831 passed, 21 skipped; type errors: none (matches DX)                   |
+| `privacy-guide-recipes`, `scope-purge-guide`, my IMP-09 and IMP-12 probes | 26/26 on each of PostgreSQL 16, MySQL 8.4 and MongoDB 7 (memory included) |
+
+### R25.8 Verdict and status
+
+**IMP-12: APPROVED from the audit side**, with two LOW findings (D12, D13)
+and nits that can land with the D10 fix. The scrub does not damage
+unrelated values, and the type list is complete.
+
+**IMP-11-F1: text accepted.** IMP-11 itself stays NOT APPROVED on D10 (and
+D11).
+
+| Item                             | State                                        |
+| -------------------------------- | -------------------------------------------- |
+| AUD-015-D10 (MEDIUM)             | Open (R24.2): `scope-purge.md`, `privacy.md` |
+| AUD-015-D11 (LOW)                | Open (R24.3)                                 |
+| AUD-015-D12 (LOW)                | **New**, open (R25.3)                        |
+| AUD-015-D13 (LOW)                | **New**, open (R25.2)                        |
+| AUD-015-P03 (MEDIUM)             | Open only for the Q-03 markers               |
+| AUD-015-A04 (LOW)                | Pending Q-04                                 |
+| AUD-015-D02, P05, P06, Q01 (LOW) | Open (unchanged)                             |
+
+**v0.1.5 stays NOT APPROVABLE:**
+
+- D10 (MEDIUM) is open;
+- the seven D-47 PENDING markers are not resolved;
+- the release-commit checks have not run.
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
