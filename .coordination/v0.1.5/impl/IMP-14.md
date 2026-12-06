@@ -223,3 +223,13 @@ First attempt at 16:56 was INVALID (docker daemon not running; no tests executed
 | MongoDB    | 7.0.48                   | 94 passed / 2 skipped | 2799 passed / 21 skipped | 0    |
 
 Skips: 16 CRM_PERF-gated + the same 5 v0.1.4 skips per DB as runs 8–12. No failures. Counters: pg xact_commit 138388; mysql Com_commit 11145; mongo inserts 17716 / commits 6199. Covers `changeset-citations`, `privacy-guide-recipes` (guide blocks run verbatim) and the inverted Auditor IMP-09 probes.
+
+## Run 14 — `f25c129` (IMP-11 + IMP-11-F1, IMP-12; before IMP-12-R1 draft `a6944d0` and the D10 fix)
+
+| DB         | Version                  | Files                 | Tests                    | Exit |
+| ---------- | ------------------------ | --------------------- | ------------------------ | ---- |
+| PostgreSQL | 16.16                    | 96 passed / 2 skipped | 2831 passed / 21 skipped | 0    |
+| MySQL      | 8.4.13 (REPEATABLE-READ) | 96 passed / 2 skipped | 2831 passed / 21 skipped | 0    |
+| MongoDB    | 7.0.48                   | 96 passed / 2 skipped | 2831 passed / 21 skipped | 0    |
+
+Skips: 16 CRM_PERF-gated + the same 5 v0.1.4 skips per DB as runs 8–13. No failures. Counters: pg xact_commit 141307; mysql Com_commit 11403; mongo inserts 18129 / commits 6440. Includes `scope-purge-guide` (verbatim guide block) and the Auditor's R24 IMP-11 probes as committed at that head (they record AUD-015-D10/D11 behaviour, so green here does not mean D10 is fixed).
