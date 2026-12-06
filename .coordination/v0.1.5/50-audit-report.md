@@ -4560,6 +4560,196 @@ restart (`db-up.sh`), all three passed as shown.
   - Gap 3, the advisory log only, is the maintainer's accepted Q-04 scope
     (D-100). I make no legal judgment of its sufficiency.
 
+## R31. Re-audit of IMP-04-F1 (`ade303f`) and IMP-15-F2 (`9ec180f`); tip `93ecf9e`
+
+I audited a pinned worktree at `93ecf9e`, which contains both commits.
+`git diff 7cc1611 93ecf9e -- src` is empty: both fixes change docs only.
+
+### R31.1 D18 (IMP-04-F1)
+
+These texts now say that a repeated `crmEraseContact` records nothing more
+**while the erasure event is still stored in the outbox**, and that after
+pruning it records and delivers another `contact.deleted` with `reason`:
+
+- erasure §4;
+- `.changeset/contact-deleted-erasure-reason.md`;
+- `contacts.md`;
+- `webhooks.md`.
+
+"Twice" is now "more than once" everywhere. A search finds no unqualified
+"records nothing more" and no "twice for one contact" outside
+`docs/legal`. My probe ("OBSERVED: a repeat after the erasure event was
+pruned", R29) matches the new text. Legal's R-33 wording ("the one
+without it is not a request to keep the data") is consistent with R29.1.
+
+**AUD-015-D18 CLOSED. IMP-04 (with F1): APPROVED from the audit side**,
+with no open finding.
+
+### R31.2 D14, D15, D16, D17 (IMP-15-F2)
+
+I checked every figure against my own runs (R28.1):
+
+| Text                                                                                                           | Check                                               |
+| -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| Data shape: `createdAt` whole seconds, each value shared by three events, 3,334 values per scope               | matches my and DX's seed (`floor(i/3)·1000`)        |
+| "about 6,800 reads, where unique values need about 100"                                                        | matches R28 D14 (log: 134 + 134 reads for 400 rows) |
+| MongoDB row 67,626, 70,199 → 8,702, 8,952, 9,040, labelled as the Auditor's run                                | exact                                               |
+| Unique values without the index: SQLite 368, PG 485, MySQL 4,132 ms                                            | exact                                               |
+| "The ties, not the other scopes in the table, drove the figures"                                               | supported by those runs                             |
+| "little difference on MongoDB"                                                                                 | removed                                             |
+| Better Auth 1.6 + MongoDB: no `crmOutbox` index except `_id`; the `mongosh` statement creates it               | matches R28.2                                       |
+| erasure §9 and changeset: 145 s given as "a separate measurement" with its data shape, not set against setup B | D17 criteria met                                    |
+
+**D16 (documentation ruling, D-114).** There is a new upgrading section,
+"MySQL: `crmOutbox.scopeId` on fresh databases", plus the upgrade notes
+and the ADR 0038 constraint. On the Orchestrator's question about "no new
+table and no altered column":
+
+- The phrase is **accurate**. No statement alters an existing column, and
+  upgraded databases keep `varchar(255)` (R28 item 5).
+- Each text then states the fresh-MySQL side effect in the same sentence
+  or paragraph: the column is _created_ as `varchar(191)` instead of
+  `varchar(255)`. The upgrading guide says "one column is created shorter".
+- So the difference between a fresh and an upgraded database is stated
+  without the wording implying an ALTER.
+
+Re-audit criteria:
+
+- **The fresh-schema diff matches the docs.** R28 item 2: the `create
+  index` plus `crmOutbox.scopeId` `varchar(255)` → `varchar(191)`, nothing
+  else.
+- **The probe behaves as documented.** My new probe
+  `tests/audit/d16-long-scope-probes.test.ts` uses the real API, a deal in
+  a scope resolved to an id of 191 or 192 characters, on fresh test
+  databases:
+
+  | Adapter       | 191 + webhook | 192, no webhook              | 192 + webhook                                                       |
+  | ------------- | ------------- | ---------------------------- | ------------------------------------------------------------------- |
+  | MySQL 8.4     | stored        | stored (`crmDeal` keeps 255) | **fails**: `Data too long for column 'scopeId'`, transactional mode |
+  | PostgreSQL 16 | stored        | stored                       | stored                                                              |
+  | SQLite        | stored        | stored                       | stored                                                              |
+  | memory        | stored        | stored                       | stored                                                              |
+
+  This is exactly the documented effect: on MySQL, "the CRM write that
+  records the event fails". The advice "keep scope ids at 191 characters
+  or fewer" is the D-114 ruling.
+
+**AUD-015-D16 CLOSED.**
+
+**D15 CLOSED.**
+
+**D17 CLOSED** (the criteria in the table above).
+
+**D14: the data shape is now stated, but one new sentence is wrong**, see
+D19. D14 itself is **CLOSED**, because its criteria are met: the tie
+pattern and its effect on reads are named, and no figure is given without
+its data shape. The remaining inaccuracy is tracked as D19.
+
+#### AUD-015-D19 (LOW): "measured with few `createdAt` ties" is false for setup B, and the cost is many small groups, not many events per value
+
+- **Requirement.** Release text must be accurate (T-CLAIMS).
+- **Affected text.**
+  - erasure §9: "**The figures above are not an upper bound.** They were
+    measured with few `createdAt` ties. When many stored events share the
+    same `createdAt` value, the scan needs many more reads".
+  - The same idea, "when many stored events share the same `createdAt`
+    value", appears in the upgrade-notes limitation and in upgrading.md
+    ("Reads, and time, grow when many events share one `createdAt`
+    value").
+- **Evidence.**
+  - **Setup B is not tie-free.** `tests/perf/erasure-latency.test.ts` and
+    `erasure-phases.test.ts` build each batch of 200 rows synchronously
+    (`Array.from(…, () => db.create({ data: event(…) }))`, with
+    `createdAt: new Date(Date.now() - 1 h)`). Node gives one or two
+    distinct milliseconds per 200-row batch (in 50 batches: 45 had one, 5
+    had two). Better Auth stores the supplied `createdAt` unchanged
+    (checked on SQLite). Setup B's 10,000 events therefore share about 50
+    values, in groups of about 200.
+  - **Large groups are cheap; small groups are expensive.** A group larger
+    than a page is read in `id` order at one query per page. My SQLite
+    runs, 20 × 10,000 rows, with the index, events per `createdAt` value:
+
+    | Events per value |        Erase ms |
+    | ---------------: | --------------: |
+    |                1 |             168 |
+    |                2 | 3,955 and 3,902 |
+    |                3 |           2,159 |
+    |              200 |     303 and 328 |
+
+  - The cost grows with the **number of small groups** (2–3 events per
+    value), up to about one read per event. It does not grow with how many
+    events share a value.
+- **Impact.**
+  - Readers are told the published setup B figures had few ties, but they
+    had large tie groups.
+  - Readers are told to fear "many events per value" (bulk imports), when
+    steady bursts of two or three events per millisecond are the slow case.
+  - The "not an upper bound" conclusion and "create the index" advice stay
+    right.
+- **Note.** My own D14 corrective action (R28.3) proposed "when many
+  stored events share the same `createdAt` millisecond". That wording was
+  imprecise in the same way, and DX followed it.
+- **Corrective action.**
+  - In erasure §9, replace "measured with few `createdAt` ties" with
+    setup B's real shape (batches of 200 rows created in the same
+    millisecond, so large groups).
+  - In erasure §9, the upgrade notes and upgrading.md, say that reads grow
+    when **many small groups** of events share a `createdAt` value (two or
+    three per value, worst at two). Large groups cost about one read per
+    page.
+  - Optionally, cite the table above (Auditor's run).
+- **Re-audit criteria.**
+  - No text calls setup B's data tie-free or low-tie.
+  - The cost driver is stated as small groups, not as group size.
+
+### R31.3 On internal IDs in the docs (the Orchestrator's question)
+
+**Where they appear.**
+
+- `docs/` cites AUD-015 IDs in 6 places. All of them are verbatim test
+  titles quoted as evidence (scope-purge.md:16, privacy.md:147, erasure.md
+  :22/:46/:112, contacts.md:288).
+- upgrading.md also cites two `.coordination/v0.1.5/` paths as evidence.
+
+**Effect on the package.** The npm package ships only `dist`,
+`README.md`, `LICENSE` and `CHANGELOG.md`, so none of this reaches npm
+users.
+
+**My view: no finding.**
+
+- The IDs are part of real test names, so they resolve by searching the
+  repository.
+- It matters only if `.coordination/` is removed from the public repository
+  before release. Then the two upgrading.md evidence paths would dangle,
+  and I would raise it.
+- The CHANGELOG (from the changesets) must not cite them. The changesets
+  I read in R28, R29 and here do not.
+
+### R31.4 Test evidence (`93ecf9e`)
+
+| Run                                     | Result                                                                                            |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| default suite, my D16 probe included    | 2937 passed, 21 skipped (DX's 2,931 + my 6); after fixing a type error in my own probe, no errors |
+| D16 probe                               | MySQL, PostgreSQL, SQLite and memory as in the table above                                        |
+| tie-group runs (SQLite, with the index) | 1: 168 ms; 2: 3,955 and 3,902 ms; 3: 2,159 ms; 200: 303 and 328 ms                                |
+
+### R31.5 Status
+
+| Item                                  | State                                                       |
+| ------------------------------------- | ----------------------------------------------------------- |
+| AUD-015-D14, D15, D16, D17, D18 (LOW) | **CLOSED**                                                  |
+| AUD-015-D19 (LOW)                     | **Open** (new; text of IMP-15-F2)                           |
+| IMP-04 (+F1)                          | **APPROVED**                                                |
+| IMP-16                                | **APPROVED** (R30)                                          |
+| AUD-015-A04                           | **CLOSED** (R30)                                            |
+| IMP-15 (+F1, F2)                      | Approvable once D19 is corrected and re-audited (text only) |
+| AUD-015-Q04, Q05 (LOW)                | Open until the known-limitation entries are published       |
+| AUD-015-P03 (MEDIUM)                  | Open for IMP-17                                             |
+| AUD-015-D02, P05, P06, Q01 (LOW)      | Open (release-commit checks)                                |
+
+**v0.1.5 stays NOT APPROVABLE** until these are resolved and the
+release-commit checks pass.
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
