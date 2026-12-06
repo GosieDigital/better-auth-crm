@@ -52,9 +52,13 @@
    triggered, against telemetry or any new outbound transmission (§10).
    The supplementary assessment is reconciled in §14; open questions are
    answered in §15.
-5. **No new feature is required for 0.1.5 by law.** The minimum to lift the
-   veto is documentation plus an erasure path for outbox payloads. Everything
-   else is listed by priority, with best practice kept separate.
+5. **Lifting the veto needs code, not only documentation.** No law requires
+   a particular feature of a library, but no existing call can remove the
+   payload of a pending or retrying outbox event (AUD-015-P08), so a deployer
+   has no way to complete an erasure. The minimum for 0.1.5 is therefore a
+   server-side erasure path for outbox payloads (R-01) plus documentation
+   (R-02) and the claims guard (R-03). Everything else is listed by priority,
+   with best practice kept separate.
 
 ---
 
@@ -436,6 +440,95 @@ fallback. This is deployer risk; the library needs no change.
 Engineering chooses _how_ (delete vs. redact; endpoint vs. recipe). This
 document fixes only the observable behavior.
 
+### 9.1 T-CLAIMS specification (AUD-015-D02)
+
+**Files scanned:** `README.md`, `CHANGELOG.md`, `.changeset/*.md`,
+`docs/**/*.md`, and the `description` and `keywords` of `package.json`.
+`.coordination/` and `tests/` are not shipped and not scanned.
+
+**Forbidden patterns** (case-insensitive; written as code because `|` breaks
+tables):
+
+```text
+\b(GDPR|DSGVO|CCPA|CPRA|BDSG|DSG|nDSG|revDSG|FADP)[- ]?(compliant|compliance|konform|konformität)\b
+\bcompli(ant|ance) with (the )?(GDPR|DSGVO|CCPA|CPRA|BDSG|DSG|nDSG|FADP|data protection|privacy)
+\b(ensures?|guarantees?|makes? you|achieves?) (full |legal )?compli(ant|ance)\b
+\b(privacy[- ])?certified\b
+\bfully eras(e|es|ed|ure)\b
+```
+
+Phrases that need judgment rather than a pattern ("anonymises" for an
+operation that does not anonymise; "maintainer is a processor"; "offers a
+DPA") are a release-review checklist item, not part of the test.
+
+**Allowlist** (the only places allowed to quote the phrases):
+
+1. Every file under `docs/legal/`, because the register quotes the
+   prohibited statements to define them.
+2. In any other scanned file, only text between the markers
+   `<!-- claims-allowlist:start -->` and `<!-- claims-allowlist:end -->`. The
+   R-13 privacy guide uses this for its "What this library does not claim"
+   section. A marker pair must not span more than one section.
+
+**Acceptance (fixtures):** positive fixtures fail the test: "GDPR compliant",
+"compliant with the GDPR", "GDPR compliance", "ensures compliance",
+"privacy-certified", "fully erases". Negative fixtures pass: the same
+phrases inside an allowlist marker pair, a file under `docs/legal/`, and
+ordinary text such as "helps you meet GDPR obligations" or "TLS
+certificate".
+
+### 9.2 R-01 scope, states and best-effort mode (AUD-015-D03, legal part)
+
+These are the legal boundaries for R-01. DX defines the mechanism; this role
+confirms the final wording in WP-06.
+
+**Payloads in scope** (must be deleted or redacted when the contact is
+erased):
+
+- `contact.created`, `contact.updated`, `contact.linked`,
+  `contact.unlinked` of the contact, including embedded custom attribute
+  values.
+- `note.created`, `note.updated` of notes whose subject is the contact (the
+  note content is about the person).
+- `activity.created`, `activity.updated` of activity records linked to the
+  contact, and `activity.tracked` of timeline entries of the contact
+  (free text and `properties`). This applies even if the activity record
+  itself is kept under a retention exception (§15 Q-L-01): the outbox copy
+  serves no retention purpose.
+
+**Out of scope, to be stated in R-02:** events that refer to the contact
+only by opaque id together with non-personal CRM data: `deal.contactLinked`,
+`deal.contactUnlinked`, `tag.assigned`, `tag.unassigned` (tags are labels,
+not a place for personal data, `security.md` §5), and `contact.deleted`
+itself, which must keep the id to notify recipients (§14.2 point 2). A
+deal-contact `role` is not part of these payloads.
+
+**States covered:** every outbox state (pending, including P-15 held events
+and events queued but not yet fanned out; processed; failed) and every
+delivery state (pending, retrying with a later `nextAttemptAt`, leased,
+failed, succeeded, canceled).
+
+**In-flight attempts and at-least-once delivery:**
+
+- No send of erased data may **start** after the erasure has completed.
+- A request already on the wire when the erasure completes is outside the
+  CRM's control. That is acceptable, like any earlier delivery; recipients
+  learn of the erasure from the erasure event (R-14).
+- That attempt must not be retried with the erased data, whatever its
+  result.
+- Where erasure and at-least-once delivery conflict, **erasure wins**. The
+  documented delivery guarantee must say so.
+
+**Best-effort mode** (`webhooks.outbox: "best-effort"`, no transaction):
+"same transaction" cannot apply. Required instead:
+
+1. The erasure call reports success only when no stored payload in scope
+   still holds the data and no later send can include it.
+2. On a partial failure it reports failure, never success, so the deployer
+   knows the erasure is incomplete.
+3. Repeating the call completes the erasure (idempotent).
+4. T-ERASE-OUTBOX runs in both modes.
+
 ---
 
 ## 10. Legal veto
@@ -464,14 +557,19 @@ document fixes only the observable behavior.
    rows, possibly for years, and may still _deliver_ them to receivers after
    erasure (pending/retrying events). The deployer would believe erasure is
    complete. The current documentation is therefore materially incomplete.
-7. **Required corrective action:** R-01 **and** R-02 **and** R-03; **or**, if
-   R-01 cannot ship in 0.1.5, R-02 must state the gap prominently in the
-   webhooks guide, security doc and changeset, with a supported procedure that
-   removes the payloads (e.g. a documented server call), and R-03.
+7. **Required corrective action:** R-01 **and** R-02 **and** R-03.
+   Documentation alone cannot lift this veto: no existing call removes the
+   payload of a pending or retrying event (AUD-015-P08; disabling the whole
+   webhook is a workaround, not an erasure procedure). The only accepted
+   reduced scope is a **new server-only erasure call** for outbox payloads
+   (separate from `crmDeleteContact`) that meets the R-01 behavior, with R-02
+   naming it as a required step of every contact erasure.
 8. **Conditions for lifting:** (a) T-ERASE-OUTBOX passes on all CI adapter
-   kinds, **or** the documented interim procedure is merged and reviewed by
-   this role; (b) T-CLAIMS passes; (c) the 0.1.5 changeset describes the
-   erasure behavior accurately.
+   kinds and in both outbox modes, whether through `crmDeleteContact` or
+   through the separate erasure call; (b) T-CLAIMS passes as specified in
+   §9.1; (c) the 0.1.5 changeset describes the erasure behavior accurately;
+   (d) this role has reviewed the final R-01 wording for `best-effort` mode
+   (§9.2, WP-06).
 
 **Extensions adopted on 2026-12-06 (WP-01c):**
 
