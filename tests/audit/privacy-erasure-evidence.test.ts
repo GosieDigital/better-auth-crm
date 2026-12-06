@@ -123,7 +123,10 @@ describe("AUD-015-P01 (inverted, IMP-02): erased contact PII is removed from the
   });
 });
 
-describe("AUD-015-P02: activity records about an erased contact survive, unlinked", () => {
+// Renamed by DX for IMP-05-F1 (AUD-015-P02, D-43): documented behaviour of
+// `crmDeleteContact`, not a gap; `crmEraseContact` handles the records
+// (IMP-05). Assertions unchanged.
+describe("crmDeleteContact documented behaviour (AUD-015-P02): activity records are detached and keep their text", () => {
   it("keeps title/description and clears contactId, so the record can no longer be found by subject", async () => {
     const t = await setup();
     const contact = await t.api.crmCreateContact({ body: PII, headers: t.headers });

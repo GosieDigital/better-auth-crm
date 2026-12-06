@@ -262,8 +262,22 @@ changed.
   earlier); `deletedEventRecorded` is `true` only when this call actually
   stored a `contact.deleted` event in the outbox.
 
-The call is idempotent; a failure answers `500 CONTACT_ERASURE_FAILED`, never
-success, and a repeat completes it.
+The call is idempotent and never reports success after a partial erasure.
+It fails with `500 CONTACT_ERASURE_FAILED`, with `409 RECORD_CONFLICT` when
+the contact or one of its activity records changed after the hook
+pre-check, or with a hook's veto; a repeat completes it.
+
+- **Best-effort outbox mode: stored events can be erased by a failed
+  call.** The contact's stored webhook events are erased **before** the
+  delete transaction (and again after it). A call that fails after the
+  pre-check, for example with `409 RECORD_CONFLICT`, can leave the contact
+  and its activity records in place while its stored events already carry
+  the erasure marker and their pending deliveries are canceled; receivers
+  do not get those events. Data is erased early, never late. Repeat the
+  call to complete the erasure. (Audit probe 3 in
+  `tests/audit/imp05-activity-erasure-probes.test.ts`, AUD-015-A08.) In the
+  `"transactional"` mode the same failure rolls everything back.
+  A hook veto fails the call before anything is written, in both modes.
 
 **Activity records** (`crmActivityRecord`: calls, meetings, e-mails, tasks)
 linked to the contact, when the contact still exists:

@@ -1005,7 +1005,15 @@ export interface CrmEraseContactResult {
  *   earlier delete already detached them from the contact, so they can no
  *   longer be found by it.
  *
- * Idempotent; a failure is `500 CONTACT_ERASURE_FAILED`, never success.
+ * Idempotent; a failure (`500 CONTACT_ERASURE_FAILED`, `409
+ * RECORD_CONFLICT`, a hook's veto) is never success, and a repeat
+ * completes the erasure. In the `"best-effort"` outbox mode the stored
+ * events are erased before the delete transaction, so a call that fails
+ * after the hook pre-check (e.g. `409 RECORD_CONFLICT` on the contact or an
+ * activity record) can leave the contact in place with its stored events
+ * already erased and their pending deliveries canceled (AUD-015-A08; audit
+ * probe 3 in `tests/audit/imp05-activity-erasure-probes.test.ts`). A veto
+ * fails before anything is written.
  *
  * The result says what was found (legal §18.5): success for an id that
  * matches nothing (`contactDeleted: false`, `eventsErased: 0`) does not

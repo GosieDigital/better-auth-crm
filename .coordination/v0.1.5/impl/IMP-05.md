@@ -156,3 +156,34 @@ Mutation checks (each reverted):
 - **S2:** both texts add that an after-hook storing or forwarding the
   previous text keeps the erased data alive and must not persist it.
 - No `src/` or test change.
+
+## IMP-05-F1 (D-43; AUD-015-A08, AUD-015-P02) — docs and test rename only
+
+- **A08:** `docs/architecture/contacts.md` (`crmEraseContact` failure
+  paragraph) and the `eraseContact` JSDoc in `src/modules/contacts/service.ts`
+  now state that in the `"best-effort"` outbox mode a call failing after the
+  hook pre-check (e.g. `409 RECORD_CONFLICT` on the contact or an activity
+  record) can leave the contact in place with its stored events already
+  erased and their pending deliveries canceled, that data is erased early,
+  never late, and that a repeat completes the erasure. Both cite probe 3,
+  "a 409 RECORD_CONFLICT leaves the contact; a repeated call completes the
+  erasure", in `tests/audit/imp05-activity-erasure-probes.test.ts`. The
+  failure list also names `409 RECORD_CONFLICT` and a hook veto next to
+  `500 CONTACT_ERASURE_FAILED` (the old text named only the 500). Checked in
+  code: `redactDiscovered()` runs before `events.transaction` only when
+  `bestEffort`; in `"transactional"` mode the redaction is inside the
+  transaction and rolls back.
+- **Changeset:** one clause added to
+  `.changeset/contact-delete-erases-webhook-events.md` (for Legal's
+  review).
+- **P02:** `tests/audit/privacy-erasure-evidence.test.ts` describe renamed
+  from "AUD-015-P02: activity records about an erased contact survive,
+  unlinked" to **"crmDeleteContact documented behaviour (AUD-015-P02):
+  activity records are detached and keep their text"**; the test name
+  "keeps title/description and clears contactId, so the record can no
+  longer be found by subject" and every assertion are unchanged (diff: the
+  describe line and a three-line comment).
+- No code change. Commands: `pnpm lint` clean;
+  `tests/audit/privacy-erasure-evidence.test.ts` 2 passed before and after
+  the rename; `tests/audit/imp05-activity-erasure-probes.test.ts` and
+  `tests/unit` + `tests/audit` together: 41 files, 1209 passed, 0 skipped, identical before (stash) and after the change. `pnpm typecheck` exit 0.
