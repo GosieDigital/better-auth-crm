@@ -5113,6 +5113,73 @@ unchanged. At the merged tip, `claims-guard` passes 89 / 89.
 
 **IMP-19 (`5b712b5` + `b26567e`): approved.**
 
+## R35. Re-audit of IMP-15-F4 (`9de3c25`, tip `624ba54`): D20, Q04, Q05
+
+F4 is docs only. It changes the upgrading guide ("Why ties matter"),
+erasure guide §9 and `.changeset/upgrade-notes-0-1-5.md`.
+
+### R35.1 AUD-015-D20: CLOSED
+
+The R33.3 criteria are met:
+
+- **The mechanism.** Both guides now say: "Each group the scan meets ends
+  a read: the scan reads the group in `id` order and starts a new read
+  after it, so a page costs about two reads per tie group in it".
+  - This matches `findCrmPage` (`listing.ts`): `determinedPrefix`, then a
+    group read, then a new range read.
+  - It is consistent with the cited k = 2 figure: 2·⌈101/2⌉ = 102 reads
+    per page × 100 pages ≈ 10,199.
+- **No boundary-only text.** A grep of `docs`, `.changeset` and README
+  finds no "page boundary" in this sense. The one hit,
+  `crm-api-foundation.md:215`, is about cursor rows that can repeat when
+  they share a millisecond, which is a different and correct statement.
+  "With one timestamp" survives only in the Legal register, which is
+  history.
+- **The nit.** §9 now says "batches of 200 created within one or a few
+  milliseconds", which matches both seeds (R33.2).
+
+### R35.2 AUD-015-Q04: CLOSED
+
+The re-audit criterion was a tracked issue or a known-limitation entry
+before release. Both now exist:
+
+- BL-17 and RR-32 track it.
+- The upgrade notes add "Tied sort values multiply list reads (since
+  0.1.4)". The entry:
+  - names every sorted list, not only erasure and export;
+  - gives the mechanism, which matches the code;
+  - says results stay correct;
+  - links pagination §5 and "What was measured". Both anchors exist.
+
+Observation (no finding): `crm-api-foundation.md` §5, pre-existing text,
+says a page needs "more [queries] only when it spans several such
+groups". That is true but does not give the size of the effect. The new
+entry and the guides give it.
+
+### R35.3 AUD-015-Q05: CLOSED
+
+The re-audit criterion was a scope id rejected by validation, or
+documented as unsupported on MySQL. The upgrade notes add "Scope ids
+longer than 191 characters fail on MySQL":
+
+- The five tables named (`crmContact`, `crmCompany`, `crmTag`,
+  `crmSegment`, `crmAttributeDefinition`) match my Q05 evidence exactly.
+- It adds `crmOutbox` on fresh 0.1.5 databases (D16).
+- It says to keep scope ids at 191 characters or fewer on MySQL, and
+  links the upgrading guide section (anchor exists).
+- BL-16 and RR-33 track the validation change.
+
+### R35.4 Verdicts
+
+- **D20, Q04 and Q05: CLOSED.**
+- **IMP-15 (with F1–F4): APPROVED.** Every finding raised against it
+  (D14–D20, Q04, Q05) is closed.
+- **Tests at the merged tip.** Default suite: 2,967 passed, 21 skipped,
+  no type errors.
+- **For the release-commit run.** After `changeset version`, I will check
+  that both new known-limitation bullets reach CHANGELOG.md unchanged.
+  The release-commit checks D02, P05, P06 and Q01 remain.
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
