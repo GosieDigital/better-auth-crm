@@ -2740,6 +2740,36 @@ subscription upgrade note from R11.
 **v0.1.5 stays NOT APPROVABLE** until IMP-13 and the PENDING markers are
 resolved.
 
+## R19. Re-check of IMP-06-F1: `url` renamed to `origin` (content `0608f0d`, merge `6462157`, D-62)
+
+Pinned worktree at `0608f0d`. My R17 recommendation was to rename the
+field to `origin`.
+
+- **Code.** `CrmContactExportRecipient.url` is now `origin`. The JSDoc is
+  unchanged. There is one construction site in `webhookSections`, and the
+  erased-events recipients use the same type. No `url` is left in the
+  export type, its tests or its docs (`contacts.md`, erasure.md §4, the
+  changeset). The remaining `url` hits are webhook-creation inputs.
+- **My probe 1.** Only the accessor changed (`.url` → `.origin`). The title,
+  the exact value `https://hooks.example.com` and the whole-JSON token check
+  are unchanged.
+- **Type test.** "names a recipient by its origin, never a url" covers both
+  recipient lists and the exported interface.
+  - **My mutation:** adding back an optional `url?: string | null` field
+    fails it (1 of 7 in the file).
+- **Tests.**
+  - Default suite: 2699 passed, 21 skipped (the same 21), no type errors.
+  - Export tests and my probes: 56/56 on PostgreSQL 16, MySQL 8.4 and
+    MongoDB 7.
+- **Docs.** `contacts.md` now also says to remove a secret carried in a host
+  name before handing the export over. This addresses the residual I noted
+  in R17, which Legal took as §24.3.
+
+**Accepted.** No finding changes; A09 and P04 stay closed.
+
+**v0.1.5 stays NOT APPROVABLE.** The P01 veto waits only on (6) IMP-13, and
+the D-47 PENDING markers remain.
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
