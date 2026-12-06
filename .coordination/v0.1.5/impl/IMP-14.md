@@ -28,12 +28,13 @@ on PostgreSQL, MySQL and MongoDB, not only on SQLite.
 
 ## Per-package runs
 
-| Run | Commit    | Packages included                                                                                | PostgreSQL                      | MySQL                           | MongoDB                         |
-| --- | --------- | ------------------------------------------------------------------------------------------------ | ------------------------------- | ------------------------------- | ------------------------------- |
-| 1   | `018a3f5` | — (discarded: environment fault)                                                                 | invalid                         | invalid                         | invalid                         |
-| 1b  | `018a3f5` | IMP-01, IMP-02+03 before the recovery path (src = `ef41663`)                                     | 2217 passed / 5 skipped, exit 0 | 2217 passed / 5 skipped, exit 0 | 2217 passed / 5 skipped, exit 0 |
-| 2   | `5fb4a57` | IMP-02+03 as first submitted (incl. `crmEraseContact`, src = `d103453`)                          | 2250 passed / 5 skipped, exit 0 | stopped (superseded)            | not run (superseded)            |
-| 3   | `e6d700f` | IMP-02+03 after rework IMP-02-R1 (src = `c0c4576`); also covers `509d2bf`, `c960e98` (docs only) | 2279 passed / 5 skipped, exit 0 | 2279 passed / 5 skipped, exit 0 | 2279 passed / 5 skipped, exit 0 |
+| Run | Commit    | Packages included                                                                                                   | PostgreSQL                       | MySQL                            | MongoDB                          |
+| --- | --------- | ------------------------------------------------------------------------------------------------------------------- | -------------------------------- | -------------------------------- | -------------------------------- |
+| 1   | `018a3f5` | — (discarded: environment fault)                                                                                    | invalid                          | invalid                          | invalid                          |
+| 1b  | `018a3f5` | IMP-01, IMP-02+03 before the recovery path (src = `ef41663`)                                                        | 2217 passed / 5 skipped, exit 0  | 2217 passed / 5 skipped, exit 0  | 2217 passed / 5 skipped, exit 0  |
+| 2   | `5fb4a57` | IMP-02+03 as first submitted (incl. `crmEraseContact`, src = `d103453`)                                             | 2250 passed / 5 skipped, exit 0  | stopped (superseded)             | not run (superseded)             |
+| 3   | `e6d700f` | IMP-02+03 after rework IMP-02-R1 (src = `c0c4576`); also covers `509d2bf`, `c960e98` (docs only)                    | 2279 passed / 5 skipped, exit 0  | 2279 passed / 5 skipped, exit 0  | 2279 passed / 5 skipped, exit 0  |
+| 4   | `6f42da6` | + IMP-07 (`534bb91`), IMP-01b, Auditor probes `tests/audit/imp02-erasure-probes.test.ts`, IMP-04 perf suite (gated) | 2313 passed / 13 skipped, exit 0 | 2313 passed / 13 skipped, exit 0 | 2313 passed / 13 skipped, exit 0 |
 
 ### Run 1 — discarded (environment fault)
 
@@ -79,3 +80,31 @@ images (`postgres:16`, `mysql:8.4`, `mongo:7`). This is a local run that
 mirrors CI; it is **not** a CI run (no PR, Q-02 open). Commits `509d2bf` and
 `c960e98` change only `.coordination/` and `docs/legal/`, verified by
 `git diff --stat`.
+
+### Run 4 — `6f42da6` (valid)
+
+| Database                                   | Files                | Tests                             | Exit | "Really used" counters                                               |
+| ------------------------------------------ | -------------------- | --------------------------------- | ---- | -------------------------------------------------------------------- |
+| PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1) | 81 passed, 1 skipped | 2313 passed, 13 skipped, 0 failed | 0    | `xact_commit` 116,352 (CI threshold > 10,000)                        |
+| MySQL 8.4.13, `REPEATABLE-READ`            | 81 passed, 1 skipped | 2313 passed, 13 skipped, 0 failed | 0    | `Com_create_db` 596, `Com_commit` 8,854 (CI: > 100 / > 1,000)        |
+| MongoDB 7.0.48, single-node replica set    | 81 passed, 1 skipped | 2313 passed, 13 skipped, 0 failed | 0    | inserts 13,052, committed transactions 4,602 (CI: > 5,000 / > 1,000) |
+
+From this run on, the script also writes a vitest JSON report, so skipped
+tests are listed by name (Auditor request, 2026-12-06). The 13 skipped tests
+on each database are:
+
+- **8 × `tests/perf/erasure-latency.test.ts`** (gated by `CRM_PERF=1`):
+  `<db>` and `memory` × `best-effort`/`transactional` × 1,000/10,000 rows.
+- **5 pre-existing skips**, whose conditions are byte-identical at v0.1.4
+  (`2533f41`) — checked with `git grep`:
+  - `custom-attributes.test.ts` "custom attributes on memory never duplicates
+    a value when two writes to one record race" (`it.skipIf(kind === "memory" …)`);
+  - `lifecycle-cas.test.ts` "… on `<db>` contact / company guards the initial
+    placement of a record that predates the lifecycle" (2; `it.runIf(kind === "memory")`);
+  - `version-counter.test.ts` "… on memory of two transactions that expect the
+    same version, exactly one writes" and "… concurrent writes without an
+    expected version …" (2; `it.runIf(realTransactions(kind))`).
+
+No skipped test is in an erasure or audit file (`tests/audit/**`,
+`contact-erasure.test.ts`, `erasure-classification.test.ts`). The "1 skipped"
+test file is `tests/perf/erasure-latency.test.ts`.
