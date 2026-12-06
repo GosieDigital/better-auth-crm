@@ -2039,6 +2039,145 @@ under renamed `modelName`/`fields`. Closed.
 - **v0.1.5 stays NOT APPROVABLE.** The P01 veto still waits on D01
   (IMP-08) and IMP-13.
 
+## R13. Audit of IMP-05 (`crmEraseContact` activity records; `9b80e48`)
+
+Audited commit: `9b80e48`, pinned. The changes in `src/`:
+
+- `activities/erasure.ts`, new;
+- `contacts/service.ts`, +83/−7;
+- `contacts/validation.ts`, +2.
+
+Criteria: R4.2 P02, and Legal §23 Q1–Q5 with AQ-04, F-3 and H-2.
+
+### R13.1 Code review
+
+**Approved erasure code touched.**
+
+- `deleteContactErasing` gains an optional third argument. Its three call
+  sites (`prepare`, `inTransaction`, `afterCommit`) are optional calls on
+  that argument, and `deleteContact` passes none.
+- The `crmDeleteContact` path is therefore unchanged, as stated. The
+  existing `contact-erasure.test.ts` changes only by the new result fields.
+- I did not re-run the DX adapter-log comparison (`.txt`, not a test). The
+  code review and the unchanged tests are my evidence.
+
+**Order of steps.**
+
+1. `prepare()`: before-hooks, before any write and before the outbox
+   discovery and best-effort redaction. A veto therefore writes nothing.
+2. `inTransaction()`: in the delete transaction, after the contact version
+   check and before `applyCrmDeleteActions` detaches the records.
+3. `afterCommit()`: the after-hooks. `runCrmAfterHooks` catches and logs
+   their errors, so the H-1 order (contact `afterDelete`, emit, rethrow)
+   cannot be skipped.
+
+**Batch loop.**
+
+- Every handled record leaves the `contactId` set, because it is deleted or
+  its `contactId` is set to `null`, so the loop advances.
+- The `seen` guard turns a non-advancing loop into an error, not a hang.
+- `crmScopeWhere` is always `scopeId eq`, so the `scopeId` skip can never
+  hold a record in the batch.
+
+**Fixed change.** `"[erased]"` is a constant, `description` is `null` and
+`contactId` is `null`. A hook's returned input is ignored (Q3, Q4).
+
+**Deleting a record.** `applyCrmDeleteActions` cascades the
+`crmActivityRecordTag` rows.
+
+**Events.**
+
+- `activity.deleted` carries ids only.
+- `activity.updated` carries the written (redacted) record and the field
+  names (Q5).
+- The earlier `activity.*` copies are erased by the IMP-02 contact-scope
+  erasure, because their `activity.contactId` matches.
+
+**Timeline.** No CRM timeline entry type copies activity-record text
+(`core/activity-log.ts`), so no other copy of the text is left.
+
+**DX flags, accepted.**
+
+1. `afterUpdate` / `afterDelete` hooks get the previous record in process.
+   That is deployer code, as for every hook, and it is documented.
+2. With the activities module off, the option is accepted and echoed, with
+   no effect.
+
+### R13.2 Probes (`tests/audit/imp05-activity-erasure-probes.test.ts`)
+
+| Probe                                                                                  | Result, every kind and both modes                                                                                                                                                          |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 230 records (130 sole-subject, 100 deal-linked; more than 2 batches), 3 of them tagged | `activityRecordsDeleted: 130`, `activityRecordsRedacted: 100`. The 100 left are deal-only with `contactId null`. The secret text is in neither table nor the outbox. No tag rows are left. |
+| A veto on the 150th and 200th of 230 records                                           | `VETOED`. The records and **the outbox are byte-identical**, and the contact exists.                                                                                                       |
+| One-shot version bump in `beforeDelete`                                                | `409 RECORD_CONFLICT`. The contact stays, and **in best-effort mode its `contact.created` copy is already erased** (see A08). The repeated call completes: deleted 1, no text left.        |
+
+**Mutations.**
+
+- Remove `activities?.prepare()`: 32 DX and probe tests fail.
+- Keep `description` in the redaction: my batch probe fails on every kind
+  (4).
+
+**AUD-015-A08 (LOW, documentation): in best-effort mode a failed erasure
+call leaves a live contact's stored events erased.**
+
+- **Requirement:** R-01 point 4 (no false success; a repeat completes) and
+  the accuracy of the documented failure semantics.
+- **Affected code:** `deleteContactErasing`. `redactDiscovered()` runs
+  before the delete transaction in best-effort mode.
+- **Evidence:** probe 3 above.
+- **Behaviour:**
+  - The call fails with 409, and the contact still exists.
+  - Its stored events already carry the erasure marker, and their pending
+    deliveries are canceled.
+  - This already happened in IMP-02 for a contact-version conflict. IMP-05
+    adds a new trigger: any activity record changed after its hook.
+- **Impact:** receivers miss events of a contact that is, for now, not
+  deleted. There is no privacy harm, because data is erased early, never
+  late.
+- **Corrective action:** in `docs/architecture/contacts.md` (the
+  `crmEraseContact` failure list) and the `crmEraseContact` JSDoc, state
+  that in best-effort mode a call that fails after the pre-check may already
+  have erased the contact's stored events, and that a repeat completes the
+  erasure.
+- **Re-audit:** the text is present and cites probe 3.
+
+**Observation (no finding).** A record linked to the contact by a
+concurrent transaction after the last in-transaction batch read, but before
+the detach, is detached with its text, as with `"keep"`. This is the
+pre-existing create/delete race class, and the window is milliseconds. It
+does not apply to records created before the call. IMP-08 may mention it
+next to "records created after the pre-check".
+
+### R13.3 Tests and matrix (`9b80e48`, my own runs, with my probes)
+
+| Run                         | Files           | Passed | Skipped |
+| --------------------------- | --------------- | ------ | ------- |
+| Default (sqlite and memory) | —               | 2478   | 21      |
+| PostgreSQL 16               | 86 (+2 skipped) | 2478   | 21      |
+| MySQL 8.4                   | 86 (+2 skipped) | 2478   | 21      |
+| MongoDB 7 (replica set)     | 86 (+2 skipped) | 2478   | 21      |
+
+- The MongoDB transaction counter is 6,015. All four runs exit 0.
+- The 21 skips are the same set as in R11.3. IMP-05 and my probes add no
+  skip.
+- My first run exited 1 because of a type error in my own probe file (a
+  cast). I fixed the cast and re-ran. No product test failed in either run.
+
+### R13.4 Verdicts
+
+| Finding                    | Verdict                                                                                                                                                                                                                                                                                                                                                                                         |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **AUD-015-P02** (LOW)      | **Code criteria met:** "erase" deletes and redacts, "keep" is proven (DX F-3 test), and a veto writes nothing (DX and my probe). **Still OPEN** for the documentation items in R4.2: the `AUD-015-P02` test in `privacy-erasure-evidence.test.ts:126` is to be renamed to a documented-behaviour test for `crmDeleteContact` (not inverted), and the docs are to cite it (IMP-08 / IMP-13 H-2). |
+| **AUD-015-A08** (LOW, new) | **Open.** Documentation only.                                                                                                                                                                                                                                                                                                                                                                   |
+
+**Package verdicts.**
+
+- **IMP-05: APPROVED WITH FINDING** A08 (LOW).
+- The IMP-02+03 approval (R6, R7) is maintained.
+
+**v0.1.5 stays NOT APPROVABLE.** The P01 veto still waits on D01
+(IMP-08) and IMP-13.
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
