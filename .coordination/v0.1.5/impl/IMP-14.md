@@ -243,3 +243,17 @@ Skips: 16 CRM_PERF-gated + the same 5 v0.1.4 skips per DB as runs 8–13. No fai
 | MongoDB    | 7.0.48                   | 100 passed / 2 skipped | 2861 passed / 21 skipped | 0    |
 
 Skips: 16 CRM_PERF-gated + the same 5 v0.1.4 skips per DB as runs 8–14. No failures. Counters: pg xact_commit 146100; mysql Com_commit 14054; mongo inserts 21159 / commits 6856. First run on MySQL and MongoDB of the D10 paging tests (601 links, 122 deliveries), the inverted R24 probes, the D11 probe and the new `docs-findmany-limit` and `user-reference-table` guards. Matches DX-reported 2861/21 (default, Postgres).
+
+## Run 16 — 624ba54 (Orchestrator, local Docker, 2026-12-06)
+
+| DB         | Version                  | Result                           |
+| ---------- | ------------------------ | -------------------------------- |
+| PostgreSQL | 16.16                    | 2967 passed / 21 skipped, exit 0 |
+| MySQL      | 8.4.13 (REPEATABLE-READ) | 2967 passed / 21 skipped, exit 0 |
+| MongoDB    | 7.0.48                   | 2967 passed / 21 skipped, exit 0 |
+
+The 21 skips are the same as in runs 12–15: 16 gated on `CRM_PERF`, 5 already
+skipped in v0.1.4. The MySQL test that timed out in CI run 47702392188
+(`contact-erasure-activity-records`, best-effort beforeDelete veto) passed
+here in 1,480 ms (transactional variant 1,182 ms). 624ba54 is not the release
+candidate (D-135); this run is evidence for the code at that commit only.
