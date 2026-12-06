@@ -1,273 +1,336 @@
 # v0.1.5 — Privacy architecture proposal (WP-04, deliverable 3)
 
-Owner: DX Engineer · Status: **proposal, for WP-05 audit and maintainer
+Owner: DX Engineer · Status: **proposal, for audit round 2 and maintainer
 decision (D-04)** · Date: 2026-12-06 · Baseline `2533f41`.
 
-Nothing here is implemented. Each section separates **Facts** (verified in
-code, cited), **Options**, and a **Recommendation**. Findings are
-`TGAP-xx` from `22-technical-gap-matrix.md`.
+Inputs: legal register incl. §9.2 (R-01 scope and states) and §15 (Legal
+positions), `50-audit-report.md` §5 (round-2 acceptance criteria), decisions
+D-10 and D-11. Nothing here is implemented. Each section separates
+**Facts** (verified in code, cited), **Options** and a **Recommendation**.
+`TGAP-xx` refers to `22-technical-gap-matrix.md`.
 
 ## 1. Constraints every option must meet
 
-| ID  | Constraint                                                                                                                                                                  | Source                                                                    |
-| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| C1  | Headless: return data (JSON), no files, no UI                                                                                                                               | ADR 0002                                                                  |
-| C2  | Database-agnostic: `DBAdapter` calls and its `where` operators only. **No JSON-path queries**: JSON columns cannot be filtered portably                                     | ADR 0004                                                                  |
-| C3  | Secure by default: HTTP needs session + `authorize`; cross-cutting trusted operations are server-only (`SERVER_ONLY_METADATA`, `crmTrustedAccess`)                          | ADR 0011, 0028                                                            |
-| C4  | Every read and write confined to one `scopeId`; no existence oracle for ids of other scopes                                                                                 | ADR 0018, 0019                                                            |
-| C5  | References are `cascade` or `set null`, one level deep; **a cascade target must not itself be referenced** (`src/core/relationships.ts:113-117`)                            | ADR 0021                                                                  |
-| C6  | Outbox holds the single payload copy; delivery is at-least-once; changing an existing event's payload shape is breaking (`CRM_EVENT_VERSION`, `src/core/events.ts:136-141`) | ADR 0027, 0034                                                            |
-| C7  | Existing-record writes go through `compare-and-set.ts`; new columns must be nullable (Better Auth 1.6 adds columns without their default)                                   | ADR 0037                                                                  |
-| C8  | Works on SQLite, PostgreSQL, MySQL, MongoDB and the memory adapter, with and without transactions (`webhooks.outbox: "transactional" \| "best-effort"`, `options.ts:38-40`) | `docs/architecture/testing.md`, `.coordination/v0.1.4-agent-2-handoff.md` |
-| C9  | No breaking change in 0.1.x; defaults keep 0.1.4 behaviour unless a requirement forces a change                                                                             | role brief, R-06 "default unchanged"                                      |
+| ID  | Constraint                                                                                                                                                                                    | Source                             |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| C1  | Headless: return data (JSON), no files, no UI                                                                                                                                                 | ADR 0002                           |
+| C2  | Database-agnostic: `DBAdapter` calls and its `where` operators (`eq`, `in`, `lt`, …) only. **No JSON-path queries**                                                                           | ADR 0004                           |
+| C3  | Secure by default; **new erase, export or purge operations are server-only** (`SERVER_ONLY_METADATA`, `crmTrustedAccess`)                                                                     | ADR 0011, 0028; Q-L-07; audit §5.2 |
+| C4  | Every read and write confined to one `scopeId`; no existence oracle                                                                                                                           | ADR 0018, 0019                     |
+| C5  | References are `cascade` or `set null`, one level deep; **a cascade target must not itself be referenced** (`src/core/relationships.ts:113-117`)                                              | ADR 0021                           |
+| C6  | Outbox holds the single payload copy; at-least-once delivery; an incompatible payload change bumps `CRM_EVENT_VERSION` (`src/core/events.ts:136-141`); an **optional** payload field does not | ADR 0027, 0034                     |
+| C7  | Existing-record writes go through `compare-and-set.ts`; new columns must be nullable (Better Auth 1.6)                                                                                        | ADR 0037                           |
+| C8  | SQLite, PostgreSQL, MySQL, MongoDB, memory; `webhooks.outbox: "transactional" \| "best-effort"` (`webhooks/options.ts:38-40`)                                                                 | testing.md                         |
+| C9  | No breaking change in 0.1.x; defaults keep 0.1.4 behaviour unless a requirement forces a change                                                                                               | brief; R-06                        |
+| C10 | No new outbound transmission (VETO-LEG-002)                                                                                                                                                   | legal §10                          |
 
 Consequence of C5 (fact): neither `crmOutbox` (referenced by
-`crmWebhookDelivery`, cascade, `src/modules/webhooks/schema.ts:71-76`) nor
-`crmActivityRecord` (referenced by `crmActivityRecordTag`, cascade,
-`src/modules/tags/schema.ts:100`) can be declared as a cascade child of
-`crmContact`. The validator would throw `CrmConfigurationError`. Both
-erasure behaviours must therefore be **explicit service logic**, not schema
-declarations.
+`crmWebhookDelivery` with `cascade`, `webhooks/schema.ts:71-76`) nor
+`crmActivityRecord` (referenced by `crmActivityRecordTag` with `cascade`,
+`tags/schema.ts:100`) can be declared a cascade child of `crmContact`; the
+validator throws `CrmConfigurationError`. Both behaviours must be explicit
+service logic.
 
-## 2. R-01: outbox erasure on contact delete, and the retry guard
+## 2. Proposed surfaces
 
-Closes TGAP-01…06. Requirements: R-01, LEG-003, VETO-LEG-001, AUD-015-P01.
+| Operation                     | Surface                         | Erases (R-01)   | Activity records                                                     | Event                                               | Requirement               |
+| ----------------------------- | ------------------------------- | --------------- | -------------------------------------------------------------------- | --------------------------------------------------- | ------------------------- |
+| `crmDeleteContact` (existing) | HTTP + server, `contact:delete` | **yes, always** | detached (G-1 caveat, documented, allowed by VETO-LEG-001 extension) | `contact.deleted` (ids), same transaction           | R-01, R-02, R-14          |
+| `crmEraseContact` (new)       | **server-only**                 | yes             | per Q-L-01 (§4)                                                      | `contact.deleted` with optional `reason: "erasure"` | R-01, R-06, R-14, LEG-003 |
+| `crmExportContactData` (new)  | **server-only**                 | —               | linked records included                                              | none                                                | R-05                      |
 
-### 2.1 Facts
+Why R-01 lives in `crmDeleteContact` and not only in a new call: R-01 names
+`crmDeleteContact`; the documented erasure call today is `crmDeleteContact`
+(`security.md:31`); and a deployer who keeps calling it must not keep
+leaking. VETO-LEG-001 §7 accepts a separate server-only outbox call only as a
+**reduced** scope. Both delete paths share one internal routine
+(`eraseContactEvents`, §3), so there is one implementation to test.
 
-- Payloads are stored as `{ json: "<text>" }` (`outbox.ts:33-34`): the same
-  shape on every adapter, decodable in JS, not queryable by content (C2).
-- `crmOutbox` has an indexed `scopeId` (`src/core/schema.ts:94-98`) and
-  `(status, availableAt)`, `(status, updatedAt)` indexes; **no column links
-  a row to a contact** (`webhooks/schema.ts:45-61`).
-- Deliveries reference the outbox row with `cascade`
-  (`webhooks/schema.ts:71-76`), so `applyCrmDeleteActions` on an outbox row
-  removes its deliveries.
-- Retry re-arms a delivery from the stored payload with no subject check
-  (`webhooks/service.ts:394-435`).
-- The delivery log (`crmListWebhookDeliveries`) is how a deployer learns
-  which recipients received data (LEG-010, DSR-07 / Art. 19).
+`reason: "erasure"` (Q-L-05 best practice) is an optional payload field:
+additive under C6, no version bump. `crmDeleteContact` omits it.
 
-### 2.2 Finding the rows (matching)
+## 3. R-01: outbox erasure (shared routine `eraseContactEvents`)
 
-A shared, pure matcher `crmEventReferencesContact(event, payload, contactId)`
-in `core/`, keyed by event type. Structural, never substring:
+Closes TGAP-01…05. Requirements: R-01 (+ legal §9.2), R-14, VETO-LEG-001,
+AUD-015-P01 (incl. extension), P08, D03.
 
-| Events                                    | Match on                                               |
-| ----------------------------------------- | ------------------------------------------------------ |
-| `contact.created/updated/linked/unlinked` | `payload.contact.id`                                   |
-| `contact.deleted`                         | never (ids only, and must reach receivers)             |
-| `note.created/updated`                    | `payload.note.contactId`                               |
-| `activity.created/updated`                | `payload.activity.contactId`                           |
-| `activity.tracked`                        | `payload.activity.contactId`                           |
-| `tag.assigned/unassigned`                 | `entityType === "contact" && entityId`                 |
-| `deal.contactLinked/Unlinked`             | `payload.contactId`                                    |
-| `lifecycle.stageChanged`                  | `entity === "contact" && recordId` (`events.ts:27-36`) |
-| all others                                | no match                                               |
+### 3.1 Facts the design relies on
 
-A unit test generated from `CRM_EVENT_SOURCES` (`events.ts:306-343`) fails
-when a new event type has no matcher entry (same pattern as ADR 0027's
-consistency sweep), so future events cannot silently escape erasure.
-**Legal to confirm (TGAP-04)** that notes, activity records and ids-only
-events count as "payload embeds that contact".
+- Payloads are stored as `{ json: "<text>" }` on every adapter
+  (`outbox.ts:33-34`): decodable in JS, not filterable by content (C2).
+- `crmOutbox.scopeId` is indexed (`src/core/schema.ts:94-98`). No column
+  links a row to a contact (`webhooks/schema.ts:45-61`).
+- **Fan-out** claims an outbox row by compare-and-set on `lockToken`, then
+  creates deliveries and marks the row `processed` in one transaction,
+  conditional on its token; if the token changed it throws `LeaseLost` and
+  rolls back (`dispatcher.ts:144-200`).
+- **Attempt**: claim the delivery by compare-and-set on `lockToken` with
+  `status = pending` → read webhook → **read the outbox payload** → build and
+  send → record the outcome only if the token is still its own; otherwise
+  nothing is written and nothing is rescheduled (`dispatcher.ts:231-259,
+  277-327`).
+- P-15 held events are `pending` rows carrying the writer's `lockToken`;
+  their release is conditional on that token and `status = pending`
+  (`.coordination/v0.1.4-agent-2-handoff.md` §3).
+- Retry re-arms a non-pending delivery from the stored payload with no
+  subject check (`webhooks/service.ts:394-435`).
 
-### 2.3 Options
+### 3.2 Payloads in scope (structural match, legal §9.2)
 
-| Option                                   | How                                                                                                                                                                                                                                                                 | Migration                             | Cost per erasure                     | Recipient log kept | Contract                                             |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- | ------------------------------------ | ------------------ | ---------------------------------------------------- |
-| **R-01-A Delete**                        | Scan the scope's outbox rows (keyset pages, `findCrmPage` as prune does), decode, match, `applyCrmDeleteActions` + `deleteMany` matched rows                                                                                                                        | none                                  | O(retained outbox rows of the scope) | **no**             | pending events silently dropped                      |
-| **R-01-B Redact + cancel** (recommended) | Same scan. Matched rows: payload replaced by a marker `{ "erased": true }`; outbox `pending` rows never fan out; their deliveries in `pending`/`retrying` set to `canceled` with `lastError: "subject erased"`; `failed`/`succeeded` rows keep status, payload gone | none                                  | same                                 | **yes**            | additive: new stored marker, new error code on retry |
-| R-01-C Subject column                    | Nullable indexed `subjectContactId` on `crmOutbox` (a plain column: C5 forbids a cascade reference), set by `crmEventWriter.record`; erasure = indexed `findMany`                                                                                                   | **yes** (additive column + index; C7) | O(rows of the contact)               | either             | none                                                 |
-| R-01-D Guard only                        | Dispatcher and retry check that the subject still exists before sending                                                                                                                                                                                             | none                                  | one read per send                    | yes                | none                                                 |
+A pure matcher in `core/`, keyed by event type, reading known payload paths
+only, never a substring search over JSON text:
 
-- R-01-C alone does not cover rows written **before** the upgrade (column
-  `NULL`), so it still needs A/B's scan for legacy rows. It is the right
-  optimisation for 0.2 (backlog), not the 0.1.5 fix.
-- R-01-D alone stores the data indefinitely: it fails R-01's "no stored
-  payload contains its email". It is useful as a second line (§2.6).
+| In scope (redacted)                       | Path                 |
+| ----------------------------------------- | -------------------- |
+| `contact.created/updated/linked/unlinked` | `contact.id`         |
+| `note.created/updated`                    | `note.contactId`     |
+| `activity.created/updated`                | `activity.contactId` |
+| `activity.tracked`                        | `activity.contactId` |
 
-### 2.4 Recommendation: R-01-B, in `crmDeleteContact` itself
+**Out of scope** (legal §9.2; to be stated in R-02): `deal.contactLinked/
+Unlinked`, `tag.assigned/unassigned`, `contact.deleted`. Also, by the same
+reasoning (ids and stage names only; DX classification, **Legal to
+confirm**): `lifecycle.stageChanged` (`events.ts:27-36`).
 
-- **Where.** In `deleteContact` (`contacts/service.ts:793-834`), not a new
-  `crmEraseContact`. R-01, VETO-LEG-001 and `security.md` name
-  `crmDeleteContact` as the erasure call; a second API would leave the
-  documented call incomplete. Only runs when the `webhooks` module is
-  enabled. No new option, no behaviour change for deployments without
-  webhooks.
-- **Why redact, not delete.** Keeps the delivery log that tells the
-  deployer which receivers already hold copies (Art. 19, LEG-010), so they
-  can forward the erasure; the stored payload, the only PD, is gone either
-  way. Answers OQ-02 technically; **Legal to confirm**.
-- **Retry guard.** `retryWebhookDelivery` refuses a delivery whose event
-  payload is the marker: `409 WEBHOOK_EVENT_ERASED` (new, additive error
-  code). The dispatcher never builds a request from a marker payload
-  (defence in depth). This closes TGAP-02.
-- **Receivers.** They keep getting `contact.deleted` (ids only), which is
-  their erasure signal (LEG-003 (c), DSR-07). No new event in 0.1.5:
-  `contact.erased` is not needed, because every `crmDeleteContact` now
-  erases (Q-L-05 / Q-W2-3).
-- **ADR.** New ADR 0038 "Erasure of outbox payloads": records the deliberate
-  exception to at-least-once (C6) for events whose subject was deleted.
+A unit test over `CRM_EVENT_SOURCES` (`events.ts:306`) requires every event
+type to be classified in or out, so a future event cannot escape the
+decision silently.
 
-### 2.5 Transactions and adapters
+### 3.3 Mechanism: redact, cancel, and take over leases
 
-| Mode / adapter                                                             | Order                                                                                                       | Atomic?                                                                                                                                           |
-| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `transactional` (PG, MySQL, SQLite with transactions, MongoDB replica set) | inside the existing delete transaction, after `applyCrmDeleteActions`, before `contact.deleted` is recorded | yes                                                                                                                                               |
-| `best-effort` / no transactions (memory, D1, SQLite on BA 1.6)             | redaction **first**, then the contact delete; both idempotent                                               | no: a failed contact delete leaves a live contact with redacted old events (harmless: receivers already got or never get them); never the reverse |
+For each matched outbox row:
 
-- MySQL `REPEATABLE READ`: the scan's snapshot can miss an event committed
-  by a concurrent transaction after the scan started. On SQL with enforced
-  foreign keys, a concurrent note, tag link or activity on the deleted
-  contact fails its own FK; a concurrent contact update conflicts on the
-  version (ADR 0037). Residual window: adapters without FK enforcement
-  (memory, MongoDB, SQLite without `foreign_keys`). Covered by §2.6.
-- Scan cost grows with the retained outbox of the scope, so it depends on
-  the deployer pruning (R-07). Pages of 100 as in prune; the scan reads,
-  then updates matched rows by id.
+| Row                                                          | Action                                                                                                     | Effect on a concurrent dispatcher                                                                      |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| outbox, any status                                           | `payload` ← marker `{ "erased": true }`                                                                    | a later payload read sees the marker                                                                   |
+| outbox `pending` (queued, held P-15, or claimed for fan-out) | `status` ← `processed`, `lockToken` ← fresh token, `lastError` ← `"subject erased"`                        | held release fails (token/status); an in-flight fan-out hits `LeaseLost` and rolls back its deliveries |
+| delivery `pending` (due, retrying, or leased)                | `status` ← `canceled`, `lockToken` ← fresh token, `nextAttemptAt` ← null, `lastError` ← `"subject erased"` | an in-flight attempt cannot record its outcome and is never rescheduled                                |
+| delivery `failed`, `succeeded`, `canceled`                   | unchanged (the payload they point to is the marker)                                                        | —                                                                                                      |
 
-### 2.6 Second line: send-time guard (recommended, S)
+Dispatcher changes (defence in depth):
 
-At fan-out, events of the types in §2.2 check that their contact still
-exists (one indexed `findOne` per such event, not per delivery). If not, the
-event is redacted as in §2.4 instead of fanned out. Closes the race of §2.5
-and any row the scan could not see. Cost: one read per contact-related
-event, only for scopes with subscribed webhooks.
+1. `attemptDelivery`: if the outbox payload is the marker, finish
+   `canceled` (`"subject erased"`) without building a request. Covers
+   adapters without transactions, where an interrupted fan-out may leave
+   deliveries.
+2. **Pre-send lease check**: immediately before `sendWebhookRequest`, re-read
+   the delivery by `id`, own `lockToken` and `status = pending`. If gone,
+   abort without sending.
+3. `retryWebhookDelivery`: refuse a delivery whose event payload is the
+   marker with `409 WEBHOOK_EVENT_ERASED` (new, additive error code; fixed
+   message).
 
-### 2.7 Tests (acceptance)
+**Redact, not delete** (OQ-02): the delivery rows stay as the record of which
+receivers already got data (Art. 19, LEG-010); the only personal data, the
+payload, is gone. Marker rows and their deliveries are then removed by the
+ordinary prune (`processed` / `canceled`, with `includeFailed` for the
+latter).
 
-- T-ERASE-OUTBOX (R-01): contact created, updated, linked, unlinked, a note,
-  an activity record, a tag assignment, a deal link; webhooks subscribed;
-  deliveries pending, failed and succeeded → `crmDeleteContact` → no outbox
-  row's payload contains the e-mail, phone or name; pending deliveries are
-  `canceled`; nothing is sent by the next dispatch; retry → `409
-  WEBHOOK_EVENT_ERASED`. Every adapter kind, both outbox modes.
-- Pending event, contact deleted before dispatch (AUD-015-P01 criterion 3).
-- Another contact's events in the same scope, and the same contact id's
-  events in another scope, are untouched (C4).
-- Matcher completeness test over `CRM_EVENT_SOURCES`.
-- Invert `tests/audit/privacy-erasure-evidence.test.ts` P01 (TGAP-06).
+**In-flight attempts (legal §9.2, audit D03).** After the erasure commits:
 
-Effort: **M**.
+- no fan-out can create deliveries for a matched row; no claimed attempt can
+  be retried or recorded;
+- an attempt that read the payload **before** the commit and passed its
+  pre-send check before the commit may still send: the request is then "on
+  the wire" in the sense of §9.2 and its outcome is discarded. The residual
+  window is between the pre-send check and the start of the HTTP request
+  (no database or network wait in between except secret decryption, which
+  moves before the check). Closing it fully would need a database lock held
+  across an outbound HTTP call, which is not acceptable. **Legal to confirm**
+  this reading of "no send may start after the erasure has completed"
+  (open decision AQ-02).
+- Recipients learn of the erasure from `contact.deleted` (R-14).
 
-## 3. R-05: export (access and portability)
+### 3.4 Upper bound on work inside the transaction (audit §5.1)
 
-Closes TGAP-10. Requirements: R-05, LEG-002, DSR-01/02, AUD-015-P04.
+Two phases, so the scan holds no locks:
 
-### 3.1 Options
+1. **Discovery, outside the transaction (read-only).** Note the time `T0`;
+   keyset-scan the scope's outbox (`scopeId = s`, pages of 100, as prune
+   does with `findCrmPage`), decode, match; collect matched ids. Cost
+   O(retained outbox rows of the scope); bounded in practice by pruning
+   (R-07).
+2. **Erasure, inside the delete transaction.** (a) re-scan only rows with
+   `createdAt ≥ T0 − leaseMs` (`T0` margin covers clock skew between
+   writers); (b) update matched outbox rows by `id IN (chunk of 100)`;
+   (c) update their `pending` deliveries by `outboxId IN (chunk)` and
+   `status = pending`.
 
-| Option                                        | Surface                                                                                     | Notes                                                                                                                                                                       |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **R-05-A Server-only function** (recommended) | `crmExportContactData({ scopeId?, contactId })`, `SERVER_ONLY_METADATA`, `crmTrustedAccess` | Matches LEG-002 ("not exposed over HTTP by default") and ADR 0028. The app authenticates the requester (organizational, LEG-002)                                            |
-| R-05-B HTTP endpoint                          | `POST /crm/contact/export`, new permission action `contact:export`                          | New action is added to `crmStatements`; existing policies do not grant it unless they allow everything (check: a policy returning `true` for all actions grants it). Q-L-07 |
-| R-05-C Documented recipe                      | none                                                                                        | Cannot reach outbox payloads (no read API), so it fails LEG-002's outbox item                                                                                               |
+In-transaction work: **O(M + N)** row reads and writes, where M = events of
+this contact and N = events written to the scope during discovery. No
+full-scope scan inside the transaction. No cap: an erasure must not succeed
+partially, so a very large M is processed in chunks and stated as a cost
+(TGAP-28 measures it on the adapter matrix).
 
-### 3.2 Recommended shape (R-05-A)
+**Missed rows.** A row written by a transaction that started before `T0`
+and commits after discovery passed its key range can be missed by both
+phases (MySQL `REPEATABLE READ` snapshots make this likelier; on SQL with
+foreign keys, most such writes already fail because the contact is gone).
+Covered by the **fan-out guard**: fan-out of an in-scope event first checks
+that the contact exists (one indexed `findOne` per contact-related event);
+if not, it applies §3.3 to that row instead of fanning out. So a missed row
+is never sent and is redacted at the next dispatch.
 
-```ts
-{
-  format: "better-auth-crm/contact-export", version: 1, exportedAt, scopeId,
-  contact,            // incl. custom attributes
-  notes, timeline,    // subject = contact
-  activityRecords,    // currently linked (detached ones are unreachable, documented)
-  deals: [{ dealId, role }], tags: [{ tagId, name }],
-  webhookEvents: [{ eventId, event, createdAt, status, data }], // §2.2 matcher, marker rows excluded
-}
-```
+### 3.5 Best-effort mode (no transaction; legal §9.2 conditions 1-4)
 
-- Plain JSON only (C1), round-trips through `JSON.parse(JSON.stringify())`
-  (DSR-02 test).
-- Reads by indexed equality (`contactId` indexes exist on every subject
-  table) and keyset pages; the outbox part reuses §2.2's scan.
-- **No silent truncation.** A configurable `maxRecords` per section
-  (default 10 000); exceeding it throws `413 EXPORT_TOO_LARGE`, so an
-  incomplete export is never returned as complete.
-- Cross-scope `contactId` → `404 CONTACT_NOT_FOUND`, as everywhere (C4).
-- Tests: completeness (each section populated), cross-scope negative, no
-  HTTP route (as for `crmTrackActivity`), JSON round-trip; every adapter.
+Order: discovery → redact matched rows → delete contact and record
+`contact.deleted` → **second pass** over rows created since `T0` → redact.
+Every error propagates: the call never reports success after a partial
+failure (condition 2). Each step is idempotent, so repeating the call
+completes it (condition 3). A failure after the redaction but before the
+contact delete leaves a live contact whose earlier events are redacted: data
+loss towards receivers, never a leak. Residual: an event written by a
+concurrent request after the second pass is not stored-clean until the next
+fan-out guard runs; it is never sent (condition 1, "no later send"). Stating
+this precisely is Legal's WP-06 review item (VETO-LEG-001 §8(d)).
 
-Effort: **M** (S more if R-01's matcher exists first).
+### 3.6 Acceptance tests (T-ERASE-OUTBOX and audit criteria)
 
-## 4. R-06: activity records on contact delete
+Every adapter kind, both outbox modes:
+
+- Seed: contact created, updated, linked, unlinked; a note and an activity
+  record on it; a tracked activity; a tag assignment and a deal link; two
+  webhooks, one failing.
+- States before the delete: outbox `pending` (queued), held (P-15),
+  `processed`, `failed`; deliveries `pending` due, retrying (later
+  `nextAttemptAt`), leased, `failed`, `succeeded`, `canceled`.
+- After `crmDeleteContact` and after `crmEraseContact`: no outbox payload
+  contains the e-mail, phone or name; all pending deliveries `canceled`; the
+  next dispatch sends nothing containing them; retry → `409
+  WEBHOOK_EVENT_ERASED`; `contact.deleted` recorded in the same transaction
+  (R-14). Out-of-scope events unchanged.
+- Concurrency: erasure between claim and payload read (fake adapter hook, as
+  in `contact-link-outbox.test.ts`): no send; erasure after the pre-send
+  check: outcome discarded, no retry.
+- Isolation: another contact's events, and the same id in another scope,
+  untouched.
+- Inverted audit evidence: P01, P01 (extended) ×2, P08 in `tests/audit/`.
+- Matcher classification test over `CRM_EVENT_SOURCES`.
+
+Effort **M** (routine, dispatcher changes, tests on the matrix).
+
+## 4. Erasure of activity records (R-06, Q-L-01)
 
 Closes TGAP-09. Requirements: R-06, LEG-003 (G-1), AUD-015-P02.
 
-| Option                                | How                                                                                                                                                                                                                                                                       | Verdict                                                |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| R-06-A Schema `cascade`               | change `contactId` to `cascade`                                                                                                                                                                                                                                           | **Infeasible** (C5, `tags/schema.ts:100`) and breaking |
-| **R-06-B Input option** (recommended) | `crmDeleteContact({ contactId, activityRecords?: "detach" \| "delete" })`, default `"detach"` (0.1.4 behaviour). `"delete"`: in the same transaction, each linked record is deleted through the activity delete path (its tag links cascade; `activity.deleted` recorded) | non-breaking, HTTP and server                          |
-| R-06-C Server-only helper             | separate trusted function                                                                                                                                                                                                                                                 | duplicates the delete path                             |
+| Option                                                                                            | Verdict                                                                          |
+| ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Schema `cascade` on `crmActivityRecord.contactId`                                                 | **Infeasible** (C5, `tags/schema.ts:100`) and breaking                           |
+| Input option on HTTP `crmDeleteContact`                                                           | conflicts with Q-L-07 and audit §5.2 (erasure server-only)                       |
+| **`crmEraseContact({ scopeId?, contactId, activityRecords?: "erase" \| "keep" })`** (recommended) | server-only; default `"erase"` (a new call has no compatibility default to keep) |
 
-- **Authorization (R-06-B over HTTP).** `"delete"` additionally requires
-  `activity:delete` on every linked record. One denial → `403` and nothing
-  is deleted (all-or-nothing). No new permission action.
-- **Hooks.** Activity `beforeDelete` hooks run per record; a veto aborts the
-  whole contact delete. `afterDelete` hooks run after commit.
-- **Records linked to a deal or company as well** are deleted too under
-  `"delete"`. Statutory retention may forbid that (OQ-04, Q-L-01): **Legal
-  to decide** whether a third value (e.g. `"delete-unshared"`) is needed;
-  the option type leaves room for it without a break.
-- Their `activity.created/updated` outbox rows are redacted by §2 (they
-  carry `contactId`).
-- Tests: both values, denial rolls back, tag links removed, events emitted,
-  every adapter.
+`"erase"` follows Q-L-01 per linked record:
 
-Effort: **S–M**.
+- contact is its **only** subject → delete (its tag links cascade;
+  `activity.deleted` recorded);
+- a company or deal link remains → `title` ← `"[erased]"` (the field is
+  required, `activities/schema.ts:70`), `description` ← null, `contactId` ←
+  null, through `updateCrmRecordIf` (C7); `activity.updated` recorded with
+  the changed field names only.
 
-## 5. Retention defaults
+`"keep"` = today's detach, for a statutory retention exception (OQ-04); the
+deployer documents the exception.
 
-Closes TGAP-11, 17. Requirements: R-07, LEG-004, AUD-015-P03.
+Hooks: activity `beforeDelete`/`beforeUpdate` hooks run per record; a veto
+aborts the whole erasure (all-or-nothing, inside the transaction).
+Authorization: none at the policy level (trusted server code, C3).
 
-- **Fact.** Prune age default 30 days, `includeFailed: false`
-  (`maintenance.ts:28-33,124`); nothing scheduled by the library (ADR 0034).
-- **Options.** (a) change `includeFailed`'s default: a silent behaviour
-  change that deletes dead letters operators may still retry: **not in
-  0.1.x** (C9). (b) **recommended:** additive `failedOlderThanSeconds` on
-  `crmPruneWebhookEvents` (default unset = today's behaviour): failed and
-  canceled rows older than it are pruned even without `includeFailed`.
-  (c) docs only.
-- **Recommended defaults to document** (deployer decides, Q-L-06): daily
-  prune, `olderThanSeconds` 30 d, `failedOlderThanSeconds` 90 d. Retention
-  table per model in the R-07 docs. Timeline pruning stays backlog (F-2).
-- After R-01, dead-letter rows of erased contacts no longer hold PD, which
-  lowers the urgency of (b).
+**Legal to confirm (AQ-04)** that R-06 ("option on contact delete") is
+satisfied by this server-only call rather than an HTTP option.
 
-Effort: docs **S**, option **S**.
+Effort **S–M** on top of §3.
 
-## 6. Ids-only webhook payloads (TGAP-22, LEG-008 BP, F-4)
+## 5. R-05: export (access and portability)
 
-- **Option.** Global `webhooks.payload: "full" | "ids"` (default `"full"`),
-  applied in `crmEventWriter.record` before serialization, so the stored
-  copy is minimised too. In-process `events` handlers keep full payloads.
-  Envelope gains `payload: "ids"` (additive) so receivers can tell.
-- **Cost.** Every record-carrying event needs an ids-only type, and
-  `CrmWebhookEvent` typing (ADR 0017) gets a second variant: **M**, with
-  docs and type tests.
-- **Recommendation: backlog.** Not required by any Must/Should R-item; R-01
-  already removes stored PD on erasure.
+Closes TGAP-10. Requirements: R-05, LEG-002, DSR-01/02, AUD-015-P04;
+Q-L-02 (outbox content included), Q-L-07 (server-only).
 
-## 7. Migration and compatibility impact of the recommendations
+```ts
+crmExportContactData({ scopeId?, contactId }) → {
+  format: "better-auth-crm/contact-export", version: 1, exportedAt, scopeId,
+  contact,          // incl. custom attribute values
+  notes,            // subject = this contact only
+  timeline,         // entries of this contact
+  activityRecords,  // currently linked to this contact
+  deals: [{ dealId, role }], tags: [{ tagId, name }],
+  webhookEvents: [{ eventId, event, createdAt, status, data }], // §3.2 in-scope events, markers excluded
+}
+```
 
-| Item             | Schema change           | Data migration            | API change                                                                                   | Breaking                               |
-| ---------------- | ----------------------- | ------------------------- | -------------------------------------------------------------------------------------------- | -------------------------------------- |
-| R-01-B + guard   | none                    | none                      | new error code `WEBHOOK_EVENT_ERASED`; stored marker; delete now redacts events (documented) | no (C6 exception recorded in ADR 0038) |
-| R-05-A           | none                    | none                      | new server-only function, new error code `EXPORT_TOO_LARGE`                                  | no                                     |
-| R-06-B           | none                    | none                      | new optional input field                                                                     | no                                     |
-| Retention option | none                    | none                      | new optional input field                                                                     | no                                     |
-| R-01-C (backlog) | nullable column + index | none (legacy rows `NULL`) | none                                                                                         | no                                     |
+- **Other subjects (audit §5.3).** Only records whose subject is this
+  contact are included; deals contribute only `dealId` and `role`, never
+  deal content; notes on a deal or company are excluded even if they
+  mention the person (the library cannot detect that; LEG-002 "uncertainty":
+  the deployer searches). A linked activity record or a contact note can
+  mention third parties: it is included whole, and R-13 tells deployers to
+  review exports for others' data (GDPR Art. 15(4)). **Open legal question
+  AQ-06.**
+- Reads by indexed equality and keyset pages; the outbox part reuses §3.4's
+  discovery scan. Join tables are read by `contactId` only after the contact
+  passed the scope check.
+- **No silent truncation:** `maxRecords` per section (default 10 000);
+  exceeding it throws `413 EXPORT_TOO_LARGE`.
+- Cross-scope `contactId` → `404 CONTACT_NOT_FOUND` (C4).
+- Tests: completeness (each section populated), excludes a second contact's
+  and another scope's data, no HTTP route, JSON round-trip, every adapter.
 
-Rollback: none of the 0.1.5 items changes the schema, so downgrading to
-0.1.4 needs no migration; redacted payloads stay redacted (intended).
-Semver: new public API in 0.x is conventionally a minor bump; whether
-v0.1.5 may carry it is a maintainer decision (Q-W2-1).
+Effort **M** (less once §3's matcher exists).
 
-## 8. Open decisions (for Orchestrator, Legal, maintainer)
+## 6. Retention defaults
 
-| ID    | Decision                                                                         | DX recommendation                   |
-| ----- | -------------------------------------------------------------------------------- | ----------------------------------- |
-| AQ-01 | Redact vs delete outbox rows (OQ-02)                                             | redact (§2.4)                       |
-| AQ-02 | Do notes, activity and ids-only events count as "embeds that contact" (TGAP-04)? | yes, all events referencing the id  |
-| AQ-03 | Export: server-only vs HTTP (Q-L-07)                                             | server-only in 0.1.5                |
-| AQ-04 | `activityRecords: "delete"` scope for records shared with a deal/company (OQ-04) | delete; Legal may require a variant |
-| AQ-05 | Patch vs minor for new APIs (Q-W2-1)                                             | maintainer                          |
-| AQ-06 | Include outbox payloads in export (Q-L-02)                                       | yes                                 |
+Closes TGAP-11, 17. Requirements: R-07, LEG-004, AUD-015-P03; Q-L-06.
+
+- **Fact.** Prune age 30 d, `includeFailed: false` (`maintenance.ts:28-33,
+  124`); nothing scheduled by the library (ADR 0034); prune never touches
+  pending or retrying rows (`maintenance.ts:235-237`, AUD-015-P08).
+- **Options.** (a) flip `includeFailed`'s default: silent deletion of dead
+  letters, rejected by Q-L-06 ("do not delete silently"); (b)
+  **recommended:** additive `failedOlderThanSeconds` (unset = today's
+  behaviour) so failed and canceled rows get their own maximum age; (c) docs
+  only.
+- **Documented suggestion** (maintainer decides, Q-L-06): daily prune,
+  finished rows 30 d, `failedOlderThanSeconds` 90 d. Timeline pruning stays
+  backlog (BL-03).
+- After §3, erased contacts' rows hold no personal data, which lowers the
+  urgency of (b) but does not replace it (rows of live contacts).
+
+Effort docs **S**, option **S**.
+
+## 7. Ids-only webhook payloads (TGAP-22, LEG-008 BP, F-4)
+
+Opt-in `webhooks.payload: "full" | "ids"`, applied before the outbox write,
+envelope marker `payload: "ids"`; second type variant of `CrmWebhookEvent`
+(ADR 0017). Effort **M**. **Backlog (BL-02)**: not required by any R-item.
+
+## 8. Migration, compatibility, egress
+
+| Item                 | Schema                  | Data migration                | API change                                                                            | Breaking                                          | Better Auth 1.6 / 1.7 |
+| -------------------- | ----------------------- | ----------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------- | --------------------- |
+| §3 outbox erasure    | none                    | none                          | `crmDeleteContact` now redacts events (behaviour, documented); `WEBHOOK_EVENT_ERASED` | no (ADR 0038 records the at-least-once exception) | unaffected            |
+| §2 `reason` field    | none                    | none                          | optional payload field on `contact.deleted`                                           | no (C6)                                           | unaffected            |
+| §4 `crmEraseContact` | none                    | none                          | new server-only function                                                              | no                                                | unaffected            |
+| §5 export            | none                    | none                          | new server-only function, `EXPORT_TOO_LARGE`                                          | no                                                | unaffected            |
+| §6 retention option  | none                    | none                          | new optional prune input                                                              | no                                                | unaffected            |
+| BL-01 subject column | nullable column + index | legacy rows `NULL`, scan kept | none                                                                                  | no                                                | nullable per C7       |
+
+- **Rollback:** no schema change, so a downgrade to 0.1.4 needs no
+  migration; redacted payloads stay redacted (intended).
+- **Egress (C10):** no new outbound transmission. Fewer sends than today.
+  Export returns data to the calling server code only.
+- **Semver:** new public API in 0.x is conventionally a minor; the
+  maintainer decides (Q-W2-1).
+- **ADRs:** 0038 "Erasure of outbox payloads" (at-least-once exception,
+  redaction states); 0039 "Contact erasure and export" (server-only, Q-L-01
+  rules).
+
+## 9. Open decisions
+
+| ID    | Decision                                                            | DX recommendation                            | Owner         |
+| ----- | ------------------------------------------------------------------- | -------------------------------------------- | ------------- |
+| AQ-01 | Redact vs delete outbox rows (OQ-02)                                | redact (§3.3)                                | Legal         |
+| AQ-02 | Residual window between pre-send check and request start (§3.3)     | accept as "on the wire"                      | Legal (WP-06) |
+| AQ-03 | `lifecycle.stageChanged` out of R-01 scope (§3.2)                   | out (ids and stage names)                    | Legal         |
+| AQ-04 | R-06 met by server-only `crmEraseContact` instead of an HTTP option | yes (Q-L-07, audit §5.2)                     | Legal         |
+| AQ-05 | `reason: "erasure"` on `contact.deleted` vs a new event (Q-L-05)    | optional field                               | Maintainer    |
+| AQ-06 | Export of records that also mention third parties (§5)              | include whole, deployer reviews (documented) | Legal         |
+| AQ-07 | Patch vs minor (Q-W2-1); W5–W7 in v0.1.5 or not                     | maintainer                                   | Maintainer    |

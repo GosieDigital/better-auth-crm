@@ -26,15 +26,26 @@ penetration test, no dependency audit.
   `tests/integration/list-authorization.test.ts`).
 - **Errors** do not reveal whether an id exists in another scope (ADR 0018).
 
-### 1.2 Implications for v0.1.5 features (from 30)
+### 1.2 Authorization of every new v0.1.5 surface (from 30 §2)
 
-| Feature                            | Surface (recommended)     | Required control                                                                                                                                                        |
-| ---------------------------------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Outbox redaction (R-01)            | inside `crmDeleteContact` | no new permission; runs under `contact:delete`, scope of the deleted contact only                                                                                       |
-| Retry guard (R-01)                 | HTTP `webhook:retry`      | refuse marker payloads (`409 WEBHOOK_EVENT_ERASED`)                                                                                                                     |
-| Export (R-05)                      | server-only               | `crmTrustedAccess`; explicit `scopeId`; no HTTP route (test); the app verifies the requester                                                                            |
-| `activityRecords: "delete"` (R-06) | HTTP + server             | `activity:delete` on every linked record, all-or-nothing                                                                                                                |
-| Export over HTTP (if chosen)       | HTTP                      | new action `contact:export`. **Risk:** a policy written as `() => true` (as in the examples and tests) grants every new action automatically. Document in the changeset |
+| Surface                                    | Reachable over HTTP?                     | Identity / policy                                         | Scope                                                                            | Required tests                                                                   |
+| ------------------------------------------ | ---------------------------------------- | --------------------------------------------------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Outbox redaction inside `crmDeleteContact` | yes (existing endpoint)                  | unchanged: `contact:delete` on the contact; no new action | the deleted contact's own `scopeId` (read from the loaded row, never from input) | other contact and other scope untouched (30 §3.6)                                |
+| `crmEraseContact`                          | **no** (`SERVER_ONLY_METADATA`)          | `crmTrustedAccess`, policy not consulted (ADR 0028)       | explicit; required when a resolver is configured (`access.ts:144-170`)           | no HTTP route (like `crmTrackActivity`); cross-scope id → `404`, nothing changed |
+| `crmExportContactData`                     | **no**                                   | as above                                                  | as above                                                                         | no HTTP route; second contact and other scope excluded                           |
+| Retry guard (`crmRetryWebhookDelivery`)    | yes (existing)                           | unchanged: `webhook:retry`                                | unchanged (`service.ts:399-414`)                                                 | marker payload → `409 WEBHOOK_EVENT_ERASED`, fixed message                       |
+| Dispatcher marker / lease / fan-out guards | no (server-only `crmDispatchWebhooks`)   | trusted                                                   | each row's own `scopeId` (as today, `dispatcher.ts:277-303`)                     | concurrency tests (30 §3.6)                                                      |
+| `failedOlderThanSeconds` (prune)           | no (server-only `crmPruneWebhookEvents`) | trusted                                                   | all scopes, as prune today                                                       | prune tests extended                                                             |
+
+No new permission action is added in the recommended scope. **If** export
+or erasure is later exposed over HTTP (BL-11), note S-R7: a policy written
+as `() => true` (as in the examples and tests) grants every new action
+automatically, so new actions must be called out in the changeset.
+
+**Trusted-code risk.** Server-only erasure and export are only as safe as
+the application code that calls them: the deployer must verify the data
+subject's identity (GDPR Art. 12(6)) and must not wire them to an
+unauthenticated route. To be stated in R-13 and R-15.
 
 ## 2. Tenant / scope isolation
 
@@ -57,10 +68,33 @@ penetration test, no dependency audit.
   trusts e.g. `x-tenant-id` without a membership check gives cross-tenant
   access. Documented with a warning (`docs/architecture/multi-tenancy.md:
   119-137`). Not a library defect.
+- **Join tables without `scopeId`** (`crmContactTag`, `crmCompanyTag`,
+  `crmDealContact`, `crmDealTag`, `crmActivityRecordTag`;
+  `tags/schema.ts:28-29`, `deals/schema.ts:56-79`). Fact: every write
+  checks both parents in scope first (e.g. `deals/service.ts:550,573`), and
+  every read goes through a parent that passed `crmScopeWhere`. The new
+  operations read them only by `contactId` **after** the contact was loaded
+  with its scope; deletes reach them through `applyCrmDeleteActions` on the
+  scoped parent (`relationships.ts:139-162`; join references are unscoped by
+  design, line 40). (A) Record ids are random and unique per table, so a
+  `contactId` cannot belong to another scope's contact; a deployer-supplied
+  id generator that reuses ids across scopes would break this assumption
+  everywhere, not only here.
 - **New code (v0.1.5).** The R-01 scan and the export must filter by the
   deleted/exported contact's own `scopeId`, never a caller-supplied one.
   Negative tests: same contact id string in another scope untouched
   (30 §2.7, §3.2).
+
+### 2.1 Migration safety (Better Auth 1.6 / 1.7)
+
+The recommended v0.1.5 scope adds **no column, table or index**
+(30 §8), so there is no migration and no Better Auth 1.6/1.7 difference.
+The only schema-touching option, BL-01 (outbox subject column), is
+backlog; if pulled in, it must be nullable with no backfill (ADR 0037:
+Better Auth 1.6 adds columns without their default), rows written before
+the upgrade stay `NULL`, and the discovery scan stays as the fallback for
+them. New stored values (outbox marker, `"subject erased"`) fit existing
+columns and types.
 
 ## 3. Webhooks
 
@@ -114,24 +148,26 @@ penetration test, no dependency audit.
   `security.md:239`). Server-only functions are not rate-limited (they have
   no route; their caller is trusted code). Export (R-05) is server-only, so
   bulk exfiltration through it requires server code.
-- **New risk with R-01.** The outbox scan makes `crmDeleteContact` cost
-  grow with the scope's retained outbox. A caller with `contact:delete`
+- **New risk with R-01.** The discovery scan makes `crmDeleteContact` cost
+  grow with the scope's retained outbox (outside the transaction, 30 §3.4). A caller with `contact:delete`
   could issue many deletes; each is bounded by the existing rate limit and
   by pruning (A: acceptable; measure on the adapter matrix during W1).
 
 ## 6. Residual risk register (technical)
 
-| ID   | Risk                                                           | Likelihood | Impact | Treatment                                  |
-| ---- | -------------------------------------------------------------- | ---------- | ------ | ------------------------------------------ |
-| S-R1 | Custom scope resolver trusts a client header                   | Low        | High   | Deployer; documented warning               |
-| S-R2 | DNS rebinding with the `fetch` transport                       | Low        | Medium | Deployer; documented                       |
-| S-R3 | Better Auth secret rotation breaks webhook secrets (A)         | Low        | Medium | Verify, then document                      |
-| S-R4 | Erased PD re-sent by retry                                     | Medium     | High   | **R-01 (P0)**                              |
-| S-R5 | PD in logged application errors                                | Medium     | Low    | Document                                   |
-| S-R6 | E-mail / names in URLs and cursors                             | Medium     | Low    | Document                                   |
-| S-R7 | New actions auto-granted by catch-all policies                 | Medium     | Medium | Server-only export; changeset note if HTTP |
-| S-R8 | Delete latency grows with retained outbox (after R-01)         | Low        | Low    | Pruning; measure                           |
-| S-R9 | No threat model, external review or pentest (S-01, S-02, S-05) | —          | —      | Backlog (F-8)                              |
+| ID    | Risk                                                                                                                               | Likelihood | Impact | Treatment                                     |
+| ----- | ---------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ | --------------------------------------------- |
+| S-R1  | Custom scope resolver trusts a client header                                                                                       | Low        | High   | Deployer; documented warning                  |
+| S-R2  | DNS rebinding with the `fetch` transport                                                                                           | Low        | Medium | Deployer; documented                          |
+| S-R3  | Better Auth secret rotation breaks webhook secrets (A)                                                                             | Low        | Medium | Verify, then document                         |
+| S-R4  | Erased PD re-sent by retry                                                                                                         | Medium     | High   | **R-01 (P0)**                                 |
+| S-R5  | PD in logged application errors                                                                                                    | Medium     | Low    | Document                                      |
+| S-R6  | E-mail / names in URLs and cursors                                                                                                 | Medium     | Low    | Document                                      |
+| S-R7  | New actions auto-granted by catch-all policies                                                                                     | Medium     | Medium | Server-only export; changeset note if HTTP    |
+| S-R8  | Delete latency grows with retained outbox after R-01; discovery runs outside the transaction, in-transaction work O(M+N) (30 §3.4) | Low        | Low    | Pruning; measure (TGAP-28)                    |
+| S-R10 | Check-to-send window: an attempt that passed its pre-send check just before an erasure commits still sends (30 §3.3)               | Low        | Medium | Legal AQ-02; outcome discarded, never retried |
+| S-R11 | Server-only erase or export wired to an unauthenticated route by app code                                                          | Low        | High   | Deployer; R-13 / R-15 docs                    |
+| S-R9  | No threat model, external review or pentest (S-01, S-02, S-05)                                                                     | —          | —      | Backlog (F-8)                                 |
 
 ## 7. Not assessed
 
