@@ -192,6 +192,44 @@ describe.each(getTestKinds())("privacy guide recipes on %s", (kind) => {
     expect(updated.firstName).toBe("Changed");
   });
 
+  it("a contact beforeDelete veto stops both crmDeleteContact and crmEraseContact", async () => {
+    // The guide's optional hard stop: one beforeDelete hook guards both calls.
+    let lifted = false;
+    const world = await createCrmWorld<Auth>(
+      kind,
+      plugin({
+        contact: {
+          beforeDelete: () => {
+            if (!lifted) {
+              throw APIError.from("FORBIDDEN", {
+                code: "CONTACT_RESTRICTED",
+                message: "Processing of this contact is restricted",
+              });
+            }
+          },
+        },
+      }),
+    );
+    const { headers } = await world.signUp("owner@example.com");
+    const api = world.auth.api;
+    const contact = await api.crmCreateContact({ body: { firstName: "Kept" }, headers });
+    const refused = { status: "FORBIDDEN", code: "CONTACT_RESTRICTED" };
+    expect(
+      await rejection(api.crmDeleteContact({ body: { contactId: contact.id }, headers })),
+    ).toEqual(refused);
+    expect(await rejection(api.crmEraseContact({ body: { contactId: contact.id } }))).toEqual(
+      refused,
+    );
+    expect((await api.crmGetContact({ query: { contactId: contact.id }, headers })).id).toBe(
+      contact.id,
+    );
+    // The erasure procedure lifts the stop.
+    lifted = true;
+    expect((await api.crmEraseContact({ body: { contactId: contact.id } })).contactDeleted).toBe(
+      true,
+    );
+  });
+
   it("links, tags and deal links of a restricted contact are refused; delete and erase stay possible", async () => {
     const { world, owner, api, headers, contact, restrict } = await setup();
     const restricted = { status: "FORBIDDEN", code: "CONTACT_RESTRICTED" };

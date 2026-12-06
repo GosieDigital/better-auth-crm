@@ -62,3 +62,17 @@ changeset of its own.
   PENDING markers.
 - Q-04: the maintainer may veto the A04-S1 warning; the warning changeset
   and the upgrade-notes bullet go with it.
+
+## R1 (D-76 Legal §28 I-13-M1; D-77 Auditor R22)
+
+- I-13-M1 MUST: upgrade-notes, after the server-only APIs sentence, Legal's
+  clause verbatim ("Never expose them on a route …"). SHOULD: the same
+  clause in contact-data-export.md and contact-delete-erases-webhook-events.md,
+  with "them" → "it" because each names one call.
+- R22 (a): upgrade-notes warning bullet adds "Existing webhooks are not
+  checked: …" (anchor `#4-receivers` exists; changeset-citations).
+- R22 (b): contact-delete "Outbox modes" bullet: "In either mode, the call
+  fails with `500 CONTACT_ERASURE_FAILED` …".
+- R22 (c): upgrade-notes: the marker is found "inside the same
+  `{ json: "…" }` wrapper as every stored payload".
+- Links stay relative (F-14).

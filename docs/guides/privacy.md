@@ -429,9 +429,17 @@ crm({
 The attribute and the hooks alone are not enough: also exclude restricted
 contacts from every outreach segment and query (the segment above).
 
-**Deleting and erasing are deliberately not vetoed**: the person may still
-ask for erasure while processing is restricted, so `crmDeleteContact` and
-`crmEraseContact` must keep working. The hooks cover only the calls named
+**Deleting and erasing a restricted contact are deliberately not blocked by
+this recipe**, because erasure can become due while processing is
+restricted (for example when the person asks for it). But a restriction
+under GDPR Art. 18(1)(b) or (c) exists because the person wants the data
+kept: do not delete or erase such a contact unless the person asks for it
+or the restriction ends. If your process needs a hard stop, add a
+`beforeDelete` veto that your erasure procedure can lift
+(`tests/integration/privacy-guide-recipes.test.ts` › "a contact
+beforeDelete veto stops both crmDeleteContact and crmEraseContact").
+
+The hooks cover only the calls named
 above, made through the CRM's API. They do not stop reads, exports, notes
 and activity records about the contact, `crmTrackActivity`, or your own
 code reading the database. Apply the same exclusion wherever your

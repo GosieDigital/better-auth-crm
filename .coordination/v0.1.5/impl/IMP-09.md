@@ -128,3 +128,17 @@ added there, it is a one-character change.
 | `CRM_TEST_ADAPTERS=postgres pnpm test` | 2714 passed, 21 skipped |
 | `pnpm test:types`                      | 101 passed              |
 | `pnpm lint` / `pnpm typecheck`         | exit 0 / exit 0         |
+
+## R2b (D-74, D-76, D-77; Legal §27.3, §28; Auditor R22)
+
+- Legal §27.3 MUST: §5 delete/erase paragraph replaced by Legal's text
+  verbatim (bold lead on its first clause). The `beforeDelete` hard stop is
+  backed by the new `tests/integration/privacy-guide-recipes.test.ts` ›
+  "a contact beforeDelete veto stops both crmDeleteContact and
+  crmEraseContact" (no earlier test showed a contact veto stopping
+  `crmEraseContact`; `service.ts` runs `crmBeforeDelete` for both). The
+  following paragraph ("The hooks cover only the calls named above…") is
+  kept.
+- The §4 heading is unchanged, so the
+  `#4-requests-from-the-people-in-your-crm` anchor is stable
+  (changeset-citations checks it).
