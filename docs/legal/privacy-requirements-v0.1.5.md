@@ -3161,3 +3161,81 @@ them. To settle it:
   text changes.
 - A change to release text or egress code needs a fresh run of steps
   (a)–(c) and a review, as before.
+
+## 38. Ruling: failure inside the best-effort "transaction" step after the contact delete (2026-12-06)
+
+**Observation (DX, not yet reproduced).** In `"best-effort"` mode, on an
+adapter without transactions, suppose the event erasure fails in the step
+that would be the transaction, after the contact row is deleted. Then:
+
+- `crmEraseContact` returns `500 CONTACT_ERASURE_FAILED`, and the contact
+  is gone.
+- The `afterDelete` hooks and the in-process `contact.deleted` handlers do
+  not run.
+- A retry completes the outbox erasure, but never runs them.
+
+### 38.1 Why it matters
+
+The in-process handler is the deployer's signal to clean up downstream
+(§18.3, H-1). Current release text says it always runs before such a
+failure is reported:
+
+- erasure guide §7, lines ~280–285: "The in-process `contact.deleted`
+  handler and the `afterDelete` hooks ran once, with the failed call; the
+  recovery does not call them again";
+- changeset `contact-delete-erases-webhook-events`: "A failure after the
+  delete has committed is reported only after the `afterDelete` hooks and
+  the in-process `contact.deleted` handler have run".
+
+If the observation holds, a deployer who follows the documented recovery
+gets success and assumes its downstream cleanup ran. In fact the copies
+held by its own systems are never erased. That is an incomplete erasure
+(GDPR Art. 17(1)) caused by release text that says the opposite. The
+failure is not silent (500), but the documented next step hides it.
+
+### 38.2 Answer to question (1): blocking until resolved, by text or by fix
+
+This falls within VETO-LEG-001 ("anything labelled erasure"). It blocks
+the new candidate **until one of the two remedies below has landed**. It
+does not need a src fix. Which remedy to use is a technical decision for
+DX, the Auditor and the maintainer. Both need:
+
+- **R-38-M1 (evidence first).** A test that reproduces the case, or
+  disproves it, on an adapter without transactions in `"best-effort"`
+  mode. No release text may describe this behaviour, either way, without
+  that test. This follows from the rule that every guide statement cites
+  its test (§37.3 point 4; "do not claim without evidence").
+
+**Remedy A (documentation).** If the case is confirmed and not fixed:
+
+- **R-38-M2.** Correct the two sentences in §38.1, and say the same in
+  `docs/guides/privacy.md` and `docs/architecture/contacts.md` where they
+  cover recovery. The required content:
+  1. When `crmEraseContact` or `crmDeleteContact` fails with
+     `500 CONTACT_ERASURE_FAILED` and the contact no longer exists, the
+     `afterDelete` hooks and the in-process `contact.deleted` handler may
+     not have run.
+  2. A repeated call completes the CRM's own erasure but never runs them.
+  3. Run your own downstream cleanup for that contact id yourself, in
+     every such case, and do not treat the repeated call's success as
+     proof that it ran.
+- The sentence "never reports success after a partial erasure" (ADR 0038,
+  decision 3) stays true only for the CRM's own data. The ADR must say
+  that the handlers are outside it in this case.
+
+**Remedy B (src fix).** If DX fixes the code, these constraints apply.
+Under §37.6 the fix comes to me before the lift covers it.
+
+- No schema change, and no new outbound transmission (VETO-LEG-002).
+- No personal data in any new log or error.
+- If the fix makes a recovery run the handlers, a handler may now run more
+  than once for one contact. The docs must say that handlers must be
+  idempotent, and must name when a second run happens.
+- After the fix, the §38.1 sentences must match the new behaviour, with
+  the test cited.
+
+### 38.3 Answer to question (2)
+
+See the remedy B constraints. Whichever remedy is chosen, the candidate
+needs my review under §37.6. For remedy A that is because the release text
+changes; for remedy B, because `src/` changes.
