@@ -1663,3 +1663,51 @@ Further conditions carried forward:
 
 No new veto. IMP-05 is not a VETO-LEG-001 condition (§16.3: W5 is not
 needed to lift it). Once it ships, the labelling rules apply to it.
+
+### 23.1 Review of IMP-05 as submitted (`9b80e48`, 2026-12-06)
+
+Reviewed: `docs/architecture/contacts.md`, the `crmActivityRecord` cells of
+`docs/legal/data-inventory.md`, and
+`.changeset/contact-delete-erases-webhook-events.md`. I read the text only:
+I did not review `src/modules/activities/erasure.ts` or run the tests (the
+Auditor does that).
+
+**The §23 doc Musts are met in `contacts.md`:**
+
+- 0/0 means "could not be found";
+- how to find detached records;
+- the limit of a retention hold, with `"keep"` as the supported exception;
+- the `"[erased]"` constant;
+- `"keep"` described as a retention exception, never as erasure;
+- the mode returned in the result.
+
+The data inventory cells are accurate and consistent with it.
+
+**Must (changeset, A04-M1 / VETO-LEG-001 wording):** the last sentence but
+one, "receivers act on `contact.deleted`", is the unqualified form A04-M1
+forbids. Replace it with, for example: "Data already delivered to receivers
+is outside the CRM; a receiver learns of the deletion only if its webhook
+subscribes to `contact.deleted` (or `"*"`)." The rest of the changeset is
+accepted for this unit, including the per-mode text that replaces the H-2
+caveat. IMP-13 reviews the final release text as a whole.
+
+**Shoulds:**
+
+- **S1 (consistency):** `contacts.md` says the record changes run "in the
+  delete's transaction (in the `"best-effort"` outbox mode: before the
+  contact row is deleted)". The changeset says "in the delete's
+  transaction" without the qualification. Use the same statement in both. If
+  in best-effort mode the record changes are not atomic with the contact
+  delete, say what a failure leaves behind and that a repeat completes it
+  (as R-01 point 3 does for the outbox).
+- **S2 (after-hooks):** after-update and after-delete hooks receiving the
+  previous text in process is **acceptable**: it is the deployer's own code,
+  nothing is stored or sent by the library, and it matches every other
+  update or delete. One sentence would help: "An after-hook that stores or
+  forwards the previous text keeps the erased data alive; do not persist it."
+
+**Activities module off:** `activityRecords` being accepted with no effect
+is acceptable, because there are no activity records to erase. The docs
+already say the counts are 0 in that case.
+
+No new veto.
