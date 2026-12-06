@@ -1605,3 +1605,23 @@ is not a condition here. A04-M1 itself is checked in IMP-08 and IMP-09.
 
 IMP-07-F1 (`1607080`, AUD-015-A05): no legal remark. It makes the "default
 unchanged" statements true, which §20 relied on.
+
+### 21.6 Re-check IMP-10-F1 (`2ba213c`, 2026-12-06)
+
+**Accepted.**
+
+- **(a) A07(1):** accurate. The text names both exceptions to HTTPS
+  (`allowHttp`, custom transport). It leaves the assessment to the deployer
+  (Art. 32) without claiming that either option is or is not acceptable.
+  I-M2 stays met: "Receivers get copies" changes nothing in substance.
+- **(b) A07(2) "Logs":** acceptable. It names the exceptions instead of
+  promising "no data". The statement that the two driver errors carry no
+  record values is a technical claim; the Auditor verifies it.
+- **(c) Renamed tables and fields:** fine. It closes a gap a deployer with
+  renamed tables could otherwise misread.
+- **(d) Attribute values as "FT":** accepted. "any" was not a legend code,
+  and the free-text legend already says "including sensitive data such as
+  health information". **Should:** write "FT (any data, including direct
+  identifiers or sensitive data, depending on the attribute definition)",
+  because a typed value (for example a date of birth) is not free text in
+  the usual sense. This is not a condition.
