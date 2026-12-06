@@ -1821,6 +1821,46 @@ If the maintainer chooses option A, the criteria sent to the Orchestrator
 on 2026-12-06 apply instead: declaration, baseline, migration, query plans,
 performance, matrix and claims.
 
+## R10. Independent check of the IMP-04-A phase split (in-transaction share)
+
+My question from R6, on the IMP-04-A evidence (`impl/IMP-04.md`), was how
+much of the erasure time is spent inside the delete transaction.
+
+**My run.** On the pinned feature head `6001896`:
+`CRM_PERF=1 CRM_TEST_ADAPTERS=<db> pnpm vitest run
+tests/perf/erasure-phases.test.ts --silent=false` against my own MySQL 8.4
+and MongoDB 7 (replica set) containers. The raw lines are in the
+scratchpad log `phases-6001896.log`. All 8 tests pass on each database.
+
+| Adapter, 10,000 retained rows         | Total      | Discovery scan, outside the transaction | Delete transaction | In-transaction outbox read |
+| ------------------------------------- | ---------- | --------------------------------------- | ------------------ | -------------------------- |
+| MySQL, best-effort                    | 6990 ms    | 6935 ms (512 reads)                     | 19 ms              | 1 read, 14 ms              |
+| MySQL, transactional                  | 6718 ms    | 6665 ms (486 reads)                     | 22 ms              | 1 read, 14 ms              |
+| MongoDB, best-effort                  | 6022 ms    | 5961 ms (481 reads)                     | 28 ms              | 1 read, 20 ms              |
+| MongoDB, transactional                | 5679 ms    | 5630 ms (452 reads)                     | 21 ms              | 1 read, 13 ms              |
+| 1,000 rows (both databases and modes) | 130–201 ms | —                                       | 6–15 ms            | —                          |
+
+**Assessment.**
+
+- **Reproduced.** The DX and Orchestrator claim holds. More than 99% of the
+  time is the discovery scan, which runs outside any transaction. The delete
+  transaction lasts tens of milliseconds and is flat to slowly growing in
+  N, with one outbox read and three writes.
+- **Contention.** Concurrent writers and the dispatcher can therefore wait
+  only for that short window. RR-20 is a latency issue for the caller, not
+  a locking or availability issue.
+- **Memory adapter.** Its transaction is 124–196 ms at 10,000 rows. It is
+  in-process and not a production adapter, so this is informational.
+- **MySQL lock list** (`data_locks`). The Orchestrator ran it on a scratch
+  model with indexes from the v0.1.4 fixture, not on the generated DDL. I
+  accept it as **indicative**, consistent with the measured transaction
+  times. I did not reproduce it.
+- **MongoDB** `executionStats` was not run. The phase split is the
+  evidence there.
+
+**Effect.** This settles my R6 question for options A and D. It does not
+close RR-20; R9 gives the closure criteria. It does not change any verdict.
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
