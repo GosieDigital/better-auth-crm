@@ -353,10 +353,15 @@ its webhook and event.
 batches, through the adapter's ordinary `findMany` and conditional
 `deleteMany`:
 
-1. Deliveries with `status` in `succeeded` (plus `failed` and `canceled` with
-   `includeFailed`) and `updatedAt` older than `olderThanSeconds`.
-2. Outbox events with `status` in `processed` (plus `failed` with
-   `includeFailed`), equally old, that no remaining delivery references.
+1. Deliveries with `status` `succeeded` and `updatedAt` older than
+   `olderThanSeconds`, then dead letters (`failed`, `canceled`) older than
+   `failedOlderThanSeconds` — or, without it and with `includeFailed`, older
+   than `olderThanSeconds` (two queries sharing `limit`).
+2. Outbox events that no remaining delivery references: `processed` ones
+   older than `olderThanSeconds`, and `failed` ones as old as dead letters
+   must be. One keyset scan covers both, over the candidates older than the
+   later of the two cutoffs; each row is then held to its own status's age,
+   and each delete repeats that status's conditions.
    They are scanned with keyset pagination (`updatedAt`, then `id`; the
    shared `findCrmPage`, pages of at most 100), and each page's references
    are read with one `outboxId IN (…)` query instead of one query per event.

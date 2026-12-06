@@ -16,20 +16,20 @@ All HTTP endpoints follow the [CRM endpoint contract](../architecture/crm-api-fo
 
 Client paths are `authClient.crm.webhook.*`.
 
-| Endpoint                   | Method & path                      | Client                   | Action           | Input                                                                  | Returns                       |
-| -------------------------- | ---------------------------------- | ------------------------ | ---------------- | ---------------------------------------------------------------------- | ----------------------------- |
-| `crmCreateWebhook`         | `POST /crm/webhook/create`         | `webhook.create`         | `webhook:create` | `{ url, events, description?, enabled? }`                              | `{ webhook, secret }`         |
-| `crmGetWebhook`            | `GET /crm/webhook/get`             | `webhook.get`            | `webhook:read`   | `{ webhookId }`                                                        | `CrmWebhook`                  |
-| `crmListWebhooks`          | `GET /crm/webhook/list`            | `webhook.list`           | `webhook:list`   | `{ enabled?, limit?, cursor? }` (oldest first)                         | `CrmPage<CrmWebhook>`         |
-| `crmUpdateWebhook`         | `POST /crm/webhook/update`         | `webhook.update`         | `webhook:update` | `{ webhookId, url?, events?, description?: string \| null, enabled? }` | `CrmWebhook`                  |
-| `crmDeleteWebhook`         | `POST /crm/webhook/delete`         | `webhook.delete`         | `webhook:delete` | `{ webhookId }`                                                        | `{ success: true }`           |
-| `crmRotateWebhookSecret`   | `POST /crm/webhook/rotate-secret`  | `webhook.rotateSecret`   | `webhook:rotate` | `{ webhookId, gracePeriodSeconds? }` (0–604800, default 86400)         | `{ webhook, secret }`         |
-| `crmTestWebhook`           | `POST /crm/webhook/test`           | `webhook.test`           | `webhook:test`   | `{ webhookId }`                                                        | `CrmWebhookTestResult`        |
-| `crmListWebhookDeliveries` | `GET /crm/webhook/deliveries`      | `webhook.deliveries`     | `webhook:read`   | `{ webhookId, status?, limit?, cursor? }` (newest first)               | `CrmPage<CrmWebhookDelivery>` |
-| `crmRetryWebhookDelivery`  | `POST /crm/webhook/delivery/retry` | `webhook.delivery.retry` | `webhook:retry`  | `{ deliveryId }`                                                       | `CrmWebhookDelivery`          |
-| `crmDispatchWebhooks`      | server only (`auth.api`)           | —                        | —                | `{ limit?, concurrency?, scopeId? }`                                   | `CrmWebhookDispatchResult`    |
-| `crmPruneWebhookEvents`    | server only (`auth.api`)           | —                        | —                | `{ olderThanSeconds?, includeFailed?, limit?, scopeId?, cursor? }`     | `CrmWebhookPruneResult`       |
-| `crmGetWebhookStats`       | server only (`auth.api`)           | —                        | —                | `{ scopeId? }`                                                         | `CrmWebhookStats`             |
+| Endpoint                   | Method & path                      | Client                   | Action           | Input                                                                                       | Returns                       |
+| -------------------------- | ---------------------------------- | ------------------------ | ---------------- | ------------------------------------------------------------------------------------------- | ----------------------------- |
+| `crmCreateWebhook`         | `POST /crm/webhook/create`         | `webhook.create`         | `webhook:create` | `{ url, events, description?, enabled? }`                                                   | `{ webhook, secret }`         |
+| `crmGetWebhook`            | `GET /crm/webhook/get`             | `webhook.get`            | `webhook:read`   | `{ webhookId }`                                                                             | `CrmWebhook`                  |
+| `crmListWebhooks`          | `GET /crm/webhook/list`            | `webhook.list`           | `webhook:list`   | `{ enabled?, limit?, cursor? }` (oldest first)                                              | `CrmPage<CrmWebhook>`         |
+| `crmUpdateWebhook`         | `POST /crm/webhook/update`         | `webhook.update`         | `webhook:update` | `{ webhookId, url?, events?, description?: string \| null, enabled? }`                      | `CrmWebhook`                  |
+| `crmDeleteWebhook`         | `POST /crm/webhook/delete`         | `webhook.delete`         | `webhook:delete` | `{ webhookId }`                                                                             | `{ success: true }`           |
+| `crmRotateWebhookSecret`   | `POST /crm/webhook/rotate-secret`  | `webhook.rotateSecret`   | `webhook:rotate` | `{ webhookId, gracePeriodSeconds? }` (0–604800, default 86400)                              | `{ webhook, secret }`         |
+| `crmTestWebhook`           | `POST /crm/webhook/test`           | `webhook.test`           | `webhook:test`   | `{ webhookId }`                                                                             | `CrmWebhookTestResult`        |
+| `crmListWebhookDeliveries` | `GET /crm/webhook/deliveries`      | `webhook.deliveries`     | `webhook:read`   | `{ webhookId, status?, limit?, cursor? }` (newest first)                                    | `CrmPage<CrmWebhookDelivery>` |
+| `crmRetryWebhookDelivery`  | `POST /crm/webhook/delivery/retry` | `webhook.delivery.retry` | `webhook:retry`  | `{ deliveryId }`                                                                            | `CrmWebhookDelivery`          |
+| `crmDispatchWebhooks`      | server only (`auth.api`)           | —                        | —                | `{ limit?, concurrency?, scopeId? }`                                                        | `CrmWebhookDispatchResult`    |
+| `crmPruneWebhookEvents`    | server only (`auth.api`)           | —                        | —                | `{ olderThanSeconds?, includeFailed?, failedOlderThanSeconds?, limit?, scopeId?, cursor? }` | `CrmWebhookPruneResult`       |
+| `crmGetWebhookStats`       | server only (`auth.api`)           | —                        | —                | `{ scopeId? }`                                                                              | `CrmWebhookStats`             |
 
 ## Validation
 
@@ -83,6 +83,12 @@ Client paths are `authClient.crm.webhook.*`.
   `processed` outbox events (with `includeFailed`, also `failed` ones) whose
   `updatedAt` is at least `olderThanSeconds` old (0–315360000, default
   2592000 = 30 days); an outbox event only once no delivery references it.
+  `failedOlderThanSeconds` (0–315360000, unset by default) gives dead letters
+  their own maximum age: `failed` and `canceled` deliveries and `failed`
+  outbox events unchanged for that long are deleted, whatever
+  `includeFailed` says. Unset, `failed` rows follow `includeFailed` as
+  before. An event referenced by a `failed` delivery has the status
+  `processed`, so it goes at `olderThanSeconds` once that delivery is gone.
   Pending rows (queued, retrying, leased, or held by a writer) are never
   deleted. `limit` (1–1000, default 500) bounds the rows deleted from each
   table per call. Events are scanned oldest first (`updatedAt`, then `id`)

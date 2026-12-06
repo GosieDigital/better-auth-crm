@@ -371,13 +371,18 @@ crm({
   already counts in `retrying`, and `lastAttemptAt` can be the time of a
   claim whose outcome is not recorded yet.
 - **Clean up:** call the server-only `auth.api.crmPruneWebhookEvents({ body:
-  { olderThanSeconds?, includeFailed?, limit?, scopeId?, cursor? } })` from a
+  { olderThanSeconds?, includeFailed?, failedOlderThanSeconds?, limit?,
+  scopeId?, cursor? } })` from a
   scheduled job. It deletes, in batches of at most `limit` (default 500, at
   most 1000) per table:
   - `succeeded` deliveries unchanged for `olderThanSeconds` (default 30
     days), and with `includeFailed: true` also `failed` and `canceled` ones;
   - `processed` outbox events (with `includeFailed`, also `failed` ones) as
-    old, once no delivery references them.
+    old, once no delivery references them;
+  - with `failedOlderThanSeconds`, dead letters (`failed` and `canceled`
+    deliveries, `failed` outbox events) unchanged for that long, whatever
+    `includeFailed` says. Without `includeFailed` or `failedOlderThanSeconds`,
+    dead letters and the payloads of their events are kept indefinitely.
 
   Pending events and deliveries (queued, retrying or leased by a dispatcher)
   are never deleted, and neither is the event of a kept delivery, so manual
