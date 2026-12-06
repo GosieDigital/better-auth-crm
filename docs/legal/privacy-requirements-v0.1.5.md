@@ -2070,3 +2070,82 @@ upgrade notes, and (4) T-CLAIMS and T-EGRESS on the release commit.
 Condition (1) is closed on the Legal side: the Auditor has closed P08, and
 P01 was held open only for D01 (IMP-08, now met) and the release text
 (IMP-13). The Auditor confirms P01.
+
+## 27. IMP-09 outline check: integrator privacy guide (R-13) (2026-12-06)
+
+This checks the outline only, as the Orchestrator reported it. Lift
+condition (2) is recorded as met (D-63, ADR 0038 sentence landed).
+
+**Verdict: the structure covers R-13, §5, LEG-016, F-5, F-10, M-8 and
+§14.3. F-6 is incomplete. P1 needs an applicability statement.**
+
+| Item                                | Where   | Status                                                                                                                                                                                                                                                            |
+| ----------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R-13 role statement                 | P1      | Covered. **Add (Should):** a deployer that runs the CRM for its own customers (SaaS) is usually their **processor**, and needs an Art. 28 agreement with each customer (§3)                                                                                       |
+| **Applicability (role limit)**      | P1      | **Missing (Must).** One paragraph: which laws apply depends on the deployer (establishment, whom it targets or monitors, CCPA thresholds). The guide names the GDPR, BDSG, DSG-AT, DSG-CH and CCPA as examples and does not assume any of them applies            |
+| R-13 inventory link, Art. 9 warning | P2      | Covered                                                                                                                                                                                                                                                           |
+| §5 checklist 1–11                   | P3      | Covered                                                                                                                                                                                                                                                           |
+| F-5                                 | P4      | Covered                                                                                                                                                                                                                                                           |
+| F-10 (Must and Should)              | P4      | Covered. The lookup example must also say that it shows recipients only while the delivery rows are not pruned and the webhook is not deleted (§24.1, F-11)                                                                                                       |
+| A04-M1                              | P4, P7  | Covered (the guard test runs on the page)                                                                                                                                                                                                                         |
+| F-6 points 1–4                      | P5      | Covered; wording for 3 and 4 below                                                                                                                                                                                                                                |
+| **F-6 point 5**                     | P5      | **Missing (Must):** "Recording consent does not by itself make processing lawful." Not only "not legal advice"                                                                                                                                                    |
+| **F-6 point 6**                     | P5      | **Incomplete (Must):** besides attribute and hook veto, restricted contacts must also be excluded from segments and queries used for outreach, and storage and export stay allowed (Art. 18(2))                                                                   |
+| Retention, D-19                     | P6      | Covered                                                                                                                                                                                                                                                           |
+| Webhooks as recipients, transfers   | P7      | Covered. **Add (Should):** adequacy decisions can change (the EU-US Data Privacy Framework is under appeal, C-703/25 P). Check the transfer basis when it does. For CCPA businesses, a receiver acting for you needs a service-provider or contractor contract[u] |
+| Segment filters                     | P8      | Covered                                                                                                                                                                                                                                                           |
+| Security split                      | P9      | Covered                                                                                                                                                                                                                                                           |
+| R-16                                | P10     | Covered                                                                                                                                                                                                                                                           |
+| LEG-016                             | P11     | Covered                                                                                                                                                                                                                                                           |
+| §14.3, M-8                          | P0, P12 | Covered                                                                                                                                                                                                                                                           |
+| R-13 links                          | —       | **Add (Must, R-13 verification):** link the guide from `README.md` and `docs/README.md`                                                                                                                                                                           |
+
+**P5 under the PENDING Q-03 marker:** acceptable. The recipes rest on D-21,
+which the maintainer has not confirmed. If the maintainer rejects D-21, F-6
+still applies to whatever replaces the recipes.
+
+**P5 wording: yes, use this text verbatim.** Adjust only link targets and
+formatting.
+
+> **Marketing permission.** Under EU and Swiss rules on electronic
+> marketing (for example UWG-DE § 7[u], TKG-AT § 174[u], UWG-CH
+> Art. 3(1)(o)[u]), marketing e-mail generally needs the recipient's prior
+> consent (opt-in). Narrow exceptions exist, for example for similar
+> products offered to existing customers who were told they can object and
+> did not. Check the conditions that apply to you. Opt-out models are the
+> exception, not the default. The CCPA's opt-out of the sale or sharing of
+> personal information concerns a different activity, which this library
+> does not perform.
+
+> **Objection to direct marketing.** When a person objects to direct
+> marketing (GDPR Art. 21(2) and (3)), their data may no longer be used for
+> that purpose, whatever the lawful basis of your other processing. Record
+> the objection as a suppression flag (for example a custom attribute) and
+> make every outreach query and segment exclude flagged contacts. Keeping a
+> minimal suppression entry after other data is erased is how many
+> controllers keep honoring the objection. Whether you may keep it is your
+> assessment.
+
+> **Consent is evidence, not a lawful basis by itself.** Recording consent
+> does not by itself make processing lawful. If you rely on consent, record
+> its purpose, channel, time, source and the version of the text the person
+> agreed to (GDPR Art. 7(1)), make withdrawal as easy as giving consent
+> (Art. 7(3)), and record the withdrawal with its time. Preferences such as
+> channel or frequency are not consent. This recipe is not legal advice.
+
+No new veto.
+
+### 26.2 ADR 0038 sentence: the Auditor's precision (§R20, 2026-12-06)
+
+**Agreed: adopt the Auditor's wording.** It replaces mine: "A failure after
+the delete is reported. The copies it leaves are never sent: those with a
+delivery still pending are erased by the next dispatcher run; all others
+only by repeating the call (or by pruning)."
+
+- It is more accurate. Copies for a disabled or deleted webhook, and dead
+  letters past `maxAttempts`, are also not reached by the dispatcher.
+- The instruction to the deployer (erasure.md §7: repeat until success) is
+  unchanged and correct in every case.
+
+This may be applied in the IMP-13 text pass. It does not change condition
+(2).

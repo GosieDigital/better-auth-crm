@@ -2740,6 +2740,106 @@ subscription upgrade note from R11.
 **v0.1.5 stays NOT APPROVABLE** until IMP-13 and the PENDING markers are
 resolved.
 
+## R19. Re-check of IMP-06-F1: `url` renamed to `origin` (content `0608f0d`, merge `6462157`, D-62)
+
+Pinned worktree at `0608f0d`. My R17 recommendation was to rename the
+field to `origin`.
+
+- **Code.** `CrmContactExportRecipient.url` is now `origin`. The JSDoc is
+  unchanged. There is one construction site in `webhookSections`, and the
+  erased-events recipients use the same type. No `url` is left in the
+  export type, its tests or its docs (`contacts.md`, erasure.md §4, the
+  changeset). The remaining `url` hits are webhook-creation inputs.
+- **My probe 1.** Only the accessor changed (`.url` → `.origin`). The title,
+  the exact value `https://hooks.example.com` and the whole-JSON token check
+  are unchanged.
+- **Type test.** "names a recipient by its origin, never a url" covers both
+  recipient lists and the exported interface.
+  - **My mutation:** adding back an optional `url?: string | null` field
+    fails it (1 of 7 in the file).
+- **Tests.**
+  - Default suite: 2699 passed, 21 skipped (the same 21), no type errors.
+  - Export tests and my probes: 56/56 on PostgreSQL 16, MySQL 8.4 and
+    MongoDB 7.
+- **Docs.** `contacts.md` now also says to remove a secret carried in a host
+  name before handing the export over. This addresses the residual I noted
+  in R17, which Legal took as §24.3.
+
+**Accepted.** No finding changes; A09 and P04 stay closed.
+
+**v0.1.5 stays NOT APPROVABLE.** The P01 veto waits only on (6) IMP-13, and
+the D-47 PENDING markers remain.
+
+## R20. Check of IMP-08-R3 (ADR 0038 edge sentence, `dee16d7`) and the checker change `0c44a87`
+
+Pinned worktree at `a96e669`.
+
+### R20.1 ADR 0038, the best-effort failure after the delete
+
+The new text reads: "A failure after the delete is reported. The copies it
+leaves are never sent: those not yet delivered are erased by the next
+dispatcher run, and the others only by repeating the call (or by
+pruning)."
+
+**It agrees with the code for the case I traced in R18.** An event
+delivered before the failure:
+
+- is not fanned out again (it is `processed`);
+- has no pending delivery, so the dispatcher never re-reads it;
+- keeps its stored copy until `crmEraseContact` is repeated or the row is
+  pruned.
+
+"Never sent" holds for all leftovers:
+
+- fan-out and every attempt check the subject (`subjectState`);
+- the AQ-02 window is the only exception, and it is documented.
+
+**Precision nit (no finding).** "Not yet delivered" is broader than what
+the dispatcher erases. It redacts only:
+
+- an event it still fans out (a `pending` outbox row); and
+- a delivery whose attempt reaches the final pre-send check.
+
+An attempt ends earlier, as `canceled` or `failed`, without redacting,
+when:
+
+- the webhook is disabled (`dispatcher.ts`, "webhook disabled");
+- the webhook was deleted (its delivery rows go with it);
+- the delivery is past `maxAttempts` (a dead letter).
+
+Those undelivered copies also stay until a repeat or pruning. Each needs
+an event written in the window between the best-effort pre-pass and the
+delete, plus a final-pass failure, plus one of these states. The required
+action is the same in every case: repeat the call until it succeeds
+(erasure.md §7). So the operative guidance is right.
+
+Suggested exact wording, if Legal and the Orchestrator want it:
+
+> those with a delivery still pending are erased by the next dispatcher
+> run; all others only by repeating the call (or by pruning).
+
+This is not a condition. IMP-08 stays approved.
+
+### R20.2 `0c44a87`: the checker treats `describe.skipIf` / `describe.runIf` as inactive
+
+The change is test-only and stricter. Its self-test now includes both
+forms.
+
+**My mutation, repeated** (on the deals test's enclosing `describe`):
+
+| Mutation                 | Result                                   |
+| ------------------------ | ---------------------------------------- |
+| `describe.skipIf(true)(` | 1 of 160 fails                           |
+| `describe.runIf(false)(` | 1 of 160 fails                           |
+| unmutated                | 160/160 pass; files restored, tree clean |
+
+**The R18.2 residual nit is resolved.** A runtime `ctx.skip()` remains
+outside a static check. The pinned skip count and the JSON-reporter check
+cover it (R18.2).
+
+**v0.1.5 stays NOT APPROVABLE.** The P01 veto waits only on (6) IMP-13, and
+the D-47 PENDING markers remain.
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
