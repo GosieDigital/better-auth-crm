@@ -2974,3 +2974,25 @@ Both are accurate and match the upgrading guide. They do not affect my
 **R-32-M1 is closed.** No veto change. VETO-LEG-001 condition (4) now
 waits only on T-CLAIMS and T-EGRESS on the release commit. R-36-S1 and
 R-36-S2 (IMP-18-F1) are Shoulds and do not block.
+
+### 35.4 How the "No migration is needed" check is covered (2026-12-06)
+
+The Orchestrator reported that T-CLAIMS (`tests/unit/claims-guard.test.ts`)
+does not check this phrase. It scans for compliance and certification
+phrases only. My §32.4 and §35.3 had assumed otherwise. A `grep` at
+`e24b07b` finds the phrase only in this register.
+
+**Accepted remedy (IMP-19).** Add a guard to T-CLAIMS: the exact phrase,
+case-insensitive, must not appear in any file T-CLAIMS scans, with only
+this register excluded (`.coordination/` is not scanned). The guard gets a
+positive and a negative fixture, and the Auditor checks it.
+
+Two coverage points I need:
+
+- The scan must include `CHANGELOG.md` as it exists on the release commit,
+  after the changesets are applied. It is already in the scan list.
+- The exclusion is this one file, not all of `docs/legal`, so that
+  `docs/legal/data-inventory.md` is covered.
+
+The guard passing on the release commit then satisfies the Q-05 part of
+VETO-LEG-001 condition (4).
