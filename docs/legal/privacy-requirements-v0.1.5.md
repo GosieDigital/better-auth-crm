@@ -1625,3 +1625,41 @@ unchanged" statements true, which §20 relied on.
   identifiers or sensitive data, depending on the attribute definition)",
   because a typed value (for example a date of birth) is not free text in
   the usual sense. This is not a condition.
+
+## 23. IMP-05 design decisions: `crmEraseContact` activity records (2026-12-06)
+
+The DX design, as the Orchestrator reports it (no code yet):
+
+- `crmEraseContact({ contactId, activityRecords?: "erase" | "keep" })`.
+- **"erase":**
+  - a record whose only subject is the contact is deleted;
+  - a record also linked to a company or deal gets `title` replaced by a
+    fixed placeholder, `description` set to `null` and `contactId` set to
+    `null`;
+  - this happens in the contact-delete transaction.
+- **"keep":** behaves as today. The records stay unlinked with their text,
+  and their outbox copies are still erased.
+
+This matches §15 Q-L-01, R-06 and AQ-04.
+
+| Q   | Decision                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Q1  | **Default `"erase"`: confirmed.** R-06 already sets it. An operation called erasure must erase by default. `"keep"` is the exception the deployer chooses and must justify (Art. 17(3)(b) or (e)). The call has never been released, so there is no compatibility concern.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Q2  | **Recovery is a no-op for records: accepted, with conditions.** Once `contactId` is cleared, the library cannot tell which records concerned the person. Guessing from text would be unreliable and risky. Conditions: (a) **Must (IMP-08/09):** the proposed text, plus a statement that `crmDeleteContact` (and every 0.1.4 delete) leaves the text in unlinked records that the CRM can no longer find by contact, so the deployer must find them some other way (for example by date, owner, company or deal, or by searching the text). (b) **Must:** a recovery call reports `activityRecordsDeleted: 0` and `activityRecordsRedacted: 0`, and the docs say that 0 on a recovery call means "nothing could be found", not "nothing existed". (c) Test as proposed. |
+| Q3  | **Placeholder `"[erased]"`: accepted.** It must be a fixed constant with no personal data, never derived from input, and the same in every locale. It must be documented, so receivers and UIs can recognize it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Q4  | **Hooks: no objection.** A veto fails the whole call with nothing written; this is the AQ-04 condition. Erasing records created after the pre-check without a before-hook ("completeness first") is the right priority. A hook cannot hold back a record nobody knew about, and the person's data must not stay behind because of a race. **Must (docs):** state it. Note for deployers who use before-hooks as a retention hold: such a hold covers only records that existed when the call started, and `"keep"` is the supported way to keep records.                                                                                                                                                                                                                 |
+| Q5  | **Events: no objection,** under these conditions. `activity.updated` carries the record as it is after redaction (the placeholder, `description: null`, `contactId: null`) and no previous values. `activity.deleted` carries ids only. Earlier `activity.*` outbox copies of these records are redacted by the existing contact-scope erasure (§16.6), because they carried the `contactId`. A test should cover this for a redacted record (F-3 already covers `"keep"`).                                                                                                                                                                                                                                                                                              |
+
+Further conditions carried forward:
+
+- **AQ-04:** `"keep"` is documented as a retention exception and is never
+  described as erasure of that text. The result shows which mode ran.
+- **F-3:** with `"keep"`, the records stay and their outbox copies are
+  redacted (acceptance test).
+- **§18.5 H-2:** once IMP-05 ships, the `crmEraseContact` docs and the
+  changeset replace "kept with their text and only detached, by both calls"
+  with the per-mode behavior. `crmDeleteContact` keeps the caveat. I review
+  that wording under IMP-13.
+
+No new veto. IMP-05 is not a VETO-LEG-001 condition (§16.3: W5 is not
+needed to lift it). Once it ships, the labelling rules apply to it.
