@@ -4157,8 +4157,8 @@ have not checked whether it is meant for MongoDB.
 **ID note (after D-114).** These two findings were first published as
 Q02 and Q03 in commit `c160154`. Both IDs were already taken by closed
 findings (Q02: lint, Q03: T-EGRESS), so they are renumbered **AUD-015-Q04**
-(tie-group reads; RR-32, BL-16) and **AUD-015-Q05** (scope id 255 vs
-MySQL 191; RR-33, BL-17).
+(tie-group reads; RR-32, BL-17) and **AUD-015-Q05** (scope id 255 vs
+MySQL 191; RR-33, BL-16).
 
 #### AUD-015-Q04 (LOW, pre-existing since v0.1.4; not blocking v0.1.5): page reads multiply with timestamp ties
 
@@ -4339,7 +4339,7 @@ entry, or a maintainer deferral, before release.
     and my probe of 192- and 255-character scope ids must behave as
     documented.
   - D18 goes to IMP-04-F1.
-  - Q04 and Q05 become known limitations (RR-32/RR-33, BL-16/BL-17). The
+  - Q04 and Q05 become known limitations (Q04: RR-32, BL-17; Q05: RR-33, BL-16; D-116). The
     validation change is not approved for v0.1.5. Q04 and Q05 close when
     those known-limitation entries are published in the release text and I
     have read them.
