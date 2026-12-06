@@ -105,6 +105,50 @@ function compareInventory(
   return { missing, stale };
 }
 
+/** The category codes of the legend ("Categories"). */
+const LEGEND_CODES = ["DI", "CD", "FT", "PR", "—"] as const;
+const CODE = new RegExp(`(?:^|[\\s,:;(])(?:${LEGEND_CODES.join("|")})(?=$|[\\s,;:)])`, "u");
+
+/**
+ * AUD-015-A06: every field row is filled in. In a model section the row has
+ * a category that names at least one legend code and both effect cells
+ * ("On contact delete", "On user delete") are non-empty; in "Common
+ * fields" the row has such a category. Returns one entry per problem.
+ */
+function rowProblems(markdown: string): string[] {
+  const problems: string[] = [];
+  let section: string | null = null;
+  let common = false;
+  for (const line of markdown.split("\n")) {
+    const heading = /^(#{2,3}) (.*)$/u.exec(line);
+    if (heading) {
+      const model = /^`([A-Za-z][A-Za-z0-9]*)`$/u.exec(heading[2]?.trim() ?? "");
+      common = heading[1] === "##" && heading[2]?.trim() === "Common fields";
+      section = heading[1] === "###" && model?.[1] ? model[1] : common ? "Common fields" : null;
+      continue;
+    }
+    if (section === null) continue;
+    const field = /^\|\s*`([A-Za-z][A-Za-z0-9]*)`\s*\|/u.exec(line)?.[1];
+    if (!field) continue;
+    const cells = line
+      .split("|")
+      .slice(1, -1)
+      .map((cell) => cell.trim());
+    const where = `${section}.${field}`;
+    const expected = common ? 3 : 4;
+    if (cells.length !== expected) {
+      problems.push(`${where}: ${cells.length} cells, expected ${expected}`);
+      continue;
+    }
+    if (!CODE.test(cells[1] ?? "")) problems.push(`${where}: category without a legend code`);
+    if (!common) {
+      if (!cells[2]) problems.push(`${where}: no "On contact delete" effect`);
+      if (!cells[3]) problems.push(`${where}: no "On user delete" effect`);
+    }
+  }
+  return problems;
+}
+
 describe("data inventory (R-04, IMP-10): docs/legal/data-inventory.md covers the schema", () => {
   const schema = schemaFields();
   const inventory = parseInventory(readFileSync(INVENTORY, "utf8"));
@@ -122,6 +166,90 @@ describe("data inventory (R-04, IMP-10): docs/legal/data-inventory.md covers the
     for (const [model, fields] of inventory.models) {
       expect(new Set(fields).size, model).toBe(fields.length);
     }
+  });
+
+  it("fills in the category and both effects of every row (AUD-015-A06)", () => {
+    expect(rowProblems(readFileSync(INVENTORY, "utf8"))).toEqual([]);
+  });
+
+  it("the legend defines exactly the codes the check accepts", () => {
+    const markdown = readFileSync(INVENTORY, "utf8");
+    const legend = markdown.slice(
+      markdown.indexOf("## Categories"),
+      markdown.indexOf("## Common fields"),
+    );
+    const codes = [...legend.matchAll(/^\|\s*\*\*([^*]+)\*\*\s*\|/gmu)].map((m) => m[1]);
+    expect(codes).toEqual([...LEGEND_CODES]);
+  });
+
+  describe("the row check is not blind (AUD-015-A06)", () => {
+    const real = readFileSync(INVENTORY, "utf8");
+    const jobTitle = real.split("\n").find((line) => line.startsWith("| `jobTitle`"));
+    const replaceJobTitle = (cells: string) =>
+      real.replace(jobTitle as string, `| \`jobTitle\` ${cells}`);
+
+    it("finds the jobTitle row in the published inventory", () => {
+      expect(jobTitle).toBeDefined();
+    });
+
+    it.each([
+      [
+        "blank category",
+        "|  | row deleted | kept |",
+        "crmContact.jobTitle: category without a legend code",
+      ],
+      [
+        "unknown category",
+        "| any | row deleted | kept |",
+        "crmContact.jobTitle: category without a legend code",
+      ],
+      [
+        "lower-case code",
+        "| di | row deleted | kept |",
+        "crmContact.jobTitle: category without a legend code",
+      ],
+      [
+        "code inside a word",
+        "| DIRECT | row deleted | kept |",
+        "crmContact.jobTitle: category without a legend code",
+      ],
+      [
+        "blank contact-delete effect",
+        "| DI |  | kept |",
+        'crmContact.jobTitle: no "On contact delete" effect',
+      ],
+      [
+        "blank user-delete effect",
+        "| DI | row deleted |  |",
+        'crmContact.jobTitle: no "On user delete" effect',
+      ],
+      ["a missing cell", "| DI | row deleted |", "crmContact.jobTitle: 3 cells, expected 4"],
+    ])("reports a %s on jobTitle", (_label, cells, problem) => {
+      expect(rowProblems(replaceJobTitle(cells))).toEqual([problem]);
+    });
+
+    it("reports jobTitle with every cell blanked", () => {
+      expect(rowProblems(replaceJobTitle("|  |  |  |"))).toEqual([
+        "crmContact.jobTitle: category without a legend code",
+        'crmContact.jobTitle: no "On contact delete" effect',
+        'crmContact.jobTitle: no "On user delete" effect',
+      ]);
+    });
+
+    it("reports a common field without a category, and accepts codes with explanations", () => {
+      const sample = [
+        "## Common fields",
+        "| Field | Category | Meaning |",
+        "| --- | --- | --- |",
+        "| `id` |  | Primary key. |",
+        "### `crmTag`",
+        "| Field | Category | On contact delete | On user delete |",
+        "| --- | --- | --- | --- |",
+        "| `name` | — (by convention; FT) | kept | — |",
+        "| `note` | a copy of the event: DI, CD | erased | kept |",
+      ].join("\n");
+      expect(rowProblems(sample)).toEqual(["Common fields.id: category without a legend code"]);
+    });
   });
 
   describe("the check is not blind", () => {

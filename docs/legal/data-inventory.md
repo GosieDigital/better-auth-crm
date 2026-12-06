@@ -4,7 +4,9 @@ What the CRM plugin stores, which of it can be personal data, and what
 happens to it when a contact or a Better Auth user is deleted. It covers
 every table of the plugin schema with every module enabled. Better Auth's
 own tables (users, sessions, accounts) and your application's tables are
-not covered. A unit test
+not covered. Tables and fields are listed under their default names; if you
+rename them with the plugin's `schema` option (`modelName`, `fields`), the
+same entries apply under your names. A unit test
 (`tests/unit/data-inventory.test.ts`) fails when a schema field is missing
 from this document, or when this document lists a field that no longer
 exists.
@@ -235,16 +237,16 @@ The fields your application defines. Not data about a person.
 The values of those fields. They can hold any kind of data, including
 special categories, depending on what your application defines.
 
-| Field          | Category | On contact delete            | On user delete |
-| -------------- | -------- | ---------------------------- | -------------- |
-| `definitionId` | —        | as the value                 | —              |
-| `contactId`    | PR       | the contact's values deleted | —              |
-| `companyId`    | —        | kept                         | —              |
-| `dealId`       | —        | kept                         | —              |
-| `valueString`  | any      | as the value                 | kept           |
-| `valueNumber`  | any      | as the value                 | kept           |
-| `valueBoolean` | any      | as the value                 | kept           |
-| `valueDate`    | any      | as the value                 | kept           |
+| Field          | Category                                             | On contact delete            | On user delete |
+| -------------- | ---------------------------------------------------- | ---------------------------- | -------------- |
+| `definitionId` | —                                                    | as the value                 | —              |
+| `contactId`    | PR                                                   | the contact's values deleted | —              |
+| `companyId`    | —                                                    | kept                         | —              |
+| `dealId`       | —                                                    | kept                         | —              |
+| `valueString`  | FT (any data, depending on the attribute definition) | as the value                 | kept           |
+| `valueNumber`  | FT (any data, depending on the attribute definition) | as the value                 | kept           |
+| `valueBoolean` | FT (any data, depending on the attribute definition) | as the value                 | kept           |
+| `valueDate`    | FT (any data, depending on the attribute definition) | as the value                 | kept           |
 
 ## Segments
 
@@ -354,11 +356,18 @@ The plugin deletes nothing on a schedule.
 
 ## Data outside the database
 
-- **Logs.** The plugin writes ids, event names and error classes or codes to
-  the Better Auth logger, not record values. Errors thrown by your own hooks
-  and event handlers are generally logged as they are, so their messages
-  are yours; after an incomplete contact erasure, a failing `afterDelete`
-  hook is logged by its error class only.
+- **Logs.** The plugin writes ids, event names, error class names and
+  error codes to the Better Auth logger, not record values, with these
+  exceptions:
+  - Errors thrown by your own hooks and event handlers are passed to the
+    logger as error objects, so their messages are yours. After an
+    incomplete contact erasure, a failing `afterDelete` hook is logged by
+    its error class only.
+  - For two internal database operations, the error object from the
+    database driver is passed as it is: releasing held webhook events, and
+    preparing the MongoDB indexes at startup. These operations carry event
+    ids, lock tokens, times and index names, not record values, so that is
+    what such a message can contain.
 - **Error responses.** Fixed messages and codes, without record values.
   Query errors name fields and operators, not the values searched for.
 - **URLs.** `crmListContacts` is a `GET` request, and its `email` filter is
@@ -367,8 +376,12 @@ The plugin deletes nothing on a schedule.
   base64url JSON; for lists sorted by name, that is the name.
 - **Hooks and event handlers** receive records and payloads in your process.
   What they do with them is up to your application.
-- **Webhook receivers** get the payloads above over HTTPS, signed. They
-  receive copies of the data, chosen by the operators who configure
-  webhooks. Whether a receiver is one of your own systems, a service
+- **Webhook receivers** get the payloads above, signed, over HTTPS unless
+  you enable `webhooks.allowHttp` or supply your own `webhooks.transport`.
+  With `allowHttp`, a webhook with an `http:` URL receives its payloads
+  unencrypted; a custom transport sends them however it is written. Whether
+  that is acceptable is part of your own security assessment (GDPR
+  Art. 32). Receivers get copies of the data, chosen by the operators who
+  configure webhooks. Whether a receiver is one of your own systems, a service
   provider working for you, or another organization depends on your setup.
 - **The client package** stores and sends nothing itself.
