@@ -3708,6 +3708,106 @@ markers. **v0.1.5 stays NOT APPROVABLE** until:
 - the release-commit checks (Q01, T-CLAIMS, T-EGRESS) pass;
 - D02 is checked with CI.
 
+## R27. Re-audit of IMP-12-R1 final (`f2455a8`): D12, D13, R25 nits
+
+Pinned worktree at `f2455a8`. No `src` file changed. The diff covers:
+
+- the feature form;
+- `privacy.md`;
+- the recipes test;
+- the type test;
+- the new `tests/unit/user-reference-table.test.ts`;
+- three lines in my IMP-12 probe.
+
+### R27.1 D12: the user-reference table guard
+
+- **The new guard** (`user-reference-table.test.ts`) does three things:
+  - it compares the table's `model.field` rows with
+    `crmReferencesTo(<all modules>, "user")`, and asserts that each of
+    those is `set null`;
+  - it checks that each row's file declares the field with
+    `references: { model: "user", …, onDelete: "set null" }`;
+  - it has a negative case.
+- **My R25.3 mutations, repeated,** each restored:
+
+  | Mutation                                                                                               | Result                              |
+  | ------------------------------------------------------------------------------------------------------ | ----------------------------------- |
+  | segments row cites `src/modules/notes/schema.ts`                                                       | fails ("each row's file declares…") |
+  | `crmWebhook.createdByUserId` row removed                                                               | fails ("lists exactly…")            |
+  | company row cites `src/modules/contacts/schema.ts`, which also declares `ownerUserId` as set-null user | passes                              |
+
+  Both re-audit mutations fail. **AUD-015-D12 CLOSED.**
+- **Nit (no finding).** The file check matches the field name, not the
+  model, so the third mutation passes. The model-to-file mapping could be
+  taken from the schema function that declares the model, if this ever
+  matters.
+
+### R27.2 D13: the scrub's text and count
+
+- **Text.** §10 now says that the recipe:
+  - replaces values that are exactly the id, at any depth;
+  - does not change an id inside longer text or used as a property name,
+    and tells the reader to search their own entry types for those;
+  - returns the number of entries it changed, so a second run returns 0.
+- **Code.** The id pre-check is replaced by "write only if
+  `replace(stored)` differs". Only entries that really change are written
+  and counted.
+- **Tests.**
+  - DX's new test runs the guide's block. It asserts that only the
+    whole-value entry changes (1), that text and keys are kept, and that a
+    repeat gives 0.
+  - My probe now expects `second` to be 0 (the three changed lines, read).
+- **Mutation.** I restored the R25 pre-check in the guide. My probe and
+  DX's new test fail (4 failed, sqlite and memory).
+- **On every adapter:** both pass on PostgreSQL 16, MySQL 8.4 and
+  MongoDB 7. The JSON comparison works after the store round-trip.
+
+**AUD-015-D13 CLOSED.**
+
+### R27.3 R25 nits
+
+- **§2:** segment names (with the "patients on X" example) and a contact's
+  `role` on a deal are now named.
+- **Feature form:** it now has the personal-data note. With
+  `blank_issues_enabled: false` (R25.9), both forms carry it.
+
+All R25 nits are closed.
+
+### R27.4 Test evidence (`f2455a8`)
+
+| Run                                                                                     | Result                                                                    |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `pnpm -s typecheck`                                                                     | 0 `error TS`                                                              |
+| default suite                                                                           | 2861 passed, 21 skipped; type errors: none                                |
+| `privacy-guide-recipes`, my IMP-12 probe, `user-reference-table`, `docs-findmany-limit` | 28/28 on each of PostgreSQL 16, MySQL 8.4 and MongoDB 7 (memory included) |
+
+The Orchestrator's matrix run 15 (D-98, `1e494c3`) contains `f2455a8`,
+with no code or test difference between them.
+
+### R27.5 Status
+
+**IMP-12 (`a1e774e` + R1 `a6944d0` + R1 final `f2455a8`): APPROVED from
+the audit side, with no open finding.**
+
+| Item                             | State                          |
+| -------------------------------- | ------------------------------ |
+| AUD-015-D12 (LOW)                | **CLOSED** (R27.1)             |
+| AUD-015-D13 (LOW)                | **CLOSED** (R27.2)             |
+| AUD-015-P03 (MEDIUM)             | Open only for the Q-03 markers |
+| AUD-015-A04 (LOW)                | Pending Q-04                   |
+| AUD-015-D02, P05, P06, Q01 (LOW) | Open (unchanged)               |
+
+Every implementation item I was asked to audit is now approved, or open
+only for maintainer decisions. **v0.1.5 stays NOT APPROVABLE** until:
+
+- the seven D-47 PENDING markers are resolved (Q-03 ×2, Q-05 ×4,
+  ADR-0038; this also closes P03, and Q-04 decides A04);
+- the release-commit checks (Q01, T-CLAIMS, T-EGRESS) pass on the release
+  commit;
+- D02 is checked with CI.
+
+I re-audit each of these when the Orchestrator routes it.
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
