@@ -36,6 +36,7 @@ on PostgreSQL, MySQL and MongoDB, not only on SQLite.
 | 3   | `e6d700f` | IMP-02+03 after rework IMP-02-R1 (src = `c0c4576`); also covers `509d2bf`, `c960e98` (docs only)                    | 2279 passed / 5 skipped, exit 0  | 2279 passed / 5 skipped, exit 0  | 2279 passed / 5 skipped, exit 0  |
 | 4   | `6f42da6` | + IMP-07 (`534bb91`), IMP-01b, Auditor probes `tests/audit/imp02-erasure-probes.test.ts`, IMP-04 perf suite (gated) | 2313 passed / 13 skipped, exit 0 | 2313 passed / 13 skipped, exit 0 | 2313 passed / 13 skipped, exit 0 |
 | 5   | `a19c182` | + IMP-02-F1 (`653eed2`), IMP-10 (`31409a9`) + Legal §21 changes                                                     | 2340 passed / 13 skipped, exit 0 | 2340 passed / 13 skipped, exit 0 | 2340 passed / 13 skipped, exit 0 |
+| 6   | `87051ce` | + IMP-07-F1 (`1607080`), A04-S1 (`9eb3a36`), IMP-04-A perf-phases suite (gated)                                     | 2387 passed / 21 skipped, exit 0 | 2387 passed / 21 skipped, exit 0 | 2387 passed / 21 skipped, exit 0 |
 
 ### Run 1 — discarded (environment fault)
 
@@ -123,3 +124,17 @@ Skipped tests by name (JSON report): identical to run 4 — 8 ×
 the 5 pre-existing v0.1.4 skips. Same totals as the Auditor's own matrix at
 `653eed2` (§R7). `tests/perf/erasure-phases.test.ts` (IMP-04-A, `7bdb87b`)
 is not in this commit; it will add 8 gated skips from the next run.
+
+### Run 6 — `87051ce` (valid)
+
+| Database                                   | Files                | Tests                             | Exit | "Really used" counters                                               |
+| ------------------------------------------ | -------------------- | --------------------------------- | ---- | -------------------------------------------------------------------- |
+| PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1) | 84 passed, 2 skipped | 2387 passed, 21 skipped, 0 failed | 0    | `xact_commit` 119,718 (CI threshold > 10,000)                        |
+| MySQL 8.4.13, `REPEATABLE-READ`            | 84 passed, 2 skipped | 2387 passed, 21 skipped, 0 failed | 0    | `Com_create_db` 631, `Com_commit` 9,094 (CI: > 100 / > 1,000)        |
+| MongoDB 7.0.48, single-node replica set    | 84 passed, 2 skipped | 2387 passed, 21 skipped, 0 failed | 0    | inserts 13,388, committed transactions 4,777 (CI: > 5,000 / > 1,000) |
+
+Skipped by name, per database: 8 × `tests/perf/erasure-latency.test.ts`
+and 8 × `tests/perf/erasure-phases.test.ts` (both gated by `CRM_PERF=1`;
+`<db>`/memory × 2 modes × 2 sizes), plus the 5 pre-existing v0.1.4 skips
+listed under run 4. The 2 skipped files are the two perf files. Totals and
+skip names match the Auditor's own matrix at `87051ce` (§R11).
