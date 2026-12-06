@@ -44,6 +44,8 @@ interface RecordedEvent {
  * - `record` builds the event's metadata (stable id, timestamp, scope) and,
  *   with webhooks enabled, writes the event to the outbox **with the write's
  *   transaction adapter**: the event commits with the change, or neither does.
+ *   It resolves to whether an outbox row was written (only when an enabled
+ *   webhook of the scope subscribes to the event).
  * - `transaction` wraps `adapter.transaction`. Events recorded by an attempt
  *   that throws are forgotten, so they are never emitted. In the default
  *   `"transactional"` outbox mode it refuses (500
@@ -66,7 +68,7 @@ export interface CrmEventWriter {
     trx: DBTransactionAdapter,
     event: E,
     payload: CrmEventMap[E],
-  ): Promise<void>;
+  ): Promise<boolean>;
   discard(trx: DBTransactionAdapter): Promise<void>;
   /** Makes held outbox rows due now (see `{ hold: true }`). Never throws. */
   release(): Promise<void>;
@@ -117,6 +119,7 @@ export function crmEventWriter(
         queued = (await enqueueCrmOutboxEvent(trx, await cache.rows, meta, payload, hold)) !== null;
       }
       recorded.push({ event, payload, meta, queued });
+      return queued;
     },
 
     async discard(trx) {

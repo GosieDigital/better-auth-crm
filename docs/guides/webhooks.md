@@ -383,6 +383,10 @@ crm({
     deliveries, `failed` outbox events) unchanged for that long, whatever
     `includeFailed` says. Without `includeFailed` or `failedOlderThanSeconds`,
     dead letters and the payloads of their events are kept indefinitely.
+    The payload of a dead letter's event is deleted once both
+    `failedOlderThanSeconds` and `olderThanSeconds` have passed. To delete
+    it with the dead letter, set `failedOlderThanSeconds` at least as long
+    as `olderThanSeconds`.
 
   Pending events and deliveries (queued, retrying or leased by a dispatcher)
   are never deleted, and neither is the event of a kept delivery, so manual

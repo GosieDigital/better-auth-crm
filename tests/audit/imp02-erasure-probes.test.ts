@@ -223,8 +223,10 @@ describe.each(getTestKinds())("IMP-02+03 audit probes on %s", (kind) => {
   });
 });
 
-describe.each(getTestKinds())("AUD-015-A03/A04 on %s (current behaviour, reproduction)", (kind) => {
-  it("crmEraseContact reports deletedEventRecorded although the outbox gate stored nothing, and re-emits on every call", async () => {
+// Inverted by DX for IMP-02-F1: the reproduction asserted the A03 defect;
+// it now asserts the fix (A04 itself stays open: IMP-02-F2 / A04-S1).
+describe.each(getTestKinds())("AUD-015-A03 on %s (fixed by IMP-02-F1)", (kind) => {
+  it("crmEraseContact reports deletedEventRecorded only when the outbox stored contact.deleted, and notifies handlers once", async () => {
     const handled: string[] = [];
     const world = await createCrmWorld<Auth>(
       kind,
@@ -253,11 +255,20 @@ describe.each(getTestKinds())("AUD-015-A03/A04 on %s (current behaviour, reprodu
           }) => Promise<Record<string, unknown>>;
         }
       ).crmEraseContact({ body: { contactId: contact.id } });
-    for (let i = 0; i < 3; i++) {
-      expect(await erase()).toMatchObject({ success: true, deletedEventRecorded: true });
+    expect(await erase()).toMatchObject({
+      success: true,
+      contactDeleted: true,
+      deletedEventRecorded: false,
+    });
+    for (let i = 0; i < 2; i++) {
+      expect(await erase()).toMatchObject({
+        success: true,
+        contactDeleted: false,
+        deletedEventRecorded: false,
+      });
     }
     const rows = await world.db.findMany<OutboxRow>({ model: CRM_MODELS.outbox });
-    expect(rows.map((row) => row.event)).toEqual(["contact.created"]); // A03: nothing recorded
-    expect(handled).toEqual([contact.id, contact.id, contact.id]); // re-emitted per call
+    expect(rows.map((row) => row.event)).toEqual(["contact.created"]); // nothing stored, and none reported
+    expect(handled).toEqual([contact.id]); // by the delete only, never by a recovery
   });
 });

@@ -246,14 +246,17 @@ changed.
   (`contactDeleted: true`).
 - If it is already gone — after a `500 CONTACT_ERASURE_FAILED`, or for a
   contact deleted before 0.1.5 — the call re-runs the erasure of its stored
-  webhook events and records a `contact.deleted` event if the scope has none
-  for that id (`contactDeleted: false`). Stored events of contacts deleted
+  webhook events and writes a `contact.deleted` event to the outbox if the
+  scope has none for that id (`contactDeleted: false`). As for every event,
+  the outbox stores it only when an enabled webhook of the scope subscribes
+  to `contact.deleted` (or `"*"`). In-process `events` handlers are not
+  called by this branch: the delete itself notified them, once. Stored events of contacts deleted
   before 0.1.5 keep their data until they are pruned or this call is made
   with that contact's id.
-- `eventsErased` counts the scope's stored events about the id that hold the
-  erasure marker after the call (including ones erased earlier);
-  `deletedEventRecorded` says whether this call added `contact.deleted` to
-  the outbox.
+- `eventsErased` counts the scope's stored events about the id that the
+  call matched and left holding the erasure marker (including ones erased
+  earlier); `deletedEventRecorded` is `true` only when this call actually
+  stored a `contact.deleted` event in the outbox.
 
 The call is idempotent; a failure answers `500 CONTACT_ERASURE_FAILED`, never
 success, and a repeat completes it.

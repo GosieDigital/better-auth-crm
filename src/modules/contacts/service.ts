@@ -835,11 +835,14 @@ export async function deleteContact(
   return { success: true };
 }
 
-/** `deleteContact`, reporting how many stored events were erased. */
+/**
+ * `deleteContact`, reporting how many stored events matched the erasure and
+ * whether `contact.deleted` was written to the outbox.
+ */
 async function deleteContactErasing(
   access: CrmAccess,
   data: { contactId: string },
-): Promise<{ eventsErased: number }> {
+): Promise<{ eventsErased: number; deletedEventRecorded: boolean }> {
   const contact = await findCrmRecord(access, {
     type: "contact",
     id: data.contactId,
@@ -863,6 +866,7 @@ async function deleteContactErasing(
       )
     : undefined;
   const bestEffort = webhooks?.outbox === "best-effort";
+  let deletedEventRecorded = false;
   await erasing(access, () => erasure?.discover());
   if (bestEffort) await erasing(access, () => erasure?.redactDiscovered());
   await events.transaction(async (trx: DBTransactionAdapter) => {
@@ -881,7 +885,7 @@ async function deleteContactErasing(
       model: CRM_MODELS.contact,
       where: [{ field: "id", value: contact.id }, ...crmScopeWhere(access)],
     });
-    await events.record(trx, "contact.deleted", {
+    deletedEventRecorded = await events.record(trx, "contact.deleted", {
       contactId: contact.id,
       scopeId: contact.scopeId,
     });
@@ -902,7 +906,7 @@ async function deleteContactErasing(
   if (finalPassFailure === undefined) {
     await runCrmAfterHooks(access, "contact", "afterDelete", { contact: deleted });
     await events.emit();
-    return { eventsErased: erasure?.erasedCount ?? 0 };
+    return { eventsErased: erasure?.erasedCount ?? 0, deletedEventRecorded };
   }
   // The delete has committed: after-delete hooks and in-process handlers
   // still learn of it (`contact.deleted`, legal §18.3 H-1) before the
@@ -929,15 +933,18 @@ export interface CrmEraseContactResult {
   /** The contact existed in the scope and was deleted by this call. */
   contactDeleted: boolean;
   /**
-   * The scope's stored webhook events about the contact id that hold the
-   * erasure marker after this call, including those erased by an earlier
-   * call. `0` with webhooks disabled.
+   * How many of the scope's stored webhook events about the contact id this
+   * call matched (and left holding the erasure marker), including events
+   * already erased by an earlier call. `0` with webhooks disabled.
    */
   eventsErased: number;
   /**
-   * This call recorded a `contact.deleted` event in the webhook outbox
-   * (`false` when the outbox already held one for the id, or with webhooks
-   * disabled).
+   * This call stored a `contact.deleted` event in the webhook outbox. The
+   * outbox stores it only when an enabled webhook of the scope subscribes
+   * to `contact.deleted` (or `"*"`); `false` otherwise, when the outbox
+   * already held one for the id, or with webhooks disabled. In-process
+   * `events` handlers are notified by the delete itself, never by a
+   * recovery call.
    */
   deletedEventRecorded: boolean;
 }
@@ -954,9 +961,11 @@ export interface CrmEraseContactResult {
  * - **No such contact in the scope** (already deleted, for example by a
  *   `crmDeleteContact` that failed with `CONTACT_ERASURE_FAILED` after the
  *   delete, or by a version before 0.1.5): the scope's stored webhook events
- *   about that contact id are erased, and `contact.deleted` is recorded if
- *   the scope's outbox holds none for the id (a duplicate is possible, a
- *   missing one is not). Only rows of the given scope are read or changed.
+ *   about that contact id are erased, and `contact.deleted` is written to
+ *   the outbox if the scope's outbox holds none for the id and an enabled
+ *   webhook subscribes to it (a duplicate is possible, a missing one is
+ *   not). In-process handlers are not called again. Only rows of the given
+ *   scope are read or changed.
  *
  * Idempotent; a failure is `500 CONTACT_ERASURE_FAILED`, never success.
  *
@@ -975,13 +984,8 @@ export async function eraseContact(
   });
   if (existing && existing.scopeId === access.scopeId) {
     try {
-      const { eventsErased } = await deleteContactErasing(access, data);
-      return {
-        success: true,
-        contactDeleted: true,
-        eventsErased,
-        deletedEventRecorded: access.options.webhooks !== undefined,
-      };
+      const { eventsErased, deletedEventRecorded } = await deleteContactErasing(access, data);
+      return { success: true, contactDeleted: true, eventsErased, deletedEventRecorded };
     } catch (error) {
       // Deleted concurrently: continue with the erasure of what is left.
       const code = (error as { body?: { code?: string } } | null)?.body?.code;
@@ -996,21 +1000,25 @@ export async function eraseContact(
   const erasure = crmContactEventErasure(access.adapter, subject, webhooks);
   await erasing(access, () => erasure.discover());
   await erasing(access, () => erasure.redactDiscovered());
-  const recorded = await erasing(access, () => findCrmContactDeletedEvent(access.adapter, subject));
-  if (!recorded) {
+  const stored = await erasing(access, () => findCrmContactDeletedEvent(access.adapter, subject));
+  let deletedEventRecorded = false;
+  if (!stored) {
+    // Written to the outbox only when an enabled webhook of the scope
+    // subscribes to `contact.deleted` (or "*"). In-process handlers are
+    // not called: the delete itself notified them (once, also after a
+    // failed final pass), so a recovery never notifies them again.
     const events = crmEventWriter(access);
     await erasing(access, () =>
       events.transaction(async (trx: DBTransactionAdapter) => {
-        await events.record(trx, "contact.deleted", subject);
+        deletedEventRecorded = await events.record(trx, "contact.deleted", subject);
       }),
     );
-    await events.emit();
   }
   return {
     success: true,
     contactDeleted: false,
     eventsErased: erasure.erasedCount,
-    deletedEventRecorded: !recorded,
+    deletedEventRecorded,
   };
 }
 

@@ -1100,6 +1100,58 @@ describe.each(getTestKinds())("R-01 contact erasure on %s", (kind) => {
         for (const row of await t.outbox()) expect(hasPii(text(row)), row.event).toBe(false);
       });
 
+      describe("F1 (AUD-015-A03): deletedEventRecorded is true only when contact.deleted was stored", () => {
+        const subscriptions = {
+          none: undefined,
+          disabled: { events: ["contact.deleted"], enabled: false },
+          "contact.deleted": { events: ["contact.deleted"] },
+          "*": { events: ["*"] },
+          "other events only": { events: ["contact.created"] },
+        } as const;
+        for (const [name, hook] of Object.entries(subscriptions)) {
+          const stores = name === "contact.deleted" || name === "*";
+          it(`subscription ${name}: live delete and recovery report ${stores}`, async (ctx) => {
+            if (!(await runnable(mode))) return ctx.skip();
+            const seen: string[] = [];
+            const t = await setup(kind, mode, () => true, {
+              events: {
+                "contact.deleted": (payload: { contactId: string }) =>
+                  void seen.push(payload.contactId),
+              },
+            });
+            if (hook) {
+              const created = await t.api.crmCreateWebhook({
+                body: { url: OK_URL, events: [...hook.events] },
+                headers: t.headers,
+              });
+              if ("enabled" in hook) {
+                await t.api.crmUpdateWebhook({
+                  body: { webhookId: created.webhook.id, enabled: false },
+                  headers: t.headers,
+                });
+              }
+            }
+            const contact = await t.createContact();
+            // Live delete through crmEraseContact.
+            const live = await erase(t, { contactId: contact.id });
+            expect(live).toMatchObject({ contactDeleted: true, deletedEventRecorded: stores });
+            expect(await deletedEvents(t, contact.id)).toHaveLength(stores ? 1 : 0);
+            // Recovery on the same id: the event exists (stored) or cannot be stored.
+            const again = await erase(t, { contactId: contact.id });
+            expect(again).toMatchObject({ contactDeleted: false, deletedEventRecorded: false });
+            expect(await deletedEvents(t, contact.id)).toHaveLength(stores ? 1 : 0);
+            // Recovery on an id never seen: stored only where subscribed.
+            const unknown = await erase(t, { contactId: "never_existed" });
+            expect(unknown).toMatchObject({ contactDeleted: false, deletedEventRecorded: stores });
+            expect(await deletedEvents(t, "never_existed")).toHaveLength(stores ? 1 : 0);
+            // In-process handlers: once, by the delete; never by a recovery.
+            await erase(t, { contactId: contact.id });
+            await erase(t, { contactId: "never_existed" });
+            expect(seen).toEqual([contact.id]);
+          });
+        }
+      });
+
       it("§18.5: an id that matches nothing succeeds and says so", async (ctx) => {
         if (!(await runnable(mode))) return ctx.skip();
         const t = await setup(kind, mode);
@@ -1173,7 +1225,8 @@ describe.each(getTestKinds())("R-01 contact erasure on %s", (kind) => {
           success: true,
           contactDeleted: true,
           eventsErased: 0,
-          deletedEventRecorded: true,
+          // No webhook in this scope: nothing is stored (AUD-015-A03).
+          deletedEventRecorded: false,
         });
         expect(
           await t.world.db.findOne({

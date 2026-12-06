@@ -283,3 +283,38 @@ Mutation check (H-1): throwing the final-pass failure before the hooks and
 | `CRM_TEST_ADAPTERS=postgres pnpm test` (PostgreSQL 16.15)        | 80 files; 2279 passed, 5 skipped    |
 | `pnpm exec vitest run tests/integration/contact-erasure.test.ts` | 76 passed                           |
 | `pnpm test:types`                                                | 14 files, 95 passed, no type errors |
+
+## Follow-up F1 (AUD-015-A03, R-14, legal §18.5 / §19)
+
+Implementation id TECH-116.
+
+| Item                                                 | Change                                                                                                                                                                                                                                                                                                                                                                                                | Evidence                                                                                                                                                                                                                                  |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| (a) `deletedEventRecorded` only when actually stored | `CrmEventWriter.record` resolves to whether the outbox row was written (the existing gate: an enabled webhook of the scope subscribes to the event or `"*"`). The live-delete path returns that value from the delete transaction; the recovery path returns the value of its own `record`. Previously the live-delete path reported `webhooks !== undefined` and the recovery reported "none found". | `contact-erasure.test.ts` › "F1 (AUD-015-A03) …": subscriptions none / disabled / `contact.deleted` / `"*"` / other events only, each with a live delete, a recovery on the same id and an unknown id, on every adapter kind × both modes |
+| (b) recovery does not re-notify in-process handlers  | The recovery branch no longer calls `events.emit()`. In-process handlers are notified by the delete itself, exactly once (also on the H-1 path). This is documented in the JSDoc, `docs/architecture/contacts.md` and the changeset.                                                                                                                                                                  | the same F1 tests: one handler call after a delete plus three recovery calls; the H-1 tests (exactly once across a failed delete and recovery) are unchanged and pass                                                                     |
+| (c) JSDoc of `eventsErased`: "matched"               | `CrmEraseContactResult.eventsErased` and `deletedEventRecorded` reworded                                                                                                                                                                                                                                                                                                                              | `src/modules/contacts/service.ts`                                                                                                                                                                                                         |
+| Auditor reproduction                                 | `tests/audit/imp02-erasure-probes.test.ts` "AUD-015-A03/A04 … reproduction" inverted to "AUD-015-A03 … (fixed by IMP-02-F1)". A04 stays open (F2 / A04-S1).                                                                                                                                                                                                                                           | 40 audit tests pass                                                                                                                                                                                                                       |
+| Legal §20 Should (IMP-07)                            | `docs/guides/webhooks.md` "Clean up": the sentence on when a dead letter's payload is deleted                                                                                                                                                                                                                                                                                                         | docs                                                                                                                                                                                                                                      |
+
+Scope of the change: `src/core/event-writer.ts`, where the return type of
+`record` goes from `Promise<void>` to `Promise<boolean>` (internal; the 41
+existing calls ignore it), and `deleteContact` / `eraseContact` in
+`src/modules/contacts/service.ts`. The erasure scan, the redaction, the
+dispatcher and the H-1 ordering are unchanged.
+
+Mutation checks:
+
+- Reporting `true` whenever webhooks are enabled fails 12 F1 runs.
+- Re-adding `emit()` to the recovery fails 20 F1 runs.
+
+### Commands run (F1)
+
+| Command                                                          | Result                                        |
+| ---------------------------------------------------------------- | --------------------------------------------- |
+| `pnpm lint`                                                      | no findings                                   |
+| `pnpm typecheck`                                                 | pass                                          |
+| `pnpm test`                                                      | 83 files (1 skipped); 2340 passed, 13 skipped |
+| `CRM_TEST_ADAPTERS=postgres pnpm test` (PostgreSQL 16.15)        | 83 files (1 skipped); 2340 passed, 13 skipped |
+| `pnpm exec vitest run tests/integration/contact-erasure.test.ts` | 96 passed                                     |
+| `pnpm exec vitest run tests/audit`                               | 40 passed                                     |
+| `pnpm test:types`                                                | 14 files, 95 passed                           |
