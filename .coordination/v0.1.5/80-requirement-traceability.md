@@ -34,10 +34,10 @@ Legal's and are not changed here.
 
 ## Vetoes
 
-| Veto         | State                             | Remaining condition                                                                                                             |
-| ------------ | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| VETO-LEG-001 | ACTIVE                            | (4) T-CLAIMS and T-EGRESS pass on the release commit; Legal then issues the lift decision. (1), (2), (3) MET (D-63, D-80, D-83) |
-| VETO-LEG-002 | Conditional, armed, not triggered | Stays armed while T-EGRESS passes                                                                                               |
+| Veto         | State                             | Remaining condition                                                           |
+| ------------ | --------------------------------- | ----------------------------------------------------------------------------- |
+| VETO-LEG-001 | LIFTED for 624ba54 (D-136)        | Terms: see D-136; a later release-text or egress change needs a fresh (a)–(c) |
+| VETO-LEG-002 | Conditional, armed, not triggered | Stays armed while T-EGRESS passes                                             |
 
 ## Open findings that touch requirements
 
