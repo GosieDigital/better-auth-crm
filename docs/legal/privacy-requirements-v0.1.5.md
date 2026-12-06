@@ -3032,3 +3032,21 @@ R-36-S1 and R-36-S2 are met as I suggested. Decisions 1 and 3 now say
 "the CRM's complete erasure operation", with its limits (what decision 5
 lists, and `"keep"`). The deployer responsibilities now include the
 I-13-M1 sentence, linked to privacy guide §4. No veto change.
+
+### 35.6 IMP-15-F4 (`9de3c25`, 2026-12-06): accepted
+
+- **D20.** The mechanism sentence now reads "a page costs about two reads
+  per tie group in it", in both the upgrading guide and §9. That is
+  consistent with the k = 2 figure. The seed text now reads "created within
+  one or a few milliseconds".
+- **§35.2 conditions kept.** A `grep` finds each required sentence once in
+  each of the three texts. The probe figures, the "one run on SQLite"
+  label and the 145 s figure are unchanged, and nothing suggests large
+  batches are safe.
+- **Two new known limitations** (tied sort values in every list since
+  0.1.4; scope ids over 191 characters on MySQL). Both are stated as
+  limitations with no fix promised. Neither has privacy impact, and
+  neither makes a compliance claim.
+
+No veto change. This was the last planned text change. VETO-LEG-001 now
+waits only on the release-commit run (a)–(c) of §35.5.
