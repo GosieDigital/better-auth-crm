@@ -1564,3 +1564,18 @@ under IMP-13. No other legal condition applies.
 No new veto. RR-20 should be recorded as a residual risk with the L-M1
 scale limit, owner maintainer, and reviewed when outbox size is measured
 beyond 10,000 rows.
+
+### 21.5 Auditor §R8 notes on IMP-10 (2026-12-06)
+
+- **AUD-015-A07(1): agreed.** "over HTTPS" is a factual statement the code
+  does not guarantee: `webhooks.allowHttp` allows `http`, and a custom
+  transport sends however it is written. The reworded text (IMP-10-F1) must
+  say HTTPS unless the deployer enables `allowHttp` or supplies its own
+  transport. With plain `http`, the payloads travel unencrypted, which is a
+  matter for the deployer's Art. 32 assessment. The I-M2 recipient wording
+  stays as accepted. I will re-check the new text.
+- **AUD-015-A04: not closed by the inventory alone.** A04-M1 (§19.2) names
+  the IMP-08 R-02 contract and the R-13 guide (IMP-09). The inventory now
+  carries the qualification, which is necessary but covers only one of the
+  three places. A04 closes on the legal side when IMP-08 and IMP-09 carry
+  A04-M1. A04-S1 is not a closure condition.
