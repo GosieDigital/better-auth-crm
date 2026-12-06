@@ -43,7 +43,10 @@ Why R-01 lives in `crmDeleteContact` and not only in a new call: R-01 names
 `crmDeleteContact`; the documented erasure call today is `crmDeleteContact`
 (`security.md:31`); and a deployer who keeps calling it must not keep
 leaking. VETO-LEG-001 §7 accepts a separate server-only outbox call only as a
-**reduced** scope. Both delete paths share one internal routine
+**reduced** scope. `crmEraseContact` also **is** the "new server-only erasure call" that
+VETO-LEG-001 §7 accepts as the reduced scope, so either delivery order
+lifts the veto.
+Both delete paths share one internal routine
 (`eraseContactEvents`, §3), so there is one implementation to test.
 
 `reason: "erasure"` (Q-L-05 best practice) is an optional payload field:
@@ -86,6 +89,14 @@ only, never a substring search over JSON text:
 | `note.created/updated`                    | `note.contactId`     |
 | `activity.created/updated`                | `activity.contactId` |
 | `activity.tracked`                        | `activity.contactId` |
+
+**Company and deal events (audit D03).** Verified: `company.*` and
+`deal.created/updated/won/lost` payloads embed no contact fields. `CrmDeal`
+and `CrmCompany` carry no contact data; `contactId` exists only on the
+deal–contact join type and inputs (`src/modules/deals/types.ts:51-58`). A
+company's `phone` belongs to the company (LEG-016, not a contact field). So
+the only company/deal events that refer to a contact are
+`deal.contactLinked/Unlinked`, which are ids only and out of scope.
 
 **Out of scope** (legal §9.2; to be stated in R-02): `deal.contactLinked/
 Unlinked`, `tag.assigned/unassigned`, `contact.deleted`. Also, by the same
@@ -204,7 +215,12 @@ Every adapter kind, both outbox modes:
   check: outcome discarded, no retry.
 - Isolation: another contact's events, and the same id in another scope,
   untouched.
-- Inverted audit evidence: P01, P01 (extended) ×2, P08 in `tests/audit/`.
+- Inverted audit evidence (AUD-015-D03(b)): round 0 "AUD-015-P01"
+  (`tests/audit/privacy-erasure-evidence.test.ts:74`); round 1 "AUD-015-P01
+  (extended)", both tests (`tests/audit/privacy-round1-evidence.test.ts:80,
+  96`), and "AUD-015-P08" (`:174`). Each runs in both outbox modes and on
+  every adapter kind in CI. P02, P05 and P06 stay until R-06, R-02 and R-12
+  are decided.
 - Matcher classification test over `CRM_EVENT_SOURCES`.
 
 Effort **M** (routine, dispatcher changes, tests on the matrix).
