@@ -85,6 +85,15 @@ export const getContactInputSchema = z
 
 export const deleteContactInputSchema = z.object({ contactId: idSchema });
 
+/**
+ * Input of the server-only `crmEraseContact`. `scopeId` is trusted input,
+ * validated by `crmTrustedAccess`. Unknown keys are stripped.
+ */
+export const eraseContactInputSchema = z.object({
+  scopeId: idSchema.optional(),
+  contactId: idSchema,
+});
+
 export const linkContactUserInputSchema = z.object({ contactId: idSchema, userId: idSchema });
 
 export const unlinkContactUserInputSchema = z.object({ contactId: idSchema });

@@ -135,15 +135,10 @@ The 5 skipped tests are pre-existing (baseline had the same 5).
 
 ## Known limitations
 
-- **Repeat after a partial best-effort failure (§16.2 point 3).** If the
-  best-effort final pass fails after the contact delete committed, the
-  call reports failure (correct), but repeating `crmDeleteContact` answers
-  `404` because the contact is gone. Remaining rows are then redacted by
-  the dispatcher guards at their next fan-out or attempt (point 4), and
-  never sent. A repeat that re-runs only the outbox erasure for an
-  already-deleted id needs `crmEraseContact` (IMP-05) to accept a missing
-  contact. **Question for Orchestrator/Legal:** is that the intended
-  reading of point 3, to be closed in IMP-05?
+- **Repeat after a partial best-effort failure (§16.2 point 3)** — closed
+  by legal §17.6 / D-27: `crmEraseContact` accepts an already-deleted id
+  (see "Recovery path" below). Repeating `crmDeleteContact` itself still
+  answers `404` (unchanged contract).
 - Best-effort mode: a delete that fails after the pre-delete redaction (e.g.
   `409` from a concurrent update) leaves a live contact whose earlier
   events are redacted: data loss towards receivers, never a leak (30 §3.5).
@@ -176,7 +171,7 @@ The 5 skipped tests are pre-existing (baseline had the same 5).
 | R4.2 P01 (3): marker keeps `subject {type,id}` only                                                       | yes             | T-ERASE / lifecycle compare the payload text to `JSON.stringify(crmErasureMarker(id))` exactly                                                                                                                                                                                |
 | R4.2 P08: retrying / pending / held redacted by the erasure, then prune removes the row, never dispatched | yes             | T-ERASE (held + leased + retrying), lifecycle step 5, inverted P08                                                                                                                                                                                                            |
 | R4.3 item 1: matrix includes `memory`                                                                     | yes             | `getTestKinds()` = configured adapters + `memory`                                                                                                                                                                                                                             |
-| R4.3 item 6: lifecycle test per mode                                                                      | yes             | "lifecycle (audit §R4.3 item 6)": create → pending; erase → marker + canceled; retry → 409; dispatch → no request; prune → row gone; second erase → success (routine; the public call answers 404, see limitations)                                                           |
+| R4.3 item 6: lifecycle test per mode                                                                      | yes             | "lifecycle (audit §R4.3 item 6)": create → pending; erase → marker + canceled; retry → 409; dispatch → no request; prune → row gone; second erase → success (routine; recovery via `crmEraseContact`, see "Recovery path")                                                    |
 | R4.3 item 6: best-effort failure injection                                                                | yes             | two tests: (a) driver-like error quoting PII on the first outbox update, both modes → `500 CONTACT_ERASURE_FAILED`, error has no PII, contact still exists, repeat completes; (b) best-effort, failure after the contact delete → fixed 500, no PII stored or sent afterwards |
 | R4.3 item 7: no schema change, evidenced                                                                  | yes             | `tests/unit/schema-baseline.test.ts` + fixture `tests/fixtures/plugin-schema-v0.1.4.json`; `impl/schema-diff.sh` regenerates both from tag v0.1.4 and the tree: SHA-256 `468d5ddb…4e23` for both, `diff` empty                                                                |
 | R4.3 item 7: marker fits MySQL `payload`                                                                  | by construction | the column type is unchanged (`json`, schema identical); the marker (≈70 bytes) is shorter than any payload it replaces. Not run on MySQL here                                                                                                                                |
@@ -201,3 +196,47 @@ runs fail (raw driver message with PII reaches the caller).
 
 `pnpm test:types`: 14 files, 95 passed, no type errors. Not run: `pnpm check:package` (R4.3 item 9 applies to
 IMP-04 and IMP-13).
+
+## Recovery path (`crmEraseContact`; legal §17.6, `70` §2.1.1, D-27)
+
+Implementation id TECH-114. Server-only `auth.api.crmEraseContact({ body:
+{ contactId, scopeId? } })` → `{ success: true, contactDeleted: boolean }`
+(path-less endpoint + `SERVER_ONLY_METADATA`, `crmTrustedAccess`: scope from
+trusted input, validated; the `authorize` policy is not consulted).
+
+- Contact exists in the scope → `deleteContact` (same guarantees as
+  `crmDeleteContact`), `contactDeleted: true`. A `CONTACT_NOT_FOUND` from a
+  concurrent delete falls through to the next branch.
+- Contact absent → `discover` + `redactDiscovered` over the scope's rows
+  (keyset scan, every statement scoped), then `findCrmContactDeletedEvent`;
+  if the scope holds no `contact.deleted` for the id, one is recorded through
+  the normal event writer (transaction + emit). `contactDeleted: false`.
+- Every step is wrapped by `erasing`: non-API errors → fixed
+  `500 CONTACT_ERASURE_FAILED`, logged as class name + code only.
+- Input: `eraseContactInputSchema` (`contactId`, optional `scopeId`; unknown
+  keys stripped). The planned `activityRecords` option (IMP-05, Q-L-01)
+  is additive and not implemented here.
+
+| Condition (`70` §2.1.1)                      | Evidence (`tests/integration/contact-erasure.test.ts`, "crmEraseContact")                                                                     |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| (a) server-only, already-deleted id accepted | "is server-only …": four candidate paths → 404 via `auth.handler`, positive control `contact/get` → 200; deny-all policy, call still succeeds |
+| (b) documented                               | `docs/architecture/contacts.md` "Completing an erasure", errors table; changeset                                                              |
+| (c) failure-then-recovery                    | "(c) completes an erasure after a failed delete" (both modes); "(c) … final pass failed after the contact delete" (best-effort)               |
+| (d) scope isolation without a contact row    | "(d) scope isolation …": other scope's identical row byte-identical; untrusted scope → `400 INVALID_SCOPE`, nothing changed                   |
+| (e) `contact.deleted` ensured                | "(e) legacy residue": recorded once and delivered; (c) tests: exactly one, not duplicated                                                     |
+| (f) failure reported, idempotent             | "(f) a failure during the recovery …": fixed 500 without PII, repeat completes; (c): second call changes nothing                              |
+| (g) ships with IMP-02                        | this delivery                                                                                                                                 |
+
+Mutation checks: without the recovery's `redactDiscovered`, 14 runs fail;
+without the `contact.deleted` recording, 4 runs fail.
+
+### Commands run (recovery)
+
+| Command                                                          | Result                                                    |
+| ---------------------------------------------------------------- | --------------------------------------------------------- |
+| `pnpm lint`                                                      | 305 files, no findings                                    |
+| `pnpm typecheck`                                                 | pass                                                      |
+| `pnpm test`                                                      | 80 files; 2250 passed, 5 skipped                          |
+| `CRM_TEST_ADAPTERS=postgres pnpm test` (PostgreSQL 16.15)        | 80 files; 2250 passed, 5 skipped                          |
+| `pnpm exec vitest run tests/integration/contact-erasure.test.ts` | 68 passed (sqlite + memory; postgres + memory: 68 passed) |
+| `pnpm test:types`                                                | 14 files, 95 passed, no type errors                       |

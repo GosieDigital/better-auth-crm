@@ -1,6 +1,7 @@
 import { createAuthEndpoint, sessionMiddleware } from "better-auth/api";
 import type * as z from "zod";
-import { crmSessionAccess } from "../../core/access";
+import { crmSessionAccess, crmTrustedAccess } from "../../core/access";
+import { SERVER_ONLY_METADATA } from "../../core/compat";
 import { crmPath } from "../../core/endpoints";
 import type { ContactStageOf } from "../../core/lifecycle/types";
 import type { CrmPage } from "../../core/listing";
@@ -9,6 +10,7 @@ import { queryInputSchema } from "../../core/query/schema";
 import {
   createContact,
   deleteContact,
+  eraseContact,
   getContact,
   linkContactUser,
   listContacts,
@@ -26,6 +28,7 @@ import type {
 import {
   createContactInputSchema,
   deleteContactInputSchema,
+  eraseContactInputSchema,
   getContactInputSchema,
   linkContactUserInputSchema,
   listContactsInputSchema,
@@ -135,6 +138,18 @@ export function createContactEndpoints<M>(options: ResolvedCrmOptions) {
       { method: "POST", body: deleteContactInputSchema, use: [sessionMiddleware] },
       async (ctx): Promise<{ success: true }> =>
         deleteContact(await crmSessionAccess(ctx, options), ctx.body),
+    ),
+    /**
+     * Server-only (no HTTP route, no client method): erases a contact, or
+     * completes the erasure of one that is already deleted (legal §17.6).
+     * Trusted code names the scope; the `authorize` policy is not consulted.
+     */
+    crmEraseContact: createAuthEndpoint(
+      { method: "POST", body: eraseContactInputSchema, metadata: SERVER_ONLY_METADATA },
+      async (ctx): Promise<{ success: true; contactDeleted: boolean }> => {
+        const { scopeId, ...data } = ctx.body;
+        return eraseContact(crmTrustedAccess(ctx, options, scopeId), data);
+      },
     ),
   };
 }

@@ -223,6 +223,24 @@ pending deliveries are canceled (see the webhooks architecture). If that
 erasure fails, the call answers `500 CONTACT_ERASURE_FAILED` and never
 `{ success: true }`.
 
+### Completing an erasure (`crmEraseContact`, server-only)
+
+```ts
+await auth.api.crmEraseContact({ body: { contactId, scopeId } });
+// → { success: true, contactDeleted: boolean }
+```
+
+Server-only: `auth.api` only, no HTTP route, no client method, and the
+`authorize` policy is not consulted. Trusted server code names the scope
+(`scopeId`, validated like `crmTrackActivity`'s: required with resolved
+scopes, the default scope otherwise), and only that scope's rows are read or changed. If the contact still
+exists, the call deletes it as `crmDeleteContact` does (`contactDeleted:
+true`). If it is already gone — after a `500 CONTACT_ERASURE_FAILED`, or for a
+contact deleted before 0.1.5 — the call re-runs the erasure of its stored
+webhook events and records a `contact.deleted` event if the scope has none for
+that id (`contactDeleted: false`). It is idempotent; a failure answers
+`500 CONTACT_ERASURE_FAILED`, never success, and a repeat completes it.
+
 ### When a Better Auth user is deleted
 
 Contacts are never deleted with a user. `linkedUserId` and `ownerUserId` are
@@ -274,22 +292,22 @@ their `actorUserId` is the authenticated operator — never the contact.
 
 ## Errors
 
-| Status | Code                             | When                                                                                                                        |
-| ------ | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| 400    | Better Auth `VALIDATION_ERROR`   | invalid input, unknown stage, bad date/limit/email                                                                          |
-| 400    | `CONTACT_NAME_OR_EMAIL_REQUIRED` | an update would leave no name and no email                                                                                  |
-| 400    | `INVALID_REFERENCE`              | `ownerUserId` / `linkedUserId` / `userId` is not a user of the scope, or `companyId` is not a readable company of the scope |
-| 400    | `INVALID_TRANSITION`             | transition not allowed                                                                                                      |
-| 400    | `INVALID_CURSOR`                 | tampered cursor                                                                                                             |
-| 401    | `UNAUTHORIZED`                   | no session                                                                                                                  |
-| 403    | `SCOPE_NOT_RESOLVED`             | the scope resolver returned no scope                                                                                        |
-| 403    | `FORBIDDEN`                      | create / list / assign / link denied                                                                                        |
-| 404    | `CONTACT_NOT_FOUND`              | contact missing, in another scope, **or** not accessible                                                                    |
-| 409    | `USER_ALREADY_LINKED`            | the user is linked to another contact in this scope                                                                         |
-| 409    | `CONTACT_ALREADY_LINKED`         | the contact is linked to a different user                                                                                   |
-| 409    | `LINK_CONFLICT`                  | the contact's linked user changed concurrently; reload and retry                                                            |
-| 409    | `STAGE_CONFLICT`                 | the lifecycle stage changed concurrently; reload and retry                                                                  |
-| 500    | `CONTACT_ERASURE_FAILED`         | delete: the contact's stored webhook events could not be completely erased (the database error is not exposed)              |
+| Status | Code                             | When                                                                                                                                                                  |
+| ------ | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400    | Better Auth `VALIDATION_ERROR`   | invalid input, unknown stage, bad date/limit/email                                                                                                                    |
+| 400    | `CONTACT_NAME_OR_EMAIL_REQUIRED` | an update would leave no name and no email                                                                                                                            |
+| 400    | `INVALID_REFERENCE`              | `ownerUserId` / `linkedUserId` / `userId` is not a user of the scope, or `companyId` is not a readable company of the scope                                           |
+| 400    | `INVALID_TRANSITION`             | transition not allowed                                                                                                                                                |
+| 400    | `INVALID_CURSOR`                 | tampered cursor                                                                                                                                                       |
+| 401    | `UNAUTHORIZED`                   | no session                                                                                                                                                            |
+| 403    | `SCOPE_NOT_RESOLVED`             | the scope resolver returned no scope                                                                                                                                  |
+| 403    | `FORBIDDEN`                      | create / list / assign / link denied                                                                                                                                  |
+| 404    | `CONTACT_NOT_FOUND`              | contact missing, in another scope, **or** not accessible                                                                                                              |
+| 409    | `USER_ALREADY_LINKED`            | the user is linked to another contact in this scope                                                                                                                   |
+| 409    | `CONTACT_ALREADY_LINKED`         | the contact is linked to a different user                                                                                                                             |
+| 409    | `LINK_CONFLICT`                  | the contact's linked user changed concurrently; reload and retry                                                                                                      |
+| 409    | `STAGE_CONFLICT`                 | the lifecycle stage changed concurrently; reload and retry                                                                                                            |
+| 500    | `CONTACT_ERASURE_FAILED`         | delete, `crmEraseContact`: the contact's stored webhook events could not be completely erased (the database error is not exposed); complete it with `crmEraseContact` |
 
 ## Tests
 

@@ -89,6 +89,38 @@ export async function findCrmContactEventIds(
 }
 
 /**
+ * Whether the scope's outbox holds a `contact.deleted` event for the
+ * contact (R-14; legal §17.6 (e)). A keyset scan of the scope's
+ * `contact.deleted` rows.
+ */
+export async function findCrmContactDeletedEvent(
+  adapter: Pick<DBAdapter, "id" | "findMany">,
+  subject: CrmErasureSubject,
+): Promise<boolean> {
+  let cursor: string | null = null;
+  do {
+    const page: { items: StoredOutboxEvent[]; nextCursor: string | null } =
+      await findCrmPage<StoredOutboxEvent>(adapter, {
+        model: CRM_MODELS.outbox,
+        where: [
+          { field: "scopeId", value: subject.scopeId },
+          { field: "event", value: "contact.deleted" },
+        ],
+        sortBy: { field: "createdAt", direction: "asc" },
+        limit: CRM_PAGINATION.maxLimit,
+        ...(cursor === null ? {} : { cursor }),
+      });
+    for (const row of page.items) {
+      if (row.scopeId !== subject.scopeId || row.event !== "contact.deleted") continue;
+      const payload = parseStoredOutboxPayload(row.payload) as { contactId?: unknown } | undefined;
+      if (payload?.contactId === subject.contactId) return true;
+    }
+    cursor = page.nextCursor;
+  } while (cursor !== null);
+  return false;
+}
+
+/**
  * Redacts the given outbox rows of the scope and cancels their pending
  * deliveries. Idempotent. Every statement is limited to the subject's
  * scope.
