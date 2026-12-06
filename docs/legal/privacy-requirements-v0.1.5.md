@@ -2149,3 +2149,69 @@ only by repeating the call (or by pruning)."
 
 This may be applied in the IMP-13 text pass. It does not change condition
 (2).
+
+### 27.1 IMP-09 text review, first pass (`c6d1341`, merge `3f783fc`, 2026-12-06)
+
+Reviewed `docs/guides/privacy.md` in full, except the parts §27 already
+asks to change (IMP-09-R1: P1 applicability, the three P5 blocks, the F-6
+point 6 completion, the three Shoulds). I did not compile the code examples
+or run the tests.
+
+**Accepted as written:**
+
+- P0: the "not legal advice" text and the `[u]` explanation (§14.3, M-8).
+- P2: the Art. 9 warning and the R-16 pointer.
+- P3: the §5 items with their `[u]` markers.
+- P4:
+  - F-5 first, with the server-only and own-authorization note;
+  - the F-10 Must in bold;
+  - the F-10 recipe, with its "may change" label, the cost, background-job
+    and repeat notes, and the webhook-delete caveat;
+  - the A04-M1 wording.
+- P6: D-19.
+- P7: the permission names.
+- P8 and P9.
+- P10, with the cited test.
+- P12, inside the allowlist markers.
+
+**DX question (1), the P1 role sentence: reword it (Must).** It is a legal
+conclusion stated without its factual basis, and it is too broad: a
+maintainer could act as a processor under a separate support or hosting
+arrangement. Proposed text:
+
+> The library runs entirely in your own infrastructure and sends nothing to
+> its maintainers (no telemetry). Through the library, the maintainers
+> therefore do not receive or process your CRM data, and they are not your
+> processor for it. A separate service under which someone gets access to
+> your data is a separate question.
+
+The P12 sentence "The maintainers are not your processor and do not offer a
+DPA" should get the same scope: "for the library".
+
+**DX question (2), P11: no `[u]` on the citation, but name what is
+unverified (Should).** The consolidated DSG-AT text was retrieved from the
+official source (RIS, §2), so the citation is verified. Two things are not:
+
+- the reading that § 1 protects legal persons;
+- the history of the failed 2018 amendment.
+
+Replace "This is unverified:" with: "The wording of § 1 was checked; how
+far it protects legal persons is not settled, and the account of the 2018
+amendment below was not checked against an official source:". Keep "ask
+counsel".
+
+**Shoulds:**
+
+- **P4 recipe:** "Look up each `webhookId` … for its URL" should add: "Name
+  the recipient (organization or category) in your answer, not the URL. A
+  URL can contain a credential (§24.2)."
+- **P3 item 10:** "Not triggered by an ordinary B2B CRM" should read
+  "Usually not triggered by an ordinary B2B CRM", because this depends on
+  the deployment. "Counsel to confirm" stays.
+- **P5:** consent evidence kept in timeline entries is deleted with the
+  contact (as cited). If you must keep proof of consent after an erasure,
+  for example for legal claims, keep a minimal record outside the contact
+  under a retention exception you have assessed. This sits next to the
+  objection block's suppression-entry sentence.
+
+No new veto. The R1 pass needs to show the §27 items and the P1 Must.
