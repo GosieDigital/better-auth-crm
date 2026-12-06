@@ -45,12 +45,20 @@
      is called. `failed` rows stay indefinitely unless `includeFailed: true`,
      and nothing prunes automatically (`docs/architecture/webhooks.md` ›
      Limitations). This gap is **not documented** anywhere today.
-4. **One veto is raised (VETO-LEG-001)** against releasing 0.1.5 with G-2
-   undocumented and without a supported erasure path, and against any
-   "GDPR-compliant" or similar claim (§10).
-5. **No new feature is required for 0.1.5 by law.** The minimum to lift the
-   veto is documentation plus an erasure path for outbox payloads. Everything
-   else is listed by priority, with best practice kept separate.
+4. **One active veto (VETO-LEG-001)** against releasing 0.1.5 with G-2
+   undocumented and without a supported erasure path (including re-sending
+   by manual retry, AUD-015-P01), and against any "GDPR-compliant" or
+   similar claim. **One conditional veto (VETO-LEG-002)**, armed but not
+   triggered, against telemetry or any new outbound transmission (§10).
+   The supplementary assessment is reconciled in §14; open questions are
+   answered in §15.
+5. **Lifting the veto needs code, not only documentation.** No law requires
+   a particular feature of a library, but no existing call can remove the
+   payload of a pending or retrying outbox event (AUD-015-P08), so a deployer
+   has no way to complete an erasure. The minimum for 0.1.5 is therefore a
+   server-side erasure path for outbox payloads (R-01) plus documentation
+   (R-02) and the claims guard (R-03). Everything else is listed by priority,
+   with best practice kept separate.
 
 ---
 
@@ -98,6 +106,14 @@ This document therefore proposes the privacy content of 0.1.5.
 | CCPA-CPI  | CPPA "Updated Monetary Thresholds in CCPA"                                                           | https://www.cppa.ca.gov/regulations/cpi_adjustment.html                                         | **Effective 1/1/2025**: business revenue threshold **$26,625,000**; admin fines $2,663 / $7,988. No 2027 adjustment published.  |
 | CCPA-REGS | Cal. Code Regs. tit. 11, §§ 7000 ff.; 2025 amendments (cybersecurity audits, risk assessments, ADMT) | https://www.cppa.ca.gov/regulations/ ; https://www.cppa.ca.gov/announcements/2025/20250923.html | OAL approved 23 Sep 2025; effective 1 Jan 2026; ADMT from 1 Jan 2027; audit certifications phased from 1 Apr 2028.              |
 | DPF       | Commission Implementing Decision (EU) 2023/1795 (EU-US DPF)                                          | https://eur-lex.europa.eu/eli/dec_impl/2023/1795/oj                                             | Upheld by General Court, T-553/23 (3 Sep 2025); **appeal pending, C-703/25 P** (OJ C/2025/6610).                                |
+
+**Verification status update (2026-12-06).** A second retrieval attempt
+for TDDDG, BDSG Stand, TKG-AT and the Fedlex texts did not complete (tool
+limit). They remain **unverified**. The supplementary assessment verified,
+through secondary Swiss commentary (onlinekommentar.ch, BJ FAQ), that
+DSG-CH Art. 25(7) sets a 30-day access deadline "in der Regel" and Art. 28
+gives a portability right in "einem gängigen elektronischen Format". These
+are consistent with this document and are cited as secondary-verified.
 
 Secondary sources used only to locate primary sources or for status of
 pending procedures: law-firm and policy summaries of the Digital Omnibus and
@@ -293,6 +309,18 @@ webhook URL is a recipient for which D needs a transfer basis.
 
 ---
 
+### LEG-016: Company records under Austrian § 1 DSG (adopted from L-12 / Q-L-03)
+
+| Field          | Content                                                                                                                                                                                                                                                       |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Law            | DSG-AT § 1 (constitutional right to secrecy of personal data, worded for "jedermann")                                                                                                                                                                         |
+| Applicability  | COND: deployers subject to Austrian law. **Unverified (K):** the prevailing reading is that § 1 DSG still protects legal persons, because the 2018 amendment that would have limited it to natural persons did not pass; scope and enforcement are contested. |
+| Obligation     | Company records (`crmCompany`) may enjoy secrecy protection in Austria even where the GDPR does not apply.                                                                                                                                                    |
+| Technical      | None beyond existing access control.                                                                                                                                                                                                                          |
+| Organizational | One-paragraph note in the privacy guide (R-13).                                                                                                                                                                                                               |
+| Verification   | Doc review.                                                                                                                                                                                                                                                   |
+| Uncertainty    | **Counsel**: scope for legal persons after 2018.                                                                                                                                                                                                              |
+
 ## 5. Data Protection Obligations (deployer checklist the library documents)
 
 The 0.1.5 docs should contain this list for deployers (MAN-D unless marked).
@@ -389,23 +417,117 @@ fallback. This is deployer risk; the library needs no change.
 
 ## 9. 0.1.5 Release Requirements (traceable, testable)
 
-| Req  | Derived from          | Priority for 0.1.5 | Deliverable                                                                                                                                                                            | Acceptance test                                                                                                                                                                                                                              |
-| ---- | --------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| R-01 | LEG-003, VETO-LEG-001 | **Must**           | On `crmDeleteContact`, outbox rows whose payload embeds that contact are deleted or redacted in the same transaction; their pending deliveries canceled                                | T-ERASE-OUTBOX: create, update, link, unlink a contact (webhooks on, deliveries pending/failed/succeeded) → delete → no stored payload contains its email/phone/names; no delivery of those events is sent afterwards; on every adapter kind |
-| R-02 | LEG-003, VETO-LEG-001 | **Must**           | Docs: erasure section in `security.md`, `webhooks.md`, guides: what is deleted, what remains (G-1, notes on other subjects, segment filters, H-4), and how to remove it                | T-DOCS: `docs-examples.test.ts` covers any code in the section                                                                                                                                                                               |
-| R-03 | VETO-LEG-001 (claims) | **Must**           | No statement in README, docs, package description or changesets that the package "is GDPR/CCPA compliant" or "ensures compliance"; wording: "provides tools that help deployers meet…" | T-CLAIMS: unit test greps README/docs/CHANGELOG/.changeset for `/\b(GDPR                                                                                                                                                                     | DSGVO | CCPA | DSG)[- ]?(compliant | konform)\b/i` and fails |
-| R-04 | LEG-001               | **Should**         | `docs/legal/data-inventory.md` (fields, free-text, egress copies, retention)                                                                                                           | T-INVENTORY: schema field list ⊆ inventory                                                                                                                                                                                                   |
-| R-05 | LEG-002               | **Should**         | Server-only export (or documented recipe)                                                                                                                                              | T-EXPORT (see DSR-01)                                                                                                                                                                                                                        |
-| R-06 | LEG-003 (G-1)         | **Should**         | `activityRecords: "delete"` option on contact delete (default unchanged)                                                                                                               | T-ERASE-ACTREC                                                                                                                                                                                                                               |
-| R-07 | LEG-004               | **Should**         | Retention table in docs; state that failed outbox rows persist indefinitely unless pruned with `includeFailed`                                                                         | Doc review                                                                                                                                                                                                                                   |
-| R-08 | LEG-011               | **Should**         | Documented scope-purge procedure                                                                                                                                                       | T-PURGE (if implemented) or doc-example test                                                                                                                                                                                                 |
-| R-09 | LEG-005               | **Should**         | Webhook docs: recipients and transfers paragraph                                                                                                                                       | Doc review                                                                                                                                                                                                                                   |
-| R-10 | LEG-005               | **Should**         | T-EGRESS: test that only `modules/webhooks/transport.ts` imports `node:http(s)` or calls `fetch`                                                                                       | Unit test                                                                                                                                                                                                                                    |
-| R-11 | LEG-007, 014, 015     | **Could**          | Guide: restriction, marketing consent, special categories recipes                                                                                                                      | Type-checked examples                                                                                                                                                                                                                        |
-| R-12 | LEG-013               | **Could**          | Document H-4 residue and scrub recipe                                                                                                                                                  | Doc review                                                                                                                                                                                                                                   |
+| Req  | Derived from                       | Priority for 0.1.5 | Deliverable                                                                                                                                                                                                                                                                                                                                                          | Acceptance test                                                                                                                                                                                                                                                                                                                                                          |
+| ---- | ---------------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| R-01 | LEG-003, VETO-LEG-001, AUD-015-P01 | **Must**           | On `crmDeleteContact`, every outbox row whose payload embeds that contact's data (`contact.*` events; any other event payload that embeds contact fields) is deleted or redacted in the same transaction; their pending deliveries are canceled; `crmRetryWebhookDelivery` can never re-send erased data (redacted payload, or refusal with a documented error code) | T-ERASE-OUTBOX: create, update, link, unlink a contact (webhooks on; deliveries pending, failed, succeeded) → delete → no stored payload contains its email, phone or names; no delivery of those events is sent afterwards, including after a manual retry; inverts `tests/audit/privacy-erasure-evidence.test.ts` "AUD-015-P01"; every adapter kind, both outbox modes |
+| R-02 | LEG-003, VETO-LEG-001              | **Must**           | Docs: erasure section in `security.md`, `webhooks.md`, guides: what is deleted, what remains (G-1, notes on other subjects, segment filters, H-4), and how to remove it                                                                                                                                                                                              | T-DOCS: `docs-examples.test.ts` covers any code in the section                                                                                                                                                                                                                                                                                                           |
+| R-03 | VETO-LEG-001 (claims)              | **Must**           | No statement in README, docs, package description or changesets that the package "is GDPR/CCPA compliant" or "ensures compliance"; wording: "provides tools that help deployers meet…"                                                                                                                                                                               | T-CLAIMS: unit test fails when README, docs, CHANGELOG or `.changeset` match a compliance claim: GDPR, DSGVO, CCPA, DSG, nDSG or FADP followed by "compliant" or "konform", or "certified", "guarantees compliance" (full list §14.3)                                                                                                                                    |
+| R-04 | LEG-001                            | **Should**         | `docs/legal/data-inventory.md` (fields, free-text, egress copies, retention)                                                                                                                                                                                                                                                                                         | T-INVENTORY: schema field list ⊆ inventory                                                                                                                                                                                                                                                                                                                               |
+| R-05 | LEG-002                            | **Should**         | Server-only export (or documented recipe)                                                                                                                                                                                                                                                                                                                            | T-EXPORT (see DSR-01)                                                                                                                                                                                                                                                                                                                                                    |
+| R-06 | LEG-003 (G-1)                      | **Should**         | `activityRecords: "delete"` option on contact delete (default unchanged)                                                                                                                                                                                                                                                                                             | T-ERASE-ACTREC                                                                                                                                                                                                                                                                                                                                                           |
+| R-07 | LEG-004                            | **Should**         | Retention table in docs; state that failed outbox rows persist indefinitely unless pruned with `includeFailed`                                                                                                                                                                                                                                                       | Doc review                                                                                                                                                                                                                                                                                                                                                               |
+| R-08 | LEG-011                            | **Should**         | Documented scope-purge procedure                                                                                                                                                                                                                                                                                                                                     | T-PURGE (if implemented) or doc-example test                                                                                                                                                                                                                                                                                                                             |
+| R-09 | LEG-005                            | **Should**         | Webhook docs: recipients and transfers paragraph                                                                                                                                                                                                                                                                                                                     | Doc review                                                                                                                                                                                                                                                                                                                                                               |
+| R-10 | LEG-005                            | **Should**         | T-EGRESS: test that only `modules/webhooks/transport.ts` imports `node:http(s)` or calls `fetch`                                                                                                                                                                                                                                                                     | Unit test                                                                                                                                                                                                                                                                                                                                                                |
+| R-11 | LEG-007, 014, 015                  | **Could**          | Guide: restriction, marketing consent, special categories recipes                                                                                                                                                                                                                                                                                                    | Type-checked examples                                                                                                                                                                                                                                                                                                                                                    |
+| R-12 | LEG-013                            | **Could**          | Document H-4 residue and scrub recipe                                                                                                                                                                                                                                                                                                                                | Doc review                                                                                                                                                                                                                                                                                                                                                               |
+| R-13 | LEG-001–015 (L-12)                 | **Must**           | Integrator privacy guide (`docs/guides/privacy.md`): role statement, inventory link, DSR recipes, retention, webhooks as recipients, security split, special-category warning, "not legal advice / no compliance claim" wording (§14.3)                                                                                                                              | Doc exists, linked from README and `docs/README.md`; T-CLAIMS passes on it                                                                                                                                                                                                                                                                                               |
+| R-14 | LEG-003 / Art. 19 (L-05)           | **Must**           | The contact erasure path records an ids-only event (`contact.deleted`, or a distinguishable variant, §15 Q-L-05) in the same transaction                                                                                                                                                                                                                             | Test: event recorded with the erasure; payload holds ids, scope and optional reason only                                                                                                                                                                                                                                                                                 |
+| R-15 | LEG-009 (L-10)                     | **Should**         | Security doc states the library/deployer split: plaintext CRM columns, encryption at rest, TLS, Better Auth `secret` handling, backups, access to server-only endpoints                                                                                                                                                                                              | Doc review; new export/erasure code adds tests that errors and logs carry no field values                                                                                                                                                                                                                                                                                |
+| R-16 | LEG-002, LEG-013 (L-13)            | **Should**         | Document every field that references a Better Auth user and its delete behavior; operators are data subjects too                                                                                                                                                                                                                                                     | Doc review                                                                                                                                                                                                                                                                                                                                                               |
+| R-17 | Maintainer's own processing (L-15) | **Could** (BP)     | Issue templates and `SECURITY.md` warn against pasting real personal data                                                                                                                                                                                                                                                                                            | Templates contain the warning                                                                                                                                                                                                                                                                                                                                            |
 
 Engineering chooses _how_ (delete vs. redact; endpoint vs. recipe). This
 document fixes only the observable behavior.
+
+### 9.1 T-CLAIMS specification (AUD-015-D02)
+
+**Files scanned:** `README.md`, `CHANGELOG.md`, `.changeset/*.md`,
+`docs/**/*.md`, and the `description` and `keywords` of `package.json`.
+`.coordination/` and `tests/` are not shipped and not scanned.
+
+**Forbidden patterns** (case-insensitive; written as code because `|` breaks
+tables):
+
+```text
+\b(GDPR|DSGVO|CCPA|CPRA|BDSG|DSG|nDSG|revDSG|FADP)[- ]?(compliant|compliance|konform|konformität)\b
+\bcompli(ant|ance) with (the )?(GDPR|DSGVO|CCPA|CPRA|BDSG|DSG|nDSG|FADP|data protection|privacy)
+\b(ensures?|guarantees?|makes? you|achieves?) (full |legal )?compli(ant|ance)\b
+\b(privacy[- ])?certified\b
+\bfully eras(e|es|ed|ure)\b
+```
+
+Phrases that need judgment rather than a pattern ("anonymises" for an
+operation that does not anonymise; "maintainer is a processor"; "offers a
+DPA") are a release-review checklist item, not part of the test.
+
+**Allowlist** (the only places allowed to quote the phrases):
+
+1. Every file under `docs/legal/`, because the register quotes the
+   prohibited statements to define them.
+2. In any other scanned file, only text between the markers
+   `<!-- claims-allowlist:start -->` and `<!-- claims-allowlist:end -->`. The
+   R-13 privacy guide uses this for its "What this library does not claim"
+   section. A marker pair must not span more than one section.
+
+**Acceptance (fixtures):** positive fixtures fail the test: "GDPR compliant",
+"compliant with the GDPR", "GDPR compliance", "ensures compliance",
+"privacy-certified", "fully erases". Negative fixtures pass: the same
+phrases inside an allowlist marker pair, a file under `docs/legal/`, and
+ordinary text such as "helps you meet GDPR obligations" or "TLS
+certificate".
+
+### 9.2 R-01 scope, states and best-effort mode (AUD-015-D03, legal part)
+
+These are the legal boundaries for R-01. DX defines the mechanism; this role
+confirms the final wording in WP-06.
+
+**Payloads in scope** (must be deleted or redacted when the contact is
+erased):
+
+- `contact.created`, `contact.updated`, `contact.linked`,
+  `contact.unlinked` of the contact, including embedded custom attribute
+  values.
+- `note.created`, `note.updated` of notes whose subject is the contact (the
+  note content is about the person).
+- `activity.created`, `activity.updated` of activity records linked to the
+  contact, and `activity.tracked` of timeline entries of the contact
+  (free text and `properties`). This applies even if the activity record
+  itself is kept under a retention exception (§15 Q-L-01): the outbox copy
+  serves no retention purpose.
+
+**Out of scope, to be stated in R-02:** events that refer to the contact
+only by opaque id together with non-personal CRM data: `deal.contactLinked`,
+`deal.contactUnlinked`, `tag.assigned`, `tag.unassigned` (tags are labels,
+not a place for personal data, `security.md` §5), and `contact.deleted`
+itself, which must keep the id to notify recipients (§14.2 point 2). A
+deal-contact `role` is not part of these payloads.
+
+**States covered:** every outbox state (pending, including P-15 held events
+and events queued but not yet fanned out; processed; failed) and every
+delivery state (pending, retrying with a later `nextAttemptAt`, leased,
+failed, succeeded, canceled).
+
+**In-flight attempts and at-least-once delivery:**
+
+- No send of erased data may **start** after the erasure has completed.
+- A request already on the wire when the erasure completes is outside the
+  CRM's control. That is acceptable, like any earlier delivery; recipients
+  learn of the erasure from the erasure event (R-14).
+- That attempt must not be retried with the erased data, whatever its
+  result.
+- Where erasure and at-least-once delivery conflict, **erasure wins**. The
+  documented delivery guarantee must say so.
+
+**Best-effort mode** (`webhooks.outbox: "best-effort"`, no transaction):
+"same transaction" cannot apply. Required instead:
+
+1. The erasure call reports success only when no stored payload in scope
+   still holds the data and no later send can include it.
+2. On a partial failure it reports failure, never success, so the deployer
+   knows the erasure is incomplete.
+3. Repeating the call completes the erasure (idempotent).
+4. T-ERASE-OUTBOX runs in both modes.
 
 ---
 
@@ -435,17 +557,59 @@ document fixes only the observable behavior.
    rows, possibly for years, and may still _deliver_ them to receivers after
    erasure (pending/retrying events). The deployer would believe erasure is
    complete. The current documentation is therefore materially incomplete.
-7. **Required corrective action:** R-01 **and** R-02 **and** R-03; **or**, if
-   R-01 cannot ship in 0.1.5, R-02 must state the gap prominently in the
-   webhooks guide, security doc and changeset, with a supported procedure that
-   removes the payloads (e.g. a documented server call), and R-03.
+7. **Required corrective action:** R-01 **and** R-02 **and** R-03.
+   Documentation alone cannot lift this veto: no existing call removes the
+   payload of a pending or retrying event (AUD-015-P08; disabling the whole
+   webhook is a workaround, not an erasure procedure). The only accepted
+   reduced scope is a **new server-only erasure call** for outbox payloads
+   (separate from `crmDeleteContact`) that meets the R-01 behavior, with R-02
+   naming it as a required step of every contact erasure.
 8. **Conditions for lifting:** (a) T-ERASE-OUTBOX passes on all CI adapter
-   kinds, **or** the documented interim procedure is merged and reviewed by
-   this role; (b) T-CLAIMS passes; (c) the 0.1.5 changeset describes the
-   erasure behavior accurately.
+   kinds and in both outbox modes, whether through `crmDeleteContact` or
+   through the separate erasure call; (b) T-CLAIMS passes as specified in
+   §9.1; (c) the 0.1.5 changeset describes the erasure behavior accurately;
+   (d) this role has reviewed the final R-01 wording for `best-effort` mode
+   (§9.2, WP-06).
 
-No other veto. G-1 (activity records) is already documented with a workable
-procedure, so it is a risk (RISK-02), not a veto.
+**Extensions adopted on 2026-12-06 (WP-01c):**
+
+- **Retry (AUD-015-P01).** A manual `crmRetryWebhookDelivery` re-sends erased
+  data. This is within the veto's scope; R-01 now covers it.
+- **Anything labeled "erasure" (supplementary V-1).** Any 0.1.5 operation or
+  document that calls itself erasure, or "delete personal data", must meet
+  LEG-003 in full: no copies in outbox or deliveries, and activity-record free
+  text handled per §15 Q-L-01. Otherwise it must carry a prominent caveat.
+  `crmDeleteContact` may keep its documented G-1 caveat.
+- **Claims (supplementary V-2)** are part of this veto through R-03.
+
+G-1 (activity records) is already documented with a workable procedure, so
+on its own it is a risk (RISK-02), not a veto.
+
+### VETO-LEG-002: Telemetry or any new outbound transmission (conditional, armed)
+
+1. **Veto ID:** VETO-LEG-002 (the supplementary assessment's V-3).
+2. **Affected functionality:** any code change in 0.1.5 or later.
+3. **Jurisdiction:** EU/EEA, DE, AT, CH, California.
+4. **Legal source:** GDPR Art. 5(1)(a), 5(1)(c), 25(2), 44; DSG-CH Art. 6(2),
+   16; CCPA Cal. Civ. Code § 1798.140(ad), (ah) (sale, sharing), § 1798.120.
+5. **Applicability:** **not triggered.** The baseline has no egress except
+   deployer-configured webhooks (§1). The veto triggers if a change adds
+   telemetry, error reporting, update checks or any other transmission of
+   data off the deployer's infrastructure without explicit opt-in and
+   documentation.
+6. **Risk:** an undisclosed flow would make the maintainer a recipient and
+   possibly a controller, could amount to a "sale" or "sharing" under the
+   CCPA, and would void the role analysis in §3 on which every deployer
+   relies.
+7. **Required corrective action:** remove the flow, or make it opt-in,
+   documented, free of personal data, and re-run §3.
+8. **Conditions for lifting:** standing safeguard; it remains armed while
+   T-EGRESS (R-10) passes. A triggered instance lifts when the flow is
+   removed, or when Legal approves its opt-in design and documentation.
+
+Recorded as a **conditional legal veto**, because it is specific and
+evidence-based: it protects the factual basis (F-02, F-03) of the whole
+applicability matrix.
 
 ---
 
@@ -478,7 +642,7 @@ procedure, so it is a risk (RISK-02), not a veto.
 | OQ-05 | Should the library ship a first-class consent model before any email/marketing feature is added?                                                                                                                                                     | Product roadmap; becomes MAN-D-critical once the CRM sends messages.      | No (product)  |
 | OQ-06 | Digital Omnibus: final text and date; any change to Art. 4(1), 9, 22 or cookie rules affecting CRM tracking.                                                                                                                                         | Re-assessment trigger.                                                    | Monitor       |
 | OQ-07 | Is the package "made available on the market in the course of a commercial activity" under CRA Art. 3 / PLD (EU) 2024/2853 Art. 2(2)? (CRA reporting duties apply from 11 Sep 2026; main duties 11 Dec 2027; PLD transposition deadline 9 Dec 2026.) | Security/vulnerability-handling obligations for M.                        | Yes           |
-| OQ-08 | Re-verify on official portals the sources marked "not verified" in §2 (TDDDG, DSG-CH Stand, BDSG Stand, UWG texts).                                                                                                                                  | Source discipline.                                                        | No (research) |
+| OQ-08 | Re-verify on official portals the sources still marked "not verified" in §2 (TDDDG, BDSG Stand, DSG-CH and DSV Stand, TKG-AT, UWG texts). Second attempt on 2026-12-06 did not complete (tool limit). Until verified, cite them as unverified.       | Source discipline.                                                        | No (research) |
 
 ---
 
@@ -494,3 +658,84 @@ procedure, so it is a risk (RISK-02), not a veto.
 | F-6 | Automatic scrub of user ids from timeline properties on user deletion    | PROD  |
 | F-7 | Processing-restriction flag enforced by services                         | PROD  |
 | F-8 | Threat model, security review, pentest (S-01, S-02, S-05)                | BP    |
+
+---
+
+## 14. Reconciliation with the supplementary assessment (WP-01c)
+
+Source: `.coordination/v0.1.5/10-legal-assessment.md` (requirements L-01 to
+L-15, conditional vetoes V-1 to V-3). This document remains the canonical
+register (decision D-07). Where the two differ, this section decides.
+
+### 14.1 Mapping
+
+| L-id | Topic                                | Maps to                         | Outcome                                                                                                                                                     |
+| ---- | ------------------------------------ | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| L-01 | Personal-data inventory              | LEG-001, R-04                   | Adopted. Also adopt its acceptance point (c): each event lists "carries record data: yes / ids only".                                                       |
+| L-02 | Export (access, portability)         | LEG-002, DSR-01/02, R-05        | Adopted, **priority kept at Should** (see 14.2). Outbox payloads must be covered (§15 Q-L-02).                                                              |
+| L-03 | Complete erasure incl. copies        | LEG-003, R-01, R-06             | Adopted, except the "no row contains the contact id" criterion (see 14.2).                                                                                  |
+| L-04 | Rectification and propagation        | LEG-006                         | Adopted (already covered).                                                                                                                                  |
+| L-05 | Recipient notification of erasure    | LEG-003(c), DSR-07, **R-14**    | Adopted as a new Must test.                                                                                                                                 |
+| L-06 | Retention for outbox and deliveries  | LEG-004, R-07                   | Docs and recipe adopted (Must for VETO-LEG-001 disclosure). Built-in default: **product decision**, not legally required (§15 Q-L-06).                      |
+| L-07 | Webhook recipients, minimal payloads | LEG-005, LEG-008, R-09, F-4     | Transparency adopted. Thin payloads remain **best practice** (F-4), not a legal requirement for 0.1.5.                                                      |
+| L-08 | Restriction                          | LEG-007, DSR-05, R-11           | Adopted (documentation now, capability later, F-7).                                                                                                         |
+| L-09 | Objection, marketing suppression     | LEG-014, DSR-06, R-11           | Adopted.                                                                                                                                                    |
+| L-10 | Security documentation, invariants   | LEG-009, **R-15**               | Adopted as new requirement.                                                                                                                                 |
+| L-11 | Breach-relevant logging              | LEG-010                         | Adopted as documentation only. Read-audit hooks are best practice (DSV-CH Art. 4 logging applies only to the high-risk cases it names).                     |
+| L-12 | Integrator privacy guide             | **R-13**, LEG-016               | Adopted as a new Must; the Austrian legal-persons note became LEG-016.                                                                                      |
+| L-13 | Operator footprint                   | LEG-013, **R-16**               | Adopted. Lookup by user id is a product option.                                                                                                             |
+| L-14 | No sale/share, no telemetry          | LEG-005, R-10, **VETO-LEG-002** | Adopted, and recorded as a conditional veto.                                                                                                                |
+| L-15 | Issue-template warning               | **R-17**                        | Adopted as best practice. It concerns the maintainer's own processing; whether the GDPR applies to it depends on where GosieDigital is established (OQ-01). |
+| V-1  | Misleading erasure                   | VETO-LEG-001 (extended)         | Merged.                                                                                                                                                     |
+| V-2  | Prohibited statements                | VETO-LEG-001 via R-03           | Merged.                                                                                                                                                     |
+| V-3  | Telemetry / new egress               | VETO-LEG-002                    | Recorded as a conditional (armed) legal veto.                                                                                                               |
+
+### 14.2 Rejected or changed, and why
+
+1. **L-02 as Must → kept as Should.** GDPR Art. 15, DSG-CH Art. 25 and CCPA
+   § 1798.110 oblige the deployer to answer, not the tool to offer one call.
+   A deployer can answer today with the existing read APIs plus a database
+   query for outbox payloads, which it owns. A documented recipe therefore
+   enables the obligation. A single export call is a strong usability
+   improvement, not a legal precondition.
+2. **L-03 criterion "no row contains the contact id" → rejected.** It
+   conflicts with L-05: Art. 19 notification needs the id in the erasure
+   event. An opaque id, with every attribute it pointed to erased, no longer
+   lets the CRM single out the person. Whether it is still personal data in
+   the hands of a recipient that kept a mapping is the recipient's matter
+   (CJEU C-413/23 P, relative approach, OQ-03). Retained criteria: no name,
+   email, phone, free-text marker or attribute value survives.
+3. **L-06 built-in default retention → not a legal requirement.** Art. 25(2)
+   binds the controller; the law fixes no period. The library must make the
+   behavior known and finite once configured (§15 Q-L-06).
+4. **L-07 thin payloads and L-11 read-audit hooks** → best practice only;
+   no provision requires them of a library.
+5. **Citation status.** Citations marked "K" in the supplementary
+   assessment and not repeated here are not adopted as sources.
+
+### 14.3 Statements that must not be made (adopted from its §6)
+
+"GDPR compliant", "DSGVO-konform", "CCPA compliant", "nDSG-konform",
+"compliant with …"; "certified", "audited", "approved by …", any seal;
+"guarantees compliance", "makes you compliant"; "fully erases all personal
+data" unless R-01 and the LEG-003 criteria are met, and then only for CRM
+tables; "anonymises" for operations that only delete links or redact some
+fields; any statement that the maintainer is a processor or offers a DPA.
+Its recommended disclaimer wording is adopted for R-13.
+
+---
+
+## 15. Answers to the Orchestrator's open questions
+
+Each answer states what the law requires, then what is left to the
+maintainer. None of these is a legal outcome for any deployment.
+
+| Q          | Question                                    | What the law requires                                                                                                                                                                                                                                                                                                                     | Recommendation / owner                                                                                                                                                                                                                          |
+| ---------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Q-L-06** | Default retention for outbox and deliveries | No fixed period. Storage limitation (GDPR Art. 5(1)(e); DSG-CH Art. 6(4)) ties it to the purpose: delivery, retry and diagnosis. That purpose is short-lived. The controller sets the period, not the library.                                                                                                                            | Keep 30 days for finished rows; suggest at most 90 days for failed rows as a documented default. Do not delete silently without configuration: data loss would surprise deployers. **Maintainer decides the values.**                           |
+| **Q-L-05** | `contact.deleted` vs new `contact.erased`   | Art. 19 GDPR and CCPA § 1798.105(c)(1) require informing recipients of an erasure. An ids-only `contact.deleted` meets that for processors that mirror deletes. The law does not require a distinct name.                                                                                                                                 | Best practice: make an Art. 17 erasure distinguishable (new event, or an additive `reason: "erasure"` field), ids only, because independent-controller recipients treat it differently from a business delete. **Maintainer decides the form.** |
+| **Q-L-07** | Export and erasure: server-only or HTTP     | Neutral. Art. 32 favors limiting high-impact bulk operations; identity verification of the requester is the deployer's duty (GDPR Art. 12(6); 11 CCR § 7060 ff.).                                                                                                                                                                         | **Server-only in 0.1.5** (ADR 0028 pattern). HTTP exposure later only behind dedicated actions (`contact:export`, `contact:erase`) denied by default.                                                                                           |
+| **Q-L-01** | Activity records linked to several subjects | Today an activity record has at most one contact, plus optionally a company and a deal (`activities.md` › Limits). Erasure covers the erased person's data unless an Art. 17(3) exception applies, e.g. a statutory retention duty (17(3)(b)) or legal claims (17(3)(e)), which only the deployer can assess. Detach-only is not erasure. | For an operation labeled erasure: delete the record when the contact is its only subject; when a company or deal link remains, redact `title`/`description` and detach. Offer a documented "keep" option for retention exceptions (OQ-04).      |
+| **Q-L-02** | Must export include outbox payloads?        | Yes, in substance. Art. 15(1) GDPR covers all personal data undergoing processing, including stored copies that may hold older values (e.g. before a correction). CCPA § 1798.110(a)(5) asks for "specific pieces". Ids and counts alone are not enough where payloads hold values the export otherwise lacks.                            | Include the personal-data content of stored payloads that reference the contact (deduplicate identical values). This rejects the supplementary proposal of ids and counts only.                                                                 |
+| **Q-L-03** | Austrian § 1 DSG for legal persons          | See LEG-016 (unverified, contested).                                                                                                                                                                                                                                                                                                      | One-paragraph note; **counsel**.                                                                                                                                                                                                                |
+| **Q-L-04** | CRA / PLD                                   | See OQ-07.                                                                                                                                                                                                                                                                                                                                | **Counsel**, maintainer facts needed.                                                                                                                                                                                                           |
