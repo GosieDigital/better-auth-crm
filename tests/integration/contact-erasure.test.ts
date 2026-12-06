@@ -1285,3 +1285,86 @@ describe.each(getTestKinds())("R-01 contact erasure on %s", (kind) => {
     });
   });
 });
+
+/**
+ * R-38-M1 (Legal §38): best-effort outbox on an adapter that runs no
+ * transactions. The adapter's `transaction()` is replaced with Better Auth's
+ * as-is behaviour (the callback runs with the adapter itself), so this runs
+ * on every Better Auth version. The outbox-erasure step inside that
+ * callback fails after the contact row is deleted. The test records what
+ * happens; it asserts observed facts only.
+ */
+describe.each(getTestKinds())("R-38-M1 no-transaction adapter, best-effort, on %s", (kind) => {
+  it("the outbox-erasure step fails after the contact row is deleted", async () => {
+    const seen: string[] = [];
+    const t = await setup(kind, "best-effort", () => true, {
+      events: {
+        "contact.deleted": (payload: { contactId: string }) =>
+          void seen.push(`event:${payload.contactId}`),
+      },
+      hooks: {
+        contact: {
+          afterDelete: ({ contact }: { contact: { id: string } }) =>
+            void seen.push(`hook:${contact.id}`),
+        },
+      },
+    });
+    const adapter = t.endpointAdapter;
+    // No transactions: the callback runs with the adapter itself.
+    adapter.transaction = (async (fn: (trx: DBTransactionAdapter) => Promise<unknown>) =>
+      fn(adapter as unknown as DBTransactionAdapter)) as DBAdapter["transaction"];
+    expect(await adapter.transaction(async (trx) => (trx as unknown) === adapter)).toBe(true);
+    await t.hooks();
+    const contact = await t.createContact();
+    const contactRow = () =>
+      t.world.db.findOne({
+        model: CRM_MODELS.contact,
+        where: [{ field: "id", value: contact.id }],
+      });
+    // Fires at the first outbox update inside the transaction callback made
+    // after the contact row is gone: the in-transaction erasure step, not
+    // the final pass after the callback.
+    let firedInTransaction: boolean | undefined;
+    const failing = injectOutboxUpdateFailure(adapter, async (inTransaction) => {
+      if (!inTransaction || (await contactRow()) !== null) return false;
+      firedInTransaction = inTransaction;
+      return true;
+    });
+
+    const failure = await rejection(t.deleteContact(contact.id));
+    failing.restore();
+
+    // Observed facts of the failed call.
+    expect(firedInTransaction).toBe(true);
+    expect(failure).toEqual({ status: "INTERNAL_SERVER_ERROR", code: "CONTACT_ERASURE_FAILED" });
+    expect(await contactRow()).toBeNull();
+    // Neither the afterDelete hook nor the in-process handler ran.
+    expect(seen).toEqual([]);
+    // The webhook outbox holds contact.deleted (without reason): it was
+    // written before the failing step and not rolled back.
+    const deletedPayloads = async () =>
+      (await t.outbox())
+        .filter((row) => row.event === "contact.deleted")
+        .map((row) => JSON.parse(text(row)) as Record<string, unknown>);
+    expect(await deletedPayloads()).toEqual([{ contactId: contact.id, scopeId: "default" }]);
+
+    // A repeated crmEraseContact succeeds (recovery path) …
+    const result = await (
+      t.api as unknown as {
+        crmEraseContact: (input: {
+          body: { contactId: string };
+        }) => Promise<{ success: boolean; contactDeleted: boolean }>;
+      }
+    ).crmEraseContact({ body: { contactId: contact.id } });
+    expect(result).toMatchObject({ success: true, contactDeleted: false });
+    // … and still runs neither. It stores a second contact.deleted, with
+    // reason "erasure" (D-105).
+    expect(seen).toEqual([]);
+    expect(await deletedPayloads()).toEqual([
+      { contactId: contact.id, scopeId: "default" },
+      { contactId: contact.id, scopeId: "default", reason: "erasure" },
+    ]);
+    // Nothing with the contact's data is left in the outbox.
+    for (const row of await t.outbox()) expect(hasPii(text(row)), row.event).toBe(false);
+  });
+});
