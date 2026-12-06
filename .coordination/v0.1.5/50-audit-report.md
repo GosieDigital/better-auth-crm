@@ -3602,6 +3602,112 @@ D11).
 - the seven D-47 PENDING markers are not resolved;
 - the release-commit checks have not run.
 
+## R26. Re-audit of IMP-11-R1 + IMP-09-F2 (D10, D11) and IMP-09-F3; head `c8c111e`, D-94
+
+Pinned worktree at `c8c111e` (content `fd5f304`). No `src` file changed.
+The diff since `20cfcd6`, outside `.coordination/` and `docs/legal/`, is:
+
+- `privacy.md` and `scope-purge.md`;
+- their runtime and type tests;
+- the new guard `tests/unit/docs-findmany-limit.test.ts`;
+- my two probe files.
+
+### R26.1 D10: every documentation `findMany` pages
+
+- **Text.**
+  - `scope-purge.md` `scopeRows` link read and `privacy.md`
+    `recipientsAfterErasure` delivery read: each now loops on `limit`,
+    `offset` and `sortBy: id` until a short page.
+  - Both guides say why: without a `limit`, Better Auth returns at most
+    100 rows and does not say that more exist.
+  - The compiled copies in the type tests are identical
+    (`docs-examples.test.ts`).
+- **The guard.** It covers `README.md` and every `docs/**/*.md` `ts`
+  block, and requires `limit:` in the argument text of every
+  `findMany(…)`. It finds at least the six known calls. Every code fence
+  in `docs/` and the README is `ts`, `sh`, `json` or `text`, so no
+  `typescript` or `js` block escapes it.
+  - **Nit.** A `limit:` nested in another option (for example a `join`)
+    would satisfy the regex. No doc block does that.
+- **My probes (inverted by DX).** I read the diff. Only the titles, the
+  comments and the two expectations changed: `toBe(502)`, and
+  `toBe(truth)`. **Accepted.**
+- **Mutations of the guide text,** each restored:
+
+  | Mutation                                                        | Result                                                                                 |
+  | --------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+  | `scopeRows` link read back to the R24 text (no limit, one read) | guard, DX's new 601-link test and my inverted probe fail (5 failed, sqlite and memory) |
+  | delivery read back to the R23 text (no limit, one read)         | guard, DX's new 122-delivery test and my inverted probe fail (5 failed)                |
+
+  **A note on my own first attempt.** I first removed only the `limit`
+  and kept the page loop. The loop then never ended: each unlimited read
+  returns 100 rows, so a page is never short. The test workers ran out of
+  memory (SIGABRT). This is not a defect in the text. It shows that the
+  loop and the `limit` must change together, and the guard enforces the
+  `limit`.
+
+**AUD-015-D10 CLOSED.**
+
+### R26.2 D11: `scope-purge.md` §1 and §4
+
+- §1 now says that stopping all writes is **required**. It names the
+  databases where a link row written during the purge stays behind
+  (MongoDB, the memory adapter, MySQL without cascades), and says that
+  neither the check nor a rerun finds it. This matches R24.3 exactly.
+- §4 says that the check finds link rows only through the scope's
+  records. The false claim ("the check in step 4 finds them") is gone.
+- No orphan scan was added; it was optional.
+
+**AUD-015-D11 CLOSED.** My probe still records the observed behaviour.
+
+### R26.3 IMP-09-F3: the send check refuses restricted contacts
+
+- `mayEmailMarketing` returns `false` when `processing_restricted` is
+  `true`, whatever the consent, with Legal's Art. 18(2) reason in a
+  comment.
+- The lead sentence says so and cites the test.
+- The test runs the guide's block on four cases:
+  - consent only → `true`;
+  - consent + restricted → `false`;
+  - consent + objection → `false`;
+  - nothing → `false`.
+- Mutation: removing the F3 line fails the test (2 failed).
+
+**Accepted.**
+
+### R26.4 Test evidence (`c8c111e`)
+
+| Run                                                 | Result                                                                    |
+| --------------------------------------------------- | ------------------------------------------------------------------------- |
+| `pnpm -s typecheck`                                 | 0 `error TS`                                                              |
+| default suite                                       | 2856 passed, 21 skipped; type errors: none (matches DX)                   |
+| guide tests and my IMP-09, IMP-11 and IMP-12 probes | 42/42 on each of PostgreSQL 16, MySQL 8.4 and MongoDB 7 (memory included) |
+
+OBSERVED on each DB adapter: `scopeRows` 502 of 502 links;
+`recipientsAfterErasure` 120 of 120 deliveries; the D11 orphan as R24.3
+(PG 0, MySQL 1, Mongo 1), now documented.
+
+### R26.5 Status
+
+| Item                             | State                            |
+| -------------------------------- | -------------------------------- |
+| AUD-015-D10 (MEDIUM)             | **CLOSED** (R26.1)               |
+| AUD-015-D11 (LOW)                | **CLOSED** (R26.2)               |
+| IMP-11 (with R1, F1)             | **APPROVED** from the audit side |
+| IMP-09 (with F2, F3)             | **APPROVED** from the audit side |
+| AUD-015-D12, D13 (LOW)           | Open: IMP-12-R1 final announced  |
+| AUD-015-P03 (MEDIUM)             | Open only for the Q-03 markers   |
+| AUD-015-A04 (LOW)                | Pending Q-04                     |
+| AUD-015-D02, P05, P06, Q01 (LOW) | Open (unchanged)                 |
+
+No MEDIUM or HIGH finding is open apart from P03, which waits only on its
+markers. **v0.1.5 stays NOT APPROVABLE** until:
+
+- the seven D-47 PENDING markers are resolved (Q-03 ×2, Q-05 ×4,
+  ADR-0038);
+- the release-commit checks (Q01, T-CLAIMS, T-EGRESS) pass;
+- D02 is checked with CI.
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
