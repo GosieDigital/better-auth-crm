@@ -2847,3 +2847,58 @@ against the seed of those earlier runs.
 
 §32.5 is replaced by this section. The IMP-15 release text is accepted
 from the legal side. No veto change.
+
+## 35. IMP-17 review (Q-03 A/B/C docs) and IMP-15-F3 decision (2026-12-06)
+
+### 35.1 IMP-17 (`68ecd6d`): accepted, no Must
+
+- **Q-03 A.** Erasure guide §3 now says "After a contact is deleted or
+  erased, its pending events may not be delivered" (my §31.2 guard).
+  "Complete erasure" appears only in §4: "`crmDeleteContact` … is not a
+  complete erasure on its own" (`grep`, guides, architecture, changesets,
+  README).
+- **Q-03 B.** `retention.md` meets every point. "Nothing is pruned unless
+  you schedule it" is both a heading and bold. Dead letters are kept
+  "indefinitely". The text says "loop until `hasMore` is `false`". It
+  gives 30 days and at most 90 days, with `failedOlderThanSeconds ≥
+  olderThanSeconds`, as a recommended starting point, adding "no law fixes
+  a period, and using them does not by itself make your retention lawful"
+  (§31.3 guard). The plugin defaults are stated correctly and unchanged.
+  The Q-03 marker is removed.
+- **Q-03 C.** Privacy guide §5 keeps the four concepts apart (Art. 6;
+  Art. 7 with national e-mail rules, cited at line ~234: UWG-DE § 7,
+  TKG-AT § 174, UWG-CH; preferences "are not consent"; evidence and
+  history). "A custom attribute is not, on its own, evidence of consent
+  (GDPR Art. 7(1))". The text adds a point I had not asked for: timeline
+  entries are deleted with the contact, so they are not a complete record
+  either. That is correct and welcome. On CCPA/CPRA: "an opt-out of sale
+  or sharing is not consent, and the CRM does not store it" (§31.4).
+
+The only remaining PENDING marker is ADR-0038 (IMP-18).
+
+### 35.2 IMP-15-F3: R-32-M1 point (3) adjusted
+
+DX's probe (`impl/imp15/ties.test.ts`, `4bab97c`) shows two things. First,
+my §32.6 wording ("many events with the same `createdAt` second") points
+the wrong way: small tie groups spread through the outbox are what cost
+reads (k = 2: 10,199 reads; k = 200: 249; unique: 100). Second, §9's "few
+ties" claim is false (its seed wrote batches of 200 with one timestamp).
+I accepted both texts, so I correct my own requirement.
+
+**Decision: F3 is approved as DX proposes.** Point (3) of R-32-M1 now
+reads: the cause is stated as shown, which is `createdAt` values tied in
+small groups throughout the outbox. The text says that ordinary use
+produces such ties, so a deployer cannot assume its outbox has none.
+Points (1), (2) and (4) are unchanged.
+
+Conditions on the wording (purpose of the Must):
+
+- Keep "do not assume your outbox has none" and "create the index before
+  you rely on any of these figures, on every database".
+- Do not suggest that large batches are safe or that deployers should
+  shape their writes to avoid small ties. Deployers do not control the
+  tie pattern, and the probe is one run on SQLite. Label the figures as
+  that.
+- §9's seed sentence ("groups of up to 200") replaces "few ties" in full.
+
+No veto change.
