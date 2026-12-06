@@ -663,16 +663,17 @@ applicability matrix.
 
 ## 13. Future improvements (documented separately, not 0.1.5 scope)
 
-| ID  | Item                                                                     | Class |
-| --- | ------------------------------------------------------------------------ | ----- |
-| F-1 | Consent & communication-preference records with suppression in queries   | PROD  |
-| F-2 | Timeline pruning by `occurredAt` (server-only)                           | PROD  |
-| F-3 | `crmPurgeScope` server-only endpoint                                     | PROD  |
-| F-4 | Minimal webhook payload mode (ids only)                                  | BP    |
-| F-5 | `sensitive` flag on custom attribute definitions, excluded from webhooks | BP    |
-| F-6 | Automatic scrub of user ids from timeline properties on user deletion    | PROD  |
-| F-7 | Processing-restriction flag enforced by services                         | PROD  |
-| F-8 | Threat model, security review, pentest (S-01, S-02, S-05)                | BP    |
+| ID  | Item                                                                           | Class |
+| --- | ------------------------------------------------------------------------------ | ----- |
+| F-1 | Consent & communication-preference records with suppression in queries         | PROD  |
+| F-2 | Timeline pruning by `occurredAt` (server-only)                                 | PROD  |
+| F-3 | `crmPurgeScope` server-only endpoint                                           | PROD  |
+| F-4 | Minimal webhook payload mode (ids only)                                        | BP    |
+| F-5 | `sensitive` flag on custom attribute definitions, excluded from webhooks       | BP    |
+| F-6 | Automatic scrub of user ids from timeline properties on user deletion          | PROD  |
+| F-7 | Processing-restriction flag enforced by services                               | PROD  |
+| F-8 | Threat model, security review, pentest (S-01, S-02, S-05)                      | BP    |
+| F-9 | `contact.deleted` to every webhook that received an erased event (§19, A04-C1) | BP    |
 
 ---
 
@@ -1282,3 +1283,68 @@ and the Auditor's closure of P01 and P08. The veto as a whole stays
    §17.6 legacy-residue note.
 3. IMP-13: final changeset and upgrade notes.
 4. T-CLAIMS and T-EGRESS passing on the release commit.
+
+## 19. Decision on AUD-015-A04: receivers not subscribed to `contact.deleted` (2026-12-06)
+
+Request: Orchestrator, after the Auditor's §R6.2 (`50-audit-report.md`).
+Evidence: the Auditor's probe "AUD-015-A03/A04" in
+`tests/audit/imp02-erasure-probes.test.ts` (not run by me). The subscription
+gate is `subscribes()` in `src/modules/webhooks/records.ts`: a webhook gets an
+event only if it lists that name or `"*"`.
+
+### 19.1 Legal assessment
+
+- **Who owes the notification.** GDPR Art. 19 obliges the **controller** to
+  tell each recipient to whom the data was disclosed about an erasure,
+  unless this proves impossible or involves disproportionate effort.
+  "Recipient" (Art. 4(9)) includes processors. CCPA § 1798.105(c)(1)[u] has
+  a comparable duty towards service providers and contractors. DSG-CH[u] is
+  not assessed further here. The controller is the deployer (§3), not the
+  library. Art. 19 does not prescribe automated means, so **no provision
+  requires the library to send `contact.deleted` to a webhook that did not
+  subscribe to it.**
+- **What the library does owe.** Its documentation must be accurate (§14.3,
+  VETO-LEG-001 extension). The register so far said recipients learn of an
+  erasure "through `contact.deleted`" (§9 R-14, §6 DSR-07, §14.2,
+  §16.4 M-4). That holds only for webhooks subscribed to `contact.deleted`
+  or `"*"`. Left uncorrected, deployers could rely on a notification that
+  never happens.
+- **Privacy by design (Art. 25).** This binds the controller too, but a
+  tool that makes the right configuration easy supports it. That is best
+  practice, not a legal duty.
+
+### 19.2 Decision
+
+| ID     | Class                           | Requirement                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Verification                                                                                |
+| ------ | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| A04-M1 | **Must** (docs; veto condition) | The IMP-08 R-02 contract and the R-13 privacy guide (IMP-09) state: (1) a webhook gets `contact.deleted` only if it subscribes to it or to `"*"`; (2) every webhook that receives in-scope events (§16.6: `contact.*`, `note.*`, `activity.*` with a contact) should also subscribe to `contact.deleted`; otherwise the deployer must tell that recipient about erasures by other means (Art. 19); (3) a webhook that was disabled, deleted or re-subscribed after it received a contact's data gets no `contact.deleted` either, for the same reason. No wording may say that the library "notifies recipients" without this qualification. | Legal review of the IMP-08 and IMP-09 text; T-CLAIMS                                        |
+| A04-S1 | **Should** (v0.1.5 if in scope) | `crmCreateWebhook` and `crmUpdateWebhook` warn (through the existing logger, if DX confirms it can reach these calls) when the subscription contains an in-scope event name but neither `contact.deleted` nor `"*"`. The warning holds the webhook id and event names only, never the URL or secret. Warning only: no change to what is stored or delivered.                                                                                                                                                                                                                                                                                 | Test: such a subscription logs one warning; a subscription with `contact.deleted` logs none |
+| A04-C1 | **Could** (future; maintainer)  | Erasure enqueues `contact.deleted` for every webhook that had a delivery of an erased event, whether or not it subscribes to it. This matches Art. 19 most closely ("each recipient to whom the data was disclosed"). It changes delivery behavior and the subscription contract, so it needs a maintainer decision and a fresh audit. Recorded in §13.                                                                                                                                                                                                                                                                                      | —                                                                                           |
+
+**Rejected for v0.1.5:**
+
+- **Refusing such subscriptions:** this breaks existing configurations
+  (D-18: patch release, no breaking change) and goes beyond what the law
+  asks of a tool.
+- **Implicitly adding `contact.deleted`:** this silently changes a stored
+  deployer configuration and sends events the deployer did not choose. It is
+  a product decision (maintainer), not a legal need.
+
+Whether A04-S1 ships in v0.1.5 is a scope decision for the Orchestrator and
+the maintainer (D-21). It is new code, so the changed functions need
+re-audit. A04-S1 is **not** a veto condition.
+
+### 19.3 Effect on the register and the veto
+
+- §9 R-14, §6 DSR-07 and §16.4 M-4: "receivers must act on
+  `contact.deleted`" is read with the A04-M1 qualification (subscribed
+  webhooks only). The M-4 list for IMP-08 gains A04-M1.
+- VETO-LEG-001: condition (2) (IMP-08) now includes A04-M1. The R-13 guide
+  (IMP-09) must carry it as well. **No new veto.** VETO-LEG-002 is not
+  affected: A04-S1 and A04-C1 add no new destination. A04-C1 would send an
+  ids-only event to URLs the deployer configured, which already received
+  the data.
+- AUD-015-A03 (DX, IMP-02-F1): the legal need is that `deletedEventRecorded`
+  is true only when an event was actually stored, and that the docs say
+  in-process handlers can be notified more than once on recovery calls
+  (§18.5). No objection to either option in the Auditor's corrective action.
