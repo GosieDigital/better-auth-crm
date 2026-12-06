@@ -91,8 +91,12 @@ Constraints:
    scope's stored events reads it in index order instead of sorting each
    page. Better Auth 1.7 creates it with its migration (on MongoDB, when
    the application starts); on Better Auth 1.6 the deployer creates it by
-   hand. Before it exists, erasure and export work and return the same
-   results, but are not faster
+   hand, also on MongoDB, where Better Auth 1.6 creates no `crmOutbox`
+   index. On MySQL databases first migrated with Better Auth 1.6, Better
+   Auth 1.7's migration fails on an older index, as it already does with
+   0.1.4, and applies nothing; the deployer creates this index by hand
+   there too. Before it exists, erasure and export work and return the
+   same results, but are not faster
    ([upgrading guide](../guides/upgrading.md#014--015-one-new-outbox-index)).
 8. **The re-enable and subscription warning is advisory.** Creating,
    updating or re-enabling a webhook that receives contact data without
@@ -129,8 +133,9 @@ only by repeating the call (or by pruning).
 - Erasure and export read every stored event of the scope, so their cost
   grows with the outbox until it is pruned, also with the index (decision
   7), which orders the scan but does not find the contact's events. The
-  cost also depends on how the stored `createdAt` values tie
-  ([erasure guide §9](../guides/erasure.md#9-cost-and-scale)). An index on
+  cost also grows when the stored `createdAt` values are tied in many
+  small groups (two or three events per value), which ordinary use
+  produces ([erasure guide §9](../guides/erasure.md#9-cost-and-scale)). An index on
   the subject is under consideration for a later release.
 - Receivers can get `contact.deleted` for a contact whose earlier events
   they never received.

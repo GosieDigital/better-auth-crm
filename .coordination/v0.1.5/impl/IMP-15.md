@@ -357,3 +357,25 @@ no "little difference", no "nothing else in the schema", no "RR-" id, no
 text attributing the time to other scopes.
 
 Checks: lint 0 (1 pre-existing size warning), typecheck 0, default suite 2931 passed / 21 skipped. Docs only: source unchanged since 7cc1611, adapters not rerun.
+
+## IMP-15-F3 (D-125; Legal §35.2, Auditor AUD-015-D19)
+
+Docs only. Probe: `imp15/ties.test.ts`, `evidence/ties-sqlite.txt` (`4bab97c`).
+
+- Cause, in upgrading "Why ties matter", erasure §9 and the upgrade notes:
+  "many small groups (two or three events per value) throughout the
+  outbox; each group at a page boundary is read again in `id` order".
+- Probe figures labelled "one run on SQLite": unique 100 reads, groups of
+  two 10,199, of three 6,799, of ten 2,199 (upgrade notes: two vs unique).
+  The k=50/200 and Setup B read counts are not quoted, so no text suggests
+  that large batches are safe or that writes should be shaped (Legal).
+- §9: "few ties" replaced in full by the seed sentence: batches of 200
+  with one timestamp, groups of up to 200, "one to a few distinct
+  milliseconds per batch" (the Auditor saw 1–2; this probe 201 distinct
+  values over 50 batches, about 4).
+- Kept: "do not assume your outbox has none"; "create the index before
+  you rely on any of these figures, on every database".
+- ADR 0038 aligned in the same commit (Orchestrator): consequences use the
+  F3 cause; decision 7 adds Better Auth 1.6 + MongoDB (no `crmOutbox`
+  index) and the MySQL 1.6→1.7 migration failure (applies nothing, create
+  the index by hand), as the Orchestrator asked for IMP-18.

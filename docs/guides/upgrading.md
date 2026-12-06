@@ -186,15 +186,17 @@ the three events of a group have exactly the same stored value. Evidence:
 `.coordination/v0.1.5/impl/IMP-15.md` (seed: `impl/imp15/harness.test.ts`,
 `populate`).
 
-**Why ties matter.** The scan pages in `createdAt` order. When a page
-ends in a group of events with the same `createdAt` value, it reads that
-group again in `id` order before it moves on. With groups of three, the
-scan advanced by about one group per two reads: every erasure of this
-scope issued about 6,800 outbox reads, where unique values need about 100
-(the Auditor's analysis, in the audit report named below). Reads, and time, grow when many
-events share one `createdAt` value. Ordinary use produces such ties:
-imports, bulk updates and batch jobs record many events within the same
-millisecond. Do not assume that your outbox has none.
+**Why ties matter.** The scan pages in `createdAt` order. Reads grow when
+the stored events' `createdAt` values are tied in many small groups
+throughout the outbox (two or three events per value): each group at a page
+boundary is read again in `id` order. In the data above, every erasure of
+this scope issued about 6,800 outbox reads, where unique values need about
+100. In one run on SQLite (10,000 events in one scope, one erasure), unique
+values needed 100 outbox reads, groups of two 10,199, groups of three 6,799
+and groups of ten 2,199
+(`.coordination/v0.1.5/impl/imp15/evidence/ties-sqlite.txt`). Ordinary use
+produces such ties: imports, bulk updates and batch jobs record events
+within the same millisecond. Do not assume that your outbox has none.
 
 | Database      | Before the index (ms) | With the index (ms) | Index dropped again (ms) | Index build (ms) |
 | ------------- | --------------------: | ------------------: | -----------------------: | ---------------: |
