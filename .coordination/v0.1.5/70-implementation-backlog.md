@@ -70,6 +70,22 @@ APPROVED / REJECTED; vetoes are lifted only by their owners.
 | F-8  | IMP-13  | Upgrade notes state that `crmDeleteContact` now redacts and cancels undelivered events                                                                                                                                                                |
 | D-19 | IMP-08  | Docs state prominently that nothing is pruned unless the deployer schedules it                                                                                                                                                                        |
 
+## 2.1.1 Legal §17.6 — best-effort recovery path (binding, release condition)
+
+Recovery = server-only `crmEraseContact` accepts an already-deleted contact id
+and re-runs the outbox erasure (scope from trusted input; only that scope's
+rows). Conditions: (a) best-effort failure is reported, never success; (b)
+fixed error code / docs name the recovery call; (c) failure-then-recovery
+test; (d) scope isolation in the no-row case; (e) recovery ensures
+`contact.deleted` exists for the contact (duplicate acceptable, missing not);
+(f) recovery reports failure on partial completion and is idempotent; (g)
+**ships with IMP-02 in 0.1.5** — release condition for VETO-LEG-001 even if
+the rest of IMP-05 were dropped; (h) IMP-08 / R-02 document failure and
+recovery. Docs condition for IMP-08 and IMP-13: outbox rows of contacts
+deleted under ≤ 0.1.4 are **not** redacted automatically; they can be
+pruned (`includeFailed` / `failedOlderThanSeconds`) or redacted per known id
+with `crmEraseContact`.
+
 ## 2.2 Auditor WP-A2 amendments (`50-audit-report.md` §R4.2, §R4.3) — binding
 
 The Auditor will not set APPROVED on a package that misses its item:
