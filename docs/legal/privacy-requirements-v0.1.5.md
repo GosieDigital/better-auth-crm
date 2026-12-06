@@ -1711,3 +1711,81 @@ is acceptable, because there are no activity records to erase. The docs
 already say the counts are 0 in that case.
 
 No new veto.
+
+## 24. IMP-06 design decisions: `crmExportContactData` (2026-12-06)
+
+The DX design, as the Orchestrator reports it (no code yet):
+
+- **Call:** server-only, read-only `crmExportContactData({ contactId,
+  scopeId?, maxRecords? })`. Unknown or other-scope ids return `404`.
+- **Output:** JSON with format and version, `exportedAt`, a `complete` flag
+  and limits.
+- **Sections:**
+  - the contact and its attributes;
+  - tags;
+  - deals (ids and role only);
+  - notes about the contact;
+  - timeline entries with its `contactId`;
+  - linked activity records;
+  - `webhookEvents`: the in-scope set (§16.6), each with its recipients.
+
+Legal basis: GDPR Art. 15(1) and (3), Art. 20 (DSR-01/02), CCPA
+§ 1798.110[u] and § 1798.100(d)[u], DSG-CH Art. 25[u] and Art. 28[u]. These
+oblige the deployer. The call is a tool for answering (R-05, Should), not
+the answer itself (AQ-06).
+
+| Q   | Decision                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Q1  | **Truncation flag instead of `413`: accepted, preferred.** M-6 asked that an access request can always be answered, and a flag that never throws does that better. **Must:** `complete: false` and each `truncated` are documented. A truncated export is not a complete answer: repeat it with a higher `maxRecords` or complete it by hand. Default 10,000 with no upper cap: accepted.                                                                  |
+| Q2  | **Counting per list section: accepted.**                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Q3  | **Erased markers: exclude their (empty) content and report `erasedEventCount`: accepted. Their recipients must still be listed (Must).** Art. 15(1)(c) covers recipients to whom the data "have been … disclosed", and that includes disclosures before the erasure. This is why the delivery rows were kept (AQ-01). For each erased event list `eventId`, the event name and its recipients (same fields as Q8, with delivery status and `deliveredAt`). |
+| Q4  | **Confirmed.** `linkedUserId` is included; Better Auth's tables are not. **Must (docs):** say that the deployer must add the Better Auth account data (user, sessions, accounts) itself (§21 I-S4, AQ-06). If the person is also an operator, data they created as an operator (notes, records, timeline entries with their user id) is personal data about them too, and must be found by user id.                                                        |
+| Q5  | **No deduplication: acceptable.** The "deduplicate identical values" in Q-L-02 was a convenience for the reader, not a legal requirement. Listing every stored event is more complete and shows historic values (for example, before a correction). Deduplication is not a Must.                                                                                                                                                                           |
+| Q6  | **Timeline limited to entries with `contactId`: accepted, documented.** Scanning `properties` across the scope is out of proportion for a library call. The data stays reachable through the deployer's own query. **Must (docs):** deal and company timeline entries can name the contact's id inside `properties` (for example earlier deal links). A "mentions" section is a **Could** (future).                                                        |
+| Q7  | **Confirmed. Must (docs):** list each exclusion as "search yourself": notes and records on deals or companies; ids-only events; segment filters naming the person; records detached by an earlier delete (§23 Q2); timeline `properties` mentions (Q6); Better Auth data (Q4).                                                                                                                                                                             |
+| Q8  | **Recipient URL reduced to origin and path, plus `webhookId` and `description`: accepted.** Art. 15(1)(c) asks for recipients or categories of recipients, not endpoints, and query strings can carry secrets. **Should (docs):** the export lists technical endpoints; the deployer names the recipient (the organization or category behind each endpoint) in its answer.                                                                                |
+| Q9  | **Separate queries, no snapshot: acceptable, documented.** A record changed during the export may show in one state in one section and another state in another. A repeat gives a consistent view if nothing changes in between.                                                                                                                                                                                                                           |
+
+**Further point: deals.** "Ids and role only, never deal content" leaves out
+data that is about the person when a deal is made with them as a private
+customer: name, amount, status and dates (data inventory: "linked to people
+through the deal's contacts"). AQ-06 chose "include whole, deployer
+reviews".
+
+- **Should:** include the core fields of each linked deal (`name`, `stage`,
+  `status`, `amount`, `currency`, `expectedCloseDate`, `closedAt`), and the
+  contact's company `name`.
+- **Must, if they stay out:** list them under Q7's "search yourself".
+
+**Conditions carried forward:**
+
+- **AQ-06:** fields that reference other people stay separate.
+- **F-5 (IMP-09):** the deployer verifies identity before calling.
+- **RR-11 (security):** server-only. An HTTP route needs its own
+  deny-by-default action and a fresh review.
+- **New Must:** the library does not log the export content. The output is
+  personal data, and the deployer delivers it securely.
+- **Wording:** the docs do not call the output "a complete Art. 15
+  response" (§14.3).
+
+No new veto. IMP-06 is not a VETO-LEG-001 condition.
+
+### 23.2 Re-check IMP-05-R1 (`021f08f`, 2026-12-06)
+
+**§23.1 is satisfied. No Must remains.**
+
+- **A04-M1 (Must):** closed. The changeset now ends "a receiver learns of
+  the deletion only if its webhook subscribes to `contact.deleted` (or
+  `"*"`)". DX found no other unqualified form in `docs/`, `.changeset/` or
+  the README; T-CLAIMS on the release commit confirms it.
+- **S1:** closed. Both texts say the same: in the delete's transaction,
+  before the contact row is deleted, in both outbox modes. For an adapter
+  without real transactions, they state what a failure leaves behind (some
+  records erased while the contact still exists), that the call fails, and
+  that a repeat completes the rest. This meets R-01 point 3 by analogy.
+  The Orchestrator's code reference is noted; I did not read the code.
+- **S2:** closed in both texts.
+
+**For IMP-13:** the changeset still says "No migration is needed". That
+holds only if the maintainer does not choose option A (index) under Q-05
+(§22). I re-check it with the final release text.
