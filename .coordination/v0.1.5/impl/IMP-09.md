@@ -66,7 +66,13 @@ recipe therefore stores the flags as `true` or cleared (`null`), never
 `false`, and uses top-level `isNull`. `docs/architecture/query.md` says
 "To include them, add `{ field, op: "isNull" }` in an `or`" without saying
 that this does not work for attributes (its later section "How a query
-runs" does say it). Reported, not changed (outside IMP-09).
+runs" does say it). Fixed in the IMP-09-R1 commit as an incidental docs
+accuracy fix (Orchestrator: not an IMP-09 scope change).
+
+| Point                          | Where                                                                                                                                                                                       |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| IMP-09-R1 incidental: query.md | null-semantics bullet: `isNull` in an `or` for standard fields; on a custom attribute only at the top level (`400 INVALID_QUERY` inside an `or`), per `src/core/query/engine.ts` `evaluate` |
+| F-13 first half (Legal §26.2)  | ADR 0038, last Decision paragraph: "those with a delivery still pending are erased by the next dispatcher run; all others only by repeating the call (or by pruning)"                       |
 
 ## Note on `[u]` in §11
 

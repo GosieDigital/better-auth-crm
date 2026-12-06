@@ -127,6 +127,13 @@ against the code before writing; corrections made while doing so:
   handler errors go to the logger as error objects (`safeLog`), stated as
   such.
 
+## F-13 (Legal §26.2), first half
+
+ADR 0038, last Decision paragraph, now reads: "A failure after the delete is
+reported. The copies it leaves are never sent: those with a delivery still
+pending are erased by the next dispatcher run; all others only by repeating
+the call (or by pruning)." Committed with IMP-09-R1 (see IMP-09.md).
+
 ## PENDING markers (release gate requires zero)
 
 - `<!-- PENDING: Q-03 -->` in `docs/guides/retention.md` (retention values).

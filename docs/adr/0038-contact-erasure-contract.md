@@ -63,9 +63,9 @@ Constraints:
 With `outbox: "transactional"`, steps 1 and 3 run in the delete's
 transaction. With `"best-effort"`, the events are erased before the
 transaction and again after it; data may be erased early. A failure after
-the delete is reported. The copies it leaves are never sent: those not yet
-delivered are erased by the next dispatcher run, and the others only by
-repeating the call (or by pruning).
+the delete is reported. The copies it leaves are never sent: those with a
+delivery still pending are erased by the next dispatcher run; all others
+only by repeating the call (or by pruning).
 
 ## Alternatives considered
 
