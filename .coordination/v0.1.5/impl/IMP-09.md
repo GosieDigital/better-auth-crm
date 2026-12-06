@@ -45,6 +45,20 @@ change; no changeset (D-24).
 | P5 three blocks verbatim          | §5 "Marketing permission", "Consent is evidence …", "Objection to direct marketing" as quotes, text unchanged, `[u]` kept                                                                                                                                                                                                                                                                       |
 | P5 PENDING                        | `<!-- PENDING: Q-03 -->` + "Pending maintainer confirmation"                                                                                                                                                                                                                                                                                                                                    |
 
+## R1 (D-68, D-69; Legal §27, §27.1)
+
+The §27 items (D-68 message) landed in `e06fa04` (table above). §27.1:
+
+| Point                            | Where                                                                                                                                                                                                                                            |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| MUST P1 role sentence            | §1: Legal's text verbatim, plus "The library's only network access is the webhook transport, to URLs you configure" citing `tests/unit/egress-guard.test.ts` › "finds no network access outside the transport" (checked by the evidence checker) |
+| MUST P12 scope                   | §12: "For the library, the maintainers are not your processor and do not offer a DPA."                                                                                                                                                           |
+| P11 (no `[u]`), SHOULD wording   | §11: "The wording of § 1 was checked; how far it protects legal persons is not settled, and the account of the 2018 amendment below was not checked against an official source:"; "ask counsel" kept; no `[u]`                                   |
+| SHOULD P4 recipient naming       | §4 lookup paragraph: "name the recipient by organization or category, not by URL: a URL can carry a receiver's credential"                                                                                                                       |
+| SHOULD P3 item 10                | "Usually not triggered by an ordinary B2B CRM"                                                                                                                                                                                                   |
+| SHOULD P5 proof after erasure    | §5 after the timeline sentence: "If proof of consent must outlive an erasure (for example for legal claims), keep a minimal record outside the contact, under a retention exception you have assessed."                                          |
+| D-68 (c) "not enough on its own" | §5: "The attribute and the hook alone are not enough: also exclude restricted contacts from every outreach segment and query (the segment above)."                                                                                               |
+
 **Found while testing (F-6 point 6):** an attribute `isNull` is accepted
 only at the top level of a filter (`400 INVALID_QUERY` inside an `or`), so a
 "not flagged" condition written as `or: [isNull, eq false]` is rejected. The

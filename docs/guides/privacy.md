@@ -20,9 +20,18 @@ guide was written; check them before you rely on them.
 ## 1. Roles
 
 You, the organization that deploys the CRM and decides why and how its data
-is used, are the controller of that data. The library's maintainers do not
-receive, host or process your data, and act neither as your controller nor
-as your processor. Your hosting and database providers, and the receivers
+is used, are the controller of that data.
+
+The library runs entirely in your own infrastructure and sends nothing to
+its maintainers (no telemetry). Through the library, the maintainers
+therefore do not receive or process your CRM data, and they are not your
+processor for it. A separate service under which someone gets access to
+your data is a separate question. The library's only network access is the
+webhook transport, to URLs you configure
+(`tests/unit/egress-guard.test.ts` › "finds no network access outside the
+transport").
+
+Your hosting and database providers, and the receivers
 of your webhooks, may be your processors or recipients (section 7).
 
 If you run the CRM for your own customers (as a SaaS), you are usually
@@ -79,7 +88,7 @@ the library.
    design; restrict `webhook:create`/`webhook:update` to admins. Section 9.
 10. DPIA (Art. 35) **conditional**: only if processing is likely high-risk
     (e.g. large-scale profiling, special categories, systematic
-    monitoring). Not triggered by an ordinary B2B CRM; counsel to confirm
+    monitoring). Usually not triggered by an ordinary B2B CRM; counsel to confirm
     per deployment.
 11. CCPA (if a "business"): notice at collection (§ 1798.100(b)[u]),
     privacy policy, "Do Not Sell or Share" link if selling/sharing, honoring
@@ -159,10 +168,11 @@ This reads every stored event of the scope, so it costs as much as an
 erasure ([cost](erasure.md#9-cost-and-scale)); run it as a background job.
 A `500` or a timeout means "repeat", never "nothing found". It shows
 recipients only while the delivery rows are not pruned and the webhook is
-not deleted. Look up each
-`webhookId` (`crmGetWebhook`) for its URL and description, unless the
-webhook was deleted: deleting a webhook deletes its delivery rows, so record
-a webhook's URL, description and active period before you delete it.
+not deleted. Look up each `webhookId` (`crmGetWebhook`) to see which
+receiver it is, and in your answer name the recipient by organization or
+category, not by URL: a URL can carry a receiver's credential. Deleting a
+webhook deletes its delivery rows, so record a webhook's URL, description
+and active period before you delete it.
 
 ## 5. Restriction, consent and preferences
 
@@ -225,6 +235,9 @@ Record each consent decision, and each withdrawal, as a timeline entry, and
 keep the current state in the attribute. Timeline entries are deleted with
 the contact (`tests/integration/contacts.test.ts` › "deletes the contact
 and its dependent rows only, keeping users, deals, tags and other scopes").
+If proof of consent must outlive an erasure (for example for legal claims),
+keep a minimal record outside the contact, under a retention exception you
+have assessed.
 
 ```ts
 async function recordConsent(
@@ -347,7 +360,8 @@ crm({
 });
 ```
 
-The hook covers updates of the contact through the CRM's API only. It does
+The attribute and the hook alone are not enough: also exclude restricted
+contacts from every outreach segment and query (the segment above). The hook covers updates of the contact through the CRM's API only. It does
 not stop reads, exports, notes and activity records about the contact,
 `crmTrackActivity`, or your own code reading the database. Apply the same
 exclusion wherever your application uses contacts for outreach or passes
@@ -405,7 +419,9 @@ timeline `properties` and stored events are kept.
 ## 11. Company records in Austria
 
 Company records (`crmCompany`) may enjoy secrecy protection in Austria
-(DSG-AT § 1) even where the GDPR does not apply. This is unverified: the
+(DSG-AT § 1) even where the GDPR does not apply. The wording of § 1 was
+checked; how far it protects legal persons is not settled, and the account
+of the 2018 amendment below was not checked against an official source: the
 prevailing reading is that § 1 DSG still protects legal persons, because
 the 2018 amendment that would have limited it to natural persons did not
 pass; scope and enforcement are contested. If Austrian law applies to you,
@@ -421,7 +437,7 @@ deployment is "GDPR compliant", "DSGVO-konform", "CCPA compliant",
 "certified", "audited" or "approved by" anyone, or carries any seal; that
 it "guarantees compliance" or "makes you compliant"; that it "fully erases
 all personal data"; or that it "anonymises" data when it only deletes
-links or redacts some fields. The maintainers are not your processor and
-do not offer a DPA.
+links or redacts some fields. For the library, the maintainers are not
+your processor and do not offer a DPA.
 
 <!-- claims-allowlist:end -->
