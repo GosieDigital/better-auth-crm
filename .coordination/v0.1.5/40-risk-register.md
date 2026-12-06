@@ -53,3 +53,9 @@ missing capability or significant gap · **P2** improvement.
   re-review by the veto owner(s).
 - No row is closed by documentation alone where a veto or the auditor
   requires code (D-11).
+
+## RR-21 — MySQL: Better Auth 1.6 → 1.7 migrate fails on an existing CRM index (added D-106)
+
+- **Description:** on a MySQL database first migrated by Better Auth 1.6, Better Auth 1.7.28 `migrate` fails on `crmOutbox_status_availableAt_idx` (InnoDB 3072-byte key limit; 1.6 created `status` as `text`). Reported by DX during IMP-15; stated as pre-existing since v0.1.4.
+- **Impact:** deployers upgrading Better Auth 1.6 → 1.7 on MySQL cannot complete the migration that would create the v0.1.5 outbox index.
+- **Status:** Open. Reproduction on v0.1.4 and documentation (no workaround claimed) pending in IMP-15; Auditor to verify. Maintainer decision may be needed on whether a fix belongs in v0.1.5.
