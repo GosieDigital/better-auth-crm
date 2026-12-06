@@ -2251,3 +2251,28 @@ legal side**. The A04-M1 guard test keeps it closed.
 
 No new veto. VETO-LEG-001 stays **active** on (1) P01 (waiting for IMP-13),
 (3) IMP-13, and (4) T-CLAIMS and T-EGRESS on the release commit.
+
+### 27.3 Restriction and erasure: wording for AUD-015-D09 (2026-12-06)
+
+**The proposed sentence is not accurate enough.** "Erasure must remain
+possible while processing is restricted" is true as a technical choice. As
+a legal statement it misleads. Under GDPR Art. 18(1)(b) and (c), processing
+is restricted because the person wants the data **kept**: they oppose
+erasure of unlawfully processed data, or they need it for legal claims.
+Erasing the contact in that case defeats the restriction. Under 18(1)(a)
+and (d), erasure can still become due, for example when the person later
+asks for it.
+
+**Use instead (Must, IMP-09-R2):**
+
+> Deleting and erasing a restricted contact are deliberately not blocked by
+> this recipe, because erasure can become due while processing is
+> restricted (for example when the person asks for it). But a restriction
+> under GDPR Art. 18(1)(b) or (c) exists because the person wants the data
+> kept: do not delete or erase such a contact unless the person asks for it
+> or the restriction ends. If your process needs a hard stop, add a
+> `beforeDelete` veto that your erasure procedure can lift.
+
+**AUD-015-D08:** no legal remark. The F-10 Must ("export first, then
+erase") does not depend on the recipe, and the recipe stays a Should. I
+re-check the corrected text with R2.
