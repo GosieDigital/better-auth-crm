@@ -791,6 +791,277 @@ What remains is the W1 classification test and the one-word correction
 above. All other findings and the veto are unchanged. **v0.1.5 stays NOT
 APPROVABLE.**
 
+## R4. WP-A2: traceability and test-requirement check of `70-implementation-backlog.md` (`c65a24b`)
+
+Mission 002 has started (D-17).
+
+- **D-04 is met for scope only.** The maintainer's Mission 002 brief is the
+  basis of D-17. I have not seen it, and I rely on the Orchestrator's record.
+- **D-18 to D-21 are not maintainer approvals.** Following the D-23
+  correction, they are Orchestrator decisions awaiting maintainer
+  confirmation (Q-03).
+- **Reversibility.** Until Q-03 is answered, any package whose acceptance
+  depends on D-18 to D-21 must stay reversible: the changeset type, the
+  documented retention values, the `reason` field and the backlog
+  exclusions. I will not treat those choices as approved scope.
+
+`01-status.md` line 23 (phase 5) still says "requires maintainer scope
+approval". This is editorial and must be updated.
+
+### R4.1 Traceability of open findings
+
+Every open AUD finding maps to at least one IMP package:
+
+| Finding  | IMP            |
+| -------- | -------------- |
+| P01      | IMP-02, IMP-03 |
+| P08      | IMP-02, IMP-03 |
+| A01      | IMP-03         |
+| A02      | IMP-04         |
+| D01      | IMP-08         |
+| D02      | IMP-01         |
+| P02      | IMP-05         |
+| P03      | IMP-07, IMP-08 |
+| P04      | IMP-06         |
+| P05, P06 | IMP-08, IMP-12 |
+| Q01      | IMP-04, IMP-14 |
+
+**Traceability is complete.** The closing evidence I will accept is set out
+in R4.2. Where it is stricter than a package's "Acceptance criteria" cell,
+R4.2 governs for closing the AUD finding.
+
+### R4.2 Closing evidence per finding
+
+All of the following hold unless a row says otherwise:
+
+- **Matrix.** Every database-backed test passes on `memory`, `sqlite`,
+  `postgres`, `mysql` and `mongodb`. Where the outbox is involved, it also
+  passes in both modes (`transactional`, `best-effort`).
+- **Evidence file.** `impl/IMP-xx.md` records the command, commit, adapter
+  and pass/skip counts. I re-run the same commands (R4.4).
+- **Audit tests.** They are inverted in place or renamed. They are never
+  deleted, and an assertion is never weakened into a tautology.
+
+| Finding              | Closing evidence required                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **P01** (HIGH, veto) | (1) Round-0 "AUD-015-P01" inverted. After `crmDeleteContact`, no `crmOutbox` row in any state contains any of the contact's field values (assert on serialized rows, every field set in the fixture, including custom attribute values and phone). `crmRetryWebhookDelivery` on the redacted event returns `409 WEBHOOK_EVENT_ERASED`, and neither the response body nor the error message contains payload content. (2) Round-1 "P01 (extended)" both cases inverted: the automatic retry and the queued-before-dispatch event send nothing containing the PII, and the transport receives no request for them. (3) The marker keeps `subject {type,id}` and nothing else from the payload. (4) The same tests pass in both modes and on every adapter. (5) D01 is closed (P01 criterion 4). (6) The changeset and upgrade note (IMP-13) describe the behaviour change without a forbidden claim. |
+| **P08** (HIGH)       | Round-1 "AUD-015-P08" inverted. A retrying, pending or P-15-held delivery's event is redacted by the erasure itself, not by prune, and its deliveries are `canceled`. A later `prune({ includeFailed: true, olderThanSeconds: 0 })` then removes the row. Neither the redacted row nor a canceled delivery is ever dispatched (transport request count asserted).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| **A01** (MEDIUM)     | A deterministic interleaving test, not timing-based: a fan-out or attempt begins, the erasure commits, then the attempt reaches its final pre-send check. The transport is never called with the PII; the event is redacted and the delivery canceled. Code review confirms no awaited I/O between the final pre-send check and the `transport(...)` call (AQ-02). The test runs in both modes on every adapter. The M-3 tests (late in-scope event after the final pass; erasure during a fan-out lease) pass.                                                                                                                                                                                                                                                                                                                                                                                    |
+| **A02** (LOW)        | The classification test (IMP-04) derives its list from `Object.keys(CRM_EVENT_SOURCES)` at run time, so a hard-coded copy cannot drift. It fails on an unclassified type (a negative test, or an explicit guard proving that). Its in/out table equals legal §16.6, and it checks the matcher's decision with one sample payload per type.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| **D01** (MEDIUM)     | The erasure contract (IMP-08) lists every store from `20-` with its behaviour: contact, attribute values, notes, timeline (deal and contact), activity records, tag and deal links, outbox, deliveries, segments and their outbox copies, and external receivers. Each row cites the test that proves it. I check every citation by running it. T-CLAIMS passes on the result.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| **D02** (LOW)        | Covered by IMP-01. The extra requirements are in R4.3.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| **P02** (LOW)        | A `crmEraseContact` test with `"erase"`: an activity record whose only subject is the contact is deleted. A multi-subject record has its free text redacted and the contact detached. Test "AUD-015-P02" is **not** inverted, because `crmDeleteContact` still uses `set null` by design. It is renamed to a documented-behaviour test, and the docs cite it. A `"keep"` test proves the documented retention exception. A hook veto fails the whole call, with no partial erasure (AQ-04).                                                                                                                                                                                                                                                                                                                                                                                                        |
+| **P03** (MEDIUM)     | An IMP-07 test: with `failedOlderThanSeconds`, failed deliveries older than the age are removed, together with their outbox rows once nothing references them. Pending and retrying rows and newer failed rows are untouched. Without the option, behaviour is byte-identical to v0.1.4 (the existing prune tests are unchanged). The guide (IMP-08) states the recommended periods (D-19) and cites the test.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| **P04** (LOW)        | IMP-06 tests: completeness (R4.3 item 4), truncation (an explicit flag, never silent), isolation (another scope's same e-mail and another contact are absent), server-only (no HTTP route), and an export after erasure (marker only, no PII).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| **P05, P06** (LOW)   | These are residues and are not fixed. Tests "AUD-015-P05" and "AUD-015-P06" stay as documented-behaviour tests (renamed, not inverted). The IMP-08 "user-reference footprint" (R-16) cites them, and the IMP-12 H-4 scrub recipe is type-checked. Legal confirms that R-12 and R-16 documentation suffice. I close on that confirmation, not on the code.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| **Q01** (LOW)        | IMP-14 evidence for the final release commit on PostgreSQL 16, MySQL 8.4 and MongoDB 7 (replica set), recorded with counts, **and** my independent re-run (R4.4). CI on the PR is supplementary when the maintainer allows it (Q-02).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+
+### R4.3 Test requirements of the brief: gaps in `70-`
+
+These are amendments to `70-` that DX should target up front. None is a new
+finding, but I will not set APPROVED on a package that misses the item for
+it.
+
+1. **Matrix includes `memory`** (all packages). §1 lists
+   `sqlite,postgres,mysql,mongodb`. The audit tests run on `memory`, and the
+   memory adapter has no transactions, so best-effort paths behave
+   differently there. Use `matrixKinds()`, or add `memory` explicitly.
+2. **T-EGRESS (IMP-01).**
+   - `transport.ts:47-48` builds the specifier at run time
+     (`` `node:${name}` ``), so a literal-string scan alone would not catch
+     the same pattern copied elsewhere.
+   - The test must also flag, outside `transport.ts`:
+     - any `import(` or `require(` whose argument is not a string literal;
+     - bare specifiers (`http`, `https`, `net`, `tls`, `dns`, `dgram`, and
+       their `node:` forms);
+     - `undici`;
+     - `globalThis.fetch` / `fetch(`;
+     - `WebSocket`, `XMLHttpRequest`, `EventSource`, `navigator.sendBeacon`;
+     - `child_process`.
+   - Each pattern needs a positive fixture.
+3. **T-CLAIMS scope (IMP-01).** Name the scanned set:
+   - `README.md`, `docs/**` (excluding `docs/legal/**`), `CHANGELOG.md`
+     and `.changeset/*.md`;
+   - the `package.json` `description` and `keywords`;
+   - JSDoc in `src/**`, which ships in the `.d.ts` files.
+
+   Use all five §9.1 patterns, with case-insensitive matching and a positive
+   fixture for each. The allowlist markers must not nest or span files. The
+   test must run in `pnpm test`, and therefore in CI.
+4. **Export completeness (IMP-06)** must be derived, not hand-listed. The
+   test enumerates every model in the plugin schema whose fields can
+   reference a contact, or can hold contact data, as inventoried by IMP-10.
+   It fails if one is missing from the export. Order IMP-10 before IMP-06,
+   or have IMP-06 consume the inventory.
+5. **Authorization (IMP-05, 06 and any new operation).**
+   - **Server-only:** the operation is absent from `auth.api` HTTP routing,
+     and a request to the would-be path returns 404.
+   - **Scope:** called with a `contactId` of another scope (or an unknown
+     id), the operation returns not-found and makes **no** side effect
+     (outbox, deliveries and records unchanged).
+   - **Trusted input:** scope is never taken from a client field.
+6. **Lifecycle (IMP-02, 03, 05, 07).** One end-to-end test per mode:
+   1. create → event pending;
+   2. erase → marker plus canceled deliveries;
+   3. retry → `409`;
+   4. dispatch → no request;
+   5. prune → row gone;
+   6. a second erase → idempotent success.
+
+   Best-effort mode also needs failure injection: an adapter error mid-erase
+   returns a fixed error code with no PII in the message, and a re-run
+   completes (§16.2).
+7. **Migration (all packages).** "No schema change" must be evidenced, not
+   just asserted:
+   - a test or script diffs the plugin schema (`getSchema` / CLI `generate`
+     output for each adapter) at the package commit against tag `v0.1.4`,
+     with zero differences;
+   - the marker fits the existing `payload` column on MySQL.
+
+   If a schema change does become necessary, the §1 stop rule applies, and
+   I need a migration test from a v0.1.4 database with data.
+8. **Errors and logs (all packages).** The library has no logger in
+   `src/`, so the control is the errors. Tests assert that the error codes
+   and messages of erase, export, retry and prune contain none of the
+   fixture's PII values.
+9. **API compatibility (IMP-04, 13).**
+   - `pnpm test:types` (`tests/type-tests`) shows that the existing public
+     types are unchanged except for additive optional fields.
+   - `contact.deleted` without `reason` still type-checks for consumers.
+   - `pnpm check:package` (`publint --strict` and `attw`) passes.
+
+### R4.4 Database evidence: my own runs
+
+I can run the databases myself. In my container:
+
+- I started `dockerd` and pulled `postgres:16`, `mysql:8.4` and `mongo:7`
+  from `mirror.gcr.io`, because Docker Hub rate-limited the pulls.
+- I started them with the exact CI flags from `ci.yml`, including the
+  MongoDB `rs0` replica set.
+
+Run at `24faaee` (full suite per adapter): **in progress**. The results follow in §R4.7. I discarded a first run at `c65a24b` because I merged into the tree under test while it was running.
+
+I will re-run the matrix myself on each audit submission. The Orchestrator's
+recorded runs are supporting evidence, not a substitute. If my container
+loses Docker, I will say so and rely on the recorded runs plus CI, and Q01
+stays open until I have an independent run.
+
+### R4.5 Verdict
+
+- `70-` is **traceable and accepted as the Mission 002 plan**, subject to the
+  R4.3 amendments. Each amendment must land in `70-` or the package's
+  evidence file before that package is submitted.
+- The closing evidence in R4.2 is binding for closing AUD findings.
+- No veto is lifted. **v0.1.5 stays NOT APPROVABLE.**
+
+### R4.6 Audit of IMP-01 (T-CLAIMS, T-EGRESS; `9146a1e`, verified at `24faaee`)
+
+**Verified.**
+
+- My run of the two guard files gives 76/76 passing.
+- Both DX mutation checks fail as intended when I repeat them:
+  - a planted `fetch(...)` in `src/core/events.ts`;
+  - "GDPR compliant" in `docs/README.md`.
+- `pnpm lint` and `pnpm typecheck` pass.
+- No `src/` or package change.
+- The five §9.1 patterns are verbatim, with `giu` flags.
+- The allowlist checks reject unpaired, nested and same-line markers, and
+  pairs spanning an ATX heading.
+- The positive control on `transport.ts` stops the egress guard from going
+  blind without failing.
+- The AST approach correctly ignores comments and member names.
+
+**Bypasses.** All 14 cases below are found by neither guard. They are
+reproduced in `tests/audit/imp01-guard-bypass.test.ts`, where each case
+asserts that no finding is produced.
+
+T-EGRESS (R-10, VETO-LEG-002):
+
+1. `globalThis["fetch"](…)`: element access is not inspected.
+2. `const g = globalThis; g.fetch(…)`: an alias of a global object.
+3. `process.getBuiltinModule("node:" + n)`: Node ≥ 22.3 loads built-ins
+   without `import` or `require`.
+4. `import … from "node:child_process"` with `execFileSync("curl", …)`.
+5. `eval("fetch")(…)`.
+6. `new Function("return fetch")()`.
+7. `module.require(n)` with a non-literal argument.
+8. `Reflect.get(globalThis, "fe" + "tch")`.
+
+T-CLAIMS (R-03, D02):
+
+9. `[GDPR](https://gdpr.eu) compliant`: a Markdown link, which is a common
+   README form.
+10. `GDPR<br>compliant`.
+11. `GDPR&nbsp;compliant`.
+12. `GDPR‑compliant` with U+2011.
+13. `GDPR – compliant` with an en dash.
+14. An allowlist pair spanning a **setext** heading (`===`), which the
+    span check does not recognise.
+
+Scanned-set gaps:
+
+- `SECURITY.md` and `CONTRIBUTING.md` are published, and IMP-12 edits
+  `SECURITY.md`, but neither is scanned.
+- JSDoc in `src/**` ships in the `.d.ts` files and is not scanned
+  (R4.3 item 3).
+
+**Assessment.** No real egress or claim exists today. The repository scans
+pass, and my probes are fixtures. These are gaps in a regression guard,
+not leaks, so the severity is LOW. But VETO-LEG-002 and R-03 rely on these
+guards being the automated control. Items 1, 2, 4 and 9 are ordinary
+coding or writing patterns, not adversarial ones, and the fixes are small.
+
+**New finding AUD-015-Q03 (LOW): T-EGRESS misses egress paths.**
+
+- **Requirement:** R-10, VETO-LEG-002.
+- **Evidence:** cases 1–8 above.
+- **Impact:** a contributor could add network egress outside
+  `transport.ts` without the guard failing.
+- **Corrective action:** flag, outside `transport.ts`:
+  - element access (`[...]`) on `globalThis`, `window`, `self` and
+    `global`;
+  - any use of those objects other than `X.<name>`, for example aliasing
+    one or passing it as an argument. `src/` today uses only
+    `globalThis.crypto` and, in `transport.ts`, `globalThis.fetch`;
+  - `child_process` (all forms);
+  - `process.getBuiltinModule` and `process.binding`;
+  - `eval` and `Function` / `new Function`;
+  - `.require(` with a non-literal argument on any receiver;
+  - `Reflect.get` / `Reflect.apply` whose target is a global object.
+- **Re-audit:** each of cases 1–8 becomes a positive fixture in
+  `egress-guard.test.ts` and is inverted in the audit test. The repository
+  scan still passes.
+
+**AUD-015-D02 (LOW) stays open.**
+
+- **Corrective action:**
+  - normalise Markdown links (`[text](url)` and `[text][ref]` → `text`);
+  - strip HTML tags;
+  - decode `&nbsp;` and numeric entities;
+  - map U+00A0, U+2010–U+2015 and U+2212 to a space or `-`, and collapse
+    spaces around `-`;
+  - detect setext headings in the span check;
+  - add `SECURITY.md` and `CONTRIBUTING.md` to the scan;
+  - scan JSDoc and comments in `src/**/*.ts`, or show that the build
+    strips them from the published `.d.ts` files.
+- **Re-audit:**
+  - cases 9–14 become positive fixtures and are inverted in the audit
+    test;
+  - the scanned-set test lists the new files;
+  - D02 then closes except for "runs in CI", which needs Q-02 or a CI run
+    on the branch.
+
+**R4.3 items 2 and 3** have the same content. They apply to IMP-01 itself.
+
+**IMP-01 verdict: REJECTED.** The fixes are small, and I will re-audit as
+soon as they are submitted. I accept these deviations:
+
+- No changeset for a test-only package. Nothing shipped changes, and
+  IMP-13 covers the release text.
+- `http2` and the HTTP client packages are added to the guard.
+
+My acceptance of the deviations does not depend on D-18.
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
