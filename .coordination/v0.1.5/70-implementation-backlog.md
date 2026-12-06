@@ -68,6 +68,7 @@ mysql,mongodb` and in both outbox modes where the outbox is involved.
 | F-6  | IMP-12  | Consent/restriction recipe covers: lawful basis vs marketing permission vs preferences; consent evidence; objection as suppression; opt-in default; no lawfulness claim; restriction scope                                                            |
 | F-7  | IMP-14  | Record database versions; CI run preferred (Q-02)                                                                                                                                                                                                     |
 | F-8  | IMP-13  | Upgrade notes state that `crmDeleteContact` now redacts and cancels undelivered events                                                                                                                                                                |
+| F-9  | IMP-13  | Legal §23.2: "No migration is needed" in the IMP-02/IMP-05 changeset holds only if Q-05 option A (outbox index) is not chosen; reconcile with the Q-05 answer before Legal's final release-text check                                                 |
 | D-19 | IMP-08  | Docs state prominently that nothing is pruned unless the deployer schedules it                                                                                                                                                                        |
 
 ## 2.1.1 Legal §17.6 — best-effort recovery path (binding, release condition)
