@@ -75,8 +75,10 @@ filtered.
 - **Missing values never match a comparison**, including `neq` and `notIn`,
   on every database, as in SQL. To include them for a standard field, add
   `{ field, op: "isNull" }` in an `or`. On a custom attribute, `isNull` is
-  accepted only at the top level of a filter (inside an `or` it is rejected
-  with `400 INVALID_QUERY`; see [How a query runs](#how-a-query-runs)). The CRM adds `ne null` to every
+  accepted only at the top level of a filter: as the whole filter, or in
+  its top-level `and` (also in `and` groups nested in it), never under an
+  `or`, where it is rejected with `400 INVALID_QUERY` (see
+  [How a query runs](#how-a-query-runs)). The CRM adds `ne null` to every
   comparison, so MongoDB and the memory adapter behave like SQL databases.
 - **Pattern values** must not contain `%`, `_` or `\`. SQL databases would
   treat them as wildcards, and the adapter cannot escape them. Case

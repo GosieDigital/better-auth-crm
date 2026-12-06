@@ -83,7 +83,8 @@ function mayEmailMarketing(contact: { attributes?: Record<string, unknown> }): b
   return attributes.email_marketing_consent === true;
 }
 
-// Reads stored rows directly; the shape may change in a minor release.
+// Reads stored rows directly. Their shape, including the `{ json: "…" }`
+// wrapper around each stored payload, may change in a minor release.
 async function recipientsAfterErasure(scopeId: string, contactId: string) {
   const { adapter } = await auth.$context;
   const page = 100;
@@ -97,7 +98,9 @@ async function recipientsAfterErasure(scopeId: string, contactId: string) {
       offset,
     });
     for (const row of rows) {
-      const payload = typeof row.payload === "string" ? JSON.parse(row.payload) : row.payload;
+      // The payload is stored as `{ json: "<the event's JSON text>" }`.
+      const stored = typeof row.payload === "string" ? JSON.parse(row.payload) : row.payload;
+      const payload = typeof stored?.json === "string" ? JSON.parse(stored.json) : undefined;
       if (payload?.erased === true && payload.subject?.id === contactId) {
         erasedEventIds.push(row.id);
       }
@@ -148,7 +151,38 @@ describe("privacy guide examples", () => {
     expectTypeOf(createOutreachSegment).returns.toBeObject();
   });
 
-  it("restriction as a hook veto", () => {
+  it("restriction as hook vetoes", () => {
+    // Reads stored rows directly; their shape may change in a minor release.
+    async function isRestricted(scopeId: string, contactId: string): Promise<boolean> {
+      const { adapter } = await auth.$context;
+      const definition = await adapter.findOne<{ id: string }>({
+        model: CRM_MODELS.attributeDefinition,
+        where: [
+          { field: "scopeId", value: scopeId },
+          { field: "entityType", value: "contact" },
+          { field: "key", value: "processing_restricted" },
+        ],
+      });
+      if (!definition) return false;
+      const value = await adapter.findOne<{ valueBoolean: unknown }>({
+        model: CRM_MODELS.attributeValue,
+        where: [
+          { field: "scopeId", value: scopeId },
+          { field: "definitionId", value: definition.id },
+          { field: "contactId", value: contactId },
+        ],
+      });
+      // Some databases return booleans as 1 and 0.
+      return Boolean(value?.valueBoolean);
+    }
+
+    function refuseRestricted(): never {
+      throw APIError.from("FORBIDDEN", {
+        code: "CONTACT_RESTRICTED",
+        message: "Processing of this contact is restricted",
+      });
+    }
+
     crm({
       customAttributes: true,
       hooks: {
@@ -162,12 +196,33 @@ describe("privacy guide examples", () => {
               fields[0] === "attributes" &&
               attributes.length === 1 &&
               attributes[0] === "processing_restricted";
-            if (!liftsOnly) {
-              throw APIError.from("FORBIDDEN", {
-                code: "CONTACT_RESTRICTED",
-                message: "Processing of this contact is restricted",
-              });
+            if (!liftsOnly) refuseRestricted();
+          },
+          beforeLinkUser: ({ contact }) => {
+            if (contact.attributes?.processing_restricted === true) refuseRestricted();
+          },
+          beforeUnlinkUser: ({ contact }) => {
+            if (contact.attributes?.processing_restricted === true) refuseRestricted();
+          },
+        },
+        tag: {
+          beforeAssign: async ({ entityType, entityId, ctx }) => {
+            if (entityType === "contact" && (await isRestricted(ctx.scopeId, entityId))) {
+              refuseRestricted();
             }
+          },
+          beforeUnassign: async ({ entityType, entityId, ctx }) => {
+            if (entityType === "contact" && (await isRestricted(ctx.scopeId, entityId))) {
+              refuseRestricted();
+            }
+          },
+        },
+        deal: {
+          beforeLinkContact: async ({ contactId, ctx }) => {
+            if (await isRestricted(ctx.scopeId, contactId)) refuseRestricted();
+          },
+          beforeUnlinkContact: async ({ contactId, ctx }) => {
+            if (await isRestricted(ctx.scopeId, contactId)) refuseRestricted();
           },
         },
       },

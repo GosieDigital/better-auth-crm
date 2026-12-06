@@ -99,10 +99,12 @@ the library.
 ## 4. Requests from the people in your CRM
 
 **Verify the requester's identity before you call any of these** (GDPR
-Art. 12(6); 11 CCR § 7060 ff.[u]). The calls below return or destroy a
-person's data and do not check who is asking. They are server-only: never
-put them behind a route without your own authentication and authorization
-(see [security.md](../architecture/security.md)).
+Art. 12(6); 11 CCR § 7060 ff.[u]). `crmExportContactData` and
+`crmEraseContact` return or destroy a person's data and do not check who is
+asking. They are server-only: never put them behind a route without your
+own authentication and authorization (see
+[security.md](../architecture/security.md)). The ordinary update calls have
+HTTP routes and run under your `authorize` policy, like any other change.
 
 | Request                         | What to call                                                                                                                                                                             |
 | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -124,10 +126,13 @@ An erasure keeps each erased event as a marker
 (`{ "erased": true, "subject": { "type": "contact", "id": "…" } }`), and
 keeps its delivery rows, until they are pruned. The delivery rows name the
 webhooks that received the event. Until pruning, you can list them by
-reading those rows yourself:
+reading those rows yourself
+(`tests/integration/privacy-guide-recipes.test.ts` › "the recipient lookup
+finds the webhook that received an erased contact's event"):
 
 ```ts
-// Reads stored rows directly; the shape may change in a minor release.
+// Reads stored rows directly. Their shape, including the `{ json: "…" }`
+// wrapper around each stored payload, may change in a minor release.
 async function recipientsAfterErasure(scopeId: string, contactId: string) {
   const { adapter } = await auth.$context;
   const page = 100;
@@ -141,7 +146,9 @@ async function recipientsAfterErasure(scopeId: string, contactId: string) {
       offset,
     });
     for (const row of rows) {
-      const payload = typeof row.payload === "string" ? JSON.parse(row.payload) : row.payload;
+      // The payload is stored as `{ json: "<the event's JSON text>" }`.
+      const stored = typeof row.payload === "string" ? JSON.parse(row.payload) : row.payload;
+      const payload = typeof stored?.json === "string" ? JSON.parse(stored.json) : undefined;
       if (payload?.erased === true && payload.subject?.id === contactId) {
         erasedEventIds.push(row.id);
       }
@@ -296,7 +303,9 @@ function mayEmailMarketing(contact: { attributes?: Record<string, unknown> }): b
 
 and build every outreach segment or query so that it excludes them. A
 missing attribute never matches a comparison, and `isNull` on an attribute
-is accepted only at the top level of a filter, so set the flags to `true`
+is accepted only at the top level of a filter (as the whole filter or in its
+top-level `and`, never under an `or`;
+[query.md](../architecture/query.md#how-a-query-runs)), so set the flags to `true`
 or clear them (`null`), never to `false`
 (`tests/integration/privacy-guide-recipes.test.ts` › "the outreach segment
 excludes objections and restrictions, set or unset"):
@@ -330,12 +339,47 @@ legal claims, to protect another person, or for an important public
 interest (Art. 18(2)); the contact remains technically readable and
 exportable, for example to answer the person's own request. Mark the
 contact, exclude it from outreach (the segment above), and refuse changes
-while the mark is set, except lifting it. A `before*` hook vetoes the update
-before anything is written (`tests/integration/privacy-guide-recipes.test.ts`
+while the mark is set, except lifting it. `before*` hooks veto the change
+before anything is written: an update of the contact, linking or unlinking
+its Better Auth user, assigning or removing a tag, and linking it to or
+unlinking it from a deal (`tests/integration/privacy-guide-recipes.test.ts`
 › "a restricted contact refuses changes except lifting the restriction,
-and stays readable"):
+and stays readable"; › "links, tags and deal links of a restricted contact
+are refused; delete and erase stay possible"). The tag and deal hooks get
+only the contact's id, so they read the mark from the stored rows:
 
 ```ts
+// Reads stored rows directly; their shape may change in a minor release.
+async function isRestricted(scopeId: string, contactId: string): Promise<boolean> {
+  const { adapter } = await auth.$context;
+  const definition = await adapter.findOne<{ id: string }>({
+    model: CRM_MODELS.attributeDefinition,
+    where: [
+      { field: "scopeId", value: scopeId },
+      { field: "entityType", value: "contact" },
+      { field: "key", value: "processing_restricted" },
+    ],
+  });
+  if (!definition) return false;
+  const value = await adapter.findOne<{ valueBoolean: unknown }>({
+    model: CRM_MODELS.attributeValue,
+    where: [
+      { field: "scopeId", value: scopeId },
+      { field: "definitionId", value: definition.id },
+      { field: "contactId", value: contactId },
+    ],
+  });
+  // Some databases return booleans as 1 and 0.
+  return Boolean(value?.valueBoolean);
+}
+
+function refuseRestricted(): never {
+  throw APIError.from("FORBIDDEN", {
+    code: "CONTACT_RESTRICTED",
+    message: "Processing of this contact is restricted",
+  });
+}
+
 crm({
   customAttributes: true,
   hooks: {
@@ -349,26 +393,49 @@ crm({
           fields[0] === "attributes" &&
           attributes.length === 1 &&
           attributes[0] === "processing_restricted";
-        if (!liftsOnly) {
-          throw APIError.from("FORBIDDEN", {
-            code: "CONTACT_RESTRICTED",
-            message: "Processing of this contact is restricted",
-          });
+        if (!liftsOnly) refuseRestricted();
+      },
+      beforeLinkUser: ({ contact }) => {
+        if (contact.attributes?.processing_restricted === true) refuseRestricted();
+      },
+      beforeUnlinkUser: ({ contact }) => {
+        if (contact.attributes?.processing_restricted === true) refuseRestricted();
+      },
+    },
+    tag: {
+      beforeAssign: async ({ entityType, entityId, ctx }) => {
+        if (entityType === "contact" && (await isRestricted(ctx.scopeId, entityId))) {
+          refuseRestricted();
         }
+      },
+      beforeUnassign: async ({ entityType, entityId, ctx }) => {
+        if (entityType === "contact" && (await isRestricted(ctx.scopeId, entityId))) {
+          refuseRestricted();
+        }
+      },
+    },
+    deal: {
+      beforeLinkContact: async ({ contactId, ctx }) => {
+        if (await isRestricted(ctx.scopeId, contactId)) refuseRestricted();
+      },
+      beforeUnlinkContact: async ({ contactId, ctx }) => {
+        if (await isRestricted(ctx.scopeId, contactId)) refuseRestricted();
       },
     },
   },
 });
 ```
 
-The attribute and the hook alone are not enough: also exclude restricted
+The attribute and the hooks alone are not enough: also exclude restricted
 contacts from every outreach segment and query (the segment above).
 
-The hook covers updates of the contact through the CRM's API only. It does
-not stop reads, exports, notes and activity records about the contact,
-`crmTrackActivity`, or your own code reading the database. Apply the same
-exclusion wherever your application uses contacts for outreach or passes
-them to other systems.
+**Deleting and erasing are deliberately not vetoed**: the person may still
+ask for erasure while processing is restricted, so `crmDeleteContact` and
+`crmEraseContact` must keep working. The hooks cover only the calls named
+above, made through the CRM's API. They do not stop reads, exports, notes
+and activity records about the contact, `crmTrackActivity`, or your own
+code reading the database. Apply the same exclusion wherever your
+application uses contacts for outreach or passes them to other systems.
 
 ## 6. Retention
 

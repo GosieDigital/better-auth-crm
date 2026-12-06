@@ -8,8 +8,12 @@ import { createCrmWorld } from "../helpers/world";
 
 /**
  * Independent audit probes for IMP-09, docs/guides/privacy.md
- * (50-audit-report.md §R21). Each asserts the behaviour observed at audit
- * time (`b9a440c`).
+ * (50-audit-report.md §R21). Each asserted the behaviour observed at audit
+ * time (`b9a440c`). Inverted by DX in IMP-09-R2 as R21 names it: probe 1
+ * asserts that the corrected recipe returns the stored `succeeded`
+ * delivery (AUD-015-D08); probe 2 asserts that the extended restriction
+ * hooks refuse linking a user, tagging and linking a deal (AUD-015-D09).
+ * The copies below follow the corrected guide.
  */
 
 const plugin = (hooks?: unknown) =>
@@ -20,8 +24,8 @@ const plugin = (hooks?: unknown) =>
     lifecycle: { models: { deal: { stages: ["open", "won"] } } },
     tags: true,
     webhooks: { outbox: "transactional", transport: async () => ({ status: 200 }) },
-    ...(hooks ? { hooks } : {}),
-  } as never);
+    hooks: (hooks ?? {}) as never,
+  });
 const typed = () => betterAuth({ plugins: [plugin()] });
 type Auth = ReturnType<typeof typed>;
 type Kind = Parameters<typeof createCrmWorld>[0];
@@ -45,7 +49,9 @@ async function recipientsAfterErasure(
       offset,
     });
     for (const row of rows) {
-      const payload = typeof row.payload === "string" ? JSON.parse(row.payload) : row.payload;
+      // The payload is stored as `{ json: "<the event's JSON text>" }`.
+      const stored = typeof row.payload === "string" ? JSON.parse(row.payload) : row.payload;
+      const payload = typeof stored?.json === "string" ? JSON.parse(stored.json) : undefined;
       if (payload?.erased === true && payload.subject?.id === contactId) {
         erasedEventIds.push(row.id);
       }
@@ -67,7 +73,38 @@ async function recipientsAfterErasure(
   return deliveries;
 }
 
-/** docs/guides/privacy.md §5 restriction hook, verbatim. */
+/** docs/guides/privacy.md §5 restriction hooks (IMP-09-R2), verbatim but for `auth`. */
+// biome-ignore lint/suspicious/noExplicitAny: the guide's code is untyped here
+const probeAuth: { current?: any } = {};
+async function isRestricted(scopeId: string, contactId: string): Promise<boolean> {
+  const { adapter } = await probeAuth.current.$context;
+  const definition = await adapter.findOne({
+    model: CRM_MODELS.attributeDefinition,
+    where: [
+      { field: "scopeId", value: scopeId },
+      { field: "entityType", value: "contact" },
+      { field: "key", value: "processing_restricted" },
+    ],
+  });
+  if (!definition) return false;
+  const value = await adapter.findOne({
+    model: CRM_MODELS.attributeValue,
+    where: [
+      { field: "scopeId", value: scopeId },
+      { field: "definitionId", value: definition.id },
+      { field: "contactId", value: contactId },
+    ],
+  });
+  return Boolean(value?.valueBoolean);
+}
+function refuseRestricted(): never {
+  throw APIError.from("FORBIDDEN", {
+    code: "CONTACT_RESTRICTED",
+    message: "Processing of this contact is restricted",
+  });
+}
+type Restrictable = { attributes?: Record<string, unknown> };
+type HookCtx = { scopeId: string };
 const restrictionHook = {
   contact: {
     beforeUpdate: ({
@@ -75,7 +112,7 @@ const restrictionHook = {
       contact,
     }: {
       input: { attributes?: Record<string, unknown> } & Record<string, unknown>;
-      contact: { attributes?: Record<string, unknown> };
+      contact: Restrictable;
     }) => {
       if (contact.attributes?.processing_restricted !== true) return;
       const fields = Object.keys(input).filter((key) => key !== "contactId");
@@ -85,24 +122,46 @@ const restrictionHook = {
         fields[0] === "attributes" &&
         attributes.length === 1 &&
         attributes[0] === "processing_restricted";
-      if (!liftsOnly) {
-        throw APIError.from("FORBIDDEN", {
-          code: "CONTACT_RESTRICTED",
-          message: "Processing of this contact is restricted",
-        });
+      if (!liftsOnly) refuseRestricted();
+    },
+    beforeLinkUser: ({ contact }: { contact: Restrictable }) => {
+      if (contact.attributes?.processing_restricted === true) refuseRestricted();
+    },
+    beforeUnlinkUser: ({ contact }: { contact: Restrictable }) => {
+      if (contact.attributes?.processing_restricted === true) refuseRestricted();
+    },
+  },
+  tag: {
+    beforeAssign: async (a: { entityType: string; entityId: string; ctx: HookCtx }) => {
+      if (a.entityType === "contact" && (await isRestricted(a.ctx.scopeId, a.entityId))) {
+        refuseRestricted();
       }
+    },
+    beforeUnassign: async (a: { entityType: string; entityId: string; ctx: HookCtx }) => {
+      if (a.entityType === "contact" && (await isRestricted(a.ctx.scopeId, a.entityId))) {
+        refuseRestricted();
+      }
+    },
+  },
+  deal: {
+    beforeLinkContact: async (a: { contactId: string; ctx: HookCtx }) => {
+      if (await isRestricted(a.ctx.scopeId, a.contactId)) refuseRestricted();
+    },
+    beforeUnlinkContact: async (a: { contactId: string; ctx: HookCtx }) => {
+      if (await isRestricted(a.ctx.scopeId, a.contactId)) refuseRestricted();
     },
   },
 };
 
 async function setup(kind: Kind, hooks?: unknown) {
   const world = await createCrmWorld<Auth>(kind, plugin(hooks));
+  probeAuth.current = world.auth;
   const me = await world.signUp("ops@example.com");
   return { world, api: world.auth.api, headers: me.headers, me };
 }
 
 describe.each(getTestKinds())("IMP-09 audit probes on %s", (kind) => {
-  it("F-10 recipe: finds no recipient although the erased event's delivery rows exist", async () => {
+  it("F-10 recipe: finds the recipient of the erased event's delivery rows (inverted, IMP-09-R2)", async () => {
     const t = await setup(kind);
     await t.api.crmCreateWebhook({
       body: { url: "https://h.example.com/in", description: "Mailer", events: ["*"] },
@@ -146,13 +205,14 @@ describe.each(getTestKinds())("IMP-09 audit probes on %s", (kind) => {
     const truth = deliveries.filter((d) => erased.some((e) => e.id === d.outboxId));
     expect(truth.some((d) => d.status === "succeeded")).toBe(true);
 
-    // Observed: the guide's recipe misses them (the stored payload is
-    // `{ json: "<text>" }`, so `payload.erased` is never true).
+    // At b9a440c the recipe missed them (the stored payload is
+    // `{ json: "<text>" }`). The corrected recipe returns exactly them.
     const found = await recipientsAfterErasure(t.world.auth as never, "default", contact.id);
-    expect(found).toEqual([]);
+    expect(found.map((d) => d.status).sort()).toEqual(truth.map((d) => d.status).sort());
+    expect(found.some((d) => d.status === "succeeded")).toBe(true);
   });
 
-  it("restriction hook: linking a user, tagging and linking a deal still change a restricted contact", async () => {
+  it("restriction hooks: linking a user, tagging and linking a deal are refused (inverted, IMP-09-R2)", async () => {
     const t = await setup(kind, restrictionHook);
     await t.api.crmCreateAttribute({
       body: {
@@ -166,7 +226,7 @@ describe.each(getTestKinds())("IMP-09 audit probes on %s", (kind) => {
     const contact = await t.api.crmCreateContact({
       body: { firstName: "R", attributes: { processing_restricted: true } },
       headers: t.headers,
-    } as never);
+    });
     // The hook works for crmUpdateContact …
     await expect(
       t.api.crmUpdateContact({
@@ -174,38 +234,44 @@ describe.each(getTestKinds())("IMP-09 audit probes on %s", (kind) => {
         headers: t.headers,
       }),
     ).rejects.toMatchObject({ body: { code: "CONTACT_RESTRICTED" } });
-    // … but these change the contact or its links without it.
-    const linked = await t.api.crmLinkContactUser({
-      body: { contactId: contact.id, userId: t.me.id },
-      headers: t.headers,
-    });
-    expect(linked).toMatchObject({ linkedUserId: t.me.id });
+    // … and, since IMP-09-R2, so do linking a user, tagging and linking a deal.
+    const refused = { body: { code: "CONTACT_RESTRICTED" } };
+    await expect(
+      t.api.crmLinkContactUser({
+        body: { contactId: contact.id, userId: t.me.id },
+        headers: t.headers,
+      }),
+    ).rejects.toMatchObject(refused);
     const tag = await t.api.crmCreateTag({ body: { name: "vip" }, headers: t.headers });
-    await t.api.crmAssignTag({
-      body: { tagId: tag.id, entityType: "contact", entityId: contact.id },
-      headers: t.headers,
-    });
-    const deal = await t.api.crmCreateDeal({ body: { name: "D" }, headers: t.headers } as never);
-    await t.api.crmLinkDealContact({
-      body: { dealId: (deal as { id: string }).id, contactId: contact.id },
-      headers: t.headers,
-    });
+    await expect(
+      t.api.crmAssignTag({
+        body: { tagId: tag.id, entityType: "contact", entityId: contact.id },
+        headers: t.headers,
+      }),
+    ).rejects.toMatchObject(refused);
+    const deal = await t.api.crmCreateDeal({ body: { name: "D" }, headers: t.headers });
+    await expect(
+      t.api.crmLinkDealContact({
+        body: { dealId: deal.id, contactId: contact.id },
+        headers: t.headers,
+      }),
+    ).rejects.toMatchObject(refused);
     const stored = await t.world.db.findOne<{ linkedUserId: string | null }>({
       model: CRM_MODELS.contact,
       where: [{ field: "id", value: contact.id }],
     });
-    expect(stored?.linkedUserId).toBe(t.me.id);
+    expect(stored?.linkedUserId ?? null).toBeNull();
     expect(
       await t.world.db.count({
         model: CRM_MODELS.contactTag,
         where: [{ field: "contactId", value: contact.id }],
       }),
-    ).toBe(1);
+    ).toBe(0);
     expect(
       await t.world.db.count({
         model: CRM_MODELS.dealContact,
         where: [{ field: "contactId", value: contact.id }],
       }),
-    ).toBe(1);
+    ).toBe(0);
   });
 });

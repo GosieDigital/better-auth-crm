@@ -82,6 +82,26 @@ accuracy fix (Orchestrator: not an IMP-09 scope change).
 | Should 2 line break             | §5: the "not enough" sentence is now its own paragraph                                                                                         |
 | (c) ADR 0038 F-13, (d) query.md | already in `5fd372a`                                                                                                                           |
 
+## R2 (D-73; Auditor R21, AUD-015-D08, D09, nits)
+
+| Point                                     | Where                                                                                                                                                                                                                                                                                                                                   |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D08 recipe unwraps `{ json }`             | §4 `recipientsAfterErasure`: the Auditor's two lines, with a comment naming the wrapper; no exported helper (D-63)                                                                                                                                                                                                                      |
+| D08 label names the wrapper               | "Reads stored rows directly. Their shape, including the `{ json: "…" }` wrapper around each stored payload, may change in a minor release."                                                                                                                                                                                             |
+| D08 runtime test, verbatim                | `tests/integration/privacy-guide-recipes.test.ts` › "the recipient lookup finds the webhook that received an erased contact's event": the block is read from privacy.md and run (`tests/helpers/guide-code.ts`: `typescript.transpileModule`, free names passed in). Cited in §4                                                        |
+| D09 six veto hooks                        | §5: `beforeLinkUser`/`beforeUnlinkUser` (contact attributes), tag `beforeAssign`/`beforeUnassign` and deal `beforeLinkContact`/`beforeUnlinkContact` (these get only the id, so `isRestricted` reads the stored mark, labelled like the F-10 recipe). Existing hooks only; no `src` change                                              |
+| D09 delete/erase not vetoed (Legal check) | §5: "**Deleting and erasing are deliberately not vetoed**: the person may still ask for erasure while processing is restricted, so `crmDeleteContact` and `crmEraseContact` must keep working."                                                                                                                                         |
+| D09 runtime test                          | › "links, tags and deal links of a restricted contact are refused; delete and erase stay possible": all six calls refused with `CONTACT_RESTRICTED`, storage unchanged; the same calls work for an unrestricted contact and for a tag on a deal; delete and erase succeed                                                               |
+| Nit: query.md "top level"                 | "as the whole filter, or in its top-level `and` (also in `and` groups nested in it), never under an `or`" (`engine.ts` `conjuncts` flattens nested `and`s); same wording, short, in privacy.md §5                                                                                                                                       |
+| Nit: §4 "server-only"                     | now names `crmExportContactData` and `crmEraseContact` as the server-only calls; "The ordinary update calls have HTTP routes and run under your `authorize` policy"                                                                                                                                                                     |
+| Nit: test copies                          | the recipes test runs the guide's own blocks (recipient lookup, outreach segment, restriction hooks); no copy left. The type test still compiles the same blocks (docs-examples)                                                                                                                                                        |
+| Probes inverted (not deleted)             | `tests/audit/imp09-privacy-guide-probes.test.ts`: probe 1 now expects the corrected recipe to return exactly the stored deliveries, incl. `succeeded`; probe 2 expects the three calls refused and no rows written. Its `as never` on the whole options (which broke `pnpm typecheck`/`test:types` at `d035c33`) is now only on `hooks` |
+
+Mutations: the old recipe line (`const payload = stored`) in the guide → the
+recipient test fails on every kind; `entityType === "contact"` changed in
+the guide's `beforeAssign` → the D09 test fails on every kind. Restored →
+green.
+
 ## Note on `[u]` in §11
 
 LEG-016 cites "DSG-AT § 1" **without** `[u]` (the register marks only
