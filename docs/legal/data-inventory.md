@@ -237,16 +237,16 @@ The fields your application defines. Not data about a person.
 The values of those fields. They can hold any kind of data, including
 special categories, depending on what your application defines.
 
-| Field          | Category                                             | On contact delete            | On user delete |
-| -------------- | ---------------------------------------------------- | ---------------------------- | -------------- |
-| `definitionId` | —                                                    | as the value                 | —              |
-| `contactId`    | PR                                                   | the contact's values deleted | —              |
-| `companyId`    | —                                                    | kept                         | —              |
-| `dealId`       | —                                                    | kept                         | —              |
-| `valueString`  | FT (any data, depending on the attribute definition) | as the value                 | kept           |
-| `valueNumber`  | FT (any data, depending on the attribute definition) | as the value                 | kept           |
-| `valueBoolean` | FT (any data, depending on the attribute definition) | as the value                 | kept           |
-| `valueDate`    | FT (any data, depending on the attribute definition) | as the value                 | kept           |
+| Field          | Category                                                                                             | On contact delete            | On user delete |
+| -------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------- | -------------- |
+| `definitionId` | —                                                                                                    | as the value                 | —              |
+| `contactId`    | PR                                                                                                   | the contact's values deleted | —              |
+| `companyId`    | —                                                                                                    | kept                         | —              |
+| `dealId`       | —                                                                                                    | kept                         | —              |
+| `valueString`  | FT (any data, including direct identifiers or sensitive data, depending on the attribute definition) | as the value                 | kept           |
+| `valueNumber`  | FT (any data, including direct identifiers or sensitive data, depending on the attribute definition) | as the value                 | kept           |
+| `valueBoolean` | FT (any data, including direct identifiers or sensitive data, depending on the attribute definition) | as the value                 | kept           |
+| `valueDate`    | FT (any data, including direct identifiers or sensitive data, depending on the attribute definition) | as the value                 | kept           |
 
 ## Segments
 
