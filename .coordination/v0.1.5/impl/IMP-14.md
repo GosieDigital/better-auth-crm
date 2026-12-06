@@ -40,6 +40,7 @@ on PostgreSQL, MySQL and MongoDB, not only on SQLite.
 | 7   | `bca80ec` | + IMP-10-F1 (`2ba213c`), docs follow-ups (`b0118d2`, `a373f87`)                                                     | 2399 passed / 21 skipped, exit 0 (`xact_commit` 120,527) | 2399 passed / 21 skipped, exit 0 (`Com_create_db` 631, `Com_commit` 9,092)                                                            | 2399 passed / 21 skipped, exit 0 (inserts 13,388, commits 4,777) |
 | 8   | `4c1b760` | + IMP-05 (`9b80e48`, `crmEraseContact` activity records)                                                            | 2466 passed / 21 skipped, exit 0 (`xact_commit` 131,861) | 2466 passed / 21 skipped, exit 0 (`Com_create_db` 664, `Com_commit` 9,712)                                                            | 2466 passed / 21 skipped, exit 0 (inserts 14,665, commits 5,051) |
 | 9   | `6cb30ea` | + IMP-05 audit probes (`4048513`), IMP-06 (`468e91e`), IMP-05-F1 docs                                               | 2526 passed / 21 skipped, exit 0 (`xact_commit` 131,897) | **1 failed** / 2525 passed / 21 skipped, **exit 1** (`Com_create_db` 687, `Com_commit` 11,037) — timeout in an audit probe, see below | 2526 passed / 21 skipped, exit 0 (inserts 17,542, commits 6,113) |
+| 10  | `0c019e1` | + IMP-06-R1 (`8c9ab30`), IMP-08-R1 (`3f79491`), Auditor 60 s probe timeouts (`bd22c39`)                             | 2598 passed / 21 skipped, exit 0 (`xact_commit` 142,103) | 2598 passed / 21 skipped, exit 0 (`Com_create_db` 690, `Com_commit` 11,059)                                                           | 2598 passed / 21 skipped, exit 0 (inserts 17,575, commits 6,127) |
 
 ### Run 1 — discarded (environment fault)
 
@@ -181,3 +182,12 @@ MySQL leg is to be re-run on the next head.
 DX-reported for comparison: default + PG 2514 passed / 21 skipped (without
 the Auditor's probes); Auditor at `6cb30ea` with all probes: 2532 / 21 on
 default/PG/MySQL/Mongo.
+
+### Run 10 — `0c019e1` (valid, green)
+
+90 files passed, 2 skipped, on each database; skips by name identical to
+runs 8–9 (16 `CRM_PERF`-gated + 5 v0.1.4). The run-9 MySQL timeout does not
+recur (Auditor `bd22c39` gives the two 230-record probes an explicit 60 s
+timeout; assertions unchanged). Not included: IMP-08-R2 (`e737aa6`),
+IMP-06-F1 (`0608f0d`), IMP-08-R3 (`dee16d7`), checker nit (`0c44a87`),
+Auditor R17 probe tightening — run 11 covers them.
