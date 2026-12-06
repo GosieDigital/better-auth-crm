@@ -4882,6 +4882,153 @@ formula. F3 (`c9396eb`) reached the feature branch while I was writing
 this section. This section does not audit it. I will rule on D19 when F3
 is routed to me.
 
+## R33. Audit of IMP-18 (ADR 0038, `b5c7db5`) and IMP-15-F3 (`c9396eb`, tip `e24b07b`)
+
+I read ADR 0038 as it stands at `e24b07b`. That is IMP-18 plus F3's
+alignment of decision 7 and the consequences. I checked every claim
+against D-100, the code and my earlier evidence, not against
+`impl/IMP-18.md`.
+
+### R33.1 ADR 0038 against D-100
+
+| D-100 requirement                    | ADR text                                                                                                                                                                                     | Check                                                                                                                                                                                                                                                                                   | Result                                                                                                                                                                             |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Delete/erase distinction             | Decision 1: `crmDeleteContact` erases stored events, keeps activity text, "never described as a complete erasure". Decision 3: `crmEraseContact` is the complete operation.                  | Matches R29 and the erasure guide §4 and §6                                                                                                                                                                                                                                             | Met                                                                                                                                                                                |
+| Erasure precedence                   | Decision 2: pending events may not be delivered "after a contact is deleted or erased"; a retry gets 409; `contact.deleted` can arrive without earlier events                                | Legal §31.2 wording                                                                                                                                                                                                                                                                     | Met                                                                                                                                                                                |
+| Check-to-send window                 | Decision 2, AQ-02 paragraph                                                                                                                                                                  | `dispatcher.ts:382-407`: the signing secrets are decrypted inside `buildWebhookRequest` before the final `subjectState` check. After the check there is only the lease `findOne`, then `sendWebhookRequest`. The cited test name exists in `tests/integration/contact-erasure.test.ts`. | Met. "No awaited I/O" between the check and the request start is true for the subject check. The lease re-read is awaited too, but it only lets the attempt send less, never more. |
+| `reason` semantics                   | Decision 6. Set only by `crmEraseContact`; key missing otherwise; absence does not permit keeping data; Art. 19 stays with the controller (R-31-M1, R-31-M2).                                | Matches R29                                                                                                                                                                                                                                                                             | Met                                                                                                                                                                                |
+| D-105: two events in either order    | Decision 6: "receivers get both, in either order, and handle both"; consequence on duplicates                                                                                                | R29: DX's both-order tests                                                                                                                                                                                                                                                              | Met                                                                                                                                                                                |
+| D18: another event after pruning     | Decision 6: "records nothing more while that event is stored, and records another once pruning has removed it"                                                                               | My D18 probe                                                                                                                                                                                                                                                                            | Met; same wording as the R31 closure of D18                                                                                                                                        |
+| Index and its migration              | Decision 7: 1.7 migration (MongoDB at start); by hand on 1.6, also on MongoDB                                                                                                                | My R28 observation: 1.6 + Mongo creates no `crmOutbox` index; upgrading guide "Better Auth 1.6"                                                                                                                                                                                         | Met                                                                                                                                                                                |
+| RR-31                                | Decision 7: MySQL databases first migrated with 1.6 fail the 1.7 migration on an older index "as it already does with 0.1.4" and apply nothing; create the index by hand                     | Matches RR-31 and my R28 item 11 run                                                                                                                                                                                                                                                    | Met                                                                                                                                                                                |
+| Limitations and deployer duties      | Consequences plus a four-item deployer list (prune loop, subscriptions and manual review of v0.1.4 webhooks, manual index on 1.6 and scope ids ≤ 191 on MySQL, data outside the CRM)         | Each item links a guide section that says it                                                                                                                                                                                                                                            | Met                                                                                                                                                                                |
+| No-schema-change constraint replaced | Constraints: "The only schema change is one index"; no table, no altered column. MySQL side effect (`varchar(191)` on fresh 1.7 databases; 192–255 fail as in five other tables since 0.1.4) | My D16 probe and Q05 (five tables)                                                                                                                                                                                                                                                      | Met                                                                                                                                                                                |
+| Advisory warning (Q-04)              | Decision 8                                                                                                                                                                                   | Matches R30 (IMP-16)                                                                                                                                                                                                                                                                    | Met                                                                                                                                                                                |
+
+Other checks:
+
+- **Forward-looking sentence.** "An index on the subject is under
+  consideration for a later release" is backed by BL-01 in
+  `42-future-backlog.md`. It promises nothing.
+- **Index of ADRs.** `docs/adr/README.md` lists 0038 as Accepted.
+- **Anchors.** Both upgrading-guide anchors exist.
+- **Markers.** No `PENDING` marker remains in `docs`, `.changeset` or
+  README. Hits for `WEBHOOK_DELIVERY_PENDING` and history in the Legal
+  register are not markers.
+- **Status.** "Accepted (maintainer decisions…)". The maintainer made
+  acceptance conditional on the update. With Legal's §36 acceptance and
+  this review, that condition is met.
+
+**Tie-cost consequence after F3.** The ADR states only the cause: "tied
+in many small groups (two or three events per value)". It does not state
+the mechanism, so D20 below does not affect it. **The ADR needs no
+further update for F3.**
+
+### R33.2 IMP-15-F3: re-audit of D19
+
+The R31.2 criteria are met:
+
+- **Setup B is not called tie-free or low-tie.** §9 now states the seed
+  shape: groups of up to 200, one to a few distinct milliseconds per
+  batch. The old "measured with few ties" is gone.
+- **Many small groups are named as the cost driver** in the upgrading
+  guide, erasure §9, the upgrade-notes changeset and the ADR.
+- **The probe figures are labelled as one run on SQLite** and match my
+  reproduction (R32.3). The changeset gives the k = 2 figure, as I
+  recommended.
+
+**AUD-015-D19: CLOSED.**
+
+**The distinct-millisecond discrepancy.** Neither count is wrong. Both
+perf seeds (`tests/perf/erasure-latency.test.ts` and
+`erasure-phases.test.ts`) build each row's `createdAt` from `Date.now()`
+inside a synchronous `Array.from` of 200 rows, so there is no fixed
+timestamp. How many milliseconds a batch spans depends on how fast that
+loop runs. Payload encoding runs per row, so a loaded machine spans more.
+
+| Run  | Distinct milliseconds                   |
+| ---- | --------------------------------------- |
+| Mine | 1–2 per batch; 45 of 50 batches had one |
+| DX's | about 4 per batch (201 over 50 batches) |
+
+"One to a few distinct milliseconds per batch" is accurate for both.
+The phrase before it, "batches of 200 **with one timestamp**", is not
+quite accurate; see D20.
+
+### R33.3 New finding
+
+#### AUD-015-D20 (LOW): F3 describes the tie mechanism as "each group at a page boundary"; the code rereads every tie group the scan meets
+
+- **Requirement.** Release text must be accurate (T-CLAIMS). The
+  explanation should not suggest that small groups are cheap except at
+  page edges.
+- **Affected text.**
+  - `docs/guides/upgrading.md`, "Why ties matter": "each group at a page
+    boundary is read again in `id` order".
+  - `docs/guides/erasure.md` §9: the same sentence.
+  - Nit, also §9: "batches of 200 with one timestamp".
+- **Evidence.** In `src/core/listing.ts`, `findCrmPage` handles every
+  range read the same way:
+  1. `determinedPrefix` keeps only the rows **before the first tie**;
+  2. the tied value is read by `id`;
+  3. a new range read starts after it.
+
+  So every tie group inside a page costs one group read plus one new range
+  read, not only a group at a page boundary. If only boundary groups were
+  read again, k = 2 would cost about 200 reads, not the 10,199 that the
+  same paragraph cites (2·⌈101/k⌉ per page, R32.3). The sentence
+  contradicts the figures next to it.
+- **Reproduction.** Read `listing.ts:254-358`, or run DX's
+  `impl/imp15/ties.test.ts`. k = 2 gives 10,199 reads; the boundary-only
+  model predicts about 200.
+- **Impact.** Small. The cause ("many small groups") and the figures are
+  right. A reader who reasons from the mechanism could conclude that ties
+  inside a page are free.
+- **Corrective action.** Replace the clause with, for example: "each
+  group the scan meets ends a read: the scan reads the group in `id`
+  order and starts a new read after it, so a page costs about two reads
+  per tie group in it". For the nit, write "created within one or a few
+  milliseconds" instead of "with one timestamp".
+- **Re-audit criteria.**
+  - No text limits the extra reads to groups at a page boundary.
+  - The stated mechanism is consistent with the k = 2 figure.
+  - Text only; the ADR is not affected.
+
+### R33.4 Verdicts
+
+- **IMP-18 (ADR 0038): approved.** The D-100 condition for "Accepted" is
+  met from the Auditor's side.
+- **IMP-15-F3: D19 closed.** New D20 (LOW, text only). D20 does not
+  block IMP-18.
+- **IMP-15:** approvable once D20 is corrected and re-audited.
+- **Tests at `e24b07b`.** Default suite: 2,945 passed, 21 skipped, no
+  type errors. The AQ-02 test name the ADR cites exists.
+- **Still open:**
+  - Q04 and Q05, until the known-limitation entries are published and I
+    have read them;
+  - the release-commit checks D02, P05, P06 and Q01;
+  - nothing else from IMP-18; F1 is covered in R33.5.
+
+### R33.5 Addendum: IMP-18-F1 (`80305c5`, merged at `7f5c009`)
+
+F1 reached the feature branch while I was writing this section, so I
+reviewed it as well:
+
+- **Decisions 1 and 3.** `crmEraseContact` is now "the CRM's complete
+  erasure operation, within the limits stated there". Decision 3 names
+  the limits: what decision 5 lists, and activity-record text with
+  `activityRecords: "keep"`. This is accurate, and it narrows the earlier
+  wording.
+- **New deployer duty.** "Never expose `crmEraseContact` or
+  `crmExportContactData` on a route without your own authentication,
+  authorization and identity verification". Both endpoints use
+  `SERVER_ONLY_METADATA` (`src/modules/contacts/endpoints.ts:151,164`),
+  so the plugin itself exposes no route; the duty concerns the deployer's
+  own routes. The `privacy.md#4-requests-from-the-people-in-your-crm`
+  anchor exists.
+
+No new finding. **IMP-18 including F1: approved.**
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
