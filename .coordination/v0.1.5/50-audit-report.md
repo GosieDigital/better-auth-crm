@@ -4140,7 +4140,7 @@ have not checked whether it is meant for MongoDB.
   - Upgraded and fresh 0.1.5 databases differ in this column.
   - The edge case is narrow: scope ids that long are unusual, and
     contacts, companies, tags, segments and attribute definitions already
-    reject them, see Q03. But the docs deny any column change.
+    reject them, see Q05. But the docs deny any column change.
 - **Corrective action** (DX and the maintainer choose):
   - document the MySQL column difference, fresh against upgraded, with
     its effect;
@@ -4154,7 +4154,13 @@ have not checked whether it is meant for MongoDB.
     unchanged.
   - My probe of 192- and 255-character scope ids behaves as documented.
 
-#### AUD-015-Q02 (LOW, pre-existing since v0.1.4; not blocking v0.1.5): page reads multiply with timestamp ties
+**ID note (after D-114).** These two findings were first published as
+Q02 and Q03 in commit `c160154`. Both IDs were already taken by closed
+findings (Q02: lint, Q03: T-EGRESS), so they are renumbered **AUD-015-Q04**
+(tie-group reads; RR-32, BL-16) and **AUD-015-Q05** (scope id 255 vs
+MySQL 191; RR-33, BL-17).
+
+#### AUD-015-Q04 (LOW, pre-existing since v0.1.4; not blocking v0.1.5): page reads multiply with timestamp ties
 
 - **Requirement.** Erasure must stay feasible at scale (erasure §9).
 - **Affected code.** `src/core/listing.ts:254-259` (`determinedPrefix`)
@@ -4175,7 +4181,7 @@ have not checked whether it is meant for MongoDB.
 - **Re-audit criteria.** A tracked issue, or a known-limitation entry,
   before release.
 
-#### AUD-015-Q03 (LOW, pre-existing since v0.1.4; not blocking v0.1.5): scope ids are accepted up to 255 characters, but MySQL stores 191 in five tables
+#### AUD-015-Q05 (LOW, pre-existing since v0.1.4; not blocking v0.1.5): scope ids are accepted up to 255 characters, but MySQL stores 191 in five tables
 
 - **Affected code.**
   - `src/core/scope.ts:149` (`MAX_SCOPE_ID_LENGTH = 255`).
@@ -4309,14 +4315,34 @@ These match DX's figures for item 9.
 | -------------------------------- | -------------------------------------------------------- |
 | IMP-15 source and tests          | Verified; **not approved** while D14–D17 are open        |
 | AUD-015-D14, D15, D16, D17 (LOW) | **Open** (new); release text                             |
-| AUD-015-Q02, Q03 (LOW)           | Open (new, pre-existing); not blocking v0.1.5 if tracked |
+| AUD-015-Q04, Q05 (LOW)           | Open (new, pre-existing); not blocking v0.1.5 if tracked |
 | AUD-015-P03 (MEDIUM)             | Open only for the Q-03 markers (IMP-17)                  |
 | AUD-015-A04 (LOW)                | Re-review with IMP-16                                    |
 | AUD-015-D02, P05, P06, Q01 (LOW) | Open (unchanged)                                         |
 
 **v0.1.5 stays NOT APPROVABLE.** IMP-15 can be approved once DX corrects
-D14, D15, D16 and D17 (F1) and I re-audit them. Q02 and Q03 need only a tracking
+D14, D15, D16 and D17 (F1) and I re-audit them. Q04 and Q05 need only a tracking
 entry, or a maintainer deferral, before release.
+
+### R28.7 Addendum after D-114
+
+- **Risk ID.** "RR-21" in R28 means the MySQL risk "first migrated with
+  Better Auth 1.6, then migrated with 1.7". The Orchestrator has
+  renumbered that risk **RR-31**, because RR-21 is a different risk. My
+  findings and verdicts are unchanged.
+- **Finding IDs.** Q02 and Q03 of the first publication are now **Q04**
+  and **Q05** (ID note in R28.3).
+- **Routing (Orchestrator, D-114).**
+  - D14, D15 and D17 go to IMP-15-F2.
+  - D16 is to be resolved by documentation. Its re-audit criteria stand as
+    written: the MySQL fresh-schema diff must match the documented change,
+    and my probe of 192- and 255-character scope ids must behave as
+    documented.
+  - D18 goes to IMP-04-F1.
+  - Q04 and Q05 become known limitations (RR-32/RR-33, BL-16/BL-17). The
+    validation change is not approved for v0.1.5. Q04 and Q05 close when
+    those known-limitation entries are published in the release text and I
+    have read them.
 
 ## R29. Audit of IMP-04 (`221cc6f`, tip `c477cde`): `reason: "erasure"` on `contact.deleted`
 
