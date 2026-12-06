@@ -1859,3 +1859,22 @@ never "nothing found".
 **For IMP-13:** "No migration is needed" depends on Q-05, as in §23.2.
 
 No new veto.
+
+### 23.3 Review of IMP-05-F1 (`ea92974`, AUD-015-A08, 2026-12-06)
+
+**Accepted: the changeset clause and the `contacts.md` failure paragraph.**
+
+- **Accuracy:** the text states the residue the Auditor found. In
+  best-effort mode, a failed call can leave the contact and its records in
+  place while their stored events are already redacted and their pending
+  deliveries canceled. It also says how to complete the erasure (repeat).
+  This is the R-01 point 3 pattern. It never reports success after a partial
+  erasure.
+- **Legal effect of the early redaction:** no concern. The outbox copies
+  serve no retention purpose (§9.2), so erasing them early cannot defeat a
+  retention exception. A hook veto, which is the supported retention hold
+  together with `"keep"`, fails before anything is written in both modes.
+  The cost is completeness of delivery to receivers, not privacy, and the
+  text says so ("receivers do not get those events").
+- **Wording:** no compliance claim. "Data is erased early, never late" is
+  accurate for this path.
