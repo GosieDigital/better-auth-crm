@@ -258,6 +258,25 @@ fresh review is due when a code diff exists.
 
 I close findings only after reviewing the corrective evidence.
 
+## 8. Addendum: shared branch moved to `031d9b8` during this round
+
+Legal WP-01c and decision D-10 were merged while this report was being
+written. I re-checked the affected findings against `031d9b8`:
+
+| Finding           | Re-check                                                                                                                                                                                                                                                                                                                                                                              | Status                                   |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| Q02               | `pnpm lint` passes on the merged branch.                                                                                                                                                                                                                                                                                                                                              | **Resolved (verified)**. Closed.         |
+| D02               | The R-03 cell no longer breaks the table. The phrase list now includes "certified" and "guarantees compliance" (§14.3). **Still open:** no allowlist. T-CLAIMS over `docs/` would match the register's own quotations (§14.3, line ~50) and the R-13 privacy guide, which must quote the forbidden wording.                                                                           | Partly resolved; stays open (LOW)        |
+| D03               | R-01 now covers both outbox modes, manual retry, and payloads embedding contact fields, and inverts the round-0 test. **Still open:** "in the same transaction" has no defined meaning in best-effort mode. Retrying, queued and held states are not named, and in-flight attempts are not addressed. T-ERASE-OUTBOX should also invert the round-1 tests "P01 (extended)" and "P08". | Partly resolved; stays open (MEDIUM)     |
+| P08               | The Legal register §0.5 now says the minimum lift is "documentation plus an **erasure path** for outbox payloads". That is consistent with P08. The veto text in §10 still lists the interim "supported procedure", which must be a new call (P08).                                                                                                                                   | Open (HIGH) until the roadmap plans code |
+| §3 (P01 registry) | VETO-LEG-001's scope now includes the manual retry. The AUD-015-P01 row is unchanged and still omits the automatic re-send.                                                                                                                                                                                                                                                           | Correction still requested               |
+
+Not re-audited in this addendum: the new requirements R-13…R-17 and
+LEG-016, and the legal positions in §15. They will be traced in round 2
+against `22-…`. The legal register itself marks TDDDG, the current BDSG
+version, TKG-AT and the Fedlex DSG/DSV texts as unverified (OQ-08). I
+record this as an open evidence gap, to be closed by the Legal session.
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
