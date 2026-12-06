@@ -1140,3 +1140,112 @@ recovery call, run with an old contact id, redacts them. The upgrade notes
 
 This is a documentation condition for VETO-LEG-001 (R-02 accuracy), not a
 migration requirement.
+
+---
+
+## 18. Veto-owner review: IMP-02 + IMP-03 and the recovery path (2026-12-06)
+
+Reviewed at commit `5fb4a57` (source as of `d103453`): `src/core/erasure.ts`,
+`src/modules/webhooks/erasure.ts`, the `deleteContact` and `eraseContact`
+changes in `src/modules/contacts/service.ts`, the server-only endpoint,
+error codes, `tests/integration/contact-erasure.test.ts` (test names and the
+failure-injection tests), `.changeset/contact-delete-erases-webhook-events.md`
+and `docs/architecture/contacts.md` › "Completing an erasure".
+
+**Limits of this review.** I read the erasure modules and the contact
+service in full. I did **not** review the dispatcher changes line by line;
+for §16.2 points 4 and 5 I rely on the named tests (A01, M-3 (a) and (b),
+AQ-02, concurrency) and on the Auditor. Matrix evidence (IMP-14) on
+`5fb4a57` is still running. This is a legal-adequacy review, not a code
+audit.
+
+### 18.1 §17.6 conditions (a)–(h)
+
+| Cond.                                     | Verdict    | Evidence / finding                                                                                                                              |
+| ----------------------------------------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| (a) failure reported, never success       | **Met**    | `erasing()` turns every step's error into `500 CONTACT_ERASURE_FAILED`; the database message is not exposed. Tests "failure injection…" (both). |
+| (b) error and docs name the recovery call | **Met**    | Error text: "…complete the erasure with crmEraseContact"; contacts.md section.                                                                  |
+| (c) failure-then-recovery test            | **Met**    | "(c) completes an erasure after a failed delete…" and "(c) … whose final pass failed after the contact delete".                                 |
+| (d) scope isolation without a contact row | **Met**    | Every query filters `scopeId` from `crmTrustedAccess`, plus a row-level check; test "(d) scope isolation…".                                     |
+| (e) `contact.deleted` ensured             | **Partly** | Ensured in the outbox. **Gap H-1:** see 18.3.                                                                                                   |
+| (f) recovery idempotent, fails loudly     | **Met**    | Tests "(c) … idempotent (f)" and "(f) a failure during the recovery…".                                                                          |
+| (g) ships with IMP-02                     | **Met**    | Same audit unit (D-26).                                                                                                                         |
+| (h) documented                            | **Partly** | The section exists. **Gap H-2:** see 18.3. The full R-02 contract remains IMP-08.                                                               |
+
+### 18.2 §16.2 (final R-01)
+
+| Point                                          | Verdict                                                                                                                                                         |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 marker, cancel pending deliveries            | Met. Marker `{ erased, subject }` (M-2); every status's payload replaced; pending outbox rows → `processed`, pending deliveries → `canceled`, fresh lock token. |
+| 2 transactional: same transaction              | Met (`eraseIn(trx)` after the contact row is deleted, A01 (b)).                                                                                                 |
+| 3 best-effort: success only when complete      | Met, with the recovery path (§17.6).                                                                                                                            |
+| 4 fan-out and attempt-time subject check       | Met per tests A01 and M-3 (a); code not reviewed line by line.                                                                                                  |
+| 5 final pre-send check, no retry; 409 on retry | Met per tests AQ-02, M-3 (b), lifecycle (retry 409).                                                                                                            |
+| 6 erasure beats at-least-once, documented      | Pending IMP-08 (docs).                                                                                                                                          |
+
+### 18.3 Required fixes before VETO-LEG-001 can be lifted
+
+- **H-1 (Must): in-process handlers miss `contact.deleted` after a failed
+  final pass.** In `deleteContact`, best-effort mode, `finalPass()` runs
+  after the delete has committed but **before** `runCrmAfterHooks` and
+  `events.emit()`. If it fails, the call throws, so after-delete hooks and
+  in-process `events` handlers never run. The recovery then finds the
+  `contact.deleted` row in the outbox and does not emit again. A deployer's
+  in-process handler that forwards deletions to another system (a recipient
+  under GDPR Art. 19) is never told. **Fix (implementer's choice):** once the
+  delete has committed, run the after-hooks and emit the committed events
+  before reporting the final-pass failure; or have the recovery emit
+  `contact.deleted` to in-process handlers when the earlier call failed.
+  **Test:** final pass fails → an `events` handler for `contact.deleted` has
+  been called by the time the erasure completes (failed call plus
+  recovery).
+- **H-2 (Must): `crmEraseContact` needs the activity-record caveat.** On a
+  live contact it deletes the contact "as `crmDeleteContact` does", so
+  activity records keep their free text, detached (G-1). A call named
+  "erase" must say so plainly (VETO-LEG-001 extension, §10), in the docs
+  section and in the changeset, until IMP-05's activity-record rules land.
+  Then the caveat changes to the `"keep"` option only.
+
+### 18.4 Changeset wording (M-5)
+
+No compliance claim; T-CLAIMS patterns not hit. "Erases the contact's stored
+webhook events" is accurate because the scope (stored events) is named and
+the marker is described. **Changes required:**
+
+- **C-1:** add the H-2 caveat: activity records about the contact are kept,
+  with their text, and only detached.
+- **C-2:** the sentence "also erases the stored events of a contact deleted
+  before this release" can be read as automatic. Say instead: stored events
+  of contacts deleted before this release keep their data until they are
+  pruned or `crmEraseContact` is called with that contact's id (§17.6
+  legacy residue).
+- **C-3:** state the behavior change for integrations (F-8): undelivered
+  events of a deleted contact are canceled, so a receiver can get
+  `contact.deleted` for a contact it never received; erasure takes
+  precedence over at-least-once delivery.
+
+### 18.5 Open question: `contact.deleted` for an id that never existed
+
+**Accepted; do not refuse.** There is no reliable signal: a contact deleted
+before 0.1.5 with its outbox pruned looks exactly like a typo, and refusing
+would block legitimate legacy erasures. An ids-only `contact.deleted` for an
+unknown id discloses nothing (server-only call, trusted scope) and costs
+receivers nothing.
+
+The real risk is a **false sense of completion**: a typo returns success
+while the intended person's erasure was not done. **Conditions:**
+
+1. (Should) The result reports what was found, for example
+   `eventsErased: number` and `deletedEventRecorded: boolean` next to
+   `contactDeleted`, so the caller can spot "nothing found".
+2. (Must) The docs say that success for an unknown id does not prove that
+   the intended person was erased, and that the caller must use the id of
+   the record actually deleted.
+
+### 18.6 Status
+
+VETO-LEG-001 stays **active**. Remaining for this unit: H-1, H-2, C-1 to
+C-3, the §18.5 docs sentence, and IMP-14 matrix evidence on the fixed
+commit. Remaining for the veto overall: IMP-08 (R-02 incl. §16.2 point 6 and
+the M-4 list), IMP-13, and T-CLAIMS/T-EGRESS on the release commit. No new
+veto.
