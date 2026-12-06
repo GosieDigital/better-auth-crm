@@ -1859,3 +1859,72 @@ never "nothing found".
 **For IMP-13:** "No migration is needed" depends on Q-05, as in §23.2.
 
 No new veto.
+
+### 23.3 Review of IMP-05-F1 (`ea92974`, AUD-015-A08, 2026-12-06)
+
+**Accepted: the changeset clause and the `contacts.md` failure paragraph.**
+
+- **Accuracy:** the text states the residue the Auditor found. In
+  best-effort mode, a failed call can leave the contact and its records in
+  place while their stored events are already redacted and their pending
+  deliveries canceled. It also says how to complete the erasure (repeat).
+  This is the R-01 point 3 pattern. It never reports success after a partial
+  erasure.
+- **Legal effect of the early redaction:** no concern. The outbox copies
+  serve no retention purpose (§9.2), so erasing them early cannot defeat a
+  retention exception. A hook veto, which is the supported retention hold
+  together with `"keep"`, fails before anything is written in both modes.
+  The cost is completeness of delivery to receivers, not privacy, and the
+  text says so ("receivers do not get those events").
+- **Wording:** no compliance claim. "Data is erased early, never late" is
+  accurate for this path.
+
+## 25. IMP-08 outline check: structure against the Legal Musts (2026-12-06)
+
+This checks the outline only, as the Orchestrator reported it, not the
+text. The final review of the text is VETO-LEG-001 condition (2).
+
+**Verdict: the structure covers the Musts, with three placement fixes and
+four additions.**
+
+| Must                                                                                           | Where in the outline                          | Status                                                                                                                                                                                       |
+| ---------------------------------------------------------------------------------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M-4: §9.2 and §16.6 out-of-scope classes, incl. `lifecycle.stageChanged`                       | A2 (outbox rows)                              | Covered                                                                                                                                                                                      |
+| M-4: AQ-02 window                                                                              | A3; ADR 0038                                  | Covered (AQ-02 condition 3 also needs it in ADR 0038)                                                                                                                                        |
+| M-4: best-effort and missed-row residual, transactional recommendation                         | A3                                            | Covered                                                                                                                                                                                      |
+| M-4: data already delivered is outside the CRM                                                 | A4                                            | **Add:** state it in A4 as its own sentence, before the A04-M1 text                                                                                                                          |
+| M-4: G-1, notes on other subjects, segment filters, H-4, linked user not deleted               | A2                                            | Covered                                                                                                                                                                                      |
+| §16.2 point 6 (erasure takes precedence over at-least-once)                                    | Outline puts "§16.2 pt 6" in the segments row | **Misplaced.** Point 6 is about delivery, not segments. It belongs in A3 or A4 **and** in the delivery-guarantee section of `webhooks.md`. The segment residue stays in A2 (§16.6, §17 F-2). |
+| §16.6 classes                                                                                  | A2                                            | Covered                                                                                                                                                                                      |
+| Segment residue procedure                                                                      | A2                                            | Covered; also step in the A8 flow ("check segment filters")                                                                                                                                  |
+| §17.6 legacy rows                                                                              | A6                                            | Covered                                                                                                                                                                                      |
+| D-19 "nothing pruned unless scheduled"                                                         | B                                             | Covered. **Place it at the top of B, prominently** (§17 condition), and link to it from A2 and A7                                                                                            |
+| A04-M1                                                                                         | A4                                            | Covered (the guide links to it)                                                                                                                                                              |
+| §22 L-M1 to L-M3 (cost, timeout, pruning bounds it)                                            | A5, A7, B                                     | Covered. L-M3: link A7 to B                                                                                                                                                                  |
+| §23 Q4 hook limit (retention hold covers only existing records; `"keep"` is the supported way) | not named                                     | **Add to A1**                                                                                                                                                                                |
+| §23 Q2 finding detached records; §23.3 A08                                                     | A5 / A2                                       | Covered by "0/0" and "A08". Add the finding hints (date, owner, company or deal, text search) to the G-1 row                                                                                 |
+| §24.1 (2) export first, then erase                                                             | IMP-09 (F-10)                                 | **Add a step to the A8 flow:** "if access was also requested, export first". The IMP-09 guide links to A, so A8 is where the order must be visible                                           |
+
+**Further points:**
+
+- **Recommended retention values (Q-03 marker):** acceptable. They must be
+  worded as a recommended starting point. No law fixes a period (§15
+  Q-L-06), so the values are best practice and must not be presented as
+  mandatory. The "pending maintainer confirmation" marker is fine.
+- **A8 flow:** it should start with identity verification (F-5) and the
+  `"keep"` decision (retention exception assessed by the deployer). These
+  can be links to IMP-09.
+- **A4 Shoulds:** mention the A04-S1 warning, and F-11 (record a webhook
+  before deleting it, so past recipients stay known).
+- **No compliance claims:** A, B and ADR 0038 are not under the
+  `docs/legal/**` allowlist. Law references must describe deployer duties,
+  never compliance. T-CLAIMS checks this.
+
+**Item 12 (H-2) closed by item 14: agreed, on two conditions.**
+
+1. Page A cites the renamed P02 documented-behavior test as evidence for
+   "`crmDeleteContact` detaches and keeps the text".
+2. The text of A1 and of the G-1 row says so in words. The test alone does
+   not inform a reader.
+
+No new veto.
