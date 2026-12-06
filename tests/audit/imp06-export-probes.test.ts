@@ -9,7 +9,7 @@ import { createCrmWorld } from "../helpers/world";
 
 /**
  * Independent audit probes for IMP-06 (50-audit-report.md §R14).
- * Each asserts the behaviour observed at audit time.
+ * Each asserts the behaviour observed at audit time (probe 1: at R17).
  */
 
 // A path-token webhook URL, as Slack/Discord/Zapier-style receivers use.
@@ -55,7 +55,7 @@ async function setup(kind: Kind) {
 }
 
 describe.each(getTestKinds())("IMP-06 audit probes on %s", (kind) => {
-  it("a token carried in the webhook URL path reaches the export (AUD-015-A09)", async () => {
+  it("a token carried in the webhook URL path does not reach the export: origin only (AUD-015-A09, R17)", async () => {
     const t = await setup(kind);
     await t.api.crmCreateWebhook({
       body: { url: `https://hooks.example.com/services/T0/B0/${PATH_TOKEN}`, events: ["*"] },
@@ -67,8 +67,9 @@ describe.each(getTestKinds())("IMP-06 audit probes on %s", (kind) => {
     });
     await t.dispatch();
     const out = await t.exportData({ contactId: contact.id });
-    // Inverted for IMP-06-R1 (D-50): the token must be absent.
-    expect(out.webhookEvents[0]?.recipients[0]?.url).not.toContain(PATH_TOKEN);
+    // Inverted for IMP-06-R1 (D-50, R17): the origin, exactly; the token is absent.
+    expect(out.webhookEvents[0]?.recipients[0]?.url).toBe("https://hooks.example.com");
+    expect(JSON.stringify(out)).not.toContain(PATH_TOKEN);
   });
 
   it("join rows pointing into another scope are not exported (deal, tag)", async () => {
