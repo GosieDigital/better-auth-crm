@@ -31,6 +31,29 @@ change; no changeset (D-24).
 | P12 "What this library does not claim"                                     | §12, the only `claims-allowlist` pair; lists the §14.3 statements                                                                                                                                                                                                                                                                                                                                                                                                           |
 | links                                                                      | `README.md` documentation list; `docs/README.md` Guides table (privacy, erasure, retention)                                                                                                                                                                                                                                                                                                                                                                                 |
 
+## Legal §27 (D-64) → line
+
+| Point                             | Where                                                                                                                                                                                                                                                                                                                                                                                           |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| MUST (a) applicability            | §1 paragraph "Which laws apply depends on you": establishment, targeting/monitoring, CCPA thresholds; GDPR, BDSG[u], DSG-AT, DSG-CH[u], CCPA as examples; "Do not assume that any of them applies, or that none does"                                                                                                                                                                           |
+| MUST (b) F-6 point 5              | §5 block "Consent is evidence, not a lawful basis by itself" (verbatim)                                                                                                                                                                                                                                                                                                                         |
+| MUST (c) F-6 point 6              | §5: `createOutreachSegment` excludes objection and restriction flags; restriction paragraph says storage and export stay allowed (Art. 18(2)); runtime test `tests/integration/privacy-guide-recipes.test.ts` (segment members exclude flagged contacts, set or unset; restricted contact refuses changes except lifting, stays readable and exportable); compiled in `privacy-guide.test-d.ts` |
+| MUST (d) links                    | `README.md`, `docs/README.md` (done in c6d1341)                                                                                                                                                                                                                                                                                                                                                 |
+| SHOULD SaaS processor             | §1 paragraph "If you run the CRM for your own customers …"                                                                                                                                                                                                                                                                                                                                      |
+| SHOULD F-10 lookup limits         | §4 "It shows recipients only while the delivery rows are not pruned and the webhook is not deleted."                                                                                                                                                                                                                                                                                            |
+| SHOULD P7 adequacy, CCPA contract | §7 bullets (DPF appeal C-703/25 P; service-provider or contractor contract[u])                                                                                                                                                                                                                                                                                                                  |
+| P5 three blocks verbatim          | §5 "Marketing permission", "Consent is evidence …", "Objection to direct marketing" as quotes, text unchanged, `[u]` kept                                                                                                                                                                                                                                                                       |
+| P5 PENDING                        | `<!-- PENDING: Q-03 -->` + "Pending maintainer confirmation"                                                                                                                                                                                                                                                                                                                                    |
+
+**Found while testing (F-6 point 6):** an attribute `isNull` is accepted
+only at the top level of a filter (`400 INVALID_QUERY` inside an `or`), so a
+"not flagged" condition written as `or: [isNull, eq false]` is rejected. The
+recipe therefore stores the flags as `true` or cleared (`null`), never
+`false`, and uses top-level `isNull`. `docs/architecture/query.md` says
+"To include them, add `{ field, op: "isNull" }` in an `or`" without saying
+that this does not work for attributes (its later section "How a query
+runs" does say it). Reported, not changed (outside IMP-09).
+
 ## Note on `[u]` in §11
 
 LEG-016 cites "DSG-AT § 1" **without** `[u]` (the register marks only
@@ -53,7 +76,7 @@ added there, it is a one-character change.
 
 | Command                                | Result                  |
 | -------------------------------------- | ----------------------- |
-| `pnpm test`                            | 2708 passed, 21 skipped |
-| `CRM_TEST_ADAPTERS=postgres pnpm test` | 2708 passed, 21 skipped |
+| `pnpm test`                            | 2714 passed, 21 skipped |
+| `CRM_TEST_ADAPTERS=postgres pnpm test` | 2714 passed, 21 skipped |
 | `pnpm test:types`                      | 101 passed              |
 | `pnpm lint` / `pnpm typecheck`         | exit 0 / exit 0         |

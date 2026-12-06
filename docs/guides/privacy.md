@@ -25,6 +25,17 @@ receive, host or process your data, and act neither as your controller nor
 as your processor. Your hosting and database providers, and the receivers
 of your webhooks, may be your processors or recipients (section 7).
 
+If you run the CRM for your own customers (as a SaaS), you are usually
+their **processor** for the data they put in it, and you need an Art. 28
+agreement with each customer.
+
+**Which laws apply depends on you**: where you are established, whom you
+offer goods or services to or whose behaviour you monitor, and, for the
+CCPA, whether you meet its thresholds. The GDPR, the German BDSG[u], the
+Austrian DSG, the Swiss DSG[u] and the CCPA are examples. Do not assume
+that any of them applies, or that none does; determine it for your
+deployment (section 3, item 1).
+
 ## 2. What the CRM stores
 
 The [data inventory](../legal/data-inventory.md) lists every table and
@@ -146,7 +157,9 @@ async function recipientsAfterErasure(scopeId: string, contactId: string) {
 
 This reads every stored event of the scope, so it costs as much as an
 erasure ([cost](erasure.md#9-cost-and-scale)); run it as a background job.
-A `500` or a timeout means "repeat", never "nothing found". Look up each
+A `500` or a timeout means "repeat", never "nothing found". It shows
+recipients only while the delivery rows are not pruned and the webhook is
+not deleted. Look up each
 `webhookId` (`crmGetWebhook`) for its URL and description, unless the
 webhook was deleted: deleting a webhook deletes its delivery rows, so record
 a webhook's URL, description and active period before you delete it.
@@ -157,21 +170,29 @@ a webhook's URL, description and active period before you delete it.
 
 **Pending maintainer confirmation:** the CRM has no consent or restriction
 records of its own in this release. The recipes below model them with
-custom attributes, hooks and timeline entries. This recipe is not legal
-advice: it shows one way to store the information, not whether your
-processing is lawful.
+custom attributes, hooks, segments and timeline entries.
 
-Keep three things apart:
+Keep three things apart: the **lawful basis** of each purpose (consent,
+contract, legitimate interests: GDPR Art. 6(1); document it per purpose,
+section 3, item 2), the **permission to send marketing**, and
+**preferences** such as channel or frequency.
 
-- **The lawful basis** of each purpose (consent, contract, legitimate
-  interests: GDPR Art. 6(1)). Document it per purpose (section 3, item 2).
-- **The permission to send marketing** under UWG-DE § 7[u], TKG-AT § 174[u]
-  and UWG-CH Art. 3(1)(o)[u], including their existing-customer exception.
-  In the EU, e-mail marketing generally needs prior opt-in; "opt-out"
-  models are the exception, not the default. The CCPA's opt-out of sale or
-  sharing concerns a different activity, which the library does not
-  perform.
-- **Preferences** (channel, frequency). They are not consent.
+> **Marketing permission.** Under EU and Swiss rules on electronic
+> marketing (for example UWG-DE § 7[u], TKG-AT § 174[u], UWG-CH
+> Art. 3(1)(o)[u]), marketing e-mail generally needs the recipient's prior
+> consent (opt-in). Narrow exceptions exist, for example for similar
+> products offered to existing customers who were told they can object and
+> did not. Check the conditions that apply to you. Opt-out models are the
+> exception, not the default. The CCPA's opt-out of the sale or sharing of
+> personal information concerns a different activity, which this library
+> does not perform.
+
+> **Consent is evidence, not a lawful basis by itself.** Recording consent
+> does not by itself make processing lawful. If you rely on consent, record
+> its purpose, channel, time, source and the version of the text the person
+> agreed to (GDPR Art. 7(1)), make withdrawal as easy as giving consent
+> (Art. 7(3)), and record the withdrawal with its time. Preferences such as
+> channel or frequency are not consent. This recipe is not legal advice.
 
 Define the attributes once per scope:
 
@@ -200,13 +221,10 @@ async function defineConsentAttributes(headers: Headers) {
 }
 ```
 
-Record each consent decision as a timeline entry, with purpose, channel,
-timestamp, source and the version of the consent text, so you can show
-that consent was given (Art. 7(1)). Record a withdrawal the same way, with
-its own timestamp; make withdrawing as easy as giving consent (Art. 7(3)).
-Timeline entries are deleted with the contact
-(`tests/integration/contacts.test.ts` › "deletes the contact and its
-dependent rows only, keeping users, deals, tags and other scopes").
+Record each consent decision, and each withdrawal, as a timeline entry, and
+keep the current state in the attribute. Timeline entries are deleted with
+the contact (`tests/integration/contacts.test.ts` › "deletes the contact
+and its dependent rows only, keeping users, deals, tags and other scopes").
 
 ```ts
 async function recordConsent(
@@ -243,9 +261,16 @@ async function recordConsent(
 }
 ```
 
-Record an objection to direct marketing (Art. 21(3)) as a suppression flag
-that applies whatever the lawful basis, and check it before every
-marketing send:
+> **Objection to direct marketing.** When a person objects to direct
+> marketing (GDPR Art. 21(2) and (3)), their data may no longer be used for
+> that purpose, whatever the lawful basis of your other processing. Record
+> the objection as a suppression flag (for example a custom attribute) and
+> make every outreach query and segment exclude flagged contacts. Keeping a
+> minimal suppression entry after other data is erased is how many
+> controllers keep honoring the objection. Whether you may keep it is your
+> assessment.
+
+Check the flags before every marketing send:
 
 ```ts
 function mayEmailMarketing(contact: { attributes?: Record<string, unknown> }): boolean {
@@ -256,11 +281,45 @@ function mayEmailMarketing(contact: { attributes?: Record<string, unknown> }): b
 }
 ```
 
-**Restriction of processing** (Art. 18): mark the contact, and refuse
-changes while the mark is set, except lifting it. A `before*` hook vetoes
-the update before anything is written
-(`tests/integration/hooks.test.ts` › "contacts, companies and deals: hooks
-see custom attributes").
+and build every outreach segment or query so that it excludes them. A
+missing attribute never matches a comparison, and `isNull` on an attribute
+is accepted only at the top level of a filter, so set the flags to `true`
+or clear them (`null`), never to `false`
+(`tests/integration/privacy-guide-recipes.test.ts` › "the outreach segment
+excludes objections and restrictions, set or unset"):
+
+```ts
+// Contacts that may receive marketing e-mail: consent given, no objection,
+// processing not restricted. Set the two flags to true or clear them (null),
+// never to false: "not flagged" is then a top-level isNull, which matches a
+// contact that never had the attribute too.
+async function createOutreachSegment(headers: Headers) {
+  return auth.api.crmCreateSegment({
+    body: {
+      entityType: "contact",
+      name: "E-mail marketing: allowed",
+      filter: {
+        and: [
+          { field: "attributes.email_marketing_consent", op: "eq", value: true },
+          { field: "attributes.marketing_objection", op: "isNull" },
+          { field: "attributes.processing_restricted", op: "isNull" },
+        ],
+      },
+    },
+    headers,
+  });
+}
+```
+
+**Restriction of processing** (Art. 18). While processing is restricted,
+you may still store the data, and use it with the person's consent, for
+legal claims, to protect another person, or for an important public
+interest (Art. 18(2)); the contact can still be read and exported. Mark the
+contact, exclude it from outreach (the segment above), and refuse changes
+while the mark is set, except lifting it. A `before*` hook vetoes the update
+before anything is written (`tests/integration/privacy-guide-recipes.test.ts`
+› "a restricted contact refuses changes except lifting the restriction,
+and stays readable"):
 
 ```ts
 crm({
@@ -288,11 +347,11 @@ crm({
 });
 ```
 
-This covers updates of the contact through the CRM's API only. It does not
-stop reads, exports, notes and activity records about the contact,
-`crmTrackActivity`, or your own code reading the database. Add the same
-check where your application uses the contact's data (marketing sends,
-exports to other systems).
+The hook covers updates of the contact through the CRM's API only. It does
+not stop reads, exports, notes and activity records about the contact,
+`crmTrackActivity`, or your own code reading the database. Apply the same
+exclusion wherever your application uses contacts for outreach or passes
+them to other systems.
 
 ## 6. Retention
 
@@ -306,7 +365,11 @@ Every webhook receives copies of personal data. For each receiver:
 
 - decide whether it processes the data on your behalf (then you need a
   processing agreement, Art. 28) or is a recipient in its own right;
-- if it is outside the EEA or Switzerland, you need a transfer basis;
+- if it is outside the EEA or Switzerland, you need a transfer basis.
+  Adequacy decisions can change (the EU-US Data Privacy Framework is under
+  appeal, C-703/25 P): check the transfer basis again when one does;
+- if you are a CCPA "business", a receiver acting for you needs a
+  service-provider or contractor contract[u];
 - subscribe it to `contact.deleted` if it receives contact data, so it can
   delete its copy ([erasure guide, section 4](erasure.md#4-receivers));
 - record its URL, description and active period before you delete it.

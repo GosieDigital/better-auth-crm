@@ -10,7 +10,13 @@ import { CRM_MODELS, crm } from "../../src";
 
 const auth = betterAuth({
   plugins: [
-    crm({ customAttributes: true, activities: true, webhooks: true, authorize: () => true }),
+    crm({
+      customAttributes: true,
+      activities: true,
+      segments: true,
+      webhooks: true,
+      authorize: () => true,
+    }),
   ],
 });
 
@@ -113,11 +119,33 @@ async function recipientsAfterErasure(scopeId: string, contactId: string) {
   return deliveries;
 }
 
+// Contacts that may receive marketing e-mail: consent given, no objection,
+// processing not restricted. Set the two flags to true or clear them (null),
+// never to false: "not flagged" is then a top-level isNull, which matches a
+// contact that never had the attribute too.
+async function createOutreachSegment(headers: Headers) {
+  return auth.api.crmCreateSegment({
+    body: {
+      entityType: "contact",
+      name: "E-mail marketing: allowed",
+      filter: {
+        and: [
+          { field: "attributes.email_marketing_consent", op: "eq", value: true },
+          { field: "attributes.marketing_objection", op: "isNull" },
+          { field: "attributes.processing_restricted", op: "isNull" },
+        ],
+      },
+    },
+    headers,
+  });
+}
+
 describe("privacy guide examples", () => {
   it("consent, preferences and suppression", () => {
     expectTypeOf(defineConsentAttributes).returns.resolves.toBeVoid();
     expectTypeOf(recordConsent).returns.resolves.toBeVoid();
     expectTypeOf(mayEmailMarketing).returns.toBeBoolean();
+    expectTypeOf(createOutreachSegment).returns.toBeObject();
   });
 
   it("restriction as a hook veto", () => {
