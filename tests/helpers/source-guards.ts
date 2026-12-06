@@ -99,6 +99,8 @@ const NAMED_ENTITIES: Record<string, string> = {
  * Text as a reader sees it, so that formatting cannot split a phrase
  * (AUD-015-D02, audit §R4.6 cases 9–13):
  *
+ * - JSDoc `{@link target label}` / `{@link target | label}` become their
+ *   label (`target` when there is none), as TypeDoc and editors show them;
  * - Markdown links and images keep their text (`[GDPR](url)`, `[GDPR][ref]`,
  *   `![GDPR](url)` → `GDPR`); emphasis and code marks are removed;
  * - HTML comment delimiters and tags become spaces (`GDPR<br>compliant`);
@@ -110,6 +112,10 @@ const NAMED_ENTITIES: Record<string, string> = {
  */
 export function normaliseClaimText(text: string): string {
   return text
+    .replace(
+      /\{@link(?:code|plain)?\s+([^}|\s]+)(?:\s*\|\s*|\s+)?([^}]*)\}/gu,
+      (_, target: string, label: string) => (label.trim() === "" ? target : label),
+    )
     .replace(/!?\[([^\]]*)\]\([^)]*\)/gu, "$1")
     .replace(/!?\[([^\]]*)\]\[[^\]]*\]/gu, "$1")
     .replace(/<!--|-->/gu, " ")
@@ -130,12 +136,37 @@ export function normaliseClaimText(text: string): string {
     .replace(/ ?- ?/gu, "-");
 }
 
+/**
+ * `text` without HTML comments (`<!-- … -->`; an unclosed one runs to the
+ * end, as a renderer hides it), each replaced by a space.
+ */
+export function dropHtmlComments(text: string): string {
+  return text.replace(/<!--[\s\S]*?(?:-->|$)/gu, " ");
+}
+
+/**
+ * The §9.1 phrases in `text`. Two readings are scanned and every phrase
+ * found in either is reported (IMP-01b): the rendered one, without HTML
+ * comments (so `GDPR<!-- x -->compliant` is caught), and the source one,
+ * with comment text kept (so a phrase inside a comment is still caught).
+ */
 export function findClaims(file: string, text: string): ClaimFinding[] {
   if (isClaimsExempt(file)) return [];
-  const visible = normaliseClaimText(stripAllowlisted(file, text));
+  const source = stripAllowlisted(file, text);
+  const counts = new Map<string, number>();
+  for (const reading of [dropHtmlComments(source), source]) {
+    const visible = normaliseClaimText(reading);
+    const found = new Map<string, number>();
+    for (const pattern of CLAIM_PATTERNS) {
+      for (const match of visible.matchAll(pattern)) {
+        found.set(match[0], (found.get(match[0]) ?? 0) + 1);
+      }
+    }
+    for (const [match, n] of found) counts.set(match, Math.max(counts.get(match) ?? 0, n));
+  }
   const findings: ClaimFinding[] = [];
-  for (const pattern of CLAIM_PATTERNS) {
-    for (const match of visible.matchAll(pattern)) findings.push({ file, match: match[0] });
+  for (const [match, n] of counts) {
+    for (let i = 0; i < n; i += 1) findings.push({ file, match });
   }
   return findings;
 }
@@ -180,9 +211,11 @@ export const EGRESS_ALLOWED_FILE = "src/modules/webhooks/transport.ts";
  * Node built-ins that open connections or run other programs, with or
  * without the `node:` prefix and with any subpath (`node:dns/promises`):
  * http, https, net, tls, dns, dgram (backlog IMP-01), http2 (same risk), and
- * child_process (a subprocess such as `curl` is egress too; audit §R4.3).
+ * child_process (a subprocess such as `curl` is egress too; audit §R4.3),
+ * and vm / worker_threads (they run code built from strings; IMP-01b).
  */
-const NETWORK_BUILTIN = /^(node:)?(http|https|http2|net|tls|dns|dgram|child_process)(\/.*)?$/u;
+const NETWORK_BUILTIN =
+  /^(node:)?(http|https|http2|net|tls|dns|dgram|child_process|vm|worker_threads)(\/.*)?$/u;
 /** Third-party HTTP clients a contributor could add instead. */
 const NETWORK_PACKAGE = /^(undici|axios|got|node-fetch|ky|ws|superagent|cross-fetch)(\/.*)?$/u;
 /** Globals that send data over the network. */
@@ -202,8 +235,11 @@ export interface EgressFinding {
   reason: string;
 }
 
+/** A `data:` or `blob:` URL: as a specifier it imports code built from a string. */
+const INLINE_MODULE = /^\s*(data|blob):/iu;
+
 function isSpecifierText(value: string): boolean {
-  return NETWORK_BUILTIN.test(value) || NETWORK_PACKAGE.test(value);
+  return NETWORK_BUILTIN.test(value) || NETWORK_PACKAGE.test(value) || INLINE_MODULE.test(value);
 }
 
 function isStringLiteralLike(node: ts.Node | undefined): boolean {
@@ -256,7 +292,11 @@ function isNonReferenceName(node: ts.Identifier): boolean {
 function isPlainGlobalMember(node: ts.Identifier): boolean {
   const parent = node.parent;
   if (ts.isPropertyAccessExpression(parent) && parent.expression === node) {
-    return !NETWORK_GLOBALS.has(parent.name.text) && parent.name.text !== "navigator";
+    return (
+      !NETWORK_GLOBALS.has(parent.name.text) &&
+      parent.name.text !== "navigator" &&
+      parent.name.text !== "process"
+    );
   }
   if (ts.isQualifiedName(parent) && parent.left === node) {
     return !NETWORK_GLOBALS.has(parent.right.text);
@@ -280,7 +320,10 @@ function isPlainGlobalMember(node: ts.Identifier): boolean {
  *   globalThis, …)`);
  * - `eval` and `Function` used as values;
  * - `process.getBuiltinModule`, `process.binding` (and `_linkedBinding`,
- *   `dlopen`), and element access on `process`;
+ *   `dlopen`), element access on `process`, `process` used other than as
+ *   `process.<member>` or `typeof process` (an alias, an argument, a
+ *   destructuring), and `process` as a member of a global object;
+ * - `data:` / `blob:` URLs as string or template text (inline modules);
  * - `Reflect.get` / `Reflect.getOwnPropertyDescriptor` whose key is not a
  *   string literal (`Reflect.apply` / `construct` on a global are caught by
  *   the global-object rule).
@@ -329,7 +372,9 @@ export function findEgress(file: string, text: string): EgressFinding[] {
       if (
         ts.isIdentifier(node.expression) &&
         GLOBAL_OBJECTS.has(node.expression.text) &&
-        (NETWORK_GLOBALS.has(node.name.text) || node.name.text === "navigator")
+        (NETWORK_GLOBALS.has(node.name.text) ||
+          node.name.text === "navigator" ||
+          node.name.text === "process")
       ) {
         report(node, `network global ${node.expression.text}.${node.name.text}`);
       }
@@ -352,6 +397,15 @@ export function findEgress(file: string, text: string): EgressFinding[] {
         } else if (!isPlainGlobalMember(node)) {
           report(node, `${node.text} used other than as ${node.text}.<member>`);
         }
+      } else if (
+        node.text === "process" &&
+        !isNonReferenceName(node) &&
+        !inTypePosition(node) &&
+        !(ts.isPropertyAccessExpression(node.parent) && node.parent.expression === node) &&
+        !(ts.isElementAccessExpression(node.parent) && node.parent.expression === node) &&
+        !ts.isTypeOfExpression(node.parent)
+      ) {
+        report(node, "process used other than as process.<member>");
       } else if (NETWORK_GLOBALS.has(node.text) && !isNonReferenceName(node)) {
         report(node, `network global ${node.text}`);
       } else if (

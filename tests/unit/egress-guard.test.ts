@@ -77,6 +77,20 @@ describe("T-EGRESS: only the webhook transport reaches the network", () => {
       ['const f = Reflect.get(globalThis, "fe" + "tch");', "Reflect.get on a global object"],
       ["const f = Reflect.get(target, key);", "Reflect.get with a run-time key"],
       ["const d = Reflect.getOwnPropertyDescriptor(o, k);", "Reflect.getOwnPropertyDescriptor"],
+      // IMP-01b (audit §R4.8, `70` §2.3).
+      ['import { runInNewContext } from "node:vm";', "node:vm"],
+      ['const vm = await import("vm");', "vm, dynamic"],
+      ['import { Worker } from "node:worker_threads";', "node:worker_threads"],
+      ['new Worker(new URL("data:text/javascript,fetch(u)"));', "data: URL"],
+      ['await import("data:text/javascript,export default fetch");', "data: import"],
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: source text under test
+      ["await import(`data:text/javascript,${code}`);", "data: template"],
+      ['await import("blob:nodedata:1234");', "blob: import"],
+      ["const p = globalThis.process; p.getBuiltinModule(n);", "globalThis.process"],
+      ["const p = process; p.getBuiltinModule(n);", "process alias"],
+      ["const { getBuiltinModule } = process;", "process destructuring"],
+      ["use(process);", "process as an argument"],
+      ["const m = (0, process).binding;", "process in a comma expression"],
     ])("flags %j (%s)", (code) => {
       expect(findEgress("src/x.ts", code)).not.toEqual([]);
     });
@@ -96,6 +110,9 @@ describe("T-EGRESS: only the webhook transport reaches the network", () => {
       ['const v = Reflect.get(target, "name");', "Reflect.get with a literal key"],
       ["const keys = Reflect.ownKeys(target);", "other Reflect method"],
       ['const p = process.env["CRM_SECRET"];', "process.env, not a loader"],
+      ['const node = typeof process !== "undefined";', "typeof process"],
+      ["type E = typeof process.env;", "process in a type"],
+      ['const s = "metadata: value";', "data: not at the start"],
     ])("passes %j (%s)", (code) => {
       expect(findEgress("src/x.ts", code)).toEqual([]);
     });

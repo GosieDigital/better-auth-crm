@@ -110,6 +110,13 @@ describe("T-CLAIMS: no compliance or certification claims (legal §9.1)", () => 
       ["zero-width space", "A GDPR\u200B compliant CRM."],
       ["soft hyphen inside a word", "fully er\u00ADases the contact"],
       ["HTML comment text", "<!-- GDPR compliant -->"],
+      // IMP-01b (audit §R4.8, `70` §2.3).
+      ["HTML comment between the words", "This plugin is GDPR<!-- note -->compliant."],
+      ["unclosed HTML comment after the phrase", "GDPR compliant<!-- the rest"],
+      ["JSDoc link label", "This plugin is {@link https://gdpr.eu GDPR} compliant."],
+      ["JSDoc link with a bar", "This plugin is {@link GdprDoc | GDPR compliant}."],
+      ["JSDoc linkplain", "Makes the CRM {@linkplain Gdpr GDPR}-compliant."],
+      ["JSDoc link target only", "{@link GDPR} compliant"],
     ])("catches a phrase split by %s", (_label, text) => {
       expect(findClaims("README.md", text)).not.toEqual([]);
     });
