@@ -28,9 +28,11 @@ on PostgreSQL, MySQL and MongoDB, not only on SQLite.
 
 ## Per-package runs
 
-| Run | Commit | Packages included | PostgreSQL | MySQL | MongoDB |
-| --- | ------ | ----------------- | ---------- | ----- | ------- |
-| —   | —      | —                 | —          | —     | —       |
+| Run | Commit    | Packages included                                                 | PostgreSQL                      | MySQL                           | MongoDB                         |
+| --- | --------- | ----------------------------------------------------------------- | ------------------------------- | ------------------------------- | ------------------------------- |
+| 1   | `018a3f5` | — (discarded: environment fault)                                  | invalid                         | invalid                         | invalid                         |
+| 1b  | `018a3f5` | IMP-01, IMP-02+03 before the recovery path (src = `ef41663`)      | 2217 passed / 5 skipped, exit 0 | 2217 passed / 5 skipped, exit 0 | 2217 passed / 5 skipped, exit 0 |
+| 2   | `5fb4a57` | IMP-02+03 as submitted (incl. `crmEraseContact`, src = `d103453`) | running                         | running                         | running                         |
 
 ### Run 1 — discarded (environment fault)
 
@@ -41,3 +43,15 @@ the session's worker was restarted afterwards), so no database was reachable.
 This run says **nothing** about the code. The script now aborts with
 `INVALID RUN` when the daemon or the database is unreachable instead of
 running the suite. Re-run as run 1b.
+
+### Run 1b — `018a3f5` (valid)
+
+| Database                                   | Files     | Tests                            | Exit | "Really used" counters                                               |
+| ------------------------------------------ | --------- | -------------------------------- | ---- | -------------------------------------------------------------------- |
+| PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1) | 79 passed | 2217 passed, 5 skipped, 0 failed | 0    | `xact_commit` 100,551 (CI threshold > 10,000)                        |
+| MySQL 8.4.13, `REPEATABLE-READ`            | 79 passed | 2217 passed, 5 skipped, 0 failed | 0    | `Com_create_db` 557, `Com_commit` 7,986 (CI: > 100 / > 1,000)        |
+| MongoDB 7.0.48, single-node replica set    | 79 passed | 2217 passed, 5 skipped, 0 failed | 0    | inserts 11,962, committed transactions 4,310 (CI: > 5,000 / > 1,000) |
+
+Superseded for audit purposes by run 2 (the submitted commit). It shows the
+IMP-02+03 code before the recovery path has no database-specific failure.
+The skip count (5) equals run 0; the identity of the skipped tests was not compared.
