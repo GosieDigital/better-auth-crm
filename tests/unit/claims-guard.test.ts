@@ -5,7 +5,10 @@ import { listRepoFiles, repoRoot } from "../helpers/repo-files";
 import {
   ALLOWLIST_END,
   ALLOWLIST_START,
+  type ClaimFinding,
+  dropHtmlComments,
   findClaims,
+  normaliseClaimText,
   sourceComments,
   stripAllowlisted,
 } from "../helpers/source-guards";
@@ -181,5 +184,97 @@ describe("T-CLAIMS: no compliance or certification claims (legal §9.1)", () => 
         /own lines/,
       );
     });
+  });
+});
+
+/**
+ * IMP-19 (Legal §32.4, VETO-LEG-001 condition 4): the exact phrase "No
+ * migration is needed" (any case) is no longer true for 0.1.5 (it adds an
+ * outbox index) and must not appear in any scanned document. Exclusions,
+ * and nothing else (the general `docs/legal/` exemption and the allowlist
+ * markers do not apply here):
+ * - the legal register, which quotes the phrase as a record;
+ * - CHANGELOG.md below its first "## 0.1.4" heading: released entries are
+ *   history and may say it truthfully (0.1.3 does). Without that heading
+ *   the whole file is checked (fail closed).
+ */
+const NO_MIGRATION_PHRASE = /\bno migration is needed\b/giu;
+const NO_MIGRATION_EXCLUDED = "docs/legal/privacy-requirements-v0.1.5.md";
+/** The heading that ends the newest CHANGELOG section (the released 0.1.4). */
+const LAST_RELEASED_HEADING = "## 0.1.4";
+
+/**
+ * The part of CHANGELOG.md that IMP-19 checks: from the top to the first
+ * line that is exactly "## 0.1.4". Fails closed (Legal §35.5): without
+ * that line, the whole file is checked.
+ */
+function newestChangelogSection(text: string): string {
+  const lines = text.split("\n");
+  const released = lines.indexOf(LAST_RELEASED_HEADING);
+  return released === -1 ? text : lines.slice(0, released).join("\n");
+}
+
+function findNoMigrationPhrase(file: string, text: string): ClaimFinding[] {
+  const path = file.replaceAll("\\", "/");
+  if (path === NO_MIGRATION_EXCLUDED) return [];
+  const scanned = path === "CHANGELOG.md" ? newestChangelogSection(text) : text;
+  let most = 0;
+  for (const reading of [dropHtmlComments(scanned), scanned]) {
+    most = Math.max(most, [...normaliseClaimText(reading).matchAll(NO_MIGRATION_PHRASE)].length);
+  }
+  return Array.from({ length: most }, () => ({ file, match: "No migration is needed" }));
+}
+
+describe('T-CLAIMS: "No migration is needed" (IMP-19, legal §32.4)', () => {
+  it("scans the legal register, so the exclusion is real", () => {
+    expect(scannedDocuments().map((doc) => doc.file)).toContain(NO_MIGRATION_EXCLUDED);
+  });
+
+  it("finds the phrase in no scanned document, outside the exclusions", () => {
+    const findings = scannedDocuments().flatMap((doc) => findNoMigrationPhrase(doc.file, doc.text));
+    expect(findings).toEqual([]);
+  });
+
+  describe("fixtures", () => {
+    const changelog = (newest: string) =>
+      `# Changelog\n\n## 0.1.5\n\n### Patch Changes\n\n- ${newest}\n\n## 0.1.4\n\n- Older.\n\n## 0.1.3\n\n- Hooks: no migration is needed.\n`;
+
+    it.each([
+      ["a changeset", ".changeset/x.md", "No migration is needed."],
+      ["a guide, lower case", "docs/guides/x.md", "no migration is needed"],
+      ["another file under docs/legal", "docs/legal/data-inventory.md", "No migration is needed."],
+      ["a line wrap and emphasis", "README.md", "**No migration\nis needed.**"],
+      [
+        "an allowlist marker pair",
+        "README.md",
+        `${ALLOWLIST_START}\nNo migration is needed.\n${ALLOWLIST_END}\n`,
+      ],
+      ["a source comment", "src/x.ts#comments", "No migration is needed."],
+      ["the 0.1.5 section of CHANGELOG.md", "CHANGELOG.md", changelog("No migration is needed.")],
+      [
+        'a CHANGELOG without "## 0.1.4", phrase in an old section (fail closed)',
+        "CHANGELOG.md",
+        "# Changelog\n\n## 0.1.5\n\n- x\n\n## 0.1.3\n\n- No migration is needed.\n",
+      ],
+    ])("flags the phrase in %s", (_label, file, text) => {
+      expect(findNoMigrationPhrase(file, text)).toEqual([
+        { file, match: "No migration is needed" },
+      ]);
+    });
+
+    it('does not flag the phrase below "## 0.1.4" in CHANGELOG.md', () => {
+      expect(findNoMigrationPhrase("CHANGELOG.md", changelog("Adds an index."))).toEqual([]);
+    });
+
+    it("does not flag the excluded legal register", () => {
+      expect(findNoMigrationPhrase(NO_MIGRATION_EXCLUDED, "No migration is needed.")).toEqual([]);
+    });
+
+    it.each(["A migration is needed.", "No migration needed for the index.", "migrations"])(
+      "passes %j",
+      (text) => {
+        expect(findNoMigrationPhrase("docs/guides/x.md", text)).toEqual([]);
+      },
+    );
   });
 });
