@@ -1972,6 +1972,73 @@ There is no other skip. Audit probes, warning tests and webhook tests at
 **v0.1.5 stays NOT APPROVABLE.** The P01 veto still waits on D01 (IMP-08)
 and IMP-13.
 
+## R12. Re-audit of IMP-10-F1 (AUD-015-A06, A07 and the nit; `2ba213c`, head `db69458`)
+
+Audited commit: `db69458`, pinned. Against `87051ce` (R11), nothing in
+`src/` changes. The diff touches only the inventory, its test, the Legal
+requirements file and coordination files.
+
+**A06: the inventory test.**
+
+- `rowProblems()` checks for every row:
+  - the number of cells;
+  - a legend code in the category cell, matched as a whole token;
+  - that both effect cells are non-empty;
+  - that every Common-fields row has a category.
+- The codes are pinned to the legend table, and there are fixtures for each
+  case. The suite has 19 tests and all pass.
+- **My mutations,** applied to the real document and then restored:
+
+| Mutation                                                             | Result                       |
+| -------------------------------------------------------------------- | ---------------------------- |
+| Original mutation 2: `jobTitle` category and both effect cells blank | **Fails**, naming 3 problems |
+| `crmWebhook.secret` category reduced to its parenthetical only       | Fails                        |
+| `crmContact.phone` "On user delete" cell blank                       | Fails                        |
+| `crmContact.email` category `DI, CD` → `DI, XX`                      | **Passes**                   |
+
+- **Nit, no finding.** The check requires at least one legend code, not
+  that every code is one. A garbage code next to a valid one is not caught.
+  The re-audit criterion, that mutation 2 fails, is met.
+- **Side effect, checked.** The new check found that the four
+  `crmAttributeValue.value*` fields were categorised as "any". They are now
+  "FT (any data, depending on the attribute definition)". This matches the
+  FT legend, which explicitly includes sensitive data.
+
+**A07: "Data outside the database".**
+
+- **Receivers:** "over HTTPS unless you enable `webhooks.allowHttp` or
+  supply your own `webhooks.transport`", with the consequence stated. This
+  matches `network.ts:219`.
+- **Logs:** the two raw-error sites (`event-writer.ts:147`,
+  `mongodb.ts:46`) are named, with what they can carry. This matches the
+  code I reviewed in R8.
+- The Art. 32 reference is a pointer to the deployer's own assessment, not
+  a compliance claim.
+- The wording of the receiver paragraph remains with Legal's re-check
+  (§21.5).
+
+**Nit: schema renames.** The introduction now says that the entries apply
+under renamed `modelName`/`fields`. Closed.
+
+**Tests.**
+
+- Default suite at `db69458`: 84 files (+2 skipped), 2399 passed, 21
+  skipped. The skip set is the same as in R11.3.
+- `pnpm -s lint`: 0.
+- No database re-run: there is no `src` change since `87051ce`, which R11.3
+  covers on all three databases.
+
+**Verdicts.**
+
+| Finding               | Verdict                                                                |
+| --------------------- | ---------------------------------------------------------------------- |
+| **AUD-015-A06** (LOW) | **CLOSED.**                                                            |
+| **AUD-015-A07** (LOW) | **CLOSED** on accuracy. The text approval stays with Legal's re-check. |
+
+- **IMP-10-F1: APPROVED.**
+- **v0.1.5 stays NOT APPROVABLE.** The P01 veto still waits on D01
+  (IMP-08) and IMP-13.
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
