@@ -2671,3 +2671,22 @@ and `CHANGELOG.md` only (`package.json` `files`). T-CLAIMS may exclude
 No veto change. VETO-LEG-001 stays ACTIVE; condition (4) still waits on
 T-CLAIMS and T-EGRESS on the release commit, after IMP-04, 16, 17 and 18
 and R-32-M1.
+
+### 32.5 IMP-15-F1 (`e4b2aba`, 2026-12-06)
+
+**R-32-M1 met.** Erasure guide §9 has all three required points, and
+states no cause:
+
+- a bold lead saying the figures are not an upper bound when other scopes
+  share the table;
+- 145 s on MySQL and 14 s on PostgreSQL, one run each, in a 20-scope table
+  of 200,000 events;
+- the advice to create the index first in a shared database.
+
+The upgrade notes' first known limitation carries the short form and cites
+§9 and the upgrading guide.
+
+**R-32-S1 met.** The warning-log bullet now reads "not told when the
+contact is deleted or erased".
+
+R-32-S2 moves to IMP-04. No veto change.
