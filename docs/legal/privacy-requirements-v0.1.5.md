@@ -2134,3 +2134,18 @@ formatting.
 > channel or frequency are not consent. This recipe is not legal advice.
 
 No new veto.
+
+### 26.2 ADR 0038 sentence: the Auditor's precision (§R20, 2026-12-06)
+
+**Agreed: adopt the Auditor's wording.** It replaces mine: "A failure after
+the delete is reported. The copies it leaves are never sent: those with a
+delivery still pending are erased by the next dispatcher run; all others
+only by repeating the call (or by pruning)."
+
+- It is more accurate. Copies for a disabled or deleted webhook, and dead
+  letters past `maxAttempts`, are also not reached by the dispatcher.
+- The instruction to the deployer (erasure.md §7: repeat until success) is
+  unchanged and correct in every case.
+
+This may be applied in the IMP-13 text pass. It does not change condition
+(2).
