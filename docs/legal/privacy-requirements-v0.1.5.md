@@ -2458,3 +2458,19 @@ correctness of the guide's own recipe.
    corrected. Nothing more is needed beyond the test assertion. The guide's
    lead sentence should say "Check the flags", in the plural, so it covers
    restriction as well as objection; it already does.
+
+### 29.1 Scope purge after AUD-015-D10 and D11 (`fd5f304`, 2026-12-06)
+
+The new text is accepted, and it corrects a basis of my §29 acceptance.
+
+- §29 relied on "verification catches leftovers". On databases without
+  foreign-key cascades, an orphaned link row written during the purge is
+  not found by the check or by a rerun. The guide now says stopping all
+  writes is **required**, and why. That is accurate. An orphaned link row
+  holds ids only (§21 inventory: `crmContactTag`, `crmDealContact`), so the
+  residue is pseudonymous. The instruction is still right.
+- D10 (paging): before the fix, the rows returned to a customer, and the
+  recipient list, were silently cut at 100 rows. Under Art. 28(3)(g) that
+  would have been an incomplete return, and under Art. 15(1)(c) an
+  incomplete recipient list. This is now fixed.
+- IMP-09-F3 is in the send check (§30.1).
