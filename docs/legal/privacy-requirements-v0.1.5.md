@@ -2584,3 +2584,90 @@ authorized a draft PR only (no merge, tag, publish or announcement). My
 lift decision will say so.
 
 No veto change. VETO-LEG-001 condition (4) is unchanged.
+
+## 32. IMP-15 release text review: outbox index (Q-05, D-104) (2026-12-06)
+
+Reviewed at `4065252` (IMP-15 commit `86bb47b`): `docs/guides/upgrading.md`
+(new), the changesets `contact-data-export`,
+`contact-delete-erases-webhook-events` and `upgrade-notes-0-1-5`, erasure
+guide §9, and `docs/architecture/better-auth-compatibility.md` (1.6
+limitations). Evidence read: `.coordination/v0.1.5/impl/IMP-15.md` §8.
+
+**Verdict: accepted, with one Must (R-32-M1).** The Q-05 item of my
+VETO-LEG-001 condition (4) ("No migration is needed" resolved) is **met**:
+the phrase is gone from `src`, `docs/guides`, `docs/architecture`,
+`docs/adr`, `README.md` and `.changeset`, and it is replaced by an accurate
+migration path.
+
+### 32.1 Checked against §31 and T-CLAIMS
+
+| Check                                                 | Result                                                                                                         |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| No "fast" or "scalable" claim                         | Met. "not faster" before the index; "No duration is promised"; "never instant"                                 |
+| Measurements labelled                                 | Met. "One machine, one run per row, not a benchmark"; MongoDB's tainted run footnoted                          |
+| MongoDB "little difference"                           | Met. Stated, with the reason (same 6,800 reads)                                                                |
+| Index does not find a contact's events (§31.6)        | Met. "The scan still reads every stored event of the scope" (upgrading guide, §9, changesets)                  |
+| Works before the migration, not faster (§31.6)        | Met in all three changesets, the upgrading guide and §9                                                        |
+| Better Auth 1.6 guard (D-104 reply)                   | Met. "Installing 0.1.5 on Better Auth 1.6 does not create it", in bold, and in the upgrade notes               |
+| RR-21 pre-existing, tested manual step, no workaround | Met. "already happens with 0.1.4"; "tested manual step"; "No workaround for the older indexes has been tested" |
+| L-M1, L-M2, L-M3 (§22) still present                  | Met in §9 and the upgrade notes' known limitations                                                             |
+
+### 32.2 R-32-M1 (Must): the per-scope cost statement is incomplete without the index
+
+Erasure guide §9 and the upgrade notes say an erasure's time grows "with
+the number of events the scope retains". IMP-15 §8 Setup A measured one
+scope of 10,000 events inside a 200,000-row table (20 scopes) **without**
+the index: 145 s on MySQL and 13.7 s on PostgreSQL. §9 quotes about 10 s
+and 1.2 s for a database holding one scope of 10,000. IMP-15 calls the two
+shapes different and does not isolate the cause (other scopes in the same
+table, timestamp ties, or the target's event count).
+
+That matters legally: a deployer plans an erasure or access request within
+one month (GDPR Art. 12(3)) from the figures we publish. A service
+provider with many customers in one database reads "10,000 per scope" and
+underestimates the cost by an order of magnitude on MySQL, until the index
+exists. On Better Auth 1.6, and on MySQL databases hit by RR-21, that lasts
+until the deployer runs the manual step.
+
+**Text required** in erasure guide §9 (after the L-M1 sentence or in the
+index paragraph) and, in short form, in the upgrade notes' first known
+limitation:
+
+> Without the index, the time can also depend on the other scopes stored in
+> the same table: one scope of 10,000 events in a table of 20 scopes took
+> 145 s on MySQL and 14 s on PostgreSQL (one run each, see the
+> [upgrading guide](upgrading.md#what-was-measured)), against about 10 s
+> and 1.2 s above. If several customers share one database, create the
+> index before you rely on these figures.
+
+The wording may change; the content may not: (1) without the index the
+figures above are not an upper bound when other scopes share the table,
+(2) the 145 s figure, labelled as one run, (3) the advice to create the
+index first in a shared database. Do not state a cause that IMP-15 has not
+shown.
+
+### 32.3 Shoulds
+
+- **R-32-S1.** Upgrade notes, warning-log bullet: "Such a webhook is not
+  told when the contact is erased" → "is not told when the contact is
+  deleted or erased" (§31.2 guard). The same applies to the warning text
+  under IMP-16.
+- **R-32-S2.** The `crmEraseContact` bullet of
+  `contact-delete-erases-webhook-events` ("stores `contact.deleted` if
+  none exists") must change with IMP-04 and D-105 (a second event with
+  `reason: "erasure"`). I will check it under IMP-04 and IMP-17.
+
+### 32.4 Quotes of "No migration is needed" in this register
+
+Four lines quote the phrase: §23.2 (line ~1790), §24 (~1860), §28
+(the table row, ~2300) and §31.6. They record what earlier text said and
+what I required at the time; rewriting them would falsify this record.
+They stay. This section records that the requirement is met. The register
+is not release text: the npm package ships `dist`, `README.md`, `LICENSE`
+and `CHANGELOG.md` only (`package.json` `files`). T-CLAIMS may exclude
+`docs/legal/privacy-requirements-v0.1.5.md` and `.coordination/` from the
+"No migration is needed" check, and must include everything else.
+
+No veto change. VETO-LEG-001 stays ACTIVE; condition (4) still waits on
+T-CLAIMS and T-EGRESS on the release commit, after IMP-04, 16, 17 and 18
+and R-32-M1.
