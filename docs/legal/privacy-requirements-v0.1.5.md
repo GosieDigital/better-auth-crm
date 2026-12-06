@@ -975,3 +975,120 @@ future work, not a 0.1.5 requirement.
   4 June 2026 in the case (secondary source, Dalloz). It is **not verified**
   here and appears to be procedural; the Auditor's spot check found the
   appeal still pending. RISK-08 is unchanged.
+
+---
+
+## 17. WP-L2: validation of the Mission 002 backlog and scope decisions (2026-12-06)
+
+Reviewed on the shared branch at `c65a24b`:
+`.coordination/v0.1.5/70-implementation-backlog.md` (IMP-01 to IMP-14) and
+decisions D-17 to D-22 in `01-status.md`. Nothing is implemented yet.
+
+### 17.1 Coverage of the Musts and of the VETO-LEG-001 conditions
+
+| Requirement or condition                           | Covered by             | Verdict                                                                                                                                       |
+| -------------------------------------------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| R-01 (§16.2, all points)                           | IMP-02, IMP-03, IMP-14 | Covered. Acceptance criteria adequate together.                                                                                               |
+| R-02 (erasure contract, M-4)                       | IMP-08                 | **Partly.** Add the missing M-4 items to the acceptance criteria (F-2).                                                                       |
+| R-03 (T-CLAIMS)                                    | IMP-01                 | Covered.                                                                                                                                      |
+| R-13 (privacy guide)                               | IMP-09                 | Covered; content conditions in F-5 and F-6.                                                                                                   |
+| R-14 (ids-only erasure event)                      | IMP-04                 | **Acceptance test missing (F-1).**                                                                                                            |
+| §10 item 8(a): T-ERASE-OUTBOX, all adapters, modes | IMP-02, 03, 14         | Covered. Local Docker runs are accepted as evidence only with the CI database versions (PostgreSQL 16, MySQL 8.4, MongoDB 7), recorded (F-7). |
+| §10 item 8(b): T-CLAIMS per §9.1                   | IMP-01                 | Covered.                                                                                                                                      |
+| §10 item 8(c) / M-5: changeset wording             | IMP-13                 | Covered (Legal approves wording).                                                                                                             |
+| §10 item 8(d): best-effort wording vs code         | IMP-02/03 review       | Covered.                                                                                                                                      |
+| M-3 (two tests), A01 test, AQ-02 window test       | IMP-03                 | Covered.                                                                                                                                      |
+| AQ-01 marker keeps `subject {type, id}`            | IMP-02                 | Covered.                                                                                                                                      |
+
+### 17.2 Findings
+
+- **F-1 (Must, IMP-04): R-14 has no acceptance test.** IMP-04 tests only
+  the classification and latency. Add: `contact.deleted` is recorded in the
+  erasure transaction (transactional mode) or before the call reports
+  success (best-effort); it is emitted by both `crmDeleteContact` and
+  `crmEraseContact`; its payload holds only `contactId`, `scopeId` and the
+  optional `reason`; `reason: "erasure"` comes only from `crmEraseContact`.
+- **F-2 (Must, IMP-08): complete the M-4 list in the acceptance criteria.**
+  IMP-08 names segment filters, the AQ-02 window, in-flight attempts and the
+  transactional recommendation. It must also name: data already delivered is
+  outside the CRM's control and receivers must act on `contact.deleted`;
+  notes and descriptions on other subjects; H-4 user ids in timeline
+  properties; the linked Better Auth user is not deleted; stage and tag names
+  must not contain personal data (AQ-03); every §16.6 "out" class. Suggested
+  form: a checklist in the IMP-08 evidence file, one line per item, each
+  with its doc location.
+- **F-3 (Should, IMP-05): `"keep"` must still erase outbox copies.** §9.2
+  says the outbox copy of a kept activity record serves no retention
+  purpose. Add an acceptance test: with `activityRecords: "keep"`, the
+  records stay, and their `activity.*` outbox payloads are redacted.
+- **F-4 (Should, IMP-07):** `failedOlderThanSeconds` must keep the existing
+  safety rule: an outbox row still referenced by a non-failed delivery is not
+  removed. State it in the acceptance criteria.
+- **F-5 (Must, IMP-09): DSR recipes must require identity verification.**
+  The new server-only calls return or destroy a person's data. The guide must
+  say the deployer verifies the requester's identity before calling them
+  (GDPR Art. 12(6); 11 CCR § 7060 ff.[u]) and never exposes them on a route
+  without its own authorization (RR-11).
+- **F-6 (Must, IMP-12 / IMP-09): content of the consent and restriction
+  recipes.** D-21's approach is legally sound. The recipe must:
+  1. Separate the **lawful basis** (consent, contract, legitimate
+     interests: GDPR Art. 6(1)) from the **marketing permission** under
+     UWG-DE § 7[u], TKG-AT § 174[u] and UWG-CH Art. 3(1)(o)[u], including the
+     existing-customer exception, and from **preferences** (channel,
+     frequency), which are not consent.
+  2. For consent, record purpose, channel, timestamp, source and the version
+     of the consent text, because the controller must be able to show
+     consent was given (Art. 7(1)); withdrawal must be as easy as giving it
+     (Art. 7(3)) and is recorded with its timestamp.
+  3. Record an objection to direct marketing (Art. 21(3)) as a suppression
+     flag that applies whatever the lawful basis.
+  4. Say that EU email marketing generally needs prior opt-in; "opt-out"
+     models are the exception, not the default. The CCPA sale/sharing
+     opt-out concerns a different activity the library does not perform.
+  5. Say that recording consent does not make processing lawful by itself,
+     and that the recipe is not legal advice.
+  6. Restriction recipe: the hook veto blocks changes; restricted contacts
+     are also excluded from segments and queries used for outreach; storage
+     and export remain allowed (Art. 18(2)).
+- **F-7 (Should, IMP-14):** record database versions with the evidence;
+  prefer a CI run once the maintainer allows it (Q-02).
+- **F-8 (Should, IMP-13): upgrade notes must explain the behavior change.**
+  After 0.1.5, `crmDeleteContact` cancels undelivered events of the contact,
+  so receivers may get `contact.deleted` for a contact they never received.
+  Integrations that relied on at-least-once delivery for those events must
+  be told. This is intended (erasure beats at-least-once, §16.2 point 6).
+
+### 17.3 Legal interpretation behind the IMPs
+
+| IMP / decision     | Verdict                                                                                                                                                                                                                                                                                                                                     |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| IMP-05             | Correct (Q-L-01, AQ-04). Add F-3.                                                                                                                                                                                                                                                                                                           |
+| IMP-06             | Correct: recipients (M-1), configurable `maxRecords` with an explicit truncation flag (M-6; acceptable because nothing is truncated silently and the deployer can raise the limit), other people's references as separate fields (AQ-06). The export does not include the Better Auth account data of a linked user; the guide must say so. |
+| IMP-07             | Correct. Add F-4.                                                                                                                                                                                                                                                                                                                           |
+| D-19 defaults kept | Legally acceptable: storage limitation binds the controller and no law fixes a period. **Condition:** the retention docs (IMP-08) say prominently that nothing is pruned unless the deployer schedules it, and that failed rows stay indefinitely without `includeFailed` or `failedOlderThanSeconds`.                                      |
+| D-20               | Consistent with Q-L-05.                                                                                                                                                                                                                                                                                                                     |
+| D-21               | Correct (consent and restriction as recipes; first-class consent records are not legally required of a library). Content conditions in F-6.                                                                                                                                                                                                 |
+| D-18 (patch)       | No legal objection; F-8 covers the behavior change.                                                                                                                                                                                                                                                                                         |
+
+### 17.4 Priorities
+
+No priority I set was downgraded. Every Must maps to a P0 package. Several
+Shoulds were raised: R-09, R-15 and R-16 (in IMP-08, P0) and R-10 (in IMP-01,
+P0). Coulds (R-11, R-12, R-17) are P2, which matches.
+
+### 17.5 Process note, new risks, vetoes
+
+- **Maintainer approval of D-18 to D-21.** The roadmap assigned M-02 to M-05
+  to the maintainer, and D-04 requires the maintainer's approval of the
+  scope before implementation. D-17 cites the maintainer for the branch and
+  the "Mission 002 brief" for the scope; D-18 to D-21 cite no maintainer
+  approval. This is not a legal veto, but the decision log should record the
+  approval source for each, so the register's "maintainer decides" items
+  (retention values, release type) are traceable.
+- **New legal risk:** low. The behavior change of `crmDeleteContact` (F-8);
+  server-only DSR calls exposed by a deployer without identity checks (F-5,
+  RR-11).
+- **Vetoes:** no new veto. VETO-LEG-001 stays **active** until IMP-01 to
+  IMP-04, IMP-08 (erasure part) and IMP-13 are implemented and reviewed, and
+  IMP-14 evidence exists. VETO-LEG-002 stays armed; IMP-01 implements its
+  guard.
