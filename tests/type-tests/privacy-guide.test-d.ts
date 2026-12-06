@@ -1,0 +1,152 @@
+import { betterAuth } from "better-auth";
+import { APIError } from "better-auth/api";
+import { describe, expectTypeOf, it } from "vitest";
+import { CRM_MODELS, crm } from "../../src";
+
+/**
+ * The examples of docs/guides/privacy.md, verbatim, so the documentation
+ * cannot drift from the types (IMP-09).
+ */
+
+const auth = betterAuth({
+  plugins: [
+    crm({ customAttributes: true, activities: true, webhooks: true, authorize: () => true }),
+  ],
+});
+
+const consentAttributes: {
+  key: string;
+  label: string;
+  type: "boolean" | "enum";
+  options?: string[];
+}[] = [
+  { key: "email_marketing_consent", label: "E-mail marketing consent", type: "boolean" },
+  { key: "marketing_objection", label: "Objected to direct marketing", type: "boolean" },
+  {
+    key: "preferred_channel",
+    label: "Preferred channel",
+    type: "enum",
+    options: ["email", "phone", "none"],
+  },
+  { key: "processing_restricted", label: "Processing restricted", type: "boolean" },
+];
+
+async function defineConsentAttributes(headers: Headers) {
+  for (const attribute of consentAttributes) {
+    await auth.api.crmCreateAttribute({ body: { entityType: "contact", ...attribute }, headers });
+  }
+}
+
+async function recordConsent(
+  headers: Headers,
+  input: {
+    scopeId: string;
+    contactId: string;
+    given: boolean;
+    purpose: string;
+    channel: "email" | "phone";
+    textVersion: string;
+    source: string;
+  },
+) {
+  // The evidence: one timeline entry per decision, with its timestamp.
+  await auth.api.crmTrackActivity({
+    body: {
+      scopeId: input.scopeId,
+      contactId: input.contactId,
+      type: input.given ? "consent.given" : "consent.withdrawn",
+      properties: {
+        purpose: input.purpose,
+        channel: input.channel,
+        textVersion: input.textVersion,
+        source: input.source,
+      },
+    },
+  });
+  // The current state, for filters and segments.
+  await auth.api.crmUpdateContact({
+    body: { contactId: input.contactId, attributes: { email_marketing_consent: input.given } },
+    headers,
+  });
+}
+
+function mayEmailMarketing(contact: { attributes?: Record<string, unknown> }): boolean {
+  const attributes = contact.attributes ?? {};
+  // An objection suppresses marketing whatever the lawful basis.
+  if (attributes.marketing_objection === true) return false;
+  return attributes.email_marketing_consent === true;
+}
+
+// Reads stored rows directly; the shape may change in a minor release.
+async function recipientsAfterErasure(scopeId: string, contactId: string) {
+  const { adapter } = await auth.$context;
+  const page = 100;
+  const erasedEventIds: string[] = [];
+  for (let offset = 0; ; offset += page) {
+    const rows = await adapter.findMany<{ id: string; payload: unknown }>({
+      model: CRM_MODELS.outbox,
+      where: [{ field: "scopeId", value: scopeId }],
+      sortBy: { field: "id", direction: "asc" },
+      limit: page,
+      offset,
+    });
+    for (const row of rows) {
+      const payload = typeof row.payload === "string" ? JSON.parse(row.payload) : row.payload;
+      if (payload?.erased === true && payload.subject?.id === contactId) {
+        erasedEventIds.push(row.id);
+      }
+    }
+    if (rows.length < page) break;
+  }
+  const deliveries: { webhookId: string; status: string; deliveredAt: Date | null }[] = [];
+  for (let i = 0; i < erasedEventIds.length; i += page) {
+    deliveries.push(
+      ...(await adapter.findMany<{ webhookId: string; status: string; deliveredAt: Date | null }>({
+        model: CRM_MODELS.webhookDelivery,
+        where: [
+          { field: "scopeId", value: scopeId },
+          { field: "outboxId", operator: "in", value: erasedEventIds.slice(i, i + page) },
+        ],
+      })),
+    );
+  }
+  return deliveries;
+}
+
+describe("privacy guide examples", () => {
+  it("consent, preferences and suppression", () => {
+    expectTypeOf(defineConsentAttributes).returns.resolves.toBeVoid();
+    expectTypeOf(recordConsent).returns.resolves.toBeVoid();
+    expectTypeOf(mayEmailMarketing).returns.toBeBoolean();
+  });
+
+  it("restriction as a hook veto", () => {
+    crm({
+      customAttributes: true,
+      hooks: {
+        contact: {
+          beforeUpdate: ({ input, contact }) => {
+            if (contact.attributes?.processing_restricted !== true) return;
+            const fields = Object.keys(input).filter((key) => key !== "contactId");
+            const attributes = Object.keys(input.attributes ?? {});
+            const liftsOnly =
+              fields.length === 1 &&
+              fields[0] === "attributes" &&
+              attributes.length === 1 &&
+              attributes[0] === "processing_restricted";
+            if (!liftsOnly) {
+              throw APIError.from("FORBIDDEN", {
+                code: "CONTACT_RESTRICTED",
+                message: "Processing of this contact is restricted",
+              });
+            }
+          },
+        },
+      },
+    });
+  });
+
+  it("recipients after an erasure", () => {
+    expectTypeOf(recipientsAfterErasure).returns.resolves.toBeArray();
+  });
+});

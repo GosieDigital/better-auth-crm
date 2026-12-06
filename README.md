@@ -440,6 +440,7 @@ for transactions, index setup at startup).
 - [Relationships](docs/architecture/relationships.md)
 - [Multi-tenancy](docs/architecture/multi-tenancy.md)
 - [Security](docs/architecture/security.md)
+- [Privacy guide for integrators](docs/guides/privacy.md) · [erasing a person](docs/guides/erasure.md) · [retention](docs/guides/retention.md)
 - [Better Auth compatibility](docs/architecture/better-auth-compatibility.md)
 - [Better Auth integration & database strategy](docs/architecture/better-auth-integration.md)
 - [Data model](docs/architecture/data-model.md)
