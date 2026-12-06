@@ -74,6 +74,14 @@ accuracy fix (Orchestrator: not an IMP-09 scope change).
 | IMP-09-R1 incidental: query.md | null-semantics bullet: `isNull` in an `or` for standard fields; on a custom attribute only at the top level (`400 INVALID_QUERY` inside an `or`), per `src/core/query/engine.ts` `evaluate` |
 | F-13 first half (Legal §26.2)  | ADR 0038, last Decision paragraph: "those with a delivery still pending are erased by the next dispatcher run; all others only by repeating the call (or by pruning)"                       |
 
+## Legal §27.2 (D-72)
+
+| Point                           | Where                                                                                                                                          |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Should 1 restriction wording    | §5: "the contact remains technically readable and exportable, for example to answer the person's own request"; the Art. 18(2) sentence is kept |
+| Should 2 line break             | §5: the "not enough" sentence is now its own paragraph                                                                                         |
+| (c) ADR 0038 F-13, (d) query.md | already in `5fd372a`                                                                                                                           |
+
 ## Note on `[u]` in §11
 
 LEG-016 cites "DSG-AT § 1" **without** `[u]` (the register marks only

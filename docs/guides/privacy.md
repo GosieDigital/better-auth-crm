@@ -327,7 +327,8 @@ async function createOutreachSegment(headers: Headers) {
 **Restriction of processing** (Art. 18). While processing is restricted,
 you may still store the data, and use it with the person's consent, for
 legal claims, to protect another person, or for an important public
-interest (Art. 18(2)); the contact can still be read and exported. Mark the
+interest (Art. 18(2)); the contact remains technically readable and
+exportable, for example to answer the person's own request. Mark the
 contact, exclude it from outreach (the segment above), and refuse changes
 while the mark is set, except lifting it. A `before*` hook vetoes the update
 before anything is written (`tests/integration/privacy-guide-recipes.test.ts`
@@ -361,7 +362,9 @@ crm({
 ```
 
 The attribute and the hook alone are not enough: also exclude restricted
-contacts from every outreach segment and query (the segment above). The hook covers updates of the contact through the CRM's API only. It does
+contacts from every outreach segment and query (the segment above).
+
+The hook covers updates of the contact through the CRM's API only. It does
 not stop reads, exports, notes and activity records about the contact,
 `crmTrackActivity`, or your own code reading the database. Apply the same
 exclusion wherever your application uses contacts for outreach or passes
