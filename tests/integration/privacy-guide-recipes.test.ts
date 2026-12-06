@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { CRM_MODELS, crm } from "../../src";
 import { guideBlock, runGuideCode } from "../helpers/guide-code";
 import { getTestKinds } from "../helpers/test-instance";
+import { outboxFor } from "../helpers/transactions";
 import { createCrmWorld, rejection } from "../helpers/world";
 
 /**
@@ -54,7 +55,8 @@ function guideRestrictionHooks(holder: Holder): unknown {
   return options.hooks;
 }
 
-const plugin = (hooks: unknown) =>
+/** `outbox`: best-effort where the database runs no transactions (Better Auth 1.6). */
+const plugin = (hooks: unknown, outbox: "transactional" | "best-effort" = "transactional") =>
   crm({
     companies: true,
     customAttributes: true,
@@ -63,7 +65,7 @@ const plugin = (hooks: unknown) =>
     tags: true,
     deals: true,
     lifecycle: { models: { deal: { stages: ["open", "won"] } } },
-    webhooks: { outbox: "transactional", transport: async () => ({ status: 200 }) },
+    webhooks: { outbox, transport: async () => ({ status: 200 }) },
     authorize: () => true,
     hooks: hooks as never,
   });
@@ -73,7 +75,10 @@ type Auth = ReturnType<typeof typed>;
 describe.each(getTestKinds())("privacy guide recipes on %s", (kind) => {
   async function setup() {
     const holder: Holder = {};
-    const world = await createCrmWorld<Auth>(kind, plugin(guideRestrictionHooks(holder)));
+    const world = await createCrmWorld<Auth>(
+      kind,
+      plugin(guideRestrictionHooks(holder), await outboxFor(kind)),
+    );
     holder.auth = world.auth as unknown as Holder["auth"];
     const owner = await world.signUp("owner@example.com");
     const api = world.auth.api;
@@ -259,18 +264,21 @@ describe.each(getTestKinds())("privacy guide recipes on %s", (kind) => {
     let lifted = false;
     const world = await createCrmWorld<Auth>(
       kind,
-      plugin({
-        contact: {
-          beforeDelete: () => {
-            if (!lifted) {
-              throw APIError.from("FORBIDDEN", {
-                code: "CONTACT_RESTRICTED",
-                message: "Processing of this contact is restricted",
-              });
-            }
+      plugin(
+        {
+          contact: {
+            beforeDelete: () => {
+              if (!lifted) {
+                throw APIError.from("FORBIDDEN", {
+                  code: "CONTACT_RESTRICTED",
+                  message: "Processing of this contact is restricted",
+                });
+              }
+            },
           },
         },
-      }),
+        await outboxFor(kind),
+      ),
     );
     const { headers } = await world.signUp("owner@example.com");
     const api = world.auth.api;

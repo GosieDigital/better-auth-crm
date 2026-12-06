@@ -240,6 +240,10 @@ function interceptFindOne(
  * Makes the next `updateMany` of the outbox (on the adapter and on the
  * transaction adapters it hands out) fail with a driver-like error whose
  * message quotes stored values, optionally only once `when()` holds.
+ * `inTransaction` is true for a call made inside `adapter.transaction()`,
+ * also where the adapter runs no transactions and hands out itself (Better
+ * Auth 1.6 test instances): `when` can then still tell the in-transaction
+ * steps from the best-effort final pass, which runs after the callback.
  */
 function injectOutboxUpdateFailure(
   adapter: DBAdapter,
@@ -248,13 +252,15 @@ function injectOutboxUpdateFailure(
   const originalUpdateMany = adapter.updateMany;
   const originalTransaction = adapter.transaction;
   const state = { fired: false, restore: () => {} };
+  /** Open `adapter.transaction()` callbacks (requests in a test run one at a time). */
+  let depth = 0;
   const wrap = <A extends Pick<DBAdapter, "updateMany">>(
     target: A,
     base: A["updateMany"],
-    inTransaction: boolean,
+    inTransaction: () => boolean,
   ) => {
     target.updateMany = (async (query: { model: string }) => {
-      if (!state.fired && query.model === CRM_MODELS.outbox && (await when(inTransaction))) {
+      if (!state.fired && query.model === CRM_MODELS.outbox && (await when(inTransaction()))) {
         state.fired = true;
         const error = new Error(`duplicate value "${PII.email}" for payload ${PII.phone}`);
         (error as { code?: string }).code = "ER_TEST";
@@ -263,11 +269,16 @@ function injectOutboxUpdateFailure(
       return base.call(target, query as never);
     }) as A["updateMany"];
   };
-  wrap(adapter, originalUpdateMany.bind(adapter), false);
+  wrap(adapter, originalUpdateMany.bind(adapter), () => depth > 0);
   adapter.transaction = (async (fn: (trx: DBTransactionAdapter) => Promise<unknown>) =>
     originalTransaction.call(adapter, async (trx) => {
-      if ((trx as unknown) !== adapter) wrap(trx, trx.updateMany.bind(trx), true);
-      return fn(trx);
+      if ((trx as unknown) !== adapter) wrap(trx, trx.updateMany.bind(trx), () => true);
+      depth++;
+      try {
+        return await fn(trx);
+      } finally {
+        depth--;
+      }
     })) as DBAdapter["transaction"];
   state.restore = () => {
     adapter.updateMany = originalUpdateMany;

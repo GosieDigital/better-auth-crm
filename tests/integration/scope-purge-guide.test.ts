@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { CRM_MODELS, crm } from "../../src";
 import { guideBlock, runGuideCode } from "../helpers/guide-code";
 import { getTestKinds } from "../helpers/test-instance";
+import { outboxFor } from "../helpers/transactions";
 import { createCrmWorld } from "../helpers/world";
 
 /**
@@ -13,7 +14,11 @@ import { createCrmWorld } from "../helpers/world";
 
 const GUIDE = "docs/guides/scope-purge.md";
 
-const plugin = (tenantOf: Map<string, string>) =>
+/** `outbox`: best-effort where the database runs no transactions (Better Auth 1.6). */
+const plugin = (
+  tenantOf: Map<string, string>,
+  outbox: "transactional" | "best-effort" = "transactional",
+) =>
   crm({
     companies: true,
     customAttributes: true,
@@ -23,7 +28,7 @@ const plugin = (tenantOf: Map<string, string>) =>
     tags: true,
     deals: true,
     lifecycle: { models: { deal: { stages: ["open", "won"] } } },
-    webhooks: { outbox: "transactional", transport: async () => ({ status: 200 }) },
+    webhooks: { outbox, transport: async () => ({ status: 200 }) },
     authorize: () => true,
     scope: { resolve: ({ session }) => tenantOf.get(session.user.id) ?? null },
   });
@@ -40,7 +45,7 @@ type Guide = {
 describe.each(getTestKinds())("scope purge guide on %s", (kind) => {
   async function setup() {
     const tenantOf = new Map<string, string>();
-    const world = await createCrmWorld<Auth>(kind, plugin(tenantOf));
+    const world = await createCrmWorld<Auth>(kind, plugin(tenantOf, await outboxFor(kind)));
     const api = world.auth.api;
     const guide = runGuideCode(
       guideBlock(GUIDE, "async function purgeScope"),
