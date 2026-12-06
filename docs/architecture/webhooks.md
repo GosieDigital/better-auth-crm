@@ -193,8 +193,9 @@ pending deliveries are canceled (`lastError: "subject erased"`). Fan-out and
 every attempt check that such an event's contact still exists, so an event
 about a deleted contact is not sent, except by an attempt that had already
 passed its final pre-send check when the delete committed; that attempt's
-outcome is discarded and it is never retried. Receivers learn of the
-deletion from `contact.deleted`.
+outcome is discarded and it is never retried. A receiver
+learns of the deletion only if its webhook subscribes to `contact.deleted`
+(or `"*"`); see the [erasure guide](../guides/erasure.md#4-receivers).
 
 **Receivers are recipients of personal data.** Every event that was
 delivered left a copy with its receiver; erasing the stored event does not

@@ -277,7 +277,8 @@ pre-check, or with a hook's veto; a repeat completes it.
   pre-check, for example with `409 RECORD_CONFLICT`, can leave the contact
   and its activity records in place while its stored events already carry
   the erasure marker and their pending deliveries are canceled; receivers
-  do not get those events. Data is erased early, never late. Repeat the
+  do not get those events. A call that fails before the delete erases data
+  early, never late. Repeat the
   call to complete the erasure. (Audit probe 3 in
   `tests/audit/imp05-activity-erasure-probes.test.ts`, AUD-015-A08.) In the
   `"transactional"` mode the same failure rolls everything back.
