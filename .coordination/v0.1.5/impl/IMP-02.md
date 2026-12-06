@@ -1,8 +1,12 @@
 # IMP-02 — Outbox erasure in `crmDeleteContact` (R-01)
 
 Owner: DX Engineer · Date: 2026-12-06 · Branch:
-`feature/v0.1.5-privacy-compliance` · Status: **TESTED** (SQLite, memory,
-PostgreSQL 16; MySQL 8.4 and MongoDB 7 pending IMP-14) · awaiting audit
+`feature/v0.1.5-privacy-compliance` · Status: **IN PROGRESS** — code and
+tests pass on SQLite, memory and PostgreSQL 16; the Auditor's binding
+amendments (`70` §2.2, audit §R4.3 items 6–8: lifecycle test with prune and
+best-effort failure injection, schema diff against v0.1.4, PII-free error
+assertions, custom attribute values in the fixture) are not yet done. Not
+submitted for audit
 
 Requirement ids: LEG-003, R-01 (legal §16.2 points 1–6), R-02 (behaviour),
 VETO-LEG-001 · legal §16.6 (classification), AQ-01/M-2 (marker), AQ-02,
