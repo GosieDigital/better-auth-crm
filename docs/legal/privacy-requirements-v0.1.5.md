@@ -2035,3 +2035,38 @@ a receiver's host name itself contains a secret, remove it before you hand
 the export over."
 
 §24 Q8 and the F-11 "Could" now say "origin", matching §24.2 (Auditor nit).
+
+### 26.1 Re-check IMP-08-R2 (`e737aa6`, merge `91b8f22`, 2026-12-06)
+
+- **L-1: closed.** `docs/architecture/webhooks.md` and erasure.md §4 carry
+  the qualifier. The new A04-M1 guard in
+  `tests/unit/erasure-contract-docs.test.ts` (README, `.changeset`, `docs/`
+  except `docs/legal`) prevents a regression. DX reports a mutation check;
+  I did not run it.
+- **L-3: closed.** erasure.md §9 gives the MySQL 8.4 and MongoDB 7 figures
+  (up to about 10 s at 10,000 stored events), with their source and the
+  "not a benchmark" caveat, and the transaction share.
+- **L-2: closed in substance, with one wording correction.** DX reports an
+  edge case: a copy of an event that was **already delivered** before the
+  failure stays stored until a repeated call, because the dispatcher does
+  not revisit processed events. The ADR's "erased by a repeat or the next
+  dispatcher run" then reads as if waiting were enough. It is not, for that
+  copy. The edge must be named. The ADR sentence becomes, for example: "A
+  failure after the delete is reported. The copies it leaves are never sent:
+  those not yet delivered are erased by the next dispatcher run, and the
+  others only by repeating the call (or by pruning)." erasure.md §7 already
+  says "repeat until it reports success", which is consistent.
+  `contacts.md` "fails before the delete … early, never late" is correctly
+  scoped.
+
+**Lift condition (2): met**, subject to the one-sentence ADR correction
+above. I do not need to re-review it: the Orchestrator may confirm the
+sentence landed as written, or with the same meaning. The three PENDING
+markers (Q-03, Q-05, ADR 0038) are maintainer items under the release gate,
+not Legal conditions.
+
+VETO-LEG-001 remains **active**. Open: (3) IMP-13 final changeset and
+upgrade notes, and (4) T-CLAIMS and T-EGRESS on the release commit.
+Condition (1) is closed on the Legal side: the Auditor has closed P08, and
+P01 was held open only for D01 (IMP-08, now met) and the release text
+(IMP-13). The Auditor confirms P01.
