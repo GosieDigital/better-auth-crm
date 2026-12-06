@@ -79,3 +79,17 @@ stay with IMP-08 (D-19 unconfirmed). Items Legal may want to check:
 | `pnpm typecheck`                                          | pass                                                    |
 | `pnpm test`                                               | 82 files (1 skipped); 2302 passed, 13 skipped           |
 | `CRM_TEST_ADAPTERS=postgres pnpm test` (PostgreSQL 16.15) | 82 files (1 skipped); 2302 passed, 13 skipped           |
+
+## Legal review §21 (ecc22bf): changes applied
+
+| Item                   | Change in `docs/legal/data-inventory.md`                                                                                                                                                 |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| I-M1 (Must)            | Both sentences now say that only webhooks subscribed to `contact.deleted` (or `*`) learn of a deletion; otherwise the deployer must tell the receiver another way                        |
+| I-M2 (Must)            | "separate recipients" replaced by Legal's wording (copies; own system, service provider or other organization depends on the setup)                                                      |
+| I-S1                   | company `name`, `domain`, `website`: "identifies a person for a sole trader, or a firm named after its owner"                                                                            |
+| I-S2                   | `crmContact.phone`: DI, CD                                                                                                                                                               |
+| I-S3                   | FT legend: "including sensitive data such as health information"                                                                                                                         |
+| I-S4                   | introduction: Better Auth's own tables and the application's tables are not covered                                                                                                      |
+| Logs bullet (DX check) | narrowed: hook and handler errors are generally logged as thrown; after an incomplete contact erasure, a failing `afterDelete` hook is logged by class only (`deleteContact`, IMP-02-R1) |
+
+`tests/unit/data-inventory.test.ts` and T-CLAIMS pass; lint clean.

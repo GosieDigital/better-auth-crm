@@ -2,7 +2,9 @@
 
 What the CRM plugin stores, which of it can be personal data, and what
 happens to it when a contact or a Better Auth user is deleted. It covers
-every table of the plugin schema with every module enabled. A unit test
+every table of the plugin schema with every module enabled. Better Auth's
+own tables (users, sessions, accounts) and your application's tables are
+not covered. A unit test
 (`tests/unit/data-inventory.test.ts`) fails when a schema field is missing
 from this document, or when this document lists a field that no longer
 exists.
@@ -15,13 +17,13 @@ Applies to version 0.1.5.
 
 ## Categories
 
-| Code   | Category               | Meaning                                                                                          |
-| ------ | ---------------------- | ------------------------------------------------------------------------------------------------ |
-| **DI** | Direct identifier      | Identifies a person on its own: a name, an e-mail address, a phone number.                       |
-| **CD** | Contact data           | A way to reach a person: e-mail, phone, the website of a sole trader.                            |
-| **FT** | Free text              | Text or JSON written by operators or by your application. It can hold anything.                  |
-| **PR** | Pseudonymous reference | An id that points to a person only through another table: a Better Auth user id or a contact id. |
-| **—**  | None                   | Technical data: ids of records that are not people, status, counters, timestamps.                |
+| Code   | Category               | Meaning                                                                                                                              |
+| ------ | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| **DI** | Direct identifier      | Identifies a person on its own: a name, an e-mail address, a phone number.                                                           |
+| **CD** | Contact data           | A way to reach a person: e-mail, phone, the website of a sole trader.                                                                |
+| **FT** | Free text              | Text or JSON written by operators or by your application. It can hold anything, including sensitive data such as health information. |
+| **PR** | Pseudonymous reference | An id that points to a person only through another table: a Better Auth user id or a contact id.                                     |
+| **—**  | None                   | Technical data: ids of records that are not people, status, counters, timestamps.                                                    |
 
 Timestamps and technical fields of a row about a person are personal data
 together with that row.
@@ -62,7 +64,7 @@ A person. Deleted by `crmDeleteContact` and `crmEraseContact`.
 | `firstName`      | DI                                            | row deleted       | kept                                                 |
 | `lastName`       | DI                                            | row deleted       | kept                                                 |
 | `email`          | DI, CD                                        | row deleted       | kept                                                 |
-| `phone`          | CD                                            | row deleted       | kept                                                 |
+| `phone`          | DI, CD                                        | row deleted       | kept                                                 |
 | `jobTitle`       | DI (in context)                               | row deleted       | kept                                                 |
 | `description`    | FT                                            | row deleted       | kept                                                 |
 | `lifecycleStage` | —                                             | row deleted       | kept                                                 |
@@ -77,16 +79,16 @@ delete the contact.
 
 ### `crmCompany`
 
-| Field            | Category                      | On contact delete | On user delete |
-| ---------------- | ----------------------------- | ----------------- | -------------- |
-| `name`           | — (DI for a sole trader)      | kept              | kept           |
-| `description`    | FT                            | kept              | kept           |
-| `domain`         | — (CD for a sole trader)      | kept              | kept           |
-| `industry`       | —                             | kept              | kept           |
-| `website`        | — (CD for a sole trader)      | kept              | kept           |
-| `phone`          | CD (can be a person's number) | kept              | kept           |
-| `lifecycleStage` | —                             | kept              | kept           |
-| `ownerUserId`    | PR                            | kept              | set to `null`  |
+| Field            | Category                                                                   | On contact delete | On user delete |
+| ---------------- | -------------------------------------------------------------------------- | ----------------- | -------------- |
+| `name`           | — (identifies a person for a sole trader, or a firm named after its owner) | kept              | kept           |
+| `description`    | FT                                                                         | kept              | kept           |
+| `domain`         | — (identifies a person for a sole trader, or a firm named after its owner) | kept              | kept           |
+| `industry`       | —                                                                          | kept              | kept           |
+| `website`        | — (identifies a person for a sole trader, or a firm named after its owner) | kept              | kept           |
+| `phone`          | CD (can be a person's number)                                              | kept              | kept           |
+| `lifecycleStage` | —                                                                          | kept              | kept           |
+| `ownerUserId`    | PR                                                                         | kept              | set to `null`  |
 
 A contact's `companyId` is cleared when its company is deleted.
 
@@ -314,25 +316,26 @@ One row per event and receiver.
 | `lockToken`      | —                                                             | replaced on canceled deliveries                          | —              |
 
 Delivery rows stay after an erasure: they record which receivers already
-got the data. A receiver keeps what it received; it learns of the deletion
-from the `contact.deleted` event, which carries ids only.
+got the data. A receiver keeps what it received. It learns of the deletion
+only if its webhook subscribes to `contact.deleted` (or `*`); that event
+carries ids only. Otherwise you must tell it another way.
 
 ### Event payloads
 
 What the stored events, and your in-process `events` handlers, receive.
 
-| Events                                                                                        | Data                                                                                   | Erased with the contact                          |
-| --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| `contact.created`, `contact.updated`, `contact.linked`, `contact.unlinked`                    | the whole contact, with its custom attributes; `updated` also names the changed fields | yes                                              |
-| `note.created`, `note.updated`                                                                | the note with its `content` and `authorUserId`                                         | when the note is about the contact               |
-| `activity.created`, `activity.updated`                                                        | the activity record with its title and description                                     | when the record is about the contact             |
-| `activity.tracked`                                                                            | the timeline entry with its `properties`                                               | when the entry is about the contact              |
-| `company.created`, `company.updated`, `deal.created`, `deal.updated`, `deal.won`, `deal.lost` | the whole company or deal, with its custom attributes                                  | no (not about a contact)                         |
-| `deal.contactLinked`, `deal.contactUnlinked`                                                  | ids                                                                                    | no (ids only)                                    |
-| `tag.assigned`, `tag.unassigned`, `lifecycle.stageChanged`                                    | ids and configured labels                                                              | no (ids and labels only)                         |
-| `segment.*`                                                                                   | the segment, with its `filter`                                                         | no: a filter naming the person stays             |
-| `tag.*`, `attribute.*` (definitions)                                                          | the definition                                                                         | no (not about a person)                          |
-| `contact.deleted`, `note.deleted`, `activity.deleted`, other `*.deleted`                      | ids                                                                                    | no (ids only; `contact.deleted` tells receivers) |
+| Events                                                                                        | Data                                                                                   | Erased with the contact                                                           |
+| --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `contact.created`, `contact.updated`, `contact.linked`, `contact.unlinked`                    | the whole contact, with its custom attributes; `updated` also names the changed fields | yes                                                                               |
+| `note.created`, `note.updated`                                                                | the note with its `content` and `authorUserId`                                         | when the note is about the contact                                                |
+| `activity.created`, `activity.updated`                                                        | the activity record with its title and description                                     | when the record is about the contact                                              |
+| `activity.tracked`                                                                            | the timeline entry with its `properties`                                               | when the entry is about the contact                                               |
+| `company.created`, `company.updated`, `deal.created`, `deal.updated`, `deal.won`, `deal.lost` | the whole company or deal, with its custom attributes                                  | no (not about a contact)                                                          |
+| `deal.contactLinked`, `deal.contactUnlinked`                                                  | ids                                                                                    | no (ids only)                                                                     |
+| `tag.assigned`, `tag.unassigned`, `lifecycle.stageChanged`                                    | ids and configured labels                                                              | no (ids and labels only)                                                          |
+| `segment.*`                                                                                   | the segment, with its `filter`                                                         | no: a filter naming the person stays                                              |
+| `tag.*`, `attribute.*` (definitions)                                                          | the definition                                                                         | no (not about a person)                                                           |
+| `contact.deleted`, `note.deleted`, `activity.deleted`, other `*.deleted`                      | ids                                                                                    | no (ids only; `contact.deleted` reaches only webhooks subscribed to it or to `*`) |
 
 ## Retention
 
@@ -353,7 +356,9 @@ The plugin deletes nothing on a schedule.
 
 - **Logs.** The plugin writes ids, event names and error classes or codes to
   the Better Auth logger, not record values. Errors thrown by your own hooks
-  and event handlers are logged as they are; their messages are yours.
+  and event handlers are generally logged as they are, so their messages
+  are yours; after an incomplete contact erasure, a failing `afterDelete`
+  hook is logged by its error class only.
 - **Error responses.** Fixed messages and codes, without record values.
   Query errors name fields and operators, not the values searched for.
 - **URLs.** `crmListContacts` is a `GET` request, and its `email` filter is
@@ -362,7 +367,8 @@ The plugin deletes nothing on a schedule.
   base64url JSON; for lists sorted by name, that is the name.
 - **Hooks and event handlers** receive records and payloads in your process.
   What they do with them is up to your application.
-- **Webhook receivers** get the payloads above over HTTPS, signed. They are
-  separate recipients of the data, chosen by the operators who configure
-  webhooks.
+- **Webhook receivers** get the payloads above over HTTPS, signed. They
+  receive copies of the data, chosen by the operators who configure
+  webhooks. Whether a receiver is one of your own systems, a service
+  provider working for you, or another organization depends on your setup.
 - **The client package** stores and sends nothing itself.
