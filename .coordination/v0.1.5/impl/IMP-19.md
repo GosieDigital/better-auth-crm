@@ -37,3 +37,9 @@ Runs:
   it, no version bump on the branch.
 - Lint 0 (1 pre-existing size warning), typecheck 0, default suite 2960
   passed / 21 skipped.
+
+## Follow-up: two more fail-closed fixtures (Orchestrator, Legal §35.5)
+
+Added: the phrase in a `## 0.1.5` section of a CHANGELOG without
+`## 0.1.4` is flagged; a CHANGELOG with no headings at all is flagged.
+`tests/unit/claims-guard.test.ts`: 89 passed. Lint 0, typecheck 0.
