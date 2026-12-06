@@ -146,8 +146,8 @@ or `"*"`:
   such a subscription, and subscribe the webhook to `contact.deleted`.
 
 Delivery rows show which webhook received which event; the export lists
-them as recipients, by webhook id, origin (scheme, host, port) and
-description, never the full URL. That history is limited by retention: pruning deletes
+them as recipients, by `webhookId`, `origin` (scheme, host, port) and
+`description`, never the full URL. That history is limited by retention: pruning deletes
 old delivery rows, and deleting a webhook deletes all of its delivery rows
 (`tests/integration/contact-export.test.ts` › "deleting a webhook deletes
 its delivery rows: it is no longer listed as a recipient (documented)"). **Before you

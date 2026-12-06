@@ -164,3 +164,16 @@ adapter kinds, both integration expectations and every helper case.
 R1 commands: `pnpm test` and `CRM_TEST_ADAPTERS=postgres pnpm test`: 90 files
 (2 skipped), 2598 passed, 21 skipped; `pnpm test:types` 97 passed; lint and
 typecheck exit 0. Export test file + probes: 56 passed.
+
+## F1 — recipient field `url` → `origin` (D-57, D-58; Legal §24.3)
+
+| Item              | Where                                                                                                                                                                                                                                                |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| type              | `CrmContactExportRecipient.origin: string \| null` (was `url`) in `src/modules/contacts/export.ts`; the builder sets `origin`                                                                                                                        |
+| integration tests | `tests/integration/contact-export.test.ts`: the two recipient expectations use `origin`                                                                                                                                                              |
+| audit probe       | `tests/audit/imp06-export-probes.test.ts`: accessor `.url` → `.origin` only; assertion and title unchanged                                                                                                                                           |
+| type test         | `tests/type-tests/contacts.test-d.ts` "names a recipient by its origin, never a url": `origin` is `string \| null`, no `url`, for live and erased events' recipients and the exported type. Mutation: field back to `url` → 1 of 98 type tests fails |
+| docs              | `contacts.md` "Recipients": `origin` field; Legal §24.3 SHOULD sentence "If a receiver's host name itself contains a secret, remove it before you hand the export over."; `erasure.md` §4 names `webhookId`, `origin`, `description`                 |
+| changeset         | `.changeset/contact-data-export.md`: `origin`                                                                                                                                                                                                        |
+
+Breaking only against unreleased code (the field is new in 0.1.5).

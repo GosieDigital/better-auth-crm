@@ -231,7 +231,7 @@ describe.each(getTestKinds())("IMP-06 crmExportContactData on %s", (kind) => {
       expect(event.recipients).toEqual([
         {
           webhookId: webhook.webhook.id,
-          url: "https://receiver.example.com",
+          origin: "https://receiver.example.com",
           description: "Newsletter tool",
           deliveryStatus: "succeeded",
           deliveredAt: expect.any(Date),
@@ -374,7 +374,7 @@ describe.each(getTestKinds())("IMP-06 crmExportContactData on %s", (kind) => {
       expect(event.recipients).toEqual([
         expect.objectContaining({
           webhookId: webhook.webhook.id,
-          url: "https://h.example.com",
+          origin: "https://h.example.com",
           deliveryStatus: "succeeded",
           deliveredAt: expect.any(Date),
         }),

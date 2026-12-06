@@ -388,13 +388,14 @@ export's content. The output is personal data: deliver it securely.
 | `erasedEvents`    | events about the contact whose data was already erased: `eventId`, `event`, `createdAt`, `recipients` only; `erasedEventCount` counts them                  |
 
 - **Recipients.** Each event lists the webhooks it went or goes to:
-  `webhookId`, `url` (the origin only: scheme, host and port), `description`,
+  `webhookId`, `origin` (scheme, host and port of the webhook URL), `description`,
   `deliveryStatus` and `deliveredAt`. The path, query string, fragment and
   credentials of the webhook URL are left out, because they can carry a
   receiver's credential (a token in the path, for example). An origin alone
   (for example a shared automation host) may not identify the recipient: in
   your answer, name the recipient's organization or category behind each
-  one. Deleting a webhook deletes its delivery rows, and pruning deletes old
+  one. If a receiver's host name itself contains a secret, remove it before
+  you hand the export over. Deleting a webhook deletes its delivery rows, and pruning deletes old
   ones: such deliveries are no longer listed, so keep your own record of
   past recipients if you delete webhooks or prune. Before you delete a
   webhook, record its URL, description and the period it was active (for

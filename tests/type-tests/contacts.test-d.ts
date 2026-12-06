@@ -3,6 +3,7 @@ import { createAuthClient } from "better-auth/client";
 import { describe, expectTypeOf, it } from "vitest";
 import { type CrmPage, crm } from "../../src";
 import { crmClient } from "../../src/client";
+import type { CrmContactExportRecipient } from "../../src/modules/contacts/export";
 
 const models = { contact: { stages: ["lead", "customer", "churned"] } } as const;
 const auth = betterAuth({ plugins: [crm({ lifecycle: { models } })] });
@@ -113,5 +114,16 @@ describe("contact endpoint types", () => {
     auth.api.crmExportContactData({ body: { contactId: "c", scopeId: "s", maxRecords: 5 } });
     // @ts-expect-error maxRecords is a number
     auth.api.crmExportContactData({ body: { contactId: "c", maxRecords: "5" } });
+  });
+
+  it("names a recipient by its origin, never a url (IMP-06-F1, AUD-015-A09)", () => {
+    type Export = Awaited<ReturnType<typeof auth.api.crmExportContactData>>;
+    type Recipient = Export["webhookEvents"][number]["recipients"][number];
+    type ErasedRecipient = Export["erasedEvents"][number]["recipients"][number];
+    expectTypeOf<Recipient>().toHaveProperty("origin").toEqualTypeOf<string | null>();
+    expectTypeOf<Recipient>().not.toHaveProperty("url");
+    expectTypeOf<ErasedRecipient>().toHaveProperty("origin");
+    expectTypeOf<ErasedRecipient>().not.toHaveProperty("url");
+    expectTypeOf<CrmContactExportRecipient>().not.toHaveProperty("url");
   });
 });

@@ -68,7 +68,7 @@ describe.each(getTestKinds())("IMP-06 audit probes on %s", (kind) => {
     await t.dispatch();
     const out = await t.exportData({ contactId: contact.id });
     // Inverted for IMP-06-R1 (D-50, R17): the origin, exactly; the token is absent.
-    expect(out.webhookEvents[0]?.recipients[0]?.url).toBe("https://hooks.example.com");
+    expect(out.webhookEvents[0]?.recipients[0]?.origin).toBe("https://hooks.example.com");
     expect(JSON.stringify(out)).not.toContain(PATH_TOKEN);
   });
 

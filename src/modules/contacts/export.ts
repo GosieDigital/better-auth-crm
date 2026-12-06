@@ -56,7 +56,7 @@ export interface CrmContactExportRecipient {
    * fragment and credentials are left out, as they can carry a receiver's
    * credential (AUD-015-A09). `null` if the webhook was deleted.
    */
-  url: string | null;
+  origin: string | null;
   description: string | null;
   deliveryStatus: string;
   deliveredAt: Date | null;
@@ -272,7 +272,7 @@ async function webhookSections(access: CrmAccess, contactId: string, max: number
     const list = recipients.get(String(delivery.outboxId)) ?? [];
     list.push({
       webhookId: String(delivery.webhookId),
-      url: webhook ? crmExportOrigin(webhook.url) : null,
+      origin: webhook ? crmExportOrigin(webhook.url) : null,
       description: webhook ? orNull<string>(webhook.description) : null,
       deliveryStatus: String(delivery.status),
       deliveredAt: orNull<Date>(delivery.deliveredAt),
