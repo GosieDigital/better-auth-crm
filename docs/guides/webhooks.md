@@ -85,7 +85,8 @@ If a webhook receives events that carry a contact's data
 `contact.deleted` nor `"*"`, it is not told when that contact is erased.
 `crmCreateWebhook` and `crmUpdateWebhook` then log a warning through Better
 Auth's logger, with the webhook id and the event names only. The
-subscription is stored as given.
+subscription is stored as given. Subscribe such webhooks to
+`contact.deleted`, or tell the receiver about erasures another way.
 
 Check the endpoint by sending a signed `webhook.test` request. Nothing is
 stored:
