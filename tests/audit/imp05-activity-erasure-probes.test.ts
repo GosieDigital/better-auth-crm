@@ -8,7 +8,9 @@ import { createCrmWorld, rejection } from "../helpers/world";
 
 /**
  * Independent audit probes for IMP-05 (50-audit-report.md §R13).
- * Each asserts the behaviour observed at audit time.
+ * Each asserts the behaviour observed at audit time. The 230-record probes
+ * carry an explicit 60 s timeout: their setup writes ~460 rows, which can
+ * exceed the 5 s default on a loaded MySQL (IMP-14 run 9).
  */
 
 const SECRET = "Probe-Secret-Diagnosis";
@@ -79,7 +81,9 @@ async function setup(kind: Kind, mode: Mode, hooks?: unknown) {
 
 describe.each(getTestKinds())("IMP-05 audit probes on %s", (kind) => {
   describe.each(["transactional", "best-effort"] as const)("%s outbox", (mode) => {
-    it("230 mixed records (130 sole-subject, 100 deal-linked) across batches: counts exact, no text left anywhere", async () => {
+    it("230 mixed records (130 sole-subject, 100 deal-linked) across batches: counts exact, no text left anywhere", {
+      timeout: 60_000,
+    }, async () => {
       const t = await setup(kind, mode);
       const tag = await t.api.crmCreateTag({ body: { name: "vip" }, headers: t.headers } as never);
       for (let i = 0; i < 230; i++) {
@@ -109,7 +113,9 @@ describe.each(getTestKinds())("IMP-05 audit probes on %s", (kind) => {
       expect(await t.world.db.findMany({ model: CRM_MODELS.activityRecordTag })).toEqual([]);
     });
 
-    it("a veto on the 150th of 230 records fails the call and nothing is written, outbox included", async () => {
+    it("a veto on the 150th of 230 records fails the call and nothing is written, outbox included", {
+      timeout: 60_000,
+    }, async () => {
       const veto = ({ activity }: { activity: Row }) => {
         if (activity.title.startsWith("#149 ") || activity.title.startsWith("#199 "))
           throw APIError.from("FORBIDDEN", { code: "VETOED", message: "No" });
