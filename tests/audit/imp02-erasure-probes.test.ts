@@ -222,3 +222,42 @@ describe.each(getTestKinds())("IMP-02+03 audit probes on %s", (kind) => {
     });
   });
 });
+
+describe.each(getTestKinds())("AUD-015-A03/A04 on %s (current behaviour, reproduction)", (kind) => {
+  it("crmEraseContact reports deletedEventRecorded although the outbox gate stored nothing, and re-emits on every call", async () => {
+    const handled: string[] = [];
+    const world = await createCrmWorld<Auth>(
+      kind,
+      crm({
+        authorize: () => true,
+        webhooks: { outbox: "best-effort", transport: async () => ({ status: 200 }) },
+        events: {
+          "contact.deleted": (payload: { contactId: string }) => {
+            handled.push(payload.contactId);
+          },
+        },
+      } as never),
+    );
+    const me = await world.signUp("ops@example.com");
+    // A receiver of the contact's data that is not subscribed to contact.deleted (A04).
+    await world.auth.api.crmCreateWebhook({
+      body: { url: "https://hooks.example.com/crm", events: ["contact.created"] },
+      headers: me.headers,
+    });
+    const contact = await world.auth.api.crmCreateContact({ body: PII, headers: me.headers });
+    const erase = () =>
+      (
+        world.auth.api as unknown as {
+          crmEraseContact: (input: {
+            body: { contactId: string };
+          }) => Promise<Record<string, unknown>>;
+        }
+      ).crmEraseContact({ body: { contactId: contact.id } });
+    for (let i = 0; i < 3; i++) {
+      expect(await erase()).toMatchObject({ success: true, deletedEventRecorded: true });
+    }
+    const rows = await world.db.findMany<OutboxRow>({ model: CRM_MODELS.outbox });
+    expect(rows.map((row) => row.event)).toEqual(["contact.created"]); // A03: nothing recorded
+    expect(handled).toEqual([contact.id, contact.id, contact.id]); // re-emitted per call
+  });
+});
