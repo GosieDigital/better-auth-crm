@@ -28,17 +28,18 @@ on PostgreSQL, MySQL and MongoDB, not only on SQLite.
 
 ## Per-package runs
 
-| Run | Commit    | Packages included                                                                                                   | PostgreSQL                                               | MySQL                                                                      | MongoDB                                                          |
-| --- | --------- | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| 1   | `018a3f5` | — (discarded: environment fault)                                                                                    | invalid                                                  | invalid                                                                    | invalid                                                          |
-| 1b  | `018a3f5` | IMP-01, IMP-02+03 before the recovery path (src = `ef41663`)                                                        | 2217 passed / 5 skipped, exit 0                          | 2217 passed / 5 skipped, exit 0                                            | 2217 passed / 5 skipped, exit 0                                  |
-| 2   | `5fb4a57` | IMP-02+03 as first submitted (incl. `crmEraseContact`, src = `d103453`)                                             | 2250 passed / 5 skipped, exit 0                          | stopped (superseded)                                                       | not run (superseded)                                             |
-| 3   | `e6d700f` | IMP-02+03 after rework IMP-02-R1 (src = `c0c4576`); also covers `509d2bf`, `c960e98` (docs only)                    | 2279 passed / 5 skipped, exit 0                          | 2279 passed / 5 skipped, exit 0                                            | 2279 passed / 5 skipped, exit 0                                  |
-| 4   | `6f42da6` | + IMP-07 (`534bb91`), IMP-01b, Auditor probes `tests/audit/imp02-erasure-probes.test.ts`, IMP-04 perf suite (gated) | 2313 passed / 13 skipped, exit 0                         | 2313 passed / 13 skipped, exit 0                                           | 2313 passed / 13 skipped, exit 0                                 |
-| 5   | `a19c182` | + IMP-02-F1 (`653eed2`), IMP-10 (`31409a9`) + Legal §21 changes                                                     | 2340 passed / 13 skipped, exit 0                         | 2340 passed / 13 skipped, exit 0                                           | 2340 passed / 13 skipped, exit 0                                 |
-| 6   | `87051ce` | + IMP-07-F1 (`1607080`), A04-S1 (`9eb3a36`), IMP-04-A perf-phases suite (gated)                                     | 2387 passed / 21 skipped, exit 0                         | 2387 passed / 21 skipped, exit 0                                           | 2387 passed / 21 skipped, exit 0                                 |
-| 7   | `bca80ec` | + IMP-10-F1 (`2ba213c`), docs follow-ups (`b0118d2`, `a373f87`)                                                     | 2399 passed / 21 skipped, exit 0 (`xact_commit` 120,527) | 2399 passed / 21 skipped, exit 0 (`Com_create_db` 631, `Com_commit` 9,092) | 2399 passed / 21 skipped, exit 0 (inserts 13,388, commits 4,777) |
-| 8   | `4c1b760` | + IMP-05 (`9b80e48`, `crmEraseContact` activity records)                                                            | 2466 passed / 21 skipped, exit 0 (`xact_commit` 131,861) | 2466 passed / 21 skipped, exit 0 (`Com_create_db` 664, `Com_commit` 9,712) | 2466 passed / 21 skipped, exit 0 (inserts 14,665, commits 5,051) |
+| Run | Commit    | Packages included                                                                                                   | PostgreSQL                                               | MySQL                                                                                                                                 | MongoDB                                                          |
+| --- | --------- | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| 1   | `018a3f5` | — (discarded: environment fault)                                                                                    | invalid                                                  | invalid                                                                                                                               | invalid                                                          |
+| 1b  | `018a3f5` | IMP-01, IMP-02+03 before the recovery path (src = `ef41663`)                                                        | 2217 passed / 5 skipped, exit 0                          | 2217 passed / 5 skipped, exit 0                                                                                                       | 2217 passed / 5 skipped, exit 0                                  |
+| 2   | `5fb4a57` | IMP-02+03 as first submitted (incl. `crmEraseContact`, src = `d103453`)                                             | 2250 passed / 5 skipped, exit 0                          | stopped (superseded)                                                                                                                  | not run (superseded)                                             |
+| 3   | `e6d700f` | IMP-02+03 after rework IMP-02-R1 (src = `c0c4576`); also covers `509d2bf`, `c960e98` (docs only)                    | 2279 passed / 5 skipped, exit 0                          | 2279 passed / 5 skipped, exit 0                                                                                                       | 2279 passed / 5 skipped, exit 0                                  |
+| 4   | `6f42da6` | + IMP-07 (`534bb91`), IMP-01b, Auditor probes `tests/audit/imp02-erasure-probes.test.ts`, IMP-04 perf suite (gated) | 2313 passed / 13 skipped, exit 0                         | 2313 passed / 13 skipped, exit 0                                                                                                      | 2313 passed / 13 skipped, exit 0                                 |
+| 5   | `a19c182` | + IMP-02-F1 (`653eed2`), IMP-10 (`31409a9`) + Legal §21 changes                                                     | 2340 passed / 13 skipped, exit 0                         | 2340 passed / 13 skipped, exit 0                                                                                                      | 2340 passed / 13 skipped, exit 0                                 |
+| 6   | `87051ce` | + IMP-07-F1 (`1607080`), A04-S1 (`9eb3a36`), IMP-04-A perf-phases suite (gated)                                     | 2387 passed / 21 skipped, exit 0                         | 2387 passed / 21 skipped, exit 0                                                                                                      | 2387 passed / 21 skipped, exit 0                                 |
+| 7   | `bca80ec` | + IMP-10-F1 (`2ba213c`), docs follow-ups (`b0118d2`, `a373f87`)                                                     | 2399 passed / 21 skipped, exit 0 (`xact_commit` 120,527) | 2399 passed / 21 skipped, exit 0 (`Com_create_db` 631, `Com_commit` 9,092)                                                            | 2399 passed / 21 skipped, exit 0 (inserts 13,388, commits 4,777) |
+| 8   | `4c1b760` | + IMP-05 (`9b80e48`, `crmEraseContact` activity records)                                                            | 2466 passed / 21 skipped, exit 0 (`xact_commit` 131,861) | 2466 passed / 21 skipped, exit 0 (`Com_create_db` 664, `Com_commit` 9,712)                                                            | 2466 passed / 21 skipped, exit 0 (inserts 14,665, commits 5,051) |
+| 9   | `6cb30ea` | + IMP-05 audit probes (`4048513`), IMP-06 (`468e91e`), IMP-05-F1 docs                                               | 2526 passed / 21 skipped, exit 0 (`xact_commit` 131,897) | **1 failed** / 2525 passed / 21 skipped, **exit 1** (`Com_create_db` 687, `Com_commit` 11,037) — timeout in an audit probe, see below | 2526 passed / 21 skipped, exit 0 (inserts 17,542, commits 6,113) |
 
 ### Run 1 — discarded (environment fault)
 
@@ -155,3 +156,28 @@ lifecycle-cas ×2, version-counter ×2). +67 tests against run 7 are IMP-05's
 (`contact-erasure-activity-records` and related). IMP-05-R1 (`021f08f`) is
 docs-only and is not in this run; IMP-06 work-in-progress (`303c743`) is not
 in this run either.
+
+### Run 9 — `6cb30ea` (NOT green: 1 failure on MySQL)
+
+PostgreSQL 16.16 and MongoDB 7.0.48: 87 files passed, 2 skipped; 2526
+passed, 21 skipped; skips by name identical to run 8. MySQL 8.4.13: **exit 1**,
+1 failed, 2525 passed, 21 skipped (same 21 skips).
+
+Failure: `tests/audit/imp05-activity-erasure-probes.test.ts` › "IMP-05 audit
+probes on mysql › transactional outbox › 230 mixed records (130 sole-subject,
+100 deal-linked) across batches: counts exact, no text left anywhere" —
+`TestTimeoutError: Test timed out in 5000ms` (5009 ms). No assertion failed;
+the vitest default `testTimeout` (5 s) applies to PG/MySQL
+(`vitest.config` sets 30 s only for Mongo).
+
+Follow-up (same commit, MySQL only, that file, 3 repetitions): 12/12 passed
+each time; the 230-record MySQL probes took 4141 / 4475 / 3912 ms
+(transactional) and 3547 / 4002 / 3870 ms (best-effort) — under 1.1 s of
+margin. Classified as a test-harness timeout margin in an Auditor-owned probe,
+not a product failure; the run is still recorded as failed. Auditor asked to
+give the heavy probes an explicit timeout without changing assertions. The
+MySQL leg is to be re-run on the next head.
+
+DX-reported for comparison: default + PG 2514 passed / 21 skipped (without
+the Auditor's probes); Auditor at `6cb30ea` with all probes: 2532 / 21 on
+default/PG/MySQL/Mongo.
