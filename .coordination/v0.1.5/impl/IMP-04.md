@@ -99,3 +99,33 @@ default sizes.
 | `CRM_PERF=1 CRM_TEST_ADAPTERS=postgres pnpm exec vitest run tests/perf -t postgres` | 4 passed, 4 skipped (memory filtered out)     |
 | `pnpm test`                                                                         | 81 files (1 skipped); 2279 passed, 13 skipped |
 | `pnpm lint`                                                                         | no findings                                   |
+
+## Orchestrator runs on PostgreSQL, MySQL and MongoDB (commit `2123e8c`)
+
+Run by the Orchestrator with the IMP-14 containers (CI images). Machine:
+4 vCPU Intel Xeon @ 2.10 GHz, Node 22.23.5, Docker 29.9.3, database and test
+runner on the same host. Command per database:
+`CRM_PERF=1 CRM_TEST_ADAPTERS=<db> pnpm exec vitest run tests/perf -t <db>`.
+Each run: 1 file, 4 passed, 4 skipped (memory filtered out by `-t`), exit 0.
+Medians of 3 runs in ms, 20 target rows, `delete / recovery`:
+
+| Database         | Mode          | 1,000 retained rows | 10,000 retained rows | Growth for 10× rows |
+| ---------------- | ------------- | ------------------- | -------------------- | ------------------- |
+| PostgreSQL 16.16 | best-effort   | 139 / 123           | 1,748 / 1,743        | about 13–14×        |
+| PostgreSQL 16.16 | transactional | 97 / 97             | 1,666 / 1,563        | about 16–17×        |
+| MySQL 8.4.13     | best-effort   | 201 / 187           | 8,280 / 8,076        | about 41–43×        |
+| MySQL 8.4.13     | transactional | 126 / 120           | 8,822 / 9,066        | about 70–75×        |
+| MongoDB 7.0.48   | best-effort   | 265 / 239           | 7,222 / 6,775        | about 27–28×        |
+| MongoDB 7.0.48   | transactional | 243 / 247           | 7,749 / 7,454        | about 30–32×        |
+
+**Finding (Orchestrator, technical, not a threshold failure).** On MySQL
+and MongoDB the cost grows clearly faster than linearly with the retained
+outbox (27–75× for 10× rows), unlike PostgreSQL and SQLite (12–17×). With
+10,000 retained rows one erasure takes 7–9 s there. The cause is not
+established; a hypothesis is the per-page cost of the keyset scan over the
+scope's outbox rows (sort/filter without a matching index). Routed to DX for
+analysis (RR-20 / TGAP-28). No pass/fail threshold was set, so this does not
+fail the package; it must be reflected in the IMP-08 docs (prune advice,
+expected cost) and, if a cause is found that needs a schema change (index),
+escalated, because §1 of `70` forbids schema changes without escalation.
+Different machines and a shared host: compare ratios, not absolute values.
