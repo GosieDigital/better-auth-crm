@@ -68,7 +68,7 @@ really runs transactions, and fails with an explanation if it does not.
 ```ts
 const { webhook, secret } = await authClient.crm.webhook.create({
   url: "https://example.com/hooks/crm",
-  events: ["deal.won", "deal.lost", "contact.created"], // or ["*"]
+  events: ["deal.won", "deal.lost", "contact.created", "contact.deleted"], // or ["*"]
   description: "Billing sync",
 });
 // Store `secret` in the receiving system now. It is never shown again.
@@ -78,6 +78,14 @@ const { webhook, secret } = await authClient.crm.webhook.create({
 `deal.won` needs deals and a lifecycle with a `won` stage. Otherwise the
 request is rejected with `400 INVALID_WEBHOOK_EVENT`. `["*"]` subscribes to
 every event, including ones a later configuration adds.
+
+If a webhook receives events that carry a contact's data
+(`contact.created`/`updated`/`linked`/`unlinked`, `note.created`/`updated`,
+`activity.created`/`updated`/`tracked`) but is subscribed to neither
+`contact.deleted` nor `"*"`, it is not told when that contact is erased.
+`crmCreateWebhook` and `crmUpdateWebhook` then log a warning through Better
+Auth's logger, with the webhook id and the event names only. The
+subscription is stored as given.
 
 Check the endpoint by sending a signed `webhook.test` request. Nothing is
 stored:

@@ -57,6 +57,11 @@ Client paths are `authClient.crm.webhook.*`.
   `crmRotateWebhookSecret`. `CrmWebhook` never contains a secret. It shows
   `secretRotatedAt`, and `previousSecretExpiresAt` while the previous secret
   still signs requests.
+- **Erasure notice.** `crmCreateWebhook` and `crmUpdateWebhook` (when the
+  request sets `events`) log a warning if the subscription contains an
+  event that carries a contact's data but neither `contact.deleted` nor
+  `"*"`. The warning names the webhook id and those events only; it never
+  contains the URL, the description or the secret. Nothing else changes.
 - **Rotation** is a compare-and-set. If two rotations race, one fails with
   `409 WEBHOOK_SECRET_CONFLICT`, so no returned secret is silently lost.
 - **Disabling** (`enabled: false`) stops recording events for the webhook.

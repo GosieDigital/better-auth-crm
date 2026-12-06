@@ -9,7 +9,7 @@ import {
   findCrmScopedPage,
 } from "../../core/access";
 import { updateCrmRecordIf } from "../../core/compare-and-set";
-import { isCrmErasureMarker } from "../../core/erasure";
+import { isCrmContactSubjectEvent, isCrmErasureMarker } from "../../core/erasure";
 import { CRM_ERROR_CODES } from "../../core/errors";
 import { createCrmEventId } from "../../core/events";
 import { type CrmPage, findCrmPage } from "../../core/listing";
@@ -99,6 +99,32 @@ function validEvents(
 }
 
 /**
+ * A04-S1 (legal §19, AUD-015-A04; R-14): a webhook that receives events
+ * with a contact's data but is subscribed to neither `contact.deleted` nor
+ * `"*"` is not told when that contact is erased. Warns through Better Auth's
+ * logger with the webhook id and the event names only (never the URL, the
+ * description or the secret). A warning only: what is stored and delivered
+ * does not change, and a failing logger does not change the outcome.
+ */
+function warnIfErasureNotSubscribed(
+  access: CrmAccess,
+  webhookId: string,
+  events: readonly CrmWebhookEventSelector[],
+): void {
+  if (events.includes("*") || events.includes("contact.deleted")) return;
+  const inScope = events.filter((event) => isCrmContactSubjectEvent(event));
+  if (inScope.length === 0) return;
+  try {
+    access.logger?.warn(
+      `[crm] webhook ${webhookId} receives events with contact data (${inScope.join(", ")}) ` +
+        `but is not subscribed to "contact.deleted": it is not notified when a contact is erased`,
+    );
+  } catch {
+    // Logging must not change the outcome of the request.
+  }
+}
+
+/**
  * Registers a webhook in the access's scope and returns it with its signing
  * secret — the only time, besides rotation, the secret is ever returned.
  * Needs `webhook:create`. At most `webhooks.maxWebhooksPerScope` per scope.
@@ -139,7 +165,9 @@ export async function createWebhook(
       },
     });
   });
-  return { webhook: toWebhook(row), secret };
+  const webhook = toWebhook(row);
+  warnIfErasureNotSubscribed(access, webhook.id, webhook.events);
+  return { webhook, secret };
 }
 
 /** By id within the scope. Missing, out-of-scope and denied → `WEBHOOK_NOT_FOUND`. */
@@ -195,15 +223,19 @@ export async function updateWebhook(
     const url = validUrl(access, data.url);
     if (url !== current.url) update.url = url;
   }
+  let events: CrmWebhookEventSelector[] | undefined;
   if (data.events !== undefined) {
-    const events = validEvents(access, data.events);
+    events = validEvents(access, data.events);
     if (JSON.stringify(events) !== JSON.stringify(current.events)) update.events = events;
   }
   if (data.description !== undefined && data.description !== current.description) {
     update.description = data.description;
   }
   if (data.enabled !== undefined && data.enabled !== current.enabled) update.enabled = data.enabled;
-  if (Object.keys(update).length === 0) return current;
+  if (Object.keys(update).length === 0) {
+    if (events !== undefined) warnIfErasureNotSubscribed(access, current.id, events);
+    return current;
+  }
 
   const row = await access.adapter.transaction(async (trx) => {
     const row = await trx.update<StoredWebhook>({
@@ -231,7 +263,9 @@ export async function updateWebhook(
     }
     return row;
   });
-  return toWebhook(row);
+  const webhook = toWebhook(row);
+  if (events !== undefined) warnIfErasureNotSubscribed(access, webhook.id, webhook.events);
+  return webhook;
 }
 
 /** Deletes a webhook and all its deliveries (`cascade`). Needs `webhook:delete`. */
