@@ -307,3 +307,32 @@ without `CRM_PERF=1`: default `pnpm test` goes from 13 to **21 skipped**.
 | `psql … -f plan2.sql` (scratch schema `imp04a`, dropped afterwards)                    | plans and scan times above                |
 | `CRM_PERF=1 CRM_TEST_ADAPTERS=postgres pnpm exec vitest run tests/perf/erasure-phases` | 8 passed (postgres + memory)              |
 | `CRM_PERF=1 pnpm exec vitest run tests/perf/erasure-phases -t sqlite`                  | 4 passed, 4 skipped (memory filtered out) |
+
+## Option A — evidence required by the Auditor if the maintainer approves it (Q-05)
+
+Recorded by the Orchestrator from the Auditor's message of 2026-12-06 (no
+decision yet; D-33):
+
+1. Declaration through the Better Auth plugin schema API, proven on the
+   generated schema of every adapter (Kysely PG/MySQL/SQLite, Mongo, memory);
+   consider `(scopeId, createdAt, id)` for keyset ties; MySQL index name ≤ 64
+   characters.
+2. Baseline fixture and `schema-baseline.test.ts` updated (not deleted or
+   skipped); `impl/schema-diff.sh` shows exactly one delta (the index); a
+   mutation (extra field) still fails.
+3. Generated migration per adapter; upgrade on a populated v0.1.4 database
+   (PG, MySQL, SQLite) then the suite; rollback (drop index) with v0.1.4 and
+   v0.1.5 code; build cost/lock guidance (PG `CONCURRENTLY`, MySQL online DDL).
+4. Plans after the change: PG/MySQL `EXPLAIN` of page and tie queries (index,
+   no full sort); Mongo `executionStats` (IXSCAN, examined ≈ returned); MySQL
+   `UPDATE`/`data_locks` check.
+5. `CRM_PERF=1` erasure-latency and erasure-phases on all three databases,
+   near-linear scaling vs the RR-20 numbers.
+6. Full matrix at the submission commit; every "no schema change / no
+   migration" text corrected (impl/IMP-02, IMP-07, docs, changeset), shown to
+   be caught by T-CLAIMS; IMP-13 upgrade note states a migration is required.
+7. Re-audit scope: schema-invariance claims of §R5/§R6 re-checked; approved
+   erasure code needs no re-review if no other src logic changes.
+
+Option B = resubmission of IMP-02+03. Option D = RR-20 documented residual
+risk with a scale limit; needs Legal's view on Art. 12(3) timing (asked).
