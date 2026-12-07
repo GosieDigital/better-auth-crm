@@ -3786,3 +3786,20 @@ brings nothing outside `.coordination/` and `docs/legal/` beyond the
 reviewed diff, and if CI on the merged commit passes. A tests-only fix to
 make CI pass qualifies under §37.6. Anything else needs my review. No
 merge, tag or publish is authorized.
+
+### 41.6 Merged head `bf9d954` (2026-12-07)
+
+The feature branch is at `bf9d9546f93a9a93667eb91b8625b0404eaeb450`; it
+merges `b8e389a` in `1e387c0` **[V: git]**. Against `324fd99`, outside
+`.coordination/` and `docs/legal/`, the diff for `docs/guides/` is
+byte-identical to the diff I reviewed in §41.5. The only other change is
+`CONTRIBUTING.md`, which adds a "Test before commit and push" section
+(45 lines). That is contributor process text. It makes no legal, privacy
+or compliance statement, and it is not in the published package
+(`package.json` `files`: `dist`, `README.md`, `LICENSE`, `CHANGELOG.md`).
+It has no legal effect on the release, so I accept it without conditions.
+CI run 47864991264 on `bf9d954` completed with success **[V: GitHub API]**.
+
+**The §41 lift for VETO-LEG-001 covers `1e387c0` and `bf9d954`**, on the
+§37.3 terms. No merge to main, tag, publish, announcement or contact with
+counsel is authorized.
