@@ -331,6 +331,10 @@ another scope's row count as this one's.
   and `ae`), which this check does not list; `left` does not depend on
   this, and the purge itself compares exactly.
 
+Both lists give only the model and each row's id, never its field values:
+`review` may name another customer's rows, so look at them only as far as
+you need to decide.
+
 The check pages by `id`, continuing after the last id it read, so writes
 and deletes in other scopes while it runs cannot make it skip a row of
 this one. The check reads whole tables, so it takes longer than the purge on a large

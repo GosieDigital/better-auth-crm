@@ -68,8 +68,15 @@ left". Fix (a), as preferred:
   After the first page, tenant-b's first tag is deleted. The tenant-a tag
   must be in `left`. The ids are hexadecimal, so MongoDB accepts them as
   ObjectIds.
-- Mutation 3 (offset paging restored): the test fails on SQLite and MySQL,
-  and on memory in each run. Restored (`cmp` identical). `imp21/mutation.txt`.
+- Mutation 3 (offset paging restored): the test fails on every adapter
+  (SQLite, MySQL, PostgreSQL, MongoDB, and memory in each run). Restored
+  (`cmp` identical). `imp21/mutation.txt`.
+- `review` output (Legal, D-171): `checkScopeGone` adds only `row.id` per
+  model to `left` and `review` (`docs/guides/scope-purge.md:276`, `:281`,
+  `:299`); its type is `Record<string, string[]>` (asserted in the
+  type-test), and the tests compare `review` to exact id lists
+  (`scope-purge-guide.test.ts:483`, `:486`, `:488`). Step 4 now says: "Both
+  lists give only the model and each row's id, never its field values".
 
 Verification after D: biome and typecheck exit 0. Default suite 3,010
 passed / 2 failed (imp11 on sqlite and memory, ruled expected) / 23 skipped.
