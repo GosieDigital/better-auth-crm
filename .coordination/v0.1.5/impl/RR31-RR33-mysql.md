@@ -517,7 +517,108 @@ check of the rows. Their results on a case- or accent-insensitive collation
    `scopeId` columns' collation and `@@sql_mode` once, and log a warning
    (no personal data) if the collation is not binary or strict mode is off.
 
-No implementation was made. All of the above are proposals.
+No implementation was made in this analysis. All of the above are proposals.
+
+**Status update (after D-158):** item 1 and the guide part of item 2 are
+implemented by IMP-21 (docs and tests only, no `src/` change); see
+`.coordination/v0.1.5/impl/IMP-21.md`. Items 3 to 5 remain proposals for
+v0.1.6.
+
+### D7. Inventory: where the plugin queries by `scopeId`, and whether JS re-checks it
+
+Source: `grep -n scopeId src/` on the feature tip (96 hits), each classified by
+reading the call site. "Re-checked" means the code compares
+`row.scopeId === access.scopeId` (or an equivalent exact comparison) in
+JavaScript before it returns, changes or acts on a row.
+
+**Re-checked in JS (a case- or accent-variant row is dropped or refused):**
+
+| Site                                     | Operation                   | Behaviour on a foreign row             |
+| ---------------------------------------- | --------------------------- | -------------------------------------- |
+| `access.ts:369` `findCrmScopedPage`      | all scoped list endpoints   | fails closed (error, nothing returned) |
+| `access.ts:515` `loadAuthorized`         | get / update / delete by id | not found                              |
+| `access.ts:596` `assertCrmRecordInScope` | linked-record checks        | refused                                |
+| `access.ts:425` `loadTargets`            | bulk targets                | dropped                                |
+| attribute definitions and values         | read, write                 | dropped / refused                      |
+| export                                   | per-row                     | dropped                                |
+| erasure scan                             | per-row                     | dropped                                |
+| dispatcher `:201`, `:327`                | delivery load               | dropped                                |
+| outbox `outbox.ts:101`                   | queue decision              | not queued                             |
+
+Id-keyed writes (`update`, `delete` by `id`) always follow one of these loads,
+so they act only on a row that passed the exact check.
+
+**Not re-checked in JS (the database's collation decides):**
+
+| Site                                                            | Operation                       | Effect with a case-/accent-variant scope on default MySQL                                                                       |
+| --------------------------------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `tags/service.ts:122,154`                                       | slug uniqueness lookup          | 409 `CRM_TAG_SLUG_EXISTS` for a tag that exists only in the other scope (D3(b)); plus the unique index (D2)                     |
+| `custom-attributes:126`                                         | duplicate-key lookup            | 409 for a key that exists only in the other scope; plus the unique index                                                        |
+| `contacts/service.ts:176,202`                                   | linked-user uniqueness          | refusal when the user is linked in the other scope                                                                              |
+| `segments:103`, `webhooks/service:158`, `custom-attributes:136` | `count` for limits              | over-counts; a limit may be reached early. Nothing is returned or changed                                                       |
+| maintenance prune `:252`                                        | `deleteMany` by `scopeId` + age | can delete age-eligible rows of the variant scope (from reading the code; not reproduced)                                       |
+| stats `:401`                                                    | `count`                         | over-counts; numbers only                                                                                                       |
+| dispatcher dispatch `:168,467`                                  | query with `input.scopeId`      | each row is processed with its own stored `scopeId`, so no cross-scope delivery; may pick up the other scope's due rows earlier |
+| relationships cascade `:146`                                    | id-keyed                        | not affected (ids, not scope ids)                                                                                               |
+
+None of the not-re-checked sites returns another scope's row to a caller. The
+consequences are: false 409s and refusals (availability, and a one-bit signal
+that the slug, key or user exists in a variant scope), early limits, wrong
+statistics, and the prune deleting age-eligible rows of the variant scope.
+
+### D8. The tag 409 across case-variant scopes (Auditor D25)
+
+- Reproduced in D3(b): tag "VIP" in scope `Acme`, then "VIP" in scope `acme` →
+  `409 CRM_TAG_SLUG_EXISTS` on default MySQL; succeeds on PostgreSQL, SQLite,
+  MongoDB and memory.
+- Two layers cause it: the service lookup (`tags/service.ts:122`) and the
+  unique index `crmTag_scopeId_slug_uidx` under `utf8mb4_0900_ai_ci`. A JS
+  re-check in the service alone would not fix it: the insert then fails on the
+  index (a 500 instead of a 409). Only a binary collation on `crmTag.scopeId`
+  (or both columns) fixes both layers. The same holds for
+  `crmAttributeDefinition_scopeId_entityType_key_uidx`.
+- Auditor probes in `tests/audit/rr33-*.test.ts` pin this. The D25 purge pin
+  on MySQL inverts after IMP-21 (reported in IMP-21.md for the Auditor).
+- D26 (strict / non-strict length behaviour) is covered in C2/C4 and now in
+  upgrading.md and the changeset (IMP-21).
+
+### D9. Options and their migration needs
+
+| Option                                                            | What it fixes                                               | Migration need                                                                                                                                                                                                               | Risk                                                                                                                                                   |
+| ----------------------------------------------------------------- | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| (a) Validate scope ids (e.g. `^[a-z0-9_-]{1,191}$`)               | new variant ids can no longer be created                    | none for new data; **existing** mixed-case or accented ids would start failing → breaking for deployers; needs a changelog entry and an opt-out                                                                              | high for 0.1.x; rejects ids that work today on PG/SQLite/Mongo                                                                                         |
+| (b) Normalise scope ids (lower-case, NFC/NFKD) before use         | variants map to one scope                                   | **data migration** of every `scopeId` column; merges scopes that were distinct on PG/SQLite/Mongo → would itself mix tenants                                                                                                 | not acceptable: it creates the cross-scope access it tries to prevent                                                                                  |
+| (c) Binary collation on `scopeId` columns (MySQL only)            | all layers: lookups, unique indexes, counts, prune, recipes | operator `ALTER ... MODIFY` per table (generator in the guide § 6); cannot fail on duplicates (binary is stricter than `ai_ci`); rebuilds the two unique indexes (verified, R45 below); BA 1.6 / 1.7 plan nothing afterwards | lock time on large tables; must be repeated for `scopeId` columns added by later versions (not verified whether a later migration keeps the collation) |
+| (d) Strict filtering in recipes (JS `===` re-check, delete by id) | the recipes only (scope purge guide)                        | none                                                                                                                                                                                                                         | does not fix the library paths in D7                                                                                                                   |
+| (e) Library-side re-check for counts / prune / uniqueness lookups | D7 "not re-checked" rows, except the unique index           | none                                                                                                                                                                                                                         | v0.1.6 code change; the index part still needs (c)                                                                                                     |
+
+Recommendation (unchanged in substance): (d) now (done as IMP-21), (c)
+documented now for MySQL deployers (done in the guide and upgrading.md),
+(e) in v0.1.6, (a) only as an opt-in, (b) not at all.
+
+### D10. Auditor R45: existing mixed data and the `ALTER`
+
+1. **Before the `ALTER`:** run the check from the guide § 6 with an explicit
+   `COLLATE utf8mb4_0900_ai_ci`, grouping `scopeId` values that compare equal
+   but differ in bytes. Any group with more than one distinct value means
+   variant scopes exist; each may already have been affected by the paths in
+   D7 (prune, false 409s). The `ALTER` does not merge or split rows: every row
+   keeps its stored `scopeId` byte for byte.
+2. **The `ALTER` with case-variant data:** verified on a fresh BA 1.7.30
+   database, MySQL 8.4.13, with `Tenant-A` and `tenant-á` rows, tags and
+   attribute keys (`imp21/collation-alter-case-variant-data.txt`): all 13
+   statements exit 0. The only unique indexes containing `scopeId` are
+   `crmTag_scopeId_slug_uidx` and
+   `crmAttributeDefinition_scopeId_entityType_key_uidx`; both rebuild. A binary
+   collation is strictly finer than `ai_ci`, so data that satisfied the old
+   unique index always satisfies the new one.
+3. **After the `ALTER`:** the lookup for `tenant-a` drops from 3 rows to 1;
+   slugs and keys refused before are accepted; BA 1.7.30 and 1.6.0 migration
+   plans are empty (no change to type, NULL-ness or indexes is planned back).
+4. **Statements:** one per table, keeping the column's current type and
+   NULL-ness, generated from `information_schema.COLUMNS` (guide § 6; the
+   generator prints `MODIFY scopeId <COLUMN_TYPE> CHARACTER SET utf8mb4 COLLATE
+   utf8mb4_0900_bin <NULL | NOT NULL>`). Run it on a copy first.
 
 ---
 
