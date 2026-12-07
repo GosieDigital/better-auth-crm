@@ -6419,6 +6419,117 @@ Rulings:
   only, with no merge to main, tag, npm publish or announcement without
   the maintainer.
 
+## R48. Independent view of DX's RR-31 and RR-33 analysis (`e5b7e43`, `a4348b0`)
+
+I read `.coordination/v0.1.5/impl/RR31-RR33-mysql.md` in full and checked
+its central claims myself. Harness: `scratchpad/r46/alter.test.ts`, run in
+a BA 1.6.0 tree and in the 1.7.28 head tree against MySQL 8.4.13. The
+1.6-migrated database is `r46rr31`, seeded with `tenant-a`, `Tenant-A` and
+`tenant-á` rows, including the same tag slug in `tenant-a` and `Tenant-A`.
+
+### R48.1 RR-31 (MySQL, Better Auth 1.6 → 1.7)
+
+| DX claim                                                                                                                                  | My result                                                                                                                                                                                                    |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| C1: BA 1.7 plan fails on a 1.6-created database at `crmOutbox_status_availableAt_idx` and applies nothing                                 | **Reproduced** (also in R28 and R46.1, with and without 0.1.5's index)                                                                                                                                       |
+| C2: not a 0.1.5 regression                                                                                                                | **Agreed**. The failing index has been declared since 0.1.4 (R28)                                                                                                                                            |
+| C4: bounding `crmOutbox.status`, `crmWebhookDelivery.status` and `.eventId` to `varchar(191)` unblocks the plan                           | **Reproduced**. Both statements succeed and the plan proceeds                                                                                                                                                |
+| C4: a duplicate makes the 1.7 migration stop part-way, and a re-run resumes                                                               | **Reproduced**: `Duplicate entry … crmTag_scopeId_slug_uidx` after 1 unique index had been created; the next run applied the remaining 16 statements; afterwards BA 1.7.28 and BA 1.6.0 each planned nothing |
+| C5: upgrading.md § "MySQL databases first migrated with Better Auth 1.6" still says "No workaround for the older indexes has been tested" | **Confirmed outdated** at `324fd99`                                                                                                                                                                          |
+
+**New D28 (LOW, docs; it bears on DX's proposed text, not on the shipped
+docs).** On MySQL with the default collation, DX's duplicate pre-check
+(`GROUP BY scopeId, slug`) reports two _tenants_ that share a slug as
+a single "duplicate". The output was `tenant-a | t0 | 2`, hiding the
+`Tenant-A` row (the same display problem as D27). The proposed step
+"remove the duplicates and run it again" would then lead an operator to
+delete another tenant's tag. Verified remedy: run guide §6's collation
+statements first. On `r46rr31` the "duplicate" disappeared, nothing was
+deleted, and the 1.7 migration then completed (16 statements, empty plan
+after, empty BA 1.6 plan). Such rows are unlikely through the API,
+because the plugin's own lookup refuses them on MySQL, but they can come
+from imports, direct writes or races. Re-audit criterion: the RR-31 text
+that is applied (i) lists every spelling in the duplicate check (the
+`COLLATE utf8mb4_0900_bin` fix, as in D27) and (ii) says that a duplicate
+whose rows differ only in the case or accents of `scopeId` is resolved by
+§6's collation statements, never by deleting.
+
+**Recommendation for RR-31.**
+
+- v0.1.5: docs only. Apply DX's C5 replacement text, corrected per D28,
+  in the same docs candidate as D27 and N46-1. That needs one CI run.
+- v0.1.6: DX's optional MySQL 1.6 → 1.7 CI job, so the steps stay
+  verified. No DDL in the library: agreed.
+
+### R48.2 RR-33 (scope ids on MySQL)
+
+**Reproduced by me:**
+
+- R43: list throws and get returns 404 for case and accent variants;
+  trailing space stays distinct; a 192-character id fails in strict mode
+  and is cut off with `sql_mode=''`; tag 409 across case variants.
+- R46: the purge recipe now stops on MySQL; prune spans case variants;
+  the §6 ALTERs work on BA 1.6- and 1.7-created databases.
+
+**Not reproduced by me (DX's evidence only):**
+
+- segment, webhook and attribute limit counts and stats spanning variants;
+- linked-user uniqueness across variants.
+  These are consistent with the code sites DX lists in D7. I spot-read
+  `maintenance.ts:252` and `:401` and the `count` sites.
+
+**Corrections to DX's text (nits):**
+
+- D7 and D8 call the tag conflict code `CRM_TAG_SLUG_EXISTS`; the API
+  returns `DUPLICATE_TAG` (my probe, and DX's own D3(c)).
+- D7 says the prune is "not reproduced": it is now reproduced (R46,
+  `tests/audit/r46-prune-case-scope.test.ts`).
+- D9(c) notes that the collation must be re-applied to `scopeId` columns
+  that later versions add. That caveat belongs in guide §6. It is not
+  there yet; I add it to the docs batch as **N48-1**.
+
+**Options (D5, D9): my view.**
+
+- (d) recipe-side exact filtering: done for v0.1.5 (IMP-21). **Agree.**
+- (c) binary collation documented for MySQL deployers: done. **Agree.**
+  It is the only option that also fixes the unique indexes.
+- (e) a library-side re-check for counts, prune, stats and uniqueness
+  lookups: **v0.1.6, and I recommend it as a priority item.**
+  - Prune is the only destructive path left.
+  - The fix is to select ids, filter `row.scopeId === scopeId`, then
+    delete by id. It is the same pattern IMP-21 proved in the guide.
+  - Tests: MySQL case-variant scopes for limits, prune, stats and
+    uniqueness.
+- Length (i-b), refusing over 191 characters on MySQL only: **agree for
+  v0.1.6.** It needs adapter detection, a changelog entry and the tests
+  DX names.
+- Start-up diagnostic (warn if the `scopeId` collation is not binary or
+  strict mode is off, logging no personal data): **agree for v0.1.6.** It
+  is cheap and turns a silent precondition into a visible one.
+- (a) validation as opt-in only; (b) normalisation never, since it
+  merges tenants. **Agree.**
+
+**For v0.1.5 nothing more is needed in code.** The shipped docs (changeset,
+upgrading, retention, guide §6) disclose every not-re-checked path. The
+destructive recipe is fixed. No `src/` change is warranted this late, and
+none would change what the database's collation does.
+
+### R48.3 Docs batch before any tag (non-blocking for the current approval)
+
+One docs-only candidate, then one CI run and my re-check:
+
+- **D27:** the guide §6 duplicate query lists all spellings.
+- **N46-1:** the ALTER-and-migration wording ("on the databases each
+  created").
+- **N48-1:** the §6 note to re-run the generator after later migrations
+  add `scopeId` columns.
+- **D28 / RR-31:** replace the upgrading.md § BA 1.6 text with DX's
+  verified workaround, corrected per D28.
+
+All four are documentation. None changes the approval of `324fd99` (R47).
+They should land before any v0.1.5 tag or publication, which remains the
+maintainer's decision (D-100).
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
