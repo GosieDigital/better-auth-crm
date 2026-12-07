@@ -3729,3 +3729,10 @@ review from me, if two conditions hold:
 
 Any wider change to the guide, such as new prose or a changed claim, needs
 my review.
+
+**N46-1** (2026-12-07). Guide §6, line 437: "and Better Auth's migration
+(1.6 and 1.7) planned nothing afterwards" becomes "… planned nothing
+afterwards on the databases each created". The change only narrows a
+statement. It is pre-agreed on the same terms as D27. The D27 and N46-1
+changes may land in one commit, provided only those two expressions in
+the guide change and the claims and IMP-19 guards pass.
