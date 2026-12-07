@@ -6125,6 +6125,170 @@ PostgreSQL 16, MySQL 8.4 and MongoDB 7.
 - The release decision stays with the Orchestrator and the maintainer.
   D-100 is unchanged.
 
+## R44. Final closure table; review of Legal's external-counsel briefing
+
+### R44.1 Final closure table (every AUD-015 ID ever raised)
+
+Use this table instead of the historical status tables above it.
+
+- **Round** is the section where the finding closed.
+- **Commit** is the audit-branch commit that added that section.
+- Severities are final.
+
+| ID      | Sev. (final)        | Final state                                                                                                      | Closed in                                                           | Commit    |
+| ------- | ------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | --------- |
+| G01     | MEDIUM (↓ HIGH)     | CLOSED (verified)                                                                                                | R2.4                                                                | `2607786` |
+| P01     | HIGH                | CLOSED; **my conditional audit veto on P01 (which covered P08) LIFTED**                                          | R23.4 ("AUD-015-P01 CLOSED. My conditional veto on P01 is lifted.") | `316e8c9` |
+| P02     | LOW                 | CLOSED                                                                                                           | R16                                                                 | `5ebcef8` |
+| P03     | MEDIUM              | CLOSED                                                                                                           | R32                                                                 | `7454783` |
+| P04     | LOW                 | CLOSED                                                                                                           | R17                                                                 | `371fb9c` |
+| P05     | LOW                 | CLOSED                                                                                                           | R39.2                                                               | `cadac15` |
+| P06     | LOW                 | CLOSED                                                                                                           | R39.2                                                               | `cadac15` |
+| P07     | —                   | **Never raised**: the series goes from P06 to P08                                                                | —                                                                   | —         |
+| P08     | HIGH                | CLOSED                                                                                                           | R6 (table "AUD-015-P08 (HIGH) CLOSED")                              | `e0130a2` |
+| D01     | MEDIUM              | CLOSED                                                                                                           | R18                                                                 | `d13f003` |
+| D02     | LOW                 | CLOSED                                                                                                           | R39.2                                                               | `cadac15` |
+| D03     | MEDIUM              | CLOSED                                                                                                           | R2.9 (confirmed in R6)                                              | `87043ed` |
+| D04     | LOW                 | CLOSED                                                                                                           | §10, Addendum 3                                                     | `a1c9f03` |
+| D05     | LOW                 | CLOSED                                                                                                           | R3 ("D05 is CLOSED")                                                | `d36b4cf` |
+| D06     | LOW                 | CLOSED                                                                                                           | R3                                                                  | `d36b4cf` |
+| D07     | LOW                 | **CLOSED** (one residual editorial nit, R18.2; not a finding)                                                    | R18                                                                 | `d13f003` |
+| D08     | MEDIUM              | CLOSED                                                                                                           | R23.2                                                               | `316e8c9` |
+| D09     | LOW                 | CLOSED                                                                                                           | R23.3                                                               | `316e8c9` |
+| D10     | MEDIUM              | CLOSED                                                                                                           | R26.1                                                               | `a20f15a` |
+| D11     | LOW                 | CLOSED                                                                                                           | R26.2                                                               | `a20f15a` |
+| D12     | LOW                 | CLOSED                                                                                                           | R27.1                                                               | `5b53775` |
+| D13     | LOW                 | CLOSED                                                                                                           | R27.2                                                               | `5b53775` |
+| D14     | LOW                 | CLOSED                                                                                                           | R31                                                                 | `9c47332` |
+| D15     | LOW                 | CLOSED                                                                                                           | R31                                                                 | `9c47332` |
+| D16     | LOW                 | CLOSED (documentation; the code remedy is BL-16)                                                                 | R31                                                                 | `9c47332` |
+| D17     | LOW                 | CLOSED                                                                                                           | R31                                                                 | `9c47332` |
+| D18     | LOW                 | CLOSED                                                                                                           | R31                                                                 | `9c47332` |
+| D19     | LOW                 | CLOSED                                                                                                           | R33                                                                 | `08fbff1` |
+| D20     | LOW                 | CLOSED                                                                                                           | R35                                                                 | `7e1fce5` |
+| D21     | MEDIUM (↑ LOW, R37) | CLOSED                                                                                                           | R40.4                                                               | `6e87c5e` |
+| D22     | MEDIUM              | CLOSED                                                                                                           | R40.2                                                               | `6e87c5e` |
+| D23     | LOW                 | CLOSED                                                                                                           | R40.3                                                               | `6e87c5e` |
+| D24     | MEDIUM (↑ LOW, R41) | CLOSED                                                                                                           | R42.5                                                               | `bb18741` |
+| **D25** | **MEDIUM**          | **OPEN, blocking**: scope-purge guide and MySQL collation                                                        | raised in R43.3                                                     | `0c45ac0` |
+| **D26** | LOW                 | **OPEN**: strict-mode wording for scope ids over 191 characters                                                  | raised in R43.3                                                     | `0c45ac0` |
+| Q01     | LOW                 | CLOSED                                                                                                           | R39.2                                                               | `cadac15` |
+| Q02     | LOW                 | CLOSED                                                                                                           | §8, Addendum                                                        | `53efcd4` |
+| Q03     | LOW                 | CLOSED                                                                                                           | R4                                                                  | `50ad0e2` |
+| Q04     | LOW                 | CLOSED                                                                                                           | R35                                                                 | `7e1fce5` |
+| Q05     | LOW                 | CLOSED                                                                                                           | R35                                                                 | `7e1fce5` |
+| A01     | MEDIUM              | CLOSED                                                                                                           | R6                                                                  | `e0130a2` |
+| A02     | LOW                 | CLOSED                                                                                                           | R6                                                                  | `e0130a2` |
+| A03     | LOW                 | CLOSED                                                                                                           | R7                                                                  | `549e762` |
+| A04     | LOW                 | CLOSED                                                                                                           | R30 (listed in R31)                                                 | `435cb70` |
+| A05     | LOW                 | CLOSED                                                                                                           | R11                                                                 | `8f423b2` |
+| A06     | LOW                 | CLOSED                                                                                                           | R12                                                                 | `0eb270a` |
+| A07     | LOW                 | CLOSED on accuracy; the text approval stayed with Legal                                                          | R12                                                                 | `0eb270a` |
+| A08     | LOW                 | **CLOSED** (R15, under the heading "**A08.**": "**CLOSED.** The changeset wording stays with Legal and IMP-13.") | R15                                                                 | `de77165` |
+| A09     | MEDIUM              | **CLOSED** (R17: "AUD-015-A09 (MEDIUM): CLOSED. All three re-audit criteria from R14 are met")                   | R17                                                                 | `371fb9c` |
+
+**Vetoes.**
+
+- The only audit veto ever declared was the conditional one on P01
+  (extended to P08 in round 1). It was lifted in R23.4. No audit veto has
+  been active since.
+- D25 is a blocking finding, not a veto: my approval of `5f1773d` is
+  **suspended** (R43.4) until D25 is re-audited.
+
+**Why some closures were hard to find by search.** A08 closes under a bold
+heading without the `AUD-015-` prefix. D05 closes in a sentence ("D05 is
+CLOSED"). D15 and D17 close in R31 without the prefix. P06 shares the
+"P05, P06" line in R39. The P01 veto lift is in R23.4.
+
+### R44.2 Feature tip `d94b956`
+
+- `git diff --stat 5f1773d d94b956`, outside `.coordination/**`, touches
+  only:
+  - `docs/legal/external-review-briefing-v0.1.5.md` (new, 503 lines);
+  - `docs/legal/privacy-requirements-v0.1.5.md` (+16).
+- No package, source, test, configuration or release text changed. The
+  tree adds nothing to audit beyond the briefing.
+- The approval itself stays **suspended** for D25 (R43). This commit
+  neither causes nor cures that.
+
+### R44.3 Technical accuracy of the briefing (§3, §4, §7)
+
+I checked these against the code and tests at `5f1773d`. I did not review
+legal substance.
+
+**Verified correct:**
+
+- the erasure marker format (`src/core/erasure.ts:100`);
+- `409 WEBHOOK_EVENT_ERASED` (`webhooks/service.ts:480`);
+- `crmEraseContact`, `crmExportContactData` and `crmPruneWebhookEvents`
+  are server-only (`SERVER_ONLY_METADATA`);
+- the export default `maxRecords` is 10,000 and recipients are given as
+  origin only;
+- prune loops on `hasMore`;
+- `*.deleted` events carry ids only;
+- `transport.ts` is the only egress (T-EGRESS);
+- the MySQL measurement of 145 s (145,066 ms, `upgrading.md` table);
+- the RR-34 description in §4.6 and the §7 row: hook yes, handler no,
+  only when recording `contact.deleted` fails on an adapter without
+  transactions, and a repeat runs neither. This matches
+  `besteffort-nontx-probes` test 2 and DX's R-38-M1 tests.
+- the §3.1 and §3.2 mapping matches `80-requirement-traceability.md`,
+  except B5 below.
+
+**Corrections needed (B1–B6):**
+
+- **B1, §4.4 `crmDeleteContact`: overstated.** "Replaces every stored
+  event carrying the contact's data" is wrong. Erasure is structural and
+  covers only the in-scope set:
+  - `contact.created`, `contact.updated`, `contact.linked`,
+    `contact.unlinked`;
+  - `note.created` and `note.updated` of notes about the contact;
+  - `activity.created`, `activity.updated` and `activity.tracked` of
+    records about it.
+
+  These are listed in `erasure.md` §3 and `CRM_EVENT_ERASURE_SCOPE`.
+  Events about companies and deals and `segment.*` events are kept, even
+  when their text or filter names the person. Suggested wording: "Replaces
+  every stored event _about the contact_ (contact events, and note or
+  activity events of records linked to it) …; other stored events are
+  kept (erasure guide §2–§3)". The row also omits that deal links are
+  deleted while the deals stay.
+- **B2, §4.1 "Data is separated per scope": add the MySQL caveat.**
+  Per R43, D25 and D26:
+  - on MySQL's default collation, scope ids that differ only in case or
+    accents compare as equal;
+  - without MySQL's strict SQL mode, scope ids over 191 characters are
+    truncated and can merge with another scope.
+
+  Counsel should not be told that separation is unconditional.
+- **B3, §4.5, the warning: timing.** The library logs the warning when a
+  webhook is created or updated with contact events but without
+  `contact.deleted`, or is re-enabled (`webhooks/service.ts:115-131`). It
+  is not logged per delivery. "Warns in its log when a webhook receives
+  contact data" reads as a runtime warning.
+- **B4, §4.6, best-effort: incomplete.**
+  - `"best-effort"` is also selectable on adapters that do have
+    transactions; it is required only where they are missing.
+  - A failure after the contact row is gone can also happen there, in the
+    final pass after commit. Hooks and handlers run in that case as well
+    (`erasure.md` §7, "H-1").
+  - The record-failure exception applies only to adapters without
+    transactions, and the paragraph says so correctly.
+- **B5, §3.1, R-11 location.** "privacy guide §5, §6" should be "§2
+  (special categories) and §5". In `privacy.md`, §6 is Retention.
+- **B6, §7, risks: missing rows relevant to counsel's questions.**
+  - RR-33 together with D25 and D26: scope mixing on MySQL. It bears on
+    separation between the deployer's customer organizations.
+  - RR-26: no threat model and no external security review. It bears on
+    any security-measures question.
+  - RR-09 / RISK-05: unbounded retention unless pruning is scheduled. It
+    appears in §4.3 but not in the risk table.
+
+None of B1–B6 is a defect in the product. B1 and B2 could mislead counsel
+about scope and are the two that matter. All are text edits in
+`docs/legal`, which is Legal's file. The claims and egress guards must
+still pass afterwards.
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
