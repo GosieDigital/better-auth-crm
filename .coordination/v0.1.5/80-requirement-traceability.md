@@ -34,10 +34,10 @@ Legal's and are not changed here.
 
 ## Vetoes
 
-| Veto         | State                                   | Remaining condition                                                                                                                                         |
-| ------------ | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| VETO-LEG-001 | LIFTED for 5f1773d (Legal §39.6, D-155) | Terms §37.3: no merge, tag, publish or announcement; not a compliance statement; counsel review recommended; a later src, text or egress change needs §37.6 |
-| VETO-LEG-002 | Conditional, armed, not triggered       | Stays armed while T-EGRESS passes                                                                                                                           |
+| Veto         | State                                       | Remaining condition                                                |
+| ------------ | ------------------------------------------- | ------------------------------------------------------------------ |
+| VETO-LEG-001 | Lift for 5f1773d ON HOLD (Legal §40, D-159) | Ends when IMP-21 meets R-40-M1…M5 and Legal reviews it under §37.6 |
+| VETO-LEG-002 | Conditional, armed, not triggered           | Stays armed while T-EGRESS passes                                  |
 
 ## Findings that touch requirements (open and closed)
 
