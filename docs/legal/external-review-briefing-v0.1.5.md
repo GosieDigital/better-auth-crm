@@ -169,7 +169,7 @@ The "Implemented by" column follows `.coordination/v0.1.5/80-requirement-traceab
 | R-08 | Scope purge procedure                                            | Should   | IMP-11                                 | `docs/guides/scope-purge.md`                                                                                            |
 | R-09 | Webhook recipients and transfers                                 | Should   | IMP-08                                 | `docs/architecture/webhooks.md`; `docs/guides/privacy.md` §7                                                            |
 | R-10 | No egress other than webhooks (T-EGRESS)                         | Should   | IMP-01                                 | `tests/unit/egress-guard.test.ts`; `src/modules/webhooks/transport.ts`                                                  |
-| R-11 | Restriction, marketing and special-category recipes              | Could    | IMP-09, IMP-12                         | `docs/guides/privacy.md` §5, §6                                                                                         |
+| R-11 | Restriction, marketing and special-category recipes              | Could    | IMP-09, IMP-12                         | `docs/guides/privacy.md` §2, §5                                                                                         |
 | R-12 | User-id residue and scrub recipe                                 | Could    | IMP-12                                 | `docs/guides/privacy.md` §10                                                                                            |
 | R-13 | Integrator privacy guide                                         | Must     | IMP-09                                 | `docs/guides/privacy.md`                                                                                                |
 | R-14 | Ids-only `contact.deleted` recorded with the erasure             | Must     | IMP-02, IMP-04                         | `contact.deleted { contactId, scopeId, reason? }`                                                                       |
@@ -225,7 +225,12 @@ checked.
   test enforces this (`tests/unit/egress-guard.test.ts`, T-EGRESS). There
   is no telemetry, cookie, IP-address or user-agent capture (register §1).
 - Data is separated per **scope** (`scopeId`), typically one per customer
-  organization of the deployer.
+  organization of the deployer. **MySQL caveat [V: auditor findings; not
+reproduced by this role]:** with MySQL's default collation, scope ids
+  that differ only in case or accents can compare as equal (AUD-015-D25),
+  and without strict mode, scope ids longer than 191 characters are cut
+  to 191 (AUD-015-D26). In both cases, rows of one scope can be reached
+  under another scope's id. See section 4.8 and RR-33.
 
 ### 4.2 Personal data it stores
 
@@ -250,12 +255,24 @@ data in stored webhook events** (the "outbox").
 
 ### 4.4 Delete versus erase
 
-| Function                | Reachable via              | What it does                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| ----------------------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `crmDeleteContact`      | HTTP route and server code | Deletes the contact and its dependent rows (notes, tags, timeline). Replaces every stored event carrying the contact's data by a marker `{ "erased": true, "subject": { "type": "contact", "id": … } }` and cancels its undelivered deliveries. Keeps activity records' text (detaches them). Records `contact.deleted` (ids only). **Not a complete erasure on its own** (ADR 0038 decision 1)                                    |
-| `crmEraseContact`       | Server code only           | Everything `crmDeleteContact` does, plus activity records (`"erase"` by default: delete or redact; `"keep"` as a retention exception). Can be repeated for an already-deleted contact to finish the erasure. Records `contact.deleted` with `reason: "erasure"`. It does not reach receivers, backups, logs, Better Auth's own tables, or free text naming the person outside the records linked to them (ADR 0038 decisions 3, 5) |
-| `crmExportContactData`  | Server code only           | Read-only JSON of what the CRM holds about one contact, including stored events about it and their recipients (URL origin only). Raw material for an access or portability request; marks itself incomplete above `maxRecords` per section (default 10,000)                                                                                                                                                                        |
-| `crmPruneWebhookEvents` | Server code only           | Deletes old stored events and delivery rows; must be called repeatedly while `hasMore` is true                                                                                                                                                                                                                                                                                                                                     |
+| Function                | Reachable via              | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ----------------------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `crmDeleteContact`      | HTTP route and server code | Deletes the contact and its dependent rows (notes about it, tag assignments, its timeline entries, custom attribute values) and its deal links; the deals stay. Replaces the in-scope stored events (see below the table) by a marker `{ "erased": true, "subject": { "type": "contact", "id": … } }` and cancels its undelivered deliveries. Keeps activity records' text (detaches them). Records `contact.deleted` (ids only). **Not a complete erasure on its own** (ADR 0038 decision 1) |
+| `crmEraseContact`       | Server code only           | Everything `crmDeleteContact` does, plus activity records (`"erase"` by default: delete or redact; `"keep"` as a retention exception). Can be repeated for an already-deleted contact to finish the erasure. Records `contact.deleted` with `reason: "erasure"`. It does not reach receivers, backups, logs, Better Auth's own tables, or free text naming the person outside the records linked to them (ADR 0038 decisions 3, 5)                                                            |
+| `crmExportContactData`  | Server code only           | Read-only JSON of what the CRM holds about one contact, including stored events about it and their recipients (URL origin only). Raw material for an access or portability request; marks itself incomplete above `maxRecords` per section (default 10,000)                                                                                                                                                                                                                                   |
+| `crmPruneWebhookEvents` | Server code only           | Deletes old stored events and delivery rows; must be called repeatedly while `hasMore` is true                                                                                                                                                                                                                                                                                                                                                                                                |
+
+**In-scope events** (`docs/guides/erasure.md`, "matches the legal register
+§16.6 exactly"): the contact's own events (`contact.created`, `.updated`,
+`.linked`, `.unlinked`), and note and activity events (`note.*`,
+`activity.*`) of notes, activity records and timeline entries about the
+contact. **Kept as stored:** ids-only events (`contact.deleted`,
+`deal.contactLinked`, `tag.assigned`, `lifecycle.stageChanged`,
+`*.deleted`, …), events about companies and deals, and `segment.*` events,
+even if their content names the person, for example a segment filter with
+the person's e-mail address or a deal description. The match is structural
+(the contact id in the payload), not a text search. The guide tells
+deployers to find and edit such data themselves [V].
 
 Server-only means: no HTTP route, no client method, and the library's own
 authorization policy is not consulted. The deployer must put its own
@@ -272,9 +289,12 @@ check when the erasure commits still sends its request once. Its outcome
 is discarded and it is never retried (ADR 0038 decision 2; LQ-01).
 
 Receivers only learn of a deletion if their webhook subscribes to
-`contact.deleted` (or to all events). The library warns in its log when a
-webhook receives contact data without that subscription, but it does not
-change the subscription (D-100 Q-04).
+`contact.deleted` (or to all events). The library logs a warning when a
+webhook is created, when its events are updated, or when it is re-enabled,
+if its subscription lacks `contact.deleted`
+(`src/modules/webhooks/service.ts`, `warnIfErasureNotSubscribed`). It
+does not warn per delivery and does not change the subscription (D-100
+Q-04).
 
 ### 4.6 Outbox modes, and the RR-34 edge
 
@@ -283,15 +303,20 @@ The deployer chooses one of two modes:
 - **`"transactional"`** (recommended): the delete and the erasure of
   stored events happen in one database transaction. Either both happen or
   neither does.
-- **`"best-effort"`**: for databases or adapters without real
-  transactions. Stored events are erased before and after the delete. If
+- **`"best-effort"`**: works on any adapter. It is required where the
+  adapter has no real transactions, and a deployer can also choose it
+  where transactions exist (`docs/architecture/webhooks.md`). Stored
+  events are erased before the transaction and again after it (the
+  "final pass"). If
   something fails, data can remain until the call is repeated; the call
   reports the failure (`500 CONTACT_ERASURE_FAILED`) and never reports
   success after a partial erasure of the CRM's own data.
 
-**The RR-34 edge** (register §38). In best-effort mode on an adapter
-without transactions, a failure can happen after the contact row is
-already gone. Since IMP-20 (D-141), the library then still runs the
+**The RR-34 edge** (register §38). In best-effort mode, a failure can
+happen after the contact row is already gone: in the final pass after
+commit (on any adapter, including those with transactions), or, on an
+adapter without transactions, in any step after the delete
+(`docs/guides/erasure.md`). Since IMP-20 (D-141), the library then still runs the
 deployer's `afterDelete` hooks and in-process `contact.deleted` handlers
 once before reporting the 500, so the deployer's own downstream cleanup
 gets its signal. **One edge remains:** if storing the `contact.deleted`
@@ -380,23 +405,26 @@ legal conclusions.
 From `.coordination/v0.1.5/40-risk-register.md` and register §11.
 Likelihood and impact are the project's own estimates **[I]**.
 
-| ID              | Risk                                                                                                        | Treatment so far                                              | What counsel could add                                   |
-| --------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | -------------------------------------------------------- |
-| RR-21           | Legal citations not verified against official text (section 1.2)                                            | Marked `[u]`; no veto depends on them                         | Verify or correct (section 0, point 1)                   |
-| RR-22           | EU-US Data Privacy Framework invalidated on appeal (C-703/25 P)                                             | Guide tells deployers to re-check the transfer basis          | Advise on fallback wording (SCCs)                        |
-| RR-23           | Digital Omnibus changes GDPR definitions                                                                    | Monitor                                                       | Flag if adoption is imminent                             |
-| RR-24           | Maintainer offers hosting or support and becomes processor or service provider                              | Not applicable now (A-01)                                     | Conditions under which it would apply (section 8.1, G-6) |
-| RR-25           | CRA or PLD obligations for the maintainer                                                                   | Open                                                          | Answer Q-L-04                                            |
-| RR-20, RR-32    | Erasure and export time grows with retained events, and more with many small groups of identical timestamps | Documented; index; no duration promised                       | LQ-04                                                    |
-| RR-30           | Receivers not subscribed to `contact.deleted` never learn of an erasure                                     | Warning log; docs say the deployer must inform them (Art. 19) | Adequacy of the documented split                         |
-| RR-34           | Best-effort edge: hooks run, in-process handler does not, when recording `contact.deleted` fails            | IMP-20; documented                                            | LQ-05                                                    |
-| RISK-02         | Activity-record text survives `crmDeleteContact`                                                            | `crmEraseContact` handles it; documented                      | Q-L-01, OQ-04                                            |
-| RISK-03         | Deployers read the docs as a compliance assurance                                                           | Claims guard (R-03); disclaimers                              | Review of the disclaimers' wording                       |
-| RISK-04         | Webhook receivers outside the EEA or Switzerland without a transfer basis                                   | Guide §7                                                      | LQ-09                                                    |
-| RISK-06         | Special-category data in free text or custom fields                                                         | Warnings in the guide (R-11)                                  | Adequacy of the warnings                                 |
-| RISK-07         | Better Auth user ids remain in timeline entries after the user is deleted                                   | Scrub recipe (R-12), limited to exact matches                 | OQ-03                                                    |
-| AUD-015-D25/D26 | A published deletion recipe deletes or returns another customer's data on MySQL (collation; truncation)     | Release on hold; fix or removal pending (register §40)        |
-| LQ-01           | The check-to-send window                                                                                    | Documented; never retried                                     | Section 8.1, G-3                                         |
+| ID              | Risk                                                                                                                           | Treatment so far                                                      | What counsel could add                                   |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- | -------------------------------------------------------- |
+| RR-21           | Legal citations not verified against official text (section 1.2)                                                               | Marked `[u]`; no veto depends on them                                 | Verify or correct (section 0, point 1)                   |
+| RR-22           | EU-US Data Privacy Framework invalidated on appeal (C-703/25 P)                                                                | Guide tells deployers to re-check the transfer basis                  | Advise on fallback wording (SCCs)                        |
+| RR-23           | Digital Omnibus changes GDPR definitions                                                                                       | Monitor                                                               | Flag if adoption is imminent                             |
+| RR-24           | Maintainer offers hosting or support and becomes processor or service provider                                                 | Not applicable now (A-01)                                             | Conditions under which it would apply (section 8.1, G-6) |
+| RR-25           | CRA or PLD obligations for the maintainer                                                                                      | Open                                                                  | Answer Q-L-04                                            |
+| RR-20, RR-32    | Erasure and export time grows with retained events, and more with many small groups of identical timestamps                    | Documented; index; no duration promised                               | LQ-04                                                    |
+| RR-30           | Receivers not subscribed to `contact.deleted` never learn of an erasure                                                        | Warning log; docs say the deployer must inform them (Art. 19)         | Adequacy of the documented split                         |
+| RR-34           | Best-effort edge: hooks run, in-process handler does not, when recording `contact.deleted` fails                               | IMP-20; documented                                                    | LQ-05                                                    |
+| RISK-02         | Activity-record text survives `crmDeleteContact`                                                                               | `crmEraseContact` handles it; documented                              | Q-L-01, OQ-04                                            |
+| RISK-03         | Deployers read the docs as a compliance assurance                                                                              | Claims guard (R-03); disclaimers                                      | Review of the disclaimers' wording                       |
+| RISK-04         | Webhook receivers outside the EEA or Switzerland without a transfer basis                                                      | Guide §7                                                              | LQ-09                                                    |
+| RISK-06         | Special-category data in free text or custom fields                                                                            | Warnings in the guide (R-11)                                          | Adequacy of the warnings                                 |
+| RISK-07         | Better Auth user ids remain in timeline entries after the user is deleted                                                      | Scrub recipe (R-12), limited to exact matches                         | OQ-03                                                    |
+| RR-09           | Stored events, failed deliveries and timeline entries are kept until the deployer prunes them; nothing is pruned automatically | `failedOlderThanSeconds`; retention guide; deployer schedules pruning |
+| RR-26           | No threat model, external security review or penetration test                                                                  | Backlog                                                               |
+| RR-33           | MySQL: long scope ids (`varchar(191)`); extended by AUD-015-D25 (collation) and D26 (truncation without strict mode)           | Open; see the next row and section 4.8                                |
+| AUD-015-D25/D26 | A published deletion recipe deletes or returns another customer's data on MySQL (collation; truncation)                        | Release on hold; fix or removal pending (register §40)                |
+| LQ-01           | The check-to-send window                                                                                                       | Documented; never retried                                             | Section 8.1, G-3                                         |
 
 ---
 
