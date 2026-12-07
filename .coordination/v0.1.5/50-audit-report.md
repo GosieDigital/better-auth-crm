@@ -6530,6 +6530,80 @@ All four are documentation. None changes the approval of `324fd99` (R47).
 They should land before any v0.1.5 tag or publication, which remains the
 maintainer's decision (D-100).
 
+## R49. Docs batch re-check on `bf9d954`: D27, D28, N46-1, N48-1 closed
+
+**Scope.** Feature `bf9d954`, which merges DX's `b8e389a` in `1e387c0`
+(tree `01b7b8c5`). Checked by hash:
+
+- `e2df058..6b76005` touches only `docs/guides/upgrading.md` (+3/−2),
+  Legal's processor sentence; `6b76005^{tree}` = `64edd479`.
+- `2983904..b8e389a`, outside `.coordination`, touches
+  `docs/guides/scope-purge.md`, `docs/guides/upgrading.md`, two
+  `docs/legal` files, and my three `tests/audit` files, which are
+  byte-identical to my `16e1a08`.
+- `b8e389a..bf9d954` outside `.coordination` adds only
+  `docs/legal/privacy-requirements-v0.1.5.md` (+30, Legal).
+- No `src/`, no `package.json` or lockfile, no `.changeset`.
+
+### R49.1 Text checks (guide §6)
+
+- **D27:** the duplicate query uses
+  `GROUP_CONCAT(DISTINCT scopeId COLLATE utf8mb4_0900_bin)`.
+- **N46-1:** "planned nothing afterwards on the databases each created".
+- **N48-1:** a new bullet tells the operator to re-run the generator after
+  each upgrade for `scopeId` columns that later versions add.
+
+### R49.2 Literal run of upgrading.md § "MySQL databases first migrated with Better Auth 1.6"
+
+**Method.** Every `sql` block of that section and of scope-purge §6 was
+extracted verbatim from `b8e389a`. They were run with a utf8mb4 client on
+MySQL 8.4.13, against a database migrated by BA 1.6.0. It held:
+
+- scopes `tenant-a`, `Tenant-A` and `tenant-á`;
+- tags `vip` and `t0` in both `tenant-a` and `Tenant-A`;
+- `cafe` and `café` in `tenant-a`.
+
+Log: `scratchpad/r46/r49-literal.log`.
+
+| Step                                  | Result                                                                                                                                                                                                                               |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Step 2 before step 1 (negative)       | It reports the false duplicates the doc warns about (`Tenant-A,tenant-a` with `vip` and with `t0`), plus `tenant-a` with `cafe,café`                                                                                                 |
+| 1                                     | The §6 check lists all 3 spellings. The generator produced 13 statements, all of which succeeded                                                                                                                                     |
+| 2                                     | Only `crmTag(scopeId,slug) tenant-a cafe,café 2`. The cross-tenant false duplicates are gone, and nothing was deleted                                                                                                                |
+| Merge, using the doc's selection form | `DELETE … WHERE id='cafe2' AND scopeId COLLATE utf8mb4_0900_bin='tenant-a'` removed 1 row. Step 2 then returned no rows                                                                                                              |
+| 3                                     | 0 and 0                                                                                                                                                                                                                              |
+| 4 (verbatim)                          | Succeeded; the `SET` is idempotent when strict mode is already set. Starting from `sql_mode=''`, it yields `STRICT_TRANS_TABLES`, and a 200-character value then fails with `ERROR 1406`, keeping all 200 characters (no truncation) |
+| 5                                     | BA 1.7.28 applied 30 statements, and all 8 unique indexes exist. Afterwards the BA 1.7.28 plan and the BA 1.6.0 plan are both empty                                                                                                  |
+| Rows                                  | Every tag row of every scope remains except the merged `café`. Contact and attribute counts are unchanged                                                                                                                            |
+
+### R49.3 CI
+
+Run 47864991264 (`pull_request`, head `bf9d954`) passed: success, 10/10
+jobs (Node 22, Node 24, PG 16, MySQL 8.4, Mongo 7, and BA 1.6.0,
+release-1.6, 1.7.0, latest and beta). Verified through the API.
+
+### R49.4 Rulings
+
+- **D27: CLOSED.**
+- **D28: CLOSED.** The applied text resolves case and accent variants with
+  the collation statements and never by deleting. Its duplicate check
+  groups by each column's own collation and shows every spelling.
+- **N46-1: CLOSED.**
+- **N48-1: CLOSED.**
+- **Register:** no audit finding for v0.1.5 is open, and no veto is
+  active. The audit-side approval (R47) carries over to `bf9d954`: the
+  changes since `324fd99` are docs, Legal and coordination files only,
+  reviewed here.
+- **Carried to v0.1.6 (R48.2):**
+  - a library re-check for prune, counts, stats and uniqueness lookups
+    (prune first);
+  - the MySQL-only 191-character limit;
+  - the start-up collation and strict-mode warning;
+  - the MySQL 1.6 → 1.7 CI job.
+- Approval is not release authorization (WORKFLOW §2, D-190). Merging to
+  `main`, tagging, publishing and announcing remain the maintainer's
+  decisions (D-100).
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
