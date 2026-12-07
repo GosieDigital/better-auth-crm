@@ -3699,3 +3699,33 @@ egress code, needs my review.
 VETO-LEG-002 is unaffected. The briefing's §4.8 and D25/D26 row are updated
 with this section, including the prune behaviour that has existed since
 0.1.4 (§40.6).
+
+### 41.4 CI and the probe fix; D27 (2026-12-07)
+
+CI run 47833355771 on feature `324fd99` completed with success
+**[V: GitHub API]**. That commit carries the Auditor's probe fix `56977b8`.
+Outside `.coordination/` and `docs/legal/`, the diff `75adf81..324fd99`
+touches only `tests/audit/**`, so it qualifies under §37.6. Both conditions
+I set for it hold on the diff:
+
+- The rr33 probe now asserts that `scopeRows` and `purgeScope` stop with
+  the guide's message on MySQL, and that both scopes' rows remain. On every
+  adapter it asserts that the other scope's row is never deleted.
+- The imp11 probe still pins the late link. `checkScopeGone`'s `left` is
+  empty while the link remains, except on SQLite and PostgreSQL, where the
+  foreign-key cascade removes it. That matches guide step 1.
+
+**The §41.3 lift for `75adf81` stands, and it covers `324fd99`**, on the
+§37.3 terms. It does not authorize a merge, tag or publish.
+
+**D27** (non-blocking). In guide §6, the duplicate-scope query should list
+every spelling, with `GROUP_CONCAT(DISTINCT scopeId COLLATE
+utf8mb4_0900_bin)`. The guide is release-adjacent documentation. A change
+limited to that one query expression is pre-agreed under §37.6, with no
+review from me, if two conditions hold:
+
+- no other line of the guide changes;
+- the claims and IMP-19 guards pass.
+
+Any wider change to the guide, such as new prose or a changed claim, needs
+my review.
