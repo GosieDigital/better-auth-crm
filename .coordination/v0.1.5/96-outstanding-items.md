@@ -124,7 +124,7 @@ not assessable). **Target** = proposed; the maintainer decides.
 | Dependencies        | Workstream C result                                                                                                                                                                |
 | Acceptance criteria | Reproducible upgrade path and workaround, verified by running it; maintainer decision recorded                                                                                     |
 | Target              | Documentation for v0.1.5 (maintainer's working assumption); code, if any, v0.1.6                                                                                                   |
-| Status              | **Open**                                                                                                                                                                           |
+| Status              | **Open**: Auditor R48 (D-184) recommends docs-only for v0.1.5 (corrected upgrade section, D28) and a 1.6→1.7 MySQL CI job in v0.1.6; maintainer decision needed                    |
 
 ### OI-08 — RR-33: scope id length and collation on MySQL (code)
 
