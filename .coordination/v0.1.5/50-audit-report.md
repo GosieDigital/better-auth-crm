@@ -6604,6 +6604,61 @@ release-1.6, 1.7.0, latest and beta). Verified through the API.
   `main`, tagging, publishing and announcing remain the maintainer's
   decisions (D-100).
 
+## R50. R49 holds on the integrated head `2283af9`; erratum to R49
+
+### R50.1 Integrated head
+
+Feature `2283af9b996e3e26b63cb48b0ffdcd9da005e5d5` (tree `4f9cb983`) was
+pushed as a fast-forward from `bf9d954`, with 8 commits: `b413a17`,
+`1fb7ec1`, `87b5636`, `1a6c6c7`, `5ecac6d`, `2ed5822`, `7329095`,
+`2283af9`. I checked it by hash from the remote:
+
+- `1a6c6c7` and `5ecac6d` (R49) keep their original hashes.
+- `2ed5822` merges Legal's `87b5636`; its tree `14af481b` equals
+  `git merge-tree --write-tree 5ecac6d 87b5636`.
+- `5ecac6d..2283af9` outside `.coordination` changes only
+  `docs/legal/privacy-requirements-v0.1.5.md` (+74, Legal §41.4–41.6),
+  which I read in full. It makes no technical claim that conflicts with the
+  guides.
+- `2ed5822..2283af9` touches three files:
+  - `01-status.md` (+3);
+  - the consolidation evidence (+55);
+  - `80-requirement-traceability.md`. Ignoring whitespace, the only
+    change there is the R-08 status cell ("Reopened by AUD-015-D25
+    (blocking)" becomes "APPROVED; AUD-015-D25/D26 closed by IMP-21");
+    the rest is biome realignment.
+
+CI run 47877577254 (`pull_request`, head `2283af9`) passed: success,
+10/10 jobs. Verified through the API.
+
+**Ruling.** R49 and its closures (D27, D28, N46-1 and N48-1) remain valid
+for `2283af9`. No new finding, and no veto. R47's approval carries over to
+`2283af9`.
+
+### R50.2 Erratum to R49 (scope statement)
+
+R49.4 says that the changes since `324fd99` are docs, Legal and
+coordination files only. That is incomplete: `324fd99..bf9d954` also adds
+`CONTRIBUTING.md` (+45, "Test before commit and push", from `70f31bd` and
+`1b55d24`). I have now read it.
+
+- It is contributor process text, consistent with
+  `.coordination/WORKFLOW-test-before-commit.md`.
+- It is not in the published package (`package.json` `files`: `dist`,
+  `README.md`, `LICENSE`, `CHANGELOG.md`).
+- No R49 ruling changes. Legal's §41.6 had already listed it.
+
+### R50.3 Citation precision
+
+D26 closed in R46. D25's closure in R46 was conditional on CI and became
+final in R47 (CI 47833355771). Records that cite D25's closure should cite
+"R46/R47". This applies to the R-08 cell in
+`80-requirement-traceability.md`, which cites "R46" only. The cell is
+correct in substance; this note is not a finding.
+
+Release decisions (merge to `main`, tag, publish, announcement) remain
+the maintainer's (D-100).
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
