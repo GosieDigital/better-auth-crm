@@ -135,8 +135,105 @@ either**. Create the new index by hand with the MySQL statement in the
 [1.6 section](#better-auth-16-create-the-index-by-hand). It fits the key
 limit (`scopeId` is `varchar(255)` there), and it succeeded on such a
 database (tested manual step); later Better Auth 1.7 migrations still
-stop at the older index. No workaround for the older indexes has been
-tested.
+stop at the older index. The steps below are the alternative: they let
+Better Auth 1.7's migration run, and it then creates the new index too.
+
+**Moving such a database to Better Auth 1.7.** We tested the steps below on
+MySQL 8.4: a database that Better Auth 1.6.0 had migrated, holding rows of
+two scopes whose ids differ only in case (`tenant-a` and `Tenant-A`, each
+with a tag `vip`) and two tags of one scope whose slugs differ only in an
+accent (`cafe` and `café`), with and without the new index created by
+hand beforehand, then Better Auth 1.7.28's migration. Take a backup, and
+run the steps on a copy of the database first.
+
+1. **Make the `scopeId` columns compare exactly.** Run the check query and
+   the generated statements from the
+   [scope purge guide](scope-purge.md#6-rows-of-another-scope), § 6. Do this
+   first: under MySQL's default collation, scopes whose ids differ only in
+   case or accents look like one, and the check in step 2 would report
+   their rows as duplicates. Those rows belong to different customers. Do
+   not delete them to pass the check: after this step they no longer
+   collide.
+2. **Check for rows that the new unique indexes would reject.** Run this
+   after step 1, with a client connected as `utf8mb4` (for the `mysql`
+   client: `--default-character-set=utf8mb4`). The query must return no
+   rows. Drop the lines of modules you have not enabled.
+
+   ```sql
+   SELECT 'crmTag(scopeId,slug)' AS idx, GROUP_CONCAT(DISTINCT scopeId COLLATE utf8mb4_0900_bin) AS scope_ids, GROUP_CONCAT(DISTINCT slug COLLATE utf8mb4_0900_bin) AS spellings, COUNT(*) AS n FROM crmTag GROUP BY scopeId, slug HAVING n > 1
+   UNION ALL SELECT 'crmAttributeDefinition(scopeId,entityType,key)', GROUP_CONCAT(DISTINCT scopeId COLLATE utf8mb4_0900_bin), GROUP_CONCAT(DISTINCT CONCAT(entityType, '/', `key`) COLLATE utf8mb4_0900_bin), COUNT(*) AS n FROM crmAttributeDefinition GROUP BY scopeId, entityType, `key` HAVING n > 1
+   UNION ALL SELECT 'crmContactTag(contactId,tagId)', GROUP_CONCAT(DISTINCT contactId COLLATE utf8mb4_0900_bin), GROUP_CONCAT(DISTINCT tagId COLLATE utf8mb4_0900_bin), COUNT(*) AS n FROM crmContactTag GROUP BY contactId, tagId HAVING n > 1
+   UNION ALL SELECT 'crmCompanyTag(companyId,tagId)', GROUP_CONCAT(DISTINCT companyId COLLATE utf8mb4_0900_bin), GROUP_CONCAT(DISTINCT tagId COLLATE utf8mb4_0900_bin), COUNT(*) AS n FROM crmCompanyTag GROUP BY companyId, tagId HAVING n > 1
+   UNION ALL SELECT 'crmDealTag(dealId,tagId)', GROUP_CONCAT(DISTINCT dealId COLLATE utf8mb4_0900_bin), GROUP_CONCAT(DISTINCT tagId COLLATE utf8mb4_0900_bin), COUNT(*) AS n FROM crmDealTag GROUP BY dealId, tagId HAVING n > 1
+   UNION ALL SELECT 'crmActivityRecordTag(activityId,tagId)', GROUP_CONCAT(DISTINCT activityId COLLATE utf8mb4_0900_bin), GROUP_CONCAT(DISTINCT tagId COLLATE utf8mb4_0900_bin), COUNT(*) AS n FROM crmActivityRecordTag GROUP BY activityId, tagId HAVING n > 1
+   UNION ALL SELECT 'crmDealContact(dealId,contactId)', GROUP_CONCAT(DISTINCT dealId COLLATE utf8mb4_0900_bin), GROUP_CONCAT(DISTINCT contactId COLLATE utf8mb4_0900_bin), COUNT(*) AS n FROM crmDealContact GROUP BY dealId, contactId HAVING n > 1
+   UNION ALL SELECT 'crmWebhookDelivery(webhookId,eventId)', GROUP_CONCAT(DISTINCT webhookId COLLATE utf8mb4_0900_bin), GROUP_CONCAT(DISTINCT eventId COLLATE utf8mb4_0900_bin), COUNT(*) AS n FROM crmWebhookDelivery GROUP BY webhookId, eventId HAVING n > 1;
+   ```
+
+   Each line groups by the index's own columns, with their own collations,
+   as the unique index will compare them; `scope_ids` and `spellings` list
+   every exact spelling in the group.
+   - More than one scope id: step 1 has not been run on that table. Do not
+     touch these rows; run step 1.
+   - One scope id and more than one spelling, such as `cafe,café`: two tags
+     of that scope whose slugs differ only in accents or case. MySQL's
+     default collation treats them as equal, so the unique index rejects
+     them. Resolve them within that scope only: rename one of the two tags
+     in the CRM (a rename computes a new slug), or merge them (move the
+     second tag's assignments to the first, then delete the second). If
+     you run the CRM for that customer as its processor, agree the change
+     with the customer first. Attribute keys allow only lowercase letters, digits and `_`, so the
+     CRM does not create such pairs of keys.
+   - One scope id and one spelling: the same value stored twice in that
+     scope (or a link stored twice). Resolve it within that scope.
+
+   Before you change or remove a row, select it by its id and its exact
+   scope id, for example
+   `WHERE id = '…' AND scopeId COLLATE utf8mb4_0900_bin = '…'`: a plain `=`
+   on a column that step 1 has not changed also matches the other
+   spellings. Never change or remove another scope's rows to clear a line.
+   Run the query again until it returns no rows.
+3. **Check that no value is longer than 191 characters.** Step 4 narrows
+   `crmOutbox.status`, `crmWebhookDelivery.status` and
+   `crmWebhookDelivery.eventId` (not `scopeId`, which stays as it is). Each
+   count must be 0:
+
+   ```sql
+   SELECT COUNT(*) FROM crmOutbox WHERE CHAR_LENGTH(status) > 191;
+   SELECT COUNT(*) FROM crmWebhookDelivery WHERE CHAR_LENGTH(status) > 191 OR CHAR_LENGTH(eventId) > 191;
+   ```
+
+   If a count is not 0, stop: do not run step 4 until you have dealt with
+   those rows, and never by cutting the values off. Values the CRM writes
+   are far shorter.
+4. **Bound the three columns,** in a session with strict SQL mode, so that
+   an oversized value makes the statement fail instead of being cut off.
+   Strict mode is MySQL's default; check it, and turn it on for the session
+   if `STRICT_TRANS_TABLES` is missing:
+
+   ```sql
+   SELECT @@SESSION.sql_mode;
+   SET SESSION sql_mode = CONCAT_WS(',', NULLIF(@@SESSION.sql_mode, ''), 'STRICT_TRANS_TABLES');
+   ALTER TABLE `crmOutbox` MODIFY `status` varchar(191) NOT NULL;
+   ALTER TABLE `crmWebhookDelivery` MODIFY `status` varchar(191) NOT NULL, MODIFY `eventId` varchar(191) NOT NULL;
+   ```
+
+   Without strict mode, MySQL cuts an oversized value to 191 characters
+   and only warns (tested on MySQL 8.4.13). Both statements rewrite their
+   table. On a large outbox, prune first ([retention guide](retention.md))
+   or run them in a maintenance window.
+5. **Run Better Auth 1.7's migration.** It creates the indexes that 1.6
+   never created, the new 0.1.5 index included.
+
+In the test, after step 1, step 2 listed only the `cafe,café` pair; we
+merged the two tags as described. Step 2 then listed no rows, the
+migration ran, and a second migration planned nothing; apart from the
+merged tag, every row was still there. If a unique index
+fails anyway, the migration stops part-way and keeps what it has already
+created (MySQL commits each statement on its own). Resolve the duplicate
+and run it again: it continues with the remaining statements. Better Auth
+1.7.0 stops earlier, on an index of its own `account` table; later 1.7
+releases do not, so use the latest one.
 
 ### MySQL: `crmOutbox.scopeId` on fresh databases
 

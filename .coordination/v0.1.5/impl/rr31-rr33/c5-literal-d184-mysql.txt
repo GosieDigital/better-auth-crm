@@ -1,0 +1,427 @@
+# C5 literal rerun (D-184): BA 1.6.0-migrated DB rr31_d28, steps of docs/guides/upgrading.md on copy rr31_d28c
+Mon Dec  7 13:57:43 UTC 2026
+26643 /tmp/rr31_d28.backup.sql
+## counts before
+mysql> SELECT (SELECT COUNT(*) FROM crmTag) tags,(SELECT COUNT(*) FROM crmContact) contacts,(SELECT COUNT(*) FROM crmContactTag) links,(SELECT COUNT(*) FROM crmAttributeDefinition) attrs,(SELECT COUNT(*) FROM crmOutbox) outbox,(SELECT COUNT(*) FROM crmWebhook) hooks,(SELECT COUNT(*) FROM crmWebhookDelivery) deliveries;
++------+----------+-------+-------+--------+-------+------------+
+| tags | contacts | links | attrs | outbox | hooks | deliveries |
++------+----------+-------+-------+--------+-------+------------+
+|    2 |        2 |     2 |     2 |      2 |     2 |          2 |
++------+----------+-------+-------+--------+-------+------------+
+## step 2 pre-check run BEFORE step 1 (shows why step 1 comes first)
+mysql> SELECT 'crmTag(scopeId,slug)' AS idx, GROUP_CONCAT(DISTINCT scopeId COLLATE utf8mb4_0900_bin) AS scope_ids, slug AS k, COUNT(*) AS n FROM crmTag GROUP BY scopeId, slug HAVING n > 1
+UNION ALL SELECT 'crmAttributeDefinition(scopeId,entityType,key)', GROUP_CONCAT(DISTINCT scopeId COLLATE utf8mb4_0900_bin), CONCAT(entityType, '/', `key`), COUNT(*) AS n FROM crmAttributeDefinition GROUP BY scopeId, entityType, `key` HAVING n > 1
+UNION ALL SELECT 'crmContactTag(contactId,tagId)', contactId, tagId, COUNT(*) AS n FROM crmContactTag GROUP BY contactId, tagId HAVING n > 1
+UNION ALL SELECT 'crmCompanyTag(companyId,tagId)', companyId, tagId, COUNT(*) AS n FROM crmCompanyTag GROUP BY companyId, tagId HAVING n > 1
+UNION ALL SELECT 'crmDealTag(dealId,tagId)', dealId, tagId, COUNT(*) AS n FROM crmDealTag GROUP BY dealId, tagId HAVING n > 1
+UNION ALL SELECT 'crmActivityRecordTag(activityId,tagId)', activityId, tagId, COUNT(*) AS n FROM crmActivityRecordTag GROUP BY activityId, tagId HAVING n > 1
+UNION ALL SELECT 'crmDealContact(dealId,contactId)', dealId, contactId, COUNT(*) AS n FROM crmDealContact GROUP BY dealId, contactId HAVING n > 1
+UNION ALL SELECT 'crmWebhookDelivery(webhookId,eventId)', webhookId, eventId, COUNT(*) AS n FROM crmWebhookDelivery GROUP BY webhookId, eventId HAVING n > 1;
++------------------------------------------------+-------------------+--------------+---+
+| idx                                            | scope_ids         | k            | n |
++------------------------------------------------+-------------------+--------------+---+
+| crmTag(scopeId,slug)                           | Tenant-A,tenant-a | vip          | 2 |
+| crmAttributeDefinition(scopeId,entityType,key) | Tenant-A,tenant-a | contact/tier | 2 |
++------------------------------------------------+-------------------+--------------+---+
+## step 1: guide §6 check query (crmContact) and generator
+mysql> SELECT scopeId COLLATE utf8mb4_0900_ai_ci AS loose_id,
+       COUNT(DISTINCT CAST(scopeId AS BINARY)) AS exact_ids,
+       GROUP_CONCAT(DISTINCT scopeId COLLATE utf8mb4_0900_bin) AS ids
+FROM crmContact
+GROUP BY loose_id
+HAVING exact_ids > 1;
++----------+-----------+-------------------+
+| loose_id | exact_ids | ids               |
++----------+-----------+-------------------+
+| tenant-a |         2 | Tenant-A,tenant-a |
++----------+-----------+-------------------+
+ALTER TABLE `crmActivity` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmActivityRecord` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmAttributeDefinition` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmAttributeValue` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmCompany` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmContact` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmDeal` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmNote` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmOutbox` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmSegment` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmTag` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmWebhook` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmWebhookDelivery` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+mysql> ALTER TABLE `crmActivity` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmActivityRecord` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmAttributeDefinition` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmAttributeValue` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmCompany` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmContact` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmDeal` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmNote` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmOutbox` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmSegment` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmTag` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmWebhook` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmWebhookDelivery` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+mysql> SELECT scopeId COLLATE utf8mb4_0900_ai_ci AS loose_id,
+       COUNT(DISTINCT CAST(scopeId AS BINARY)) AS exact_ids,
+       GROUP_CONCAT(DISTINCT scopeId COLLATE utf8mb4_0900_bin) AS ids
+FROM crmContact
+GROUP BY loose_id
+HAVING exact_ids > 1;
++----------+-----------+-------------------+
+| loose_id | exact_ids | ids               |
++----------+-----------+-------------------+
+| Tenant-A |         2 | Tenant-A,tenant-a |
++----------+-----------+-------------------+
+## step 2
+mysql> SELECT 'crmTag(scopeId,slug)' AS idx, GROUP_CONCAT(DISTINCT scopeId COLLATE utf8mb4_0900_bin) AS scope_ids, slug AS k, COUNT(*) AS n FROM crmTag GROUP BY scopeId, slug HAVING n > 1
+UNION ALL SELECT 'crmAttributeDefinition(scopeId,entityType,key)', GROUP_CONCAT(DISTINCT scopeId COLLATE utf8mb4_0900_bin), CONCAT(entityType, '/', `key`), COUNT(*) AS n FROM crmAttributeDefinition GROUP BY scopeId, entityType, `key` HAVING n > 1
+UNION ALL SELECT 'crmContactTag(contactId,tagId)', contactId, tagId, COUNT(*) AS n FROM crmContactTag GROUP BY contactId, tagId HAVING n > 1
+UNION ALL SELECT 'crmCompanyTag(companyId,tagId)', companyId, tagId, COUNT(*) AS n FROM crmCompanyTag GROUP BY companyId, tagId HAVING n > 1
+UNION ALL SELECT 'crmDealTag(dealId,tagId)', dealId, tagId, COUNT(*) AS n FROM crmDealTag GROUP BY dealId, tagId HAVING n > 1
+UNION ALL SELECT 'crmActivityRecordTag(activityId,tagId)', activityId, tagId, COUNT(*) AS n FROM crmActivityRecordTag GROUP BY activityId, tagId HAVING n > 1
+UNION ALL SELECT 'crmDealContact(dealId,contactId)', dealId, contactId, COUNT(*) AS n FROM crmDealContact GROUP BY dealId, contactId HAVING n > 1
+UNION ALL SELECT 'crmWebhookDelivery(webhookId,eventId)', webhookId, eventId, COUNT(*) AS n FROM crmWebhookDelivery GROUP BY webhookId, eventId HAVING n > 1;
+## step 3
+mysql> SELECT COUNT(*) FROM crmOutbox WHERE CHAR_LENGTH(status) > 191;
+SELECT COUNT(*) FROM crmWebhookDelivery WHERE CHAR_LENGTH(status) > 191 OR CHAR_LENGTH(eventId) > 191;
++----------+
+| COUNT(*) |
++----------+
+|        0 |
++----------+
++----------+
+| COUNT(*) |
++----------+
+|        0 |
++----------+
+## step 4
+mysql> ALTER TABLE `crmOutbox` MODIFY `status` varchar(191) NOT NULL;
+ALTER TABLE `crmWebhookDelivery` MODIFY `status` varchar(191) NOT NULL, MODIFY `eventId` varchar(191) NOT NULL;
+exit 1
+## step 5: Better Auth 1.7.28 migration (main repo node_modules), plan / run / plan
+plan: 79 statements
+run: ok
+## main-1.7.28-plan: plugins crm, crm 0.1.4, better-auth 1.7.28, mode plan
+plan: 29 statements
+## main-1.7.28-run: plugins crm, crm 0.1.4, better-auth 1.7.28, mode run
+plan: 29 statements
+run: ok
+## main-1.7.28-plan: plugins crm, crm 0.1.4, better-auth 1.7.28, mode plan
+plan: 1 statements
+planned indexes (first plan):
+create index `crmActivityRecord_companyId_occurredAt_idx`
+create index `crmActivityRecord_contactId_occurredAt_idx`
+create index `crmActivityRecord_dealId_occurredAt_idx`
+create index `crmActivity_companyId_occurredAt_idx`
+create index `crmActivity_contactId_occurredAt_idx`
+create index `crmActivity_dealId_occurredAt_idx`
+create index `crmAttributeValue_definitionId_valueDate_idx`
+create index `crmAttributeValue_definitionId_valueNumber_idx`
+create index `crmAttributeValue_definitionId_valueString_idx`
+create index `crmCompany_scopeId_domain_idx`
+create index `crmContact_scopeId_email_idx`
+create index `crmContact_scopeId_linkedUserId_idx`
+create index `crmDeal_pipeline_stage_idx`
+create index `crmNote_companyId_createdAt_idx`
+create index `crmNote_contactId_createdAt_idx`
+create index `crmNote_dealId_createdAt_idx`
+create index `crmOutbox_status_availableAt_idx`
+create index `crmOutbox_status_updatedAt_idx`
+create index `crmSegment_scopeId_entityType_idx`
+create index `crmWebhookDelivery_status_nextAttemptAt_idx`
+create index `crmWebhookDelivery_status_updatedAt_idx`
+create unique index `crmActivityRecordTag_activityId_tagId_uidx`
+create unique index `crmAttributeDefinition_scopeId_entityType_key_uidx`
+create unique index `crmCompanyTag_companyId_tagId_uidx`
+create unique index `crmContactTag_contactId_tagId_uidx`
+create unique index `crmDealContact_dealId_contactId_uidx`
+create unique index `crmDealTag_dealId_tagId_uidx`
+create unique index `crmTag_scopeId_slug_uidx`
+create unique index `crmWebhookDelivery_webhookId_eventId_uidx`
+second plan body: ';' only (empty plan)
+## counts after
++------+----------+-------+-------+--------+-------+------------+
+| tags | contacts | links | attrs | outbox | hooks | deliveries |
++------+----------+-------+-------+--------+-------+------------+
+|    2 |        2 |     2 |     2 |      2 |     2 |          2 |
++------+----------+-------+-------+--------+-------+------------+
++----+----------+------+
+| id | scopeId  | slug |
++----+----------+------+
+| t1 | tenant-a | vip  |
+| t2 | Tenant-A | vip  |
++----+----------+------+
++------------------------+----------------------------------------------------+------------+
+| TABLE_NAME             | INDEX_NAME                                         | NON_UNIQUE |
++------------------------+----------------------------------------------------+------------+
+| crmActivityRecordTag   | crmActivityRecordTag_activityId_tagId_uidx         |          0 |
+| crmAttributeDefinition | crmAttributeDefinition_scopeId_entityType_key_uidx |          0 |
+| crmCompanyTag          | crmCompanyTag_companyId_tagId_uidx                 |          0 |
+| crmContactTag          | crmContactTag_contactId_tagId_uidx                 |          0 |
+| crmDealContact         | crmDealContact_dealId_contactId_uidx               |          0 |
+| crmDealTag             | crmDealTag_dealId_tagId_uidx                       |          0 |
+| crmOutbox              | crmOutbox_scopeId_createdAt_idx                    |          1 |
+| crmTag                 | crmTag_scopeId_slug_uidx                           |          0 |
+| crmWebhookDelivery     | crmWebhookDelivery_webhookId_eventId_uidx          |          0 |
++------------------------+----------------------------------------------------+------------+
++--------------------+-------------+--------------+--------------------+
+| TABLE_NAME         | COLUMN_NAME | COLUMN_TYPE  | COLLATION_NAME     |
++--------------------+-------------+--------------+--------------------+
+| crmOutbox          | eventId     | varchar(255) | utf8mb4_0900_ai_ci |
+| crmOutbox          | status      | varchar(191) | utf8mb4_0900_ai_ci |
+| crmTag             | scopeId     | varchar(255) | utf8mb4_0900_bin   |
+| crmWebhookDelivery | eventId     | varchar(191) | utf8mb4_0900_ai_ci |
+| crmWebhookDelivery | status      | varchar(191) | utf8mb4_0900_ai_ci |
++--------------------+-------------+--------------+--------------------+
+## original DB rr31_d28 untouched:
+text
+
+# Variant B: same backup, without the hand-created 0.1.5 index (rr31_d28b)
+DROP INDEX crmOutbox_scopeId_createdAt_idx; then steps 1, 2 (rows:), 4, 5
+rows: 0
+(state before step 5: no 0.1.5 index, 2 tags, 0 unique indexes; first migrate attempt not started: probe output folder missing, rerun below)
+## main-1.7.28-plan: plugins crm, crm 0.1.4, better-auth 1.7.28, mode plan
+plan: 30 statements
+## main-1.7.28-run: plugins crm, crm 0.1.4, better-auth 1.7.28, mode run
+plan: 30 statements
+run: ok
+## main-1.7.28-plan: plugins crm, crm 0.1.4, better-auth 1.7.28, mode plan
+plan: 1 statements
+mentions of crmOutbox_scopeId_createdAt_idx in plan log: 2
++---------------------------------+
+| INDEX_NAME                      |
++---------------------------------+
+| crmOutbox_scopeId_createdAt_idx |
++---------------------------------+
++------+
+| tags |
++------+
+|    2 |
++------+
++------+
+| uidx |
++------+
+|    8 |
++------+
+
+# Migration probe logs (zz-migrate): variant A rr31_d28c
+## v015-1.6.0: plugins crm, crm 0.1.4, better-auth 1.6.0, mode run
+plan: 79 statements
+  create table `user` (`id` varchar(36) not null primary key, `name` varchar(255) not null, `email` varchar(255) not null unique, `emailVerified` boolean not null, `image` text, `createdAt` timestamp(3) default CURRENT_TIMESTAMP(3) not null, `updatedAt` timestamp(3) default CURRENT_TIMESTAMP(3) not null)
+  create table `session` (`id` varchar(36) not null primary key, `expiresAt` timestamp(3) not null, `token` varchar(255) not null unique, `createdAt` timestamp(3) default CURRENT_TIMESTAMP(3) not null, `updatedAt` timestamp(3) not null, `ipAddress` text, `userAgent` text, `userId` varchar(36) not null references `user` (`id`) on delete cascade)
+  create table `account` (`id` varchar(36) not null primary key, `accountId` text not null, `providerId` text not null, `userId` varchar(36) not null references `user` (`id`) on delete cascade, `accessToken` text, `refreshToken` text, `idToken` text, `accessTokenExpiresAt` timestamp(3), `refreshTokenExpiresAt` timestamp(3), `scope` text, `password` text, `createdAt` timestamp(3) default CURRENT_TIME
+  create table `verification` (`id` varchar(36) not null primary key, `identifier` varchar(255) not null, `value` text not null, `expiresAt` timestamp(3) not null, `createdAt` timestamp(3) default CURRENT_TIMESTAMP(3) not null, `updatedAt` timestamp(3) default CURRENT_TIMESTAMP(3) not null)
+  create table `crmCompany` (`id` varchar(36) not null primary key, `scopeId` varchar(255) not null, `name` text not null, `description` text, `domain` varchar(255), `industry` text, `website` text, `phone` text, `ownerUserId` varchar(36) references `user` (`id`) on delete set null, `version` integer, `createdAt` timestamp(3) default CURRENT_TIMESTAMP(3) not null, `updatedAt` timestamp(3) default CU
+  create table `crmContact` (`id` varchar(36) not null primary key, `scopeId` varchar(255) not null, `firstName` text, `lastName` text, `email` varchar(255), `phone` text, `jobTitle` text, `description` text, `ownerUserId` varchar(36) references `user` (`id`) on delete set null, `linkedUserId` varchar(36) references `user` (`id`) on delete set null, `companyId` varchar(36) references `crmCompany` (`
+  create table `crmDeal` (`id` varchar(36) not null primary key, `scopeId` varchar(255) not null, `name` text not null, `pipeline` varchar(255) not null, `stage` varchar(255) not null, `status` varchar(255) not null, `amount` integer, `currency` text, `expectedCloseDate` timestamp(3), `closedAt` timestamp(3), `description` text, `ownerUserId` varchar(36) references `user` (`id`) on delete set null, 
+  create table `crmDealContact` (`id` varchar(36) not null primary key, `dealId` varchar(36) not null references `crmDeal` (`id`) on delete cascade, `contactId` varchar(36) not null references `crmContact` (`id`) on delete cascade, `role` text, `createdAt` timestamp(3) default CURRENT_TIMESTAMP(3) not null)
+  create table `crmActivity` (`id` varchar(36) not null primary key, `scopeId` varchar(255) not null, `contactId` varchar(36) references `crmContact` (`id`) on delete cascade, `companyId` varchar(36) references `crmCompany` (`id`) on delete cascade, `dealId` varchar(36) references `crmDeal` (`id`) on delete cascade, `type` varchar(255) not null, `properties` json, `occurredAt` timestamp(3) default C
+  create table `crmActivityRecord` (`id` varchar(36) not null primary key, `scopeId` varchar(255) not null, `type` varchar(255) not null, `title` text not null, `description` text, `status` varchar(255), `dueAt` timestamp(3), `completedAt` timestamp(3), `occurredAt` timestamp(3) default CURRENT_TIMESTAMP(3) not null, `ownerUserId` varchar(36) references `user` (`id`) on delete set null, `contactId` 
+  create table `crmNote` (`id` varchar(36) not null primary key, `scopeId` varchar(255) not null, `contactId` varchar(36) references `crmContact` (`id`) on delete cascade, `companyId` varchar(36) references `crmCompany` (`id`) on delete cascade, `dealId` varchar(36) references `crmDeal` (`id`) on delete cascade, `authorUserId` varchar(36) references `user` (`id`) on delete set null, `content` text n
+  create table `crmTag` (`id` varchar(36) not null primary key, `scopeId` varchar(255) not null, `name` text not null, `slug` varchar(255) not null, `color` text, `description` text, `version` integer, `createdAt` timestamp(3) default CURRENT_TIMESTAMP(3) not null, `updatedAt` timestamp(3) default CURRENT_TIMESTAMP(3) not null)
+  create table `crmContactTag` (`id` varchar(36) not null primary key, `contactId` varchar(36) not null references `crmContact` (`id`) on delete cascade, `tagId` varchar(36) not null references `crmTag` (`id`) on delete cascade, `createdAt` timestamp(3) default CURRENT_TIMESTAMP(3) not null)
+  create table `crmCompanyTag` (`id` varchar(36) not null primary key, `companyId` varchar(36) not null references `crmCompany` (`id`) on delete cascade, `tagId` varchar(36) not null references `crmTag` (`id`) on delete cascade, `createdAt` timestamp(3) default CURRENT_TIMESTAMP(3) not null)
+  create table `crmDealTag` (`id` varchar(36) not null primary key, `dealId` varchar(36) not null references `crmDeal` (`id`) on delete cascade, `tagId` varchar(36) not null references `crmTag` (`id`) on delete cascade, `createdAt` timestamp(3) default CURRENT_TIMESTAMP(3) not null)
+  create table `crmActivityRecordTag` (`id` varchar(36) not null primary key, `activityId` varchar(36) not null references `crmActivityRecord` (`id`) on delete cascade, `tagId` varchar(36) not null references `crmTag` (`id`) on delete cascade, `createdAt` timestamp(3) default CURRENT_TIMESTAMP(3) not null)
+  create table `crmAttributeDefinition` (`id` varchar(36) not null primary key, `scopeId` varchar(255) not null, `entityType` varchar(255) not null, `key` varchar(255) not null, `label` text not null, `type` text not null, `options` json, `version` integer, `createdAt` timestamp(3) default CURRENT_TIMESTAMP(3) not null, `updatedAt` timestamp(3) default CURRENT_TIMESTAMP(3) not null)
+  create table `crmAttributeValue` (`id` varchar(36) not null primary key, `scopeId` varchar(255) not null, `definitionId` varchar(36) not null references `crmAttributeDefinition` (`id`) on delete cascade, `contactId` varchar(36) references `crmContact` (`id`) on delete cascade, `companyId` varchar(36) references `crmCompany` (`id`) on delete cascade, `dealId` varchar(36) references `crmDeal` (`id`)
+  create table `crmSegment` (`id` varchar(36) not null primary key, `scopeId` varchar(255) not null, `entityType` varchar(255) not null, `name` text not null, `description` text, `filter` json not null, `createdByUserId` varchar(36) references `user` (`id`) on delete set null, `version` integer, `createdAt` timestamp(3) default CURRENT_TIMESTAMP(3) not null, `updatedAt` timestamp(3) default CURRENT_
+  create table `crmWebhook` (`id` varchar(36) not null primary key, `scopeId` varchar(255) not null, `url` text not null, `description` text, `events` json not null, `enabled` boolean not null, `secret` text not null, `previousSecret` text, `previousSecretExpiresAt` timestamp(3), `secretRotatedAt` timestamp(3), `createdByUserId` varchar(36) references `user` (`id`) on delete set null, `createdAt` ti
+  create table `crmOutbox` (`id` varchar(36) not null primary key, `scopeId` varchar(255) not null, `eventId` varchar(255) not null unique, `event` text not null, `payload` json not null, `status` text not null, `attempts` integer not null, `availableAt` timestamp(3) not null, `lockToken` text, `lastError` text, `createdAt` timestamp(3) default CURRENT_TIMESTAMP(3) not null, `updatedAt` timestamp(3)
+  create table `crmWebhookDelivery` (`id` varchar(36) not null primary key, `scopeId` varchar(255) not null, `webhookId` varchar(36) not null references `crmWebhook` (`id`) on delete cascade, `outboxId` varchar(36) not null references `crmOutbox` (`id`) on delete cascade, `eventId` text not null, `event` text not null, `status` text not null, `attempts` integer not null, `responseStatus` integer, `l
+  create index `session_userId_idx` on `session` (`userId`)
+  create index `account_userId_idx` on `account` (`userId`)
+  create index `verification_identifier_idx` on `verification` (`identifier`)
+  create index `crmCompany_scopeId_idx` on `crmCompany` (`scopeId`)
+  create index `crmCompany_domain_idx` on `crmCompany` (`domain`)
+  create index `crmCompany_ownerUserId_idx` on `crmCompany` (`ownerUserId`)
+  create index `crmContact_scopeId_idx` on `crmContact` (`scopeId`)
+  create index `crmContact_email_idx` on `crmContact` (`email`)
+  create index `crmContact_ownerUserId_idx` on `crmContact` (`ownerUserId`)
+  create index `crmContact_linkedUserId_idx` on `crmContact` (`linkedUserId`)
+  create index `crmContact_companyId_idx` on `crmContact` (`companyId`)
+  create index `crmDeal_scopeId_idx` on `crmDeal` (`scopeId`)
+  create index `crmDeal_pipeline_idx` on `crmDeal` (`pipeline`)
+  create index `crmDeal_stage_idx` on `crmDeal` (`stage`)
+  create index `crmDeal_status_idx` on `crmDeal` (`status`)
+  create index `crmDeal_ownerUserId_idx` on `crmDeal` (`ownerUserId`)
+  create index `crmDeal_companyId_idx` on `crmDeal` (`companyId`)
+  create index `crmDealContact_dealId_idx` on `crmDealContact` (`dealId`)
+  create index `crmDealContact_contactId_idx` on `crmDealContact` (`contactId`)
+  create index `crmActivity_scopeId_idx` on `crmActivity` (`scopeId`)
+  create index `crmActivity_contactId_idx` on `crmActivity` (`contactId`)
+  create index `crmActivity_companyId_idx` on `crmActivity` (`companyId`)
+  create index `crmActivity_dealId_idx` on `crmActivity` (`dealId`)
+  create index `crmActivity_type_idx` on `crmActivity` (`type`)
+  create index `crmActivityRecord_scopeId_idx` on `crmActivityRecord` (`scopeId`)
+  create index `crmActivityRecord_type_idx` on `crmActivityRecord` (`type`)
+  create index `crmActivityRecord_status_idx` on `crmActivityRecord` (`status`)
+  create index `crmActivityRecord_ownerUserId_idx` on `crmActivityRecord` (`ownerUserId`)
+  create index `crmActivityRecord_contactId_idx` on `crmActivityRecord` (`contactId`)
+  create index `crmActivityRecord_companyId_idx` on `crmActivityRecord` (`companyId`)
+  create index `crmActivityRecord_dealId_idx` on `crmActivityRecord` (`dealId`)
+  create index `crmNote_scopeId_idx` on `crmNote` (`scopeId`)
+  create index `crmNote_contactId_idx` on `crmNote` (`contactId`)
+  create index `crmNote_companyId_idx` on `crmNote` (`companyId`)
+  create index `crmNote_dealId_idx` on `crmNote` (`dealId`)
+  create index `crmTag_scopeId_idx` on `crmTag` (`scopeId`)
+  create index `crmTag_slug_idx` on `crmTag` (`slug`)
+  create index `crmContactTag_tagId_idx` on `crmContactTag` (`tagId`)
+  create index `crmCompanyTag_tagId_idx` on `crmCompanyTag` (`tagId`)
+  create index `crmDealTag_tagId_idx` on `crmDealTag` (`tagId`)
+  create index `crmActivityRecordTag_tagId_idx` on `crmActivityRecordTag` (`tagId`)
+  create index `crmAttributeDefinition_scopeId_idx` on `crmAttributeDefinition` (`scopeId`)
+  create index `crmAttributeDefinition_entityType_idx` on `crmAttributeDefinition` (`entityType`)
+  create index `crmAttributeDefinition_key_idx` on `crmAttributeDefinition` (`key`)
+  create index `crmAttributeValue_scopeId_idx` on `crmAttributeValue` (`scopeId`)
+  create index `crmAttributeValue_definitionId_idx` on `crmAttributeValue` (`definitionId`)
+  create index `crmAttributeValue_contactId_idx` on `crmAttributeValue` (`contactId`)
+  create index `crmAttributeValue_companyId_idx` on `crmAttributeValue` (`companyId`)
+  create index `crmAttributeValue_dealId_idx` on `crmAttributeValue` (`dealId`)
+  create index `crmAttributeValue_valueString_idx` on `crmAttributeValue` (`valueString`)
+  create index `crmSegment_scopeId_idx` on `crmSegment` (`scopeId`)
+  create index `crmSegment_entityType_idx` on `crmSegment` (`entityType`)
+  create index `crmWebhook_scopeId_idx` on `crmWebhook` (`scopeId`)
+  create index `crmOutbox_scopeId_idx` on `crmOutbox` (`scopeId`)
+  create index `crmWebhookDelivery_scopeId_idx` on `crmWebhookDelivery` (`scopeId`)
+  create index `crmWebhookDelivery_webhookId_idx` on `crmWebhookDelivery` (`webhookId`)
+  create index `crmWebhookDelivery_outboxId_idx` on `crmWebhookDelivery` (`outboxId`);
+run: ok
+## main-1.7.28-plan: plugins crm, crm 0.1.4, better-auth 1.7.28, mode plan
+plan: 29 statements
+  create index `crmCompany_scopeId_domain_idx` on `crmCompany` (`scopeId`, `domain`)
+  create index `crmContact_scopeId_email_idx` on `crmContact` (`scopeId`, `email`)
+  create index `crmContact_scopeId_linkedUserId_idx` on `crmContact` (`scopeId`, `linkedUserId`)
+  create index `crmDeal_pipeline_stage_idx` on `crmDeal` (`pipeline`, `stage`)
+  create unique index `crmDealContact_dealId_contactId_uidx` on `crmDealContact` (`dealId`, `contactId`)
+  create index `crmActivity_contactId_occurredAt_idx` on `crmActivity` (`contactId`, `occurredAt`)
+  create index `crmActivity_companyId_occurredAt_idx` on `crmActivity` (`companyId`, `occurredAt`)
+  create index `crmActivity_dealId_occurredAt_idx` on `crmActivity` (`dealId`, `occurredAt`)
+  create index `crmActivityRecord_contactId_occurredAt_idx` on `crmActivityRecord` (`contactId`, `occurredAt`)
+  create index `crmActivityRecord_companyId_occurredAt_idx` on `crmActivityRecord` (`companyId`, `occurredAt`)
+  create index `crmActivityRecord_dealId_occurredAt_idx` on `crmActivityRecord` (`dealId`, `occurredAt`)
+  create index `crmNote_contactId_createdAt_idx` on `crmNote` (`contactId`, `createdAt`)
+  create index `crmNote_companyId_createdAt_idx` on `crmNote` (`companyId`, `createdAt`)
+  create index `crmNote_dealId_createdAt_idx` on `crmNote` (`dealId`, `createdAt`)
+  create unique index `crmTag_scopeId_slug_uidx` on `crmTag` (`scopeId`, `slug`)
+  create unique index `crmContactTag_contactId_tagId_uidx` on `crmContactTag` (`contactId`, `tagId`)
+  create unique index `crmCompanyTag_companyId_tagId_uidx` on `crmCompanyTag` (`companyId`, `tagId`)
+  create unique index `crmDealTag_dealId_tagId_uidx` on `crmDealTag` (`dealId`, `tagId`)
+  create unique index `crmActivityRecordTag_activityId_tagId_uidx` on `crmActivityRecordTag` (`activityId`, `tagId`)
+  create unique index `crmAttributeDefinition_scopeId_entityType_key_uidx` on `crmAttributeDefinition` (`scopeId`, `entityType`, `key`)
+  create index `crmAttributeValue_definitionId_valueString_idx` on `crmAttributeValue` (`definitionId`, `valueString`)
+  create index `crmAttributeValue_definitionId_valueNumber_idx` on `crmAttributeValue` (`definitionId`, `valueNumber`)
+  create index `crmAttributeValue_definitionId_valueDate_idx` on `crmAttributeValue` (`definitionId`, `valueDate`)
+  create index `crmSegment_scopeId_entityType_idx` on `crmSegment` (`scopeId`, `entityType`)
+  create index `crmOutbox_status_availableAt_idx` on `crmOutbox` (`status`, `availableAt`)
+  create index `crmOutbox_status_updatedAt_idx` on `crmOutbox` (`status`, `updatedAt`)
+  create index `crmWebhookDelivery_status_nextAttemptAt_idx` on `crmWebhookDelivery` (`status`, `nextAttemptAt`)
+  create index `crmWebhookDelivery_status_updatedAt_idx` on `crmWebhookDelivery` (`status`, `updatedAt`)
+  create unique index `crmWebhookDelivery_webhookId_eventId_uidx` on `crmWebhookDelivery` (`webhookId`, `eventId`);
+## main-1.7.28-run: plugins crm, crm 0.1.4, better-auth 1.7.28, mode run
+plan: 29 statements
+  create index `crmCompany_scopeId_domain_idx` on `crmCompany` (`scopeId`, `domain`)
+  create index `crmContact_scopeId_email_idx` on `crmContact` (`scopeId`, `email`)
+  create index `crmContact_scopeId_linkedUserId_idx` on `crmContact` (`scopeId`, `linkedUserId`)
+  create index `crmDeal_pipeline_stage_idx` on `crmDeal` (`pipeline`, `stage`)
+  create unique index `crmDealContact_dealId_contactId_uidx` on `crmDealContact` (`dealId`, `contactId`)
+  create index `crmActivity_contactId_occurredAt_idx` on `crmActivity` (`contactId`, `occurredAt`)
+  create index `crmActivity_companyId_occurredAt_idx` on `crmActivity` (`companyId`, `occurredAt`)
+  create index `crmActivity_dealId_occurredAt_idx` on `crmActivity` (`dealId`, `occurredAt`)
+  create index `crmActivityRecord_contactId_occurredAt_idx` on `crmActivityRecord` (`contactId`, `occurredAt`)
+  create index `crmActivityRecord_companyId_occurredAt_idx` on `crmActivityRecord` (`companyId`, `occurredAt`)
+  create index `crmActivityRecord_dealId_occurredAt_idx` on `crmActivityRecord` (`dealId`, `occurredAt`)
+  create index `crmNote_contactId_createdAt_idx` on `crmNote` (`contactId`, `createdAt`)
+  create index `crmNote_companyId_createdAt_idx` on `crmNote` (`companyId`, `createdAt`)
+  create index `crmNote_dealId_createdAt_idx` on `crmNote` (`dealId`, `createdAt`)
+  create unique index `crmTag_scopeId_slug_uidx` on `crmTag` (`scopeId`, `slug`)
+  create unique index `crmContactTag_contactId_tagId_uidx` on `crmContactTag` (`contactId`, `tagId`)
+  create unique index `crmCompanyTag_companyId_tagId_uidx` on `crmCompanyTag` (`companyId`, `tagId`)
+  create unique index `crmDealTag_dealId_tagId_uidx` on `crmDealTag` (`dealId`, `tagId`)
+  create unique index `crmActivityRecordTag_activityId_tagId_uidx` on `crmActivityRecordTag` (`activityId`, `tagId`)
+  create unique index `crmAttributeDefinition_scopeId_entityType_key_uidx` on `crmAttributeDefinition` (`scopeId`, `entityType`, `key`)
+  create index `crmAttributeValue_definitionId_valueString_idx` on `crmAttributeValue` (`definitionId`, `valueString`)
+  create index `crmAttributeValue_definitionId_valueNumber_idx` on `crmAttributeValue` (`definitionId`, `valueNumber`)
+  create index `crmAttributeValue_definitionId_valueDate_idx` on `crmAttributeValue` (`definitionId`, `valueDate`)
+  create index `crmSegment_scopeId_entityType_idx` on `crmSegment` (`scopeId`, `entityType`)
+  create index `crmOutbox_status_availableAt_idx` on `crmOutbox` (`status`, `availableAt`)
+  create index `crmOutbox_status_updatedAt_idx` on `crmOutbox` (`status`, `updatedAt`)
+  create index `crmWebhookDelivery_status_nextAttemptAt_idx` on `crmWebhookDelivery` (`status`, `nextAttemptAt`)
+  create index `crmWebhookDelivery_status_updatedAt_idx` on `crmWebhookDelivery` (`status`, `updatedAt`)
+  create unique index `crmWebhookDelivery_webhookId_eventId_uidx` on `crmWebhookDelivery` (`webhookId`, `eventId`);
+run: ok
+## main-1.7.28-plan: plugins crm, crm 0.1.4, better-auth 1.7.28, mode plan
+plan: 1 statements
+  ;
+
+# Variant B rr31_d28b
+## main-1.7.28-plan: plugins crm, crm 0.1.4, better-auth 1.7.28, mode plan
+plan: 30 statements
+  create index `crmCompany_scopeId_domain_idx` on `crmCompany` (`scopeId`, `domain`)
+  create index `crmContact_scopeId_email_idx` on `crmContact` (`scopeId`, `email`)
+  create index `crmContact_scopeId_linkedUserId_idx` on `crmContact` (`scopeId`, `linkedUserId`)
+  create index `crmDeal_pipeline_stage_idx` on `crmDeal` (`pipeline`, `stage`)
+  create unique index `crmDealContact_dealId_contactId_uidx` on `crmDealContact` (`dealId`, `contactId`)
+  create index `crmActivity_contactId_occurredAt_idx` on `crmActivity` (`contactId`, `occurredAt`)
+  create index `crmActivity_companyId_occurredAt_idx` on `crmActivity` (`companyId`, `occurredAt`)
+  create index `crmActivity_dealId_occurredAt_idx` on `crmActivity` (`dealId`, `occurredAt`)
+  create index `crmActivityRecord_contactId_occurredAt_idx` on `crmActivityRecord` (`contactId`, `occurredAt`)
+  create index `crmActivityRecord_companyId_occurredAt_idx` on `crmActivityRecord` (`companyId`, `occurredAt`)
+  create index `crmActivityRecord_dealId_occurredAt_idx` on `crmActivityRecord` (`dealId`, `occurredAt`)
+  create index `crmNote_contactId_createdAt_idx` on `crmNote` (`contactId`, `createdAt`)
+  create index `crmNote_companyId_createdAt_idx` on `crmNote` (`companyId`, `createdAt`)
+  create index `crmNote_dealId_createdAt_idx` on `crmNote` (`dealId`, `createdAt`)
+  create unique index `crmTag_scopeId_slug_uidx` on `crmTag` (`scopeId`, `slug`)
+  create unique index `crmContactTag_contactId_tagId_uidx` on `crmContactTag` (`contactId`, `tagId`)
+  create unique index `crmCompanyTag_companyId_tagId_uidx` on `crmCompanyTag` (`companyId`, `tagId`)
+  create unique index `crmDealTag_dealId_tagId_uidx` on `crmDealTag` (`dealId`, `tagId`)
+  create unique index `crmActivityRecordTag_activityId_tagId_uidx` on `crmActivityRecordTag` (`activityId`, `tagId`)
+  create unique index `crmAttributeDefinition_scopeId_entityType_key_uidx` on `crmAttributeDefinition` (`scopeId`, `entityType`, `key`)
+  create index `crmAttributeValue_definitionId_valueString_idx` on `crmAttributeValue` (`definitionId`, `valueString`)
+  create index `crmAttributeValue_definitionId_valueNumber_idx` on `crmAttributeValue` (`definitionId`, `valueNumber`)
+  create index `crmAttributeValue_definitionId_valueDate_idx` on `crmAttributeValue` (`definitionId`, `valueDate`)
+  create index `crmSegment_scopeId_entityType_idx` on `crmSegment` (`scopeId`, `entityType`)
+  create index `crmOutbox_status_availableAt_idx` on `crmOutbox` (`status`, `availableAt`)
+  create index `crmOutbox_status_updatedAt_idx` on `crmOutbox` (`status`, `updatedAt`)
+  create index `crmOutbox_scopeId_createdAt_idx` on `crmOutbox` (`scopeId`, `createdAt`)
+  create index `crmWebhookDelivery_status_nextAttemptAt_idx` on `crmWebhookDelivery` (`status`, `nextAttemptAt`)
+  create index `crmWebhookDelivery_status_updatedAt_idx` on `crmWebhookDelivery` (`status`, `updatedAt`)
+  create unique index `crmWebhookDelivery_webhookId_eventId_uidx` on `crmWebhookDelivery` (`webhookId`, `eventId`);
+## main-1.7.28-run: plugins crm, crm 0.1.4, better-auth 1.7.28, mode run
+plan: 30 statements
+  create index `crmCompany_scopeId_domain_idx` on `crmCompany` (`scopeId`, `domain`)
+  create index `crmContact_scopeId_email_idx` on `crmContact` (`scopeId`, `email`)
+  create index `crmContact_scopeId_linkedUserId_idx` on `crmContact` (`scopeId`, `linkedUserId`)
+  create index `crmDeal_pipeline_stage_idx` on `crmDeal` (`pipeline`, `stage`)
+  create unique index `crmDealContact_dealId_contactId_uidx` on `crmDealContact` (`dealId`, `contactId`)
+  create index `crmActivity_contactId_occurredAt_idx` on `crmActivity` (`contactId`, `occurredAt`)
+  create index `crmActivity_companyId_occurredAt_idx` on `crmActivity` (`companyId`, `occurredAt`)
+  create index `crmActivity_dealId_occurredAt_idx` on `crmActivity` (`dealId`, `occurredAt`)
+  create index `crmActivityRecord_contactId_occurredAt_idx` on `crmActivityRecord` (`contactId`, `occurredAt`)
+  create index `crmActivityRecord_companyId_occurredAt_idx` on `crmActivityRecord` (`companyId`, `occurredAt`)
+  create index `crmActivityRecord_dealId_occurredAt_idx` on `crmActivityRecord` (`dealId`, `occurredAt`)
+  create index `crmNote_contactId_createdAt_idx` on `crmNote` (`contactId`, `createdAt`)
+  create index `crmNote_companyId_createdAt_idx` on `crmNote` (`companyId`, `createdAt`)
+  create index `crmNote_dealId_createdAt_idx` on `crmNote` (`dealId`, `createdAt`)
+  create unique index `crmTag_scopeId_slug_uidx` on `crmTag` (`scopeId`, `slug`)
+  create unique index `crmContactTag_contactId_tagId_uidx` on `crmContactTag` (`contactId`, `tagId`)
+  create unique index `crmCompanyTag_companyId_tagId_uidx` on `crmCompanyTag` (`companyId`, `tagId`)
+  create unique index `crmDealTag_dealId_tagId_uidx` on `crmDealTag` (`dealId`, `tagId`)
+  create unique index `crmActivityRecordTag_activityId_tagId_uidx` on `crmActivityRecordTag` (`activityId`, `tagId`)
+  create unique index `crmAttributeDefinition_scopeId_entityType_key_uidx` on `crmAttributeDefinition` (`scopeId`, `entityType`, `key`)
+  create index `crmAttributeValue_definitionId_valueString_idx` on `crmAttributeValue` (`definitionId`, `valueString`)
+  create index `crmAttributeValue_definitionId_valueNumber_idx` on `crmAttributeValue` (`definitionId`, `valueNumber`)
+  create index `crmAttributeValue_definitionId_valueDate_idx` on `crmAttributeValue` (`definitionId`, `valueDate`)
+  create index `crmSegment_scopeId_entityType_idx` on `crmSegment` (`scopeId`, `entityType`)
+  create index `crmOutbox_status_availableAt_idx` on `crmOutbox` (`status`, `availableAt`)
+  create index `crmOutbox_status_updatedAt_idx` on `crmOutbox` (`status`, `updatedAt`)
+  create index `crmOutbox_scopeId_createdAt_idx` on `crmOutbox` (`scopeId`, `createdAt`)
+  create index `crmWebhookDelivery_status_nextAttemptAt_idx` on `crmWebhookDelivery` (`status`, `nextAttemptAt`)
+  create index `crmWebhookDelivery_status_updatedAt_idx` on `crmWebhookDelivery` (`status`, `updatedAt`)
+  create unique index `crmWebhookDelivery_webhookId_eventId_uidx` on `crmWebhookDelivery` (`webhookId`, `eventId`);
+run: ok
+## main-1.7.28-plan: plugins crm, crm 0.1.4, better-auth 1.7.28, mode plan
+plan: 1 statements
+  ;
+## Addendum (D-184 Legal criterion 1): binary selection before removal
+SELECT id, scopeId FROM crmTag WHERE scopeId COLLATE utf8mb4_0900_bin = 'Tenant-A' AND slug = 'vip'; -- on rr31_d28c (after step 1) and on rr31_d28 (before): both return only t2 Tenant-A. Plain scopeId = 'Tenant-A' on rr31_d28 returns t1 and t2.
