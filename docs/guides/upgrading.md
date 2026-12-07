@@ -147,15 +147,60 @@ fresh with 0.1.5, `crmOutbox.scopeId` is therefore `varchar(191)`; with
 `varchar(255)`: the migration only adds the index and does not alter the
 column. PostgreSQL, SQLite and MongoDB are not affected.
 
-The CRM accepts scope ids of up to 255 characters. On a fresh 0.1.5 MySQL
-database, an event of a scope whose id has 192–255 characters cannot be
-stored in the outbox: MySQL rejects it (`Data too long for column
-'scopeId'`), and in the `"transactional"` outbox mode the CRM write that
-records the event fails with it. Scope ids of that length already fail on
-MySQL since 0.1.4 in five other tables, whose `scopeId` is `varchar(191)`:
-`crmContact`, `crmCompany`, `crmTag`, `crmSegment` and
-`crmAttributeDefinition`. On MySQL, keep scope ids at 191 characters or
-fewer.
+The CRM accepts scope ids of up to 255 characters. On MySQL, `scopeId` is
+`varchar(191)` in `crmContact`, `crmCompany`, `crmTag`, `crmSegment` and
+`crmAttributeDefinition` on databases that Better Auth 1.7 created (since
+0.1.4), and in `crmOutbox` on databases created fresh with 0.1.5. What
+happens to a write of a scope whose id has 192–255 characters there depends
+on MySQL's SQL mode:
+
+- **With strict mode** (`STRICT_TRANS_TABLES` or `STRICT_ALL_TABLES`, the
+  default) MySQL rejects it (`Data too long for column 'scopeId'`) and the
+  CRM write fails. In the `"transactional"` outbox mode this includes every
+  write that records an event of such a scope.
+- **Without strict mode** MySQL stores the id cut off at 191 characters,
+  with only a warning. The scope then no longer finds those rows, and they
+  become readable by another scope: the one whose id is exactly those 191
+  characters. Two long ids that share their first 191 characters share
+  their rows there, and a tag name used in one is refused in the other
+  (reproduced on MySQL 8.4 with `sql_mode=''`).
+
+On MySQL, keep scope ids at 191 characters or fewer, and keep strict SQL
+mode on.
+
+### MySQL: scope ids that differ only in case or accents
+
+MySQL's default collation (`utf8mb4_0900_ai_ci`) compares strings without
+regard to case and accents: for the database, `tenant-a`, `Tenant-A` and
+`tenant-á` are one scope id. PostgreSQL, SQLite and MongoDB compare them
+exactly. This is not new in 0.1.5.
+
+If your scope ids can differ only in case or accents (for example ids
+derived from names, slugs or domains), keep them distinct regardless of
+case and accents, or make the `scopeId` columns compare exactly: the
+[scope purge guide](scope-purge.md#6-rows-of-another-scope) has the
+statements, and what to check before and after. Until then the database
+does not keep such scopes apart. The CRM's own reads compare the scope
+again, exactly, and refuse a row of another scope, so a list in such a
+scope fails instead of returning it. These parts of the CRM compare the
+scope id only in the database, so their uniqueness checks, limits and
+statistics may treat such scopes as one:
+
+- uniqueness checks: a tag name or custom attribute key used in one such
+  scope is refused in the other, and a user linked to a contact in one is
+  refused in the other;
+- per-scope limits (segments, webhooks, custom attributes) count both;
+- `crmPruneWebhookEvents({ scopeId })` can also delete the other scope's
+  old finished, failed or canceled deliveries and events
+  ([retention guide](retention.md)), and `crmGetWebhookStats({ scopeId })`
+  counts both;
+- code of your own that queries the CRM tables by `scopeId` reads and
+  deletes both, as the scope purge recipe of earlier 0.1.5 drafts did.
+
+Ids that Better Auth generates by default (organization ids included) are
+32 random letters and digits, so two that differ only in case are
+practically impossible. Ids derived from names, slugs or domains, or from
+your own `generateId`, may differ only in case or accents.
 
 ### Rolling back
 

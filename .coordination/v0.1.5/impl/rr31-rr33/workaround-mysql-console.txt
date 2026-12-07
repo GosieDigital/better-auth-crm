@@ -1,0 +1,47 @@
+# C4 workaround, console transcript (MySQL 8.4.13, database rr31_m_wa2)
+## v014-1.6.0: plugins crm, crm 0.1.4, better-auth 1.6.0, mode run
+plan: 79 statements
+run: ok
+## v015-1.6.0: plugins crm, crm 0.1.4, better-auth 1.6.0, mode run
+plan: 1 statements
+run: ok
+## seeded: 3 outbox rows (o3 has a 200-character status), 1 delivery, 2 tags with the same (scopeId, slug)
+## pre-check
+col	over_191
+crmOutbox.status	1
+crmWebhookDelivery.status	0
+crmWebhookDelivery.eventId	0
+idx	k1	k2	n
+crmTag(scopeId,slug)	s1	vip	2
+## ALTER with the oversized row present (strict mode)
+ERROR 1406 (22001) at line 1: Data too long for column 'status' at row 3
+COLUMN_TYPE
+text
+id	char_length(status)
+o3	200
+## resolve: delete o3 and t2
+## pre-check again
+col	over_191
+crmOutbox.status	0
+crmWebhookDelivery.status	0
+crmWebhookDelivery.eventId	0
+## row hashes before ALTER
+crmOutbox	e49b1174f0990be5390de1e613661569
+crmWebhookDelivery	687e5e85bcb4ddee399bf9ecb16b1629
+## ALTER
+## row hashes after ALTER
+crmOutbox	e49b1174f0990be5390de1e613661569
+crmWebhookDelivery	687e5e85bcb4ddee399bf9ecb16b1629
+## v015-1.6.0: plugins crm, crm 0.1.4, better-auth 1.6.0, mode plan
+plan: 1 statements
+## v015-1.7.30: plugins crm, crm 0.1.4, better-auth 1.7.30, mode run
+plan: 30 statements
+run: ok
+## v015-1.7.30: plugins crm, crm 0.1.4, better-auth 1.7.30, mode plan
+plan: 1 statements
+## v015-1.6.0: plugins crm, crm 0.1.4, better-auth 1.6.0, mode plan
+plan: 1 statements
+## row counts after
+crmOutbox	2
+crmWebhookDelivery	1
+crmTag	1

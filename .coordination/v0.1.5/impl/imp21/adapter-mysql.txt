@@ -1,0 +1,15 @@
+ ❯ tests/audit/rr33-collation-write-probes.test.ts (4 tests | 1 failed) 1409ms
+   ❯ RR-33 collation, write paths, on mysql (2)
+     × OBSERVED scope-purge guide: purging one scope leaves the other scope's rows 379ms
+ ❯ tests/audit/imp11-scope-purge-probes.test.ts (10 tests | 2 failed) 13329ms
+   ❯ IMP-11 audit probes on mysql (5)
+     × a link written during the purge, after the link phase (OBSERVED per adapter) 1265ms
+   ❯ IMP-11 audit probes on memory (5)
+     × a link written during the purge, after the link phase (OBSERVED per adapter) 195ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+ ❯ tests/audit/imp11-scope-purge-probes.test.ts:218:22
+ ❯ tests/audit/imp11-scope-purge-probes.test.ts:218:22
+ ❯ foreignScopeRow tests/helpers/guide-code.ts:37:15
+ ❯ Object.scopeRows tests/helpers/guide-code.ts:37:15
+ ❯ tests/audit/rr33-collation-write-probes.test.ts:72:22
+      Tests  3 failed | 29 passed (32)

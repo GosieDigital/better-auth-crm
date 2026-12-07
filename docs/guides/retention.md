@@ -104,7 +104,12 @@ no default.
   retrying ones or rows under a lease").
 - With `scopeId`, only that scope is pruned
   (`tests/integration/webhooks.test.ts` › "prunes and reports one scope
-  only").
+  only"), except on MySQL with its default collation: there a per-scope
+  prune can also delete old finished, failed or canceled rows of scopes
+  whose ids differ only in case or accents, such as `tenant-a` and
+  `Tenant-A`. Keep such scope ids distinct, or make the `scopeId` columns
+  compare exactly
+  ([upgrading guide](upgrading.md#mysql-scope-ids-that-differ-only-in-case-or-accents)).
 
 Pruning is also how `segment.*` events with an old filter, and events of
 contacts deleted before 0.1.5, go away ([erasure.md](erasure.md)).
