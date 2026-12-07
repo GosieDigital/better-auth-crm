@@ -1,0 +1,300 @@
+=================== Variant a (rr31_d28v2a)
+mysql> SELECT (SELECT COUNT(*) FROM crmTag) tags,(SELECT COUNT(*) FROM crmContact) contacts,(SELECT COUNT(*) FROM crmContactTag) links,(SELECT COUNT(*) FROM crmAttributeDefinition) attrs,(SELECT COUNT(*) FROM crmOutbox) outbox,(SELECT COUNT(*) FROM crmWebhook) hooks,(SELECT COUNT(*) FROM crmWebhookDelivery) deliveries;
++------+----------+-------+-------+--------+-------+------------+
+| tags | contacts | links | attrs | outbox | hooks | deliveries |
++------+----------+-------+-------+--------+-------+------------+
+|    4 |        2 |     3 |     2 |      2 |     2 |          2 |
++------+----------+-------+-------+--------+-------+------------+
+## step 1
+mysql> SELECT scopeId COLLATE utf8mb4_0900_ai_ci AS loose_id,
+       COUNT(DISTINCT CAST(scopeId AS BINARY)) AS exact_ids,
+       GROUP_CONCAT(DISTINCT scopeId COLLATE utf8mb4_0900_bin) AS ids
+FROM crmContact
+GROUP BY loose_id
+HAVING exact_ids > 1;
++----------+-----------+-------------------+
+| loose_id | exact_ids | ids               |
++----------+-----------+-------------------+
+| tenant-a |         2 | Tenant-A,tenant-a |
++----------+-----------+-------------------+
+mysql> ALTER TABLE `crmActivity` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmActivityRecord` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmAttributeDefinition` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmAttributeValue` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmCompany` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmContact` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmDeal` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmNote` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmOutbox` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmSegment` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmTag` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmWebhook` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmWebhookDelivery` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+mysql> SELECT scopeId COLLATE utf8mb4_0900_ai_ci AS loose_id,
+       COUNT(DISTINCT CAST(scopeId AS BINARY)) AS exact_ids,
+       GROUP_CONCAT(DISTINCT scopeId COLLATE utf8mb4_0900_bin) AS ids
+FROM crmContact
+GROUP BY loose_id
+HAVING exact_ids > 1;
++----------+-----------+-------------------+
+| loose_id | exact_ids | ids               |
++----------+-----------+-------------------+
+| Tenant-A |         2 | Tenant-A,tenant-a |
++----------+-----------+-------------------+
+## step 2 (first run)
+mysql> SELECT 'crmTag(scopeId,slug)' AS idx, GROUP_CONCAT(DISTINCT scopeId COLLATE utf8mb4_0900_bin) AS scope_ids, GROUP_CONCAT(DISTINCT slug COLLATE utf8mb4_0900_bin) AS spellings, COUNT(*) AS n FROM crmTag GROUP BY scopeId, slug HAVING n > 1
+UNION ALL SELECT 'crmAttributeDefinition(scopeId,entityType,key)', GROUP_CONCAT(DISTINCT scopeId COLLATE utf8mb4_0900_bin), GROUP_CONCAT(DISTINCT CONCAT(entityType, '/', `key`) COLLATE utf8mb4_0900_bin), COUNT(*) AS n FROM crmAttributeDefinition GROUP BY scopeId, entityType, `key` HAVING n > 1
+UNION ALL SELECT 'crmContactTag(contactId,tagId)', GROUP_CONCAT(DISTINCT contactId COLLATE utf8mb4_0900_bin), GROUP_CONCAT(DISTINCT tagId COLLATE utf8mb4_0900_bin), COUNT(*) AS n FROM crmContactTag GROUP BY contactId, tagId HAVING n > 1
+UNION ALL SELECT 'crmCompanyTag(companyId,tagId)', GROUP_CONCAT(DISTINCT companyId COLLATE utf8mb4_0900_bin), GROUP_CONCAT(DISTINCT tagId COLLATE utf8mb4_0900_bin), COUNT(*) AS n FROM crmCompanyTag GROUP BY companyId, tagId HAVING n > 1
+UNION ALL SELECT 'crmDealTag(dealId,tagId)', GROUP_CONCAT(DISTINCT dealId COLLATE utf8mb4_0900_bin), GROUP_CONCAT(DISTINCT tagId COLLATE utf8mb4_0900_bin), COUNT(*) AS n FROM crmDealTag GROUP BY dealId, tagId HAVING n > 1
+UNION ALL SELECT 'crmActivityRecordTag(activityId,tagId)', GROUP_CONCAT(DISTINCT activityId COLLATE utf8mb4_0900_bin), GROUP_CONCAT(DISTINCT tagId COLLATE utf8mb4_0900_bin), COUNT(*) AS n FROM crmActivityRecordTag GROUP BY activityId, tagId HAVING n > 1
+UNION ALL SELECT 'crmDealContact(dealId,contactId)', GROUP_CONCAT(DISTINCT dealId COLLATE utf8mb4_0900_bin), GROUP_CONCAT(DISTINCT contactId COLLATE utf8mb4_0900_bin), COUNT(*) AS n FROM crmDealContact GROUP BY dealId, contactId HAVING n > 1
+UNION ALL SELECT 'crmWebhookDelivery(webhookId,eventId)', GROUP_CONCAT(DISTINCT webhookId COLLATE utf8mb4_0900_bin), GROUP_CONCAT(DISTINCT eventId COLLATE utf8mb4_0900_bin), COUNT(*) AS n FROM crmWebhookDelivery GROUP BY webhookId, eventId HAVING n > 1;
++----------------------+-----------+------------+---+
+| idx                  | scope_ids | spellings  | n |
++----------------------+-----------+------------+---+
+| crmTag(scopeId,slug) | tenant-a  | cafe,café  | 2 |
++----------------------+-----------+------------+---+
+## step 2 resolution: merge tag café (t4) into cafe (t3), scope tenant-a, rows selected by id and exact scope id
+mysql> SELECT id, scopeId, slug FROM crmTag WHERE id IN ('t3','t4') AND scopeId COLLATE utf8mb4_0900_bin = 'tenant-a';
++----+----------+-------+
+| id | scopeId  | slug  |
++----+----------+-------+
+| t3 | tenant-a | cafe  |
+| t4 | tenant-a | café  |
++----+----------+-------+
+mysql> UPDATE crmContactTag SET tagId = 't3' WHERE tagId = 't4'; DELETE FROM crmTag WHERE id = 't4' AND scopeId COLLATE utf8mb4_0900_bin = 'tenant-a';
+## step 2 (again)
+mysql> SELECT 'crmTag(scopeId,slug)' AS idx, GROUP_CONCAT(DISTINCT scopeId COLLATE utf8mb4_0900_bin) AS scope_ids, GROUP_CONCAT(DISTINCT slug COLLATE utf8mb4_0900_bin) AS spellings, COUNT(*) AS n FROM crmTag GROUP BY scopeId, slug HAVING n > 1
+UNION ALL SELECT 'crmAttributeDefinition(scopeId,entityType,key)', GROUP_CONCAT(DISTINCT scopeId COLLATE utf8mb4_0900_bin), GROUP_CONCAT(DISTINCT CONCAT(entityType, '/', `key`) COLLATE utf8mb4_0900_bin), COUNT(*) AS n FROM crmAttributeDefinition GROUP BY scopeId, entityType, `key` HAVING n > 1
+UNION ALL SELECT 'crmContactTag(contactId,tagId)', GROUP_CONCAT(DISTINCT contactId COLLATE utf8mb4_0900_bin), GROUP_CONCAT(DISTINCT tagId COLLATE utf8mb4_0900_bin), COUNT(*) AS n FROM crmContactTag GROUP BY contactId, tagId HAVING n > 1
+UNION ALL SELECT 'crmCompanyTag(companyId,tagId)', GROUP_CONCAT(DISTINCT companyId COLLATE utf8mb4_0900_bin), GROUP_CONCAT(DISTINCT tagId COLLATE utf8mb4_0900_bin), COUNT(*) AS n FROM crmCompanyTag GROUP BY companyId, tagId HAVING n > 1
+UNION ALL SELECT 'crmDealTag(dealId,tagId)', GROUP_CONCAT(DISTINCT dealId COLLATE utf8mb4_0900_bin), GROUP_CONCAT(DISTINCT tagId COLLATE utf8mb4_0900_bin), COUNT(*) AS n FROM crmDealTag GROUP BY dealId, tagId HAVING n > 1
+UNION ALL SELECT 'crmActivityRecordTag(activityId,tagId)', GROUP_CONCAT(DISTINCT activityId COLLATE utf8mb4_0900_bin), GROUP_CONCAT(DISTINCT tagId COLLATE utf8mb4_0900_bin), COUNT(*) AS n FROM crmActivityRecordTag GROUP BY activityId, tagId HAVING n > 1
+UNION ALL SELECT 'crmDealContact(dealId,contactId)', GROUP_CONCAT(DISTINCT dealId COLLATE utf8mb4_0900_bin), GROUP_CONCAT(DISTINCT contactId COLLATE utf8mb4_0900_bin), COUNT(*) AS n FROM crmDealContact GROUP BY dealId, contactId HAVING n > 1
+UNION ALL SELECT 'crmWebhookDelivery(webhookId,eventId)', GROUP_CONCAT(DISTINCT webhookId COLLATE utf8mb4_0900_bin), GROUP_CONCAT(DISTINCT eventId COLLATE utf8mb4_0900_bin), COUNT(*) AS n FROM crmWebhookDelivery GROUP BY webhookId, eventId HAVING n > 1;
+(rows: 0)
+## step 3
+mysql> SELECT COUNT(*) FROM crmOutbox WHERE CHAR_LENGTH(status) > 191;
+SELECT COUNT(*) FROM crmWebhookDelivery WHERE CHAR_LENGTH(status) > 191 OR CHAR_LENGTH(eventId) > 191;
++----------+
+| COUNT(*) |
++----------+
+|        0 |
++----------+
++----------+
+| COUNT(*) |
++----------+
+|        0 |
++----------+
+## step 4
+mysql> SELECT @@SESSION.sql_mode;
+SET SESSION sql_mode = CONCAT_WS(',', NULLIF(@@SESSION.sql_mode, ''), 'STRICT_TRANS_TABLES');
+ALTER TABLE `crmOutbox` MODIFY `status` varchar(191) NOT NULL;
+ALTER TABLE `crmWebhookDelivery` MODIFY `status` varchar(191) NOT NULL, MODIFY `eventId` varchar(191) NOT NULL;
++-----------------------------------------------------------------------------------------------------------------------+
+| @@SESSION.sql_mode                                                                                                    |
++-----------------------------------------------------------------------------------------------------------------------+
+| ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION |
++-----------------------------------------------------------------------------------------------------------------------+
+## step 5: Better Auth 1.7.28 migration, plan / run / plan
+## main-1.7.28-plan: plugins crm, crm 0.1.4, better-auth 1.7.28, mode plan
+plan: 29 statements
+## main-1.7.28-run: plugins crm, crm 0.1.4, better-auth 1.7.28, mode run
+plan: 29 statements
+run: ok
+## main-1.7.28-plan: plugins crm, crm 0.1.4, better-auth 1.7.28, mode plan
+plan: 1 statements
+crmOutbox_scopeId_createdAt_idx in first plan: 0
+mysql> SELECT (SELECT COUNT(*) FROM crmTag) tags,(SELECT COUNT(*) FROM crmContact) contacts,(SELECT COUNT(*) FROM crmContactTag) links,(SELECT COUNT(*) FROM crmAttributeDefinition) attrs,(SELECT COUNT(*) FROM crmOutbox) outbox,(SELECT COUNT(*) FROM crmWebhook) hooks,(SELECT COUNT(*) FROM crmWebhookDelivery) deliveries; SELECT t.id, t.scopeId, t.slug, (SELECT COUNT(*) FROM crmContactTag ct WHERE ct.tagId=t.id) links FROM crmTag t ORDER BY id; SELECT COUNT(*) unique_indexes FROM information_schema.statistics WHERE table_schema=DATABASE() AND index_name LIKE '%uidx' AND seq_in_index=1; SELECT COUNT(*) idx_0_1_5 FROM information_schema.statistics WHERE table_schema=DATABASE() AND index_name='crmOutbox_scopeId_createdAt_idx' AND seq_in_index=1;
++------+----------+-------+-------+--------+-------+------------+
+| tags | contacts | links | attrs | outbox | hooks | deliveries |
++------+----------+-------+-------+--------+-------+------------+
+|    3 |        2 |     3 |     2 |      2 |     2 |          2 |
++------+----------+-------+-------+--------+-------+------------+
++------+----------+------+-------+
+| id   | scopeId  | slug | links |
++------+----------+------+-------+
+| t1   | tenant-a | vip  |     1 |
+| t2   | Tenant-A | vip  |     1 |
+| t3   | tenant-a | cafe |     1 |
++------+----------+------+-------+
++----------------+
+| unique_indexes |
++----------------+
+|              8 |
++----------------+
++-----------+
+| idx_0_1_5 |
++-----------+
+|         1 |
++-----------+
+=================== Variant b (rr31_d28v2b)
+mysql> DROP INDEX crmOutbox_scopeId_createdAt_idx ON crmOutbox;
+mysql> SELECT (SELECT COUNT(*) FROM crmTag) tags,(SELECT COUNT(*) FROM crmContact) contacts,(SELECT COUNT(*) FROM crmContactTag) links,(SELECT COUNT(*) FROM crmAttributeDefinition) attrs,(SELECT COUNT(*) FROM crmOutbox) outbox,(SELECT COUNT(*) FROM crmWebhook) hooks,(SELECT COUNT(*) FROM crmWebhookDelivery) deliveries;
++------+----------+-------+-------+--------+-------+------------+
+| tags | contacts | links | attrs | outbox | hooks | deliveries |
++------+----------+-------+-------+--------+-------+------------+
+|    4 |        2 |     3 |     2 |      2 |     2 |          2 |
++------+----------+-------+-------+--------+-------+------------+
+## step 1
+mysql> SELECT scopeId COLLATE utf8mb4_0900_ai_ci AS loose_id,
+       COUNT(DISTINCT CAST(scopeId AS BINARY)) AS exact_ids,
+       GROUP_CONCAT(DISTINCT scopeId COLLATE utf8mb4_0900_bin) AS ids
+FROM crmContact
+GROUP BY loose_id
+HAVING exact_ids > 1;
++----------+-----------+-------------------+
+| loose_id | exact_ids | ids               |
++----------+-----------+-------------------+
+| tenant-a |         2 | Tenant-A,tenant-a |
++----------+-----------+-------------------+
+mysql> ALTER TABLE `crmActivity` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmActivityRecord` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmAttributeDefinition` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmAttributeValue` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmCompany` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmContact` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmDeal` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmNote` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmOutbox` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmSegment` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmTag` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmWebhook` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmWebhookDelivery` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+mysql> SELECT scopeId COLLATE utf8mb4_0900_ai_ci AS loose_id,
+       COUNT(DISTINCT CAST(scopeId AS BINARY)) AS exact_ids,
+       GROUP_CONCAT(DISTINCT scopeId COLLATE utf8mb4_0900_bin) AS ids
+FROM crmContact
+GROUP BY loose_id
+HAVING exact_ids > 1;
++----------+-----------+-------------------+
+| loose_id | exact_ids | ids               |
++----------+-----------+-------------------+
+| Tenant-A |         2 | Tenant-A,tenant-a |
++----------+-----------+-------------------+
+## step 2 (first run)
+mysql> SELECT 'crmTag(scopeId,slug)' AS idx, GROUP_CONCAT(DISTINCT scopeId COLLATE utf8mb4_0900_bin) AS scope_ids, GROUP_CONCAT(DISTINCT slug COLLATE utf8mb4_0900_bin) AS spellings, COUNT(*) AS n FROM crmTag GROUP BY scopeId, slug HAVING n > 1
+UNION ALL SELECT 'crmAttributeDefinition(scopeId,entityType,key)', GROUP_CONCAT(DISTINCT scopeId COLLATE utf8mb4_0900_bin), GROUP_CONCAT(DISTINCT CONCAT(entityType, '/', `key`) COLLATE utf8mb4_0900_bin), COUNT(*) AS n FROM crmAttributeDefinition GROUP BY scopeId, entityType, `key` HAVING n > 1
+UNION ALL SELECT 'crmContactTag(contactId,tagId)', GROUP_CONCAT(DISTINCT contactId COLLATE utf8mb4_0900_bin), GROUP_CONCAT(DISTINCT tagId COLLATE utf8mb4_0900_bin), COUNT(*) AS n FROM crmContactTag GROUP BY contactId, tagId HAVING n > 1
+UNION ALL SELECT 'crmCompanyTag(companyId,tagId)', GROUP_CONCAT(DISTINCT companyId COLLATE utf8mb4_0900_bin), GROUP_CONCAT(DISTINCT tagId COLLATE utf8mb4_0900_bin), COUNT(*) AS n FROM crmCompanyTag GROUP BY companyId, tagId HAVING n > 1
+UNION ALL SELECT 'crmDealTag(dealId,tagId)', GROUP_CONCAT(DISTINCT dealId COLLATE utf8mb4_0900_bin), GROUP_CONCAT(DISTINCT tagId COLLATE utf8mb4_0900_bin), COUNT(*) AS n FROM crmDealTag GROUP BY dealId, tagId HAVING n > 1
+UNION ALL SELECT 'crmActivityRecordTag(activityId,tagId)', GROUP_CONCAT(DISTINCT activityId COLLATE utf8mb4_0900_bin), GROUP_CONCAT(DISTINCT tagId COLLATE utf8mb4_0900_bin), COUNT(*) AS n FROM crmActivityRecordTag GROUP BY activityId, tagId HAVING n > 1
+UNION ALL SELECT 'crmDealContact(dealId,contactId)', GROUP_CONCAT(DISTINCT dealId COLLATE utf8mb4_0900_bin), GROUP_CONCAT(DISTINCT contactId COLLATE utf8mb4_0900_bin), COUNT(*) AS n FROM crmDealContact GROUP BY dealId, contactId HAVING n > 1
+UNION ALL SELECT 'crmWebhookDelivery(webhookId,eventId)', GROUP_CONCAT(DISTINCT webhookId COLLATE utf8mb4_0900_bin), GROUP_CONCAT(DISTINCT eventId COLLATE utf8mb4_0900_bin), COUNT(*) AS n FROM crmWebhookDelivery GROUP BY webhookId, eventId HAVING n > 1;
++----------------------+-----------+------------+---+
+| idx                  | scope_ids | spellings  | n |
++----------------------+-----------+------------+---+
+| crmTag(scopeId,slug) | tenant-a  | cafe,café  | 2 |
++----------------------+-----------+------------+---+
+## step 2 resolution: merge tag café (t4) into cafe (t3), scope tenant-a, rows selected by id and exact scope id
+mysql> SELECT id, scopeId, slug FROM crmTag WHERE id IN ('t3','t4') AND scopeId COLLATE utf8mb4_0900_bin = 'tenant-a';
++----+----------+-------+
+| id | scopeId  | slug  |
++----+----------+-------+
+| t3 | tenant-a | cafe  |
+| t4 | tenant-a | café  |
++----+----------+-------+
+mysql> UPDATE crmContactTag SET tagId = 't3' WHERE tagId = 't4'; DELETE FROM crmTag WHERE id = 't4' AND scopeId COLLATE utf8mb4_0900_bin = 'tenant-a';
+## step 2 (again)
+mysql> SELECT 'crmTag(scopeId,slug)' AS idx, GROUP_CONCAT(DISTINCT scopeId COLLATE utf8mb4_0900_bin) AS scope_ids, GROUP_CONCAT(DISTINCT slug COLLATE utf8mb4_0900_bin) AS spellings, COUNT(*) AS n FROM crmTag GROUP BY scopeId, slug HAVING n > 1
+UNION ALL SELECT 'crmAttributeDefinition(scopeId,entityType,key)', GROUP_CONCAT(DISTINCT scopeId COLLATE utf8mb4_0900_bin), GROUP_CONCAT(DISTINCT CONCAT(entityType, '/', `key`) COLLATE utf8mb4_0900_bin), COUNT(*) AS n FROM crmAttributeDefinition GROUP BY scopeId, entityType, `key` HAVING n > 1
+UNION ALL SELECT 'crmContactTag(contactId,tagId)', GROUP_CONCAT(DISTINCT contactId COLLATE utf8mb4_0900_bin), GROUP_CONCAT(DISTINCT tagId COLLATE utf8mb4_0900_bin), COUNT(*) AS n FROM crmContactTag GROUP BY contactId, tagId HAVING n > 1
+UNION ALL SELECT 'crmCompanyTag(companyId,tagId)', GROUP_CONCAT(DISTINCT companyId COLLATE utf8mb4_0900_bin), GROUP_CONCAT(DISTINCT tagId COLLATE utf8mb4_0900_bin), COUNT(*) AS n FROM crmCompanyTag GROUP BY companyId, tagId HAVING n > 1
+UNION ALL SELECT 'crmDealTag(dealId,tagId)', GROUP_CONCAT(DISTINCT dealId COLLATE utf8mb4_0900_bin), GROUP_CONCAT(DISTINCT tagId COLLATE utf8mb4_0900_bin), COUNT(*) AS n FROM crmDealTag GROUP BY dealId, tagId HAVING n > 1
+UNION ALL SELECT 'crmActivityRecordTag(activityId,tagId)', GROUP_CONCAT(DISTINCT activityId COLLATE utf8mb4_0900_bin), GROUP_CONCAT(DISTINCT tagId COLLATE utf8mb4_0900_bin), COUNT(*) AS n FROM crmActivityRecordTag GROUP BY activityId, tagId HAVING n > 1
+UNION ALL SELECT 'crmDealContact(dealId,contactId)', GROUP_CONCAT(DISTINCT dealId COLLATE utf8mb4_0900_bin), GROUP_CONCAT(DISTINCT contactId COLLATE utf8mb4_0900_bin), COUNT(*) AS n FROM crmDealContact GROUP BY dealId, contactId HAVING n > 1
+UNION ALL SELECT 'crmWebhookDelivery(webhookId,eventId)', GROUP_CONCAT(DISTINCT webhookId COLLATE utf8mb4_0900_bin), GROUP_CONCAT(DISTINCT eventId COLLATE utf8mb4_0900_bin), COUNT(*) AS n FROM crmWebhookDelivery GROUP BY webhookId, eventId HAVING n > 1;
+(rows: 0)
+## step 3
+mysql> SELECT COUNT(*) FROM crmOutbox WHERE CHAR_LENGTH(status) > 191;
+SELECT COUNT(*) FROM crmWebhookDelivery WHERE CHAR_LENGTH(status) > 191 OR CHAR_LENGTH(eventId) > 191;
++----------+
+| COUNT(*) |
++----------+
+|        0 |
++----------+
++----------+
+| COUNT(*) |
++----------+
+|        0 |
++----------+
+## step 4
+mysql> SELECT @@SESSION.sql_mode;
+SET SESSION sql_mode = CONCAT_WS(',', NULLIF(@@SESSION.sql_mode, ''), 'STRICT_TRANS_TABLES');
+ALTER TABLE `crmOutbox` MODIFY `status` varchar(191) NOT NULL;
+ALTER TABLE `crmWebhookDelivery` MODIFY `status` varchar(191) NOT NULL, MODIFY `eventId` varchar(191) NOT NULL;
++-----------------------------------------------------------------------------------------------------------------------+
+| @@SESSION.sql_mode                                                                                                    |
++-----------------------------------------------------------------------------------------------------------------------+
+| ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION |
++-----------------------------------------------------------------------------------------------------------------------+
+## step 5: Better Auth 1.7.28 migration, plan / run / plan
+## main-1.7.28-plan: plugins crm, crm 0.1.4, better-auth 1.7.28, mode plan
+plan: 30 statements
+## main-1.7.28-run: plugins crm, crm 0.1.4, better-auth 1.7.28, mode run
+plan: 30 statements
+run: ok
+## main-1.7.28-plan: plugins crm, crm 0.1.4, better-auth 1.7.28, mode plan
+plan: 1 statements
+crmOutbox_scopeId_createdAt_idx in first plan: 1
+mysql> SELECT (SELECT COUNT(*) FROM crmTag) tags,(SELECT COUNT(*) FROM crmContact) contacts,(SELECT COUNT(*) FROM crmContactTag) links,(SELECT COUNT(*) FROM crmAttributeDefinition) attrs,(SELECT COUNT(*) FROM crmOutbox) outbox,(SELECT COUNT(*) FROM crmWebhook) hooks,(SELECT COUNT(*) FROM crmWebhookDelivery) deliveries; SELECT t.id, t.scopeId, t.slug, (SELECT COUNT(*) FROM crmContactTag ct WHERE ct.tagId=t.id) links FROM crmTag t ORDER BY id; SELECT COUNT(*) unique_indexes FROM information_schema.statistics WHERE table_schema=DATABASE() AND index_name LIKE '%uidx' AND seq_in_index=1; SELECT COUNT(*) idx_0_1_5 FROM information_schema.statistics WHERE table_schema=DATABASE() AND index_name='crmOutbox_scopeId_createdAt_idx' AND seq_in_index=1;
++------+----------+-------+-------+--------+-------+------------+
+| tags | contacts | links | attrs | outbox | hooks | deliveries |
++------+----------+-------+-------+--------+-------+------------+
+|    3 |        2 |     3 |     2 |      2 |     2 |          2 |
++------+----------+-------+-------+--------+-------+------------+
++------+----------+------+-------+
+| id   | scopeId  | slug | links |
++------+----------+------+-------+
+| t1   | tenant-a | vip  |     1 |
+| t2   | Tenant-A | vip  |     1 |
+| t3   | tenant-a | cafe |     1 |
++------+----------+------+-------+
++----------------+
+| unique_indexes |
++----------------+
+|              8 |
++----------------+
++-----------+
+| idx_0_1_5 |
++-----------+
+|         1 |
++-----------+
+=================== Negative variant c (rr31_d28v2c): steps 1 and 4, café pair NOT resolved, then 1.7.28 run, then plan
+## main-1.7.28-run: plugins crm, crm 0.1.4, better-auth 1.7.28, mode run
+plan: 29 statements
+ERROR: Error: Duplicate entry 'tenant-a-cafe' for key 'crmTag.crmTag_scopeId_slug_uidx'
+## main-1.7.28-plan: plugins crm, crm 0.1.4, better-auth 1.7.28, mode plan
+plan: 15 statements
++------+
+| tags |
++------+
+|    4 |
++------+
++----------------+
+| unique_indexes |
++----------------+
+|              1 |
++----------------+
+## variant c resumed: merge café into cafe (same statements as above), then 1.7.28 run, then plan
+## resume-1.7.28-run: plugins crm, crm 0.1.4, better-auth 1.7.28, mode run
+plan: 15 statements
+run: ok
+## resume-1.7.28-plan: plugins crm, crm 0.1.4, better-auth 1.7.28, mode plan
+plan: 1 statements
++------+
+| tags |
++------+
+|    3 |
++------+
++----------------+
+| unique_indexes |
++----------------+
+|              8 |
++----------------+
+
+# Strict-mode check (MySQL 8.4.13), table t(s text) holding a 200-character value:
+strict session (after SET SESSION sql_mode = CONCAT_WS(..., 'STRICT_TRANS_TABLES')): ALTER TABLE t MODIFY s varchar(191) NOT NULL -> ERROR 1406 (22001) Data too long for column 's' at row 1
+sql_mode='': same ALTER succeeds, Warning 1265 Data truncated, CHAR_LENGTH(s) = 191
+Client note: earlier runs (c5-literal-d184-mysql.txt) used the default client charset; their data was ASCII only. With a non-utf8mb4 client, 'café' was stored double-encoded (636166C383C2A9) and the pair was not detected; this run uses --default-character-set=utf8mb4 (636166C3A9).
