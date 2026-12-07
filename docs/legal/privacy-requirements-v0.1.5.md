@@ -3239,3 +3239,57 @@ Under §37.6 the fix comes to me before the lift covers it.
 See the remedy B constraints. Whichever remedy is chosen, the candidate
 needs my review under §37.6. For remedy A that is because the release text
 changes; for remedy B, because `src/` changes.
+
+### 38.4 IMP-20 design review: Remedy B (D-141, 2026-12-07)
+
+R-38-M1 is met: DX's test (`c43688b`, on Better Auth 1.7.28 and 1.6.0,
+with a control run) confirms the case, and the Auditor's probe (R36/R37)
+confirms it independently. The maintainer chose Remedy B.
+
+**The design is accepted from the legal side** (src in `deleteContactErasing`
+only, after-delete failures caught when `trx === adapter`, then the
+existing final pass, `afterCommit`, H-1 branch, `afterDelete` hooks,
+`emit()`, and the 500 still thrown). It meets every §38.2 Remedy B
+constraint: no schema change, no new transmission, existing log paths,
+and the idempotency note widened.
+
+**Residual edge: `events.record` fails after the delete.** The hooks
+run, but the in-process `contact.deleted` handler does not. I do not
+require the handler to receive it. Whether to emit without a stored
+record is a technical choice, and DX's reason (keeping webhooks and
+in-process consistent) is sound. Acceptable **with documentation**, under
+R-38-M3 below.
+
+**Further conditions for IMP-20:**
+
+- **R-38-M3 (Must, docs).** Keep one general rule in erasure guide §7, the
+  privacy guide's recovery text and the changeset, independent of which
+  paths the fix covers:
+  > After any `500 CONTACT_ERASURE_FAILED`, check that your own downstream
+  > cleanup ran for that contact id, and run it if not. A repeated call
+  > completes the CRM's own erasure; it never runs your hooks or handlers
+  > again.
+
+  Also name the residual edge: if the `contact.deleted` event itself could
+  not be recorded, the `afterDelete` hooks run but the in-process
+  `contact.deleted` handler does not. Deployers who clean up downstream
+  should do it in an `afterDelete` hook, or check after every 500. An
+  `afterDelete` hook that throws is logged by class name and does not
+  stop the 500, so the same rule covers it.
+- **R-38-M4 (Must, code).** The call never returns success on these
+  paths. The caught error is only deferred: a test asserts the 500 in both
+  the erasure-failure and the record-failure variants.
+- **R-38-M5 (Must, tests).** The inverted R-38-M1 assertions (hooks and
+  event run once, a repeat runs neither) and the record-failure variant
+  run on Better Auth 1.6.0 and 1.7.x. Each documented sentence cites its
+  test by name. The control run (an atomic adapter keeps today's
+  behaviour) stays.
+- **R-38-S1 (Should).** ADR 0038 decision 3: add one sentence saying
+  that on adapters without transactions a failure after the delete still
+  runs the `afterDelete` hooks and, where the event was recorded, the
+  in-process handler, and is still reported as 500.
+
+Then the §37.6 procedure applies: the src diff, the release text, and a
+fresh run of steps (a)–(c) come to me before the lift covers the new
+candidate. No veto change: VETO-LEG-001 is still not lifted for any
+commit other than `624ba54`.
