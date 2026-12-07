@@ -311,6 +311,22 @@ duration, advise running these calls as background jobs and pruning on a
 schedule, and recommend creating the new outbox index first (D-100 Q-05;
 LQ-04).
 
+### 4.8 Scope purge recipe on MySQL (AUD-015-D25, D26)
+
+`docs/guides/scope-purge.md` (IMP-11, R-08) is a recipe a deployer can
+run to read and then delete all CRM data of one customer scope, for
+example at the end of a processing contract (GDPR Art. 28(3)(g)). It
+selects rows by `scopeId` equality only **[V: file at `facd459`]**. The
+project's auditor reports, and reproduced with probes, that on MySQL with
+its default collation this comparison ignores case and accents. On that
+database the recipe would delete, and list for return, the rows of a
+different scope whose id differs only in case or accents. The CRM's own
+API paths do not do this, according to the auditor. The recipe has not
+been published: 0.1.4 does not contain it **[V]**. A fix or removal is
+pending, and the release is on hold until then (register §40). D26 is
+related: without MySQL strict mode, scope ids of 192 characters or more
+are cut to 191, and their rows can become readable by another scope.
+
 ---
 
 ## 5. Roles
@@ -364,22 +380,23 @@ legal conclusions.
 From `.coordination/v0.1.5/40-risk-register.md` and register §11.
 Likelihood and impact are the project's own estimates **[I]**.
 
-| ID           | Risk                                                                                                        | Treatment so far                                              | What counsel could add                                   |
-| ------------ | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | -------------------------------------------------------- |
-| RR-21        | Legal citations not verified against official text (section 1.2)                                            | Marked `[u]`; no veto depends on them                         | Verify or correct (section 0, point 1)                   |
-| RR-22        | EU-US Data Privacy Framework invalidated on appeal (C-703/25 P)                                             | Guide tells deployers to re-check the transfer basis          | Advise on fallback wording (SCCs)                        |
-| RR-23        | Digital Omnibus changes GDPR definitions                                                                    | Monitor                                                       | Flag if adoption is imminent                             |
-| RR-24        | Maintainer offers hosting or support and becomes processor or service provider                              | Not applicable now (A-01)                                     | Conditions under which it would apply (section 8.1, G-6) |
-| RR-25        | CRA or PLD obligations for the maintainer                                                                   | Open                                                          | Answer Q-L-04                                            |
-| RR-20, RR-32 | Erasure and export time grows with retained events, and more with many small groups of identical timestamps | Documented; index; no duration promised                       | LQ-04                                                    |
-| RR-30        | Receivers not subscribed to `contact.deleted` never learn of an erasure                                     | Warning log; docs say the deployer must inform them (Art. 19) | Adequacy of the documented split                         |
-| RR-34        | Best-effort edge: hooks run, in-process handler does not, when recording `contact.deleted` fails            | IMP-20; documented                                            | LQ-05                                                    |
-| RISK-02      | Activity-record text survives `crmDeleteContact`                                                            | `crmEraseContact` handles it; documented                      | Q-L-01, OQ-04                                            |
-| RISK-03      | Deployers read the docs as a compliance assurance                                                           | Claims guard (R-03); disclaimers                              | Review of the disclaimers' wording                       |
-| RISK-04      | Webhook receivers outside the EEA or Switzerland without a transfer basis                                   | Guide §7                                                      | LQ-09                                                    |
-| RISK-06      | Special-category data in free text or custom fields                                                         | Warnings in the guide (R-11)                                  | Adequacy of the warnings                                 |
-| RISK-07      | Better Auth user ids remain in timeline entries after the user is deleted                                   | Scrub recipe (R-12), limited to exact matches                 | OQ-03                                                    |
-| LQ-01        | The check-to-send window                                                                                    | Documented; never retried                                     | Section 8.1, G-3                                         |
+| ID              | Risk                                                                                                        | Treatment so far                                              | What counsel could add                                   |
+| --------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | -------------------------------------------------------- |
+| RR-21           | Legal citations not verified against official text (section 1.2)                                            | Marked `[u]`; no veto depends on them                         | Verify or correct (section 0, point 1)                   |
+| RR-22           | EU-US Data Privacy Framework invalidated on appeal (C-703/25 P)                                             | Guide tells deployers to re-check the transfer basis          | Advise on fallback wording (SCCs)                        |
+| RR-23           | Digital Omnibus changes GDPR definitions                                                                    | Monitor                                                       | Flag if adoption is imminent                             |
+| RR-24           | Maintainer offers hosting or support and becomes processor or service provider                              | Not applicable now (A-01)                                     | Conditions under which it would apply (section 8.1, G-6) |
+| RR-25           | CRA or PLD obligations for the maintainer                                                                   | Open                                                          | Answer Q-L-04                                            |
+| RR-20, RR-32    | Erasure and export time grows with retained events, and more with many small groups of identical timestamps | Documented; index; no duration promised                       | LQ-04                                                    |
+| RR-30           | Receivers not subscribed to `contact.deleted` never learn of an erasure                                     | Warning log; docs say the deployer must inform them (Art. 19) | Adequacy of the documented split                         |
+| RR-34           | Best-effort edge: hooks run, in-process handler does not, when recording `contact.deleted` fails            | IMP-20; documented                                            | LQ-05                                                    |
+| RISK-02         | Activity-record text survives `crmDeleteContact`                                                            | `crmEraseContact` handles it; documented                      | Q-L-01, OQ-04                                            |
+| RISK-03         | Deployers read the docs as a compliance assurance                                                           | Claims guard (R-03); disclaimers                              | Review of the disclaimers' wording                       |
+| RISK-04         | Webhook receivers outside the EEA or Switzerland without a transfer basis                                   | Guide §7                                                      | LQ-09                                                    |
+| RISK-06         | Special-category data in free text or custom fields                                                         | Warnings in the guide (R-11)                                  | Adequacy of the warnings                                 |
+| RISK-07         | Better Auth user ids remain in timeline entries after the user is deleted                                   | Scrub recipe (R-12), limited to exact matches                 | OQ-03                                                    |
+| AUD-015-D25/D26 | A published deletion recipe deletes or returns another customer's data on MySQL (collation; truncation)     | Release on hold; fix or removal pending (register §40)        |
+| LQ-01           | The check-to-send window                                                                                    | Documented; never retried                                     | Section 8.1, G-3                                         |
 
 ---
 
@@ -424,6 +441,14 @@ question are **[I]** and are put to counsel to confirm or correct.
 - **G-10.** For a deployer acting as processor for many customers in one
   database, is the documented scope purge adequate for Art. 28(3)(g)?
   (LQ-08.)
+- **G-11.** A deployer acting as processor for several customers runs a
+  published deletion recipe at one customer's request. Because of a defect
+  in the recipe, the run also deletes, or hands to that customer, personal
+  data of another customer. Is this a personal data breach that the
+  deployer must report to the other controller under Art. 33(2)? Does the
+  library's documentation of the recipe create any exposure for the
+  maintainer, for example under the new Product Liability Directive (U-16)?
+  Is the planned wording (register §40.4, R-40-M2 and R-40-S1) appropriate?
 
 ### 8.2 BDSG (Germany)
 
