@@ -397,7 +397,7 @@ none):
 ```sql
 SELECT scopeId COLLATE utf8mb4_0900_ai_ci AS loose_id,
        COUNT(DISTINCT CAST(scopeId AS BINARY)) AS exact_ids,
-       GROUP_CONCAT(DISTINCT scopeId) AS ids
+       GROUP_CONCAT(DISTINCT scopeId COLLATE utf8mb4_0900_bin) AS ids
 FROM crmContact
 GROUP BY loose_id
 HAVING exact_ids > 1;
@@ -434,7 +434,8 @@ and then in a maintenance window:
   other reasons, such as a lock wait timeout or a full disk. In our test
   on MySQL 8.4, with rows of `tenant-a`, `Tenant-A` and `tenant-á`, all 13
   statements succeeded, the tag and attribute rows were all still there,
-  and Better Auth's migration (1.6 and 1.7) planned nothing afterwards
+  and Better Auth's migration (1.6 and 1.7) planned nothing afterwards on
+  the databases each created
   (`.coordination/v0.1.5/impl/IMP-21.md`).
 - The statements change how ids are compared, not the rows. They do not
   separate rows that are already mixed: a row stored under a cut-off id
