@@ -1,83 +1,115 @@
 # v0.1.5 — Release Readiness Report (Mission 002, deliverable 11)
 
-> **Status:** DRAFT, as of D-107 (2026-12-06). Owner: Orchestrator. It is
-> updated at each gate and finalised only on the release-candidate commit.
-> This report is not a legal certification, and v0.1.5 makes no claim of
-> compliance with any law.
+> **Status:** as of D-156 (2026-12-07). Owner: Orchestrator. This report
+> covers release candidate `5f1773d46131b146788bbb72560c835a1bbc5aa2` on
+> `feature/v0.1.5-privacy-compliance`. It is not a legal certification, and
+> v0.1.5 makes no claim of compliance with any law.
 
 ## Verdict
 
-**NOT READY. Release not recommended.**
+**The candidate meets every release gate set for this mission. It is not
+released, and nothing in this report authorises a release.**
 
-The maintainer has authorised a draft PR only (D-100): no merge into `main`,
-no v0.1.5 tag, no npm publish, no announcement. Even with authorisation, the
-release would still be blocked by the items in §1.
+- Legal & Privacy: VETO-LEG-001 lifted for `5f1773d` (§39.6, D-155).
+  VETO-LEG-002 is armed, not triggered.
+- Independent Auditor: candidate `5f1773d` APPROVED (R42, D-156). Every
+  AUD-015 finding is closed.
+- CI: run `47792583809` on `5f1773d`, attempt 1, 10 of 10 jobs passed.
+- Release-commit checks (Legal §35.5 (a)–(c)): run on the code of this
+  candidate (D-150). The only change since then is a test-timeout line, which
+  Legal ruled needs no new (a)–(c) (D-154).
 
-## 1. Blocking items
+The maintainer has authorised a draft PR only (D-100). Merging into `main`,
+tagging v0.1.5, publishing to npm and announcing all remain **not
+authorised**. They are the maintainer's decision.
 
-| #   | Item                                                                                              | Owner               | What closes it                                                                     |
-| --- | ------------------------------------------------------------------------------------------------- | ------------------- | ---------------------------------------------------------------------------------- |
-| B-1 | VETO-LEG-001 ACTIVE on condition (4); Legal also requires the Q-05 "No migration" text resolved   | Legal & Privacy     | T-CLAIMS and T-EGRESS pass on the release commit; Legal issues the lift decision   |
-| B-2 | `PENDING` markers (D-47): now to be resolved by implementation per D-100 (IMP-15, IMP-17, IMP-18) | DX → Legal, Auditor | Zero markers; text matches the approved design; Legal and Auditor acceptance       |
-| B-3 | ~~AUD-015-D10 (MEDIUM)~~                                                                          | —                   | CLOSED (§R26, D-99)                                                                |
-| B-4 | ~~Re-audit of IMP-11-R1, IMP-09-F2/F3, IMP-12-F1~~                                                | —                   | CLOSED: approved (§R26, §R27, D-99)                                                |
-| B-5 | AUD-015-Q01 / D02: evidence on the release commit and in CI                                       | Auditor             | CI on PR #41 green on the release commit; IMP-14 run on the release commit         |
-| B-6 | IMP-15 outbox index and migrations: the 11 Q-05 evidence items; RR-21 (D-107)                     | DX → Auditor        | Independent review of every item (D-100); maintainer view on RR-21                 |
-| B-7 | IMP-04 `reason: "erasure"`; IMP-16 re-enable warning; IMP-18 ADR 0038 Accepted                    | DX → Legal, Auditor | Implementation, tests, Legal acceptance, independent audit (AUD-015-A04 re-review) |
-| B-8 | Release authorisation                                                                             | Maintainer          | Explicit authorisation to merge, tag and publish (not given)                       |
+Before any publication, Legal recommends counsel review of the citations
+marked [u] (unverified) and of open legal questions Q-L-01…07 (§37.3 term 5,
+§39). That recommendation is not met by this report.
 
-## 2. Maintainer decisions (resolved, D-100)
+## 1. Release gates
 
-| Question                      | Decision                                                                                     |
-| ----------------------------- | -------------------------------------------------------------------------------------------- |
-| Q-01                          | Release candidate stays on `feature/v0.1.5-privacy-compliance` (base `2533f41`)              |
-| Q-02                          | Draft PR approved, never merged: PR #41 (D-101)                                              |
-| Q-03 A                        | `crmDeleteContact` change ships as a patch, with the documented delivery consequences        |
-| Q-03 B                        | 30 / 90 days as recommended documentation values, not plugin defaults                        |
-| Q-03 C                        | No first-class consent storage in v0.1.5 (future backlog BL-06)                              |
-| Q-03 D                        | Optional `reason?: "erasure"` on `contact.deleted`, only from `crmEraseContact`              |
-| Q-04                          | Keep the warning; add a re-enable warning; advisory only                                     |
-| Q-05                          | Add an outbox index; amended to `crmOutbox (scopeId, createdAt)` (D-104); migration required |
-| ADR 0038                      | Approved in principle; Accepted once updated                                                 |
-| F-14                          | Open, non-blocking release step (tag-pinned links)                                           |
-| `blank_issues_enabled: false` | Orchestrator ruling (D-87), not reversed by the maintainer                                   |
+| #   | Gate                                                         | State                                                                                       | Evidence                                    |
+| --- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| G-1 | VETO-LEG-001 lifted for the candidate                        | Met: lifted for `5f1773d`                                                                   | Legal register §39, §39.5, §39.6; D-148–155 |
+| G-2 | No release-blocking audit finding                            | Met: all AUD-015 findings closed; candidate approved                                        | `50-audit-report.md` R38–R42; D-156         |
+| G-3 | Full suite on real databases and supported Better Auth range | Met: PG 16, MySQL 8.4, Mongo 7; BA 1.6.0, release-1.6, 1.7.0, latest, 1.8 beta              | CI `47792583809`; Auditor R42 read all logs |
+| G-4 | Claims and egress guards on the versioned release text       | Met: 154/154 after `changeset version` (throwaway); Auditor 281/281 with erasure-docs tests | D-150; Auditor R39                          |
+| G-5 | Maintainer decisions implemented                             | Met: Q-01…Q-05, ADR 0038, D21 Remedy B (D-141)                                              | §2                                          |
+| G-6 | Release authorisation                                        | **Not given**                                                                               | D-100                                       |
 
-## 3. What is done (with evidence)
+## 2. Maintainer decisions
 
-Packages approved by both reviewers: IMP-01, 02, 03, 05, 06, 07, 08, 09,
-10, 11, 12, 13. IMP-04 is partial: latency is tested, and the `reason` field is
-unblocked by D-100 and in progress. Per-requirement detail:
+| Question   | Decision                                                                                  | State                     |
+| ---------- | ----------------------------------------------------------------------------------------- | ------------------------- |
+| Q-01       | Release candidate stays on `feature/v0.1.5-privacy-compliance` (base `2533f41`)           | Done                      |
+| Q-02       | Draft PR approved, never merged: PR #41                                                   | Draft                     |
+| Q-03 A     | `crmDeleteContact` change ships as a patch, with the documented delivery consequences     | IMP-17 approved           |
+| Q-03 B     | 30 / 90 days as recommended documentation values, not plugin defaults                     | Done                      |
+| Q-03 C     | No first-class consent storage in v0.1.5 (BL-06)                                          | Done                      |
+| Q-03 D     | Optional `reason?: "erasure"` on `contact.deleted`, only from `crmEraseContact`           | IMP-04 approved           |
+| Q-04       | Keep the warning; add a re-enable warning; advisory only                                  | IMP-16 approved           |
+| Q-05       | Outbox index `crmOutbox (scopeId, createdAt)`; migration required                         | IMP-15 approved           |
+| ADR 0038   | Accepted once updated                                                                     | IMP-18 approved           |
+| D21 remedy | Remedy B (code fix) for best-effort erasure on adapters without transactions (D-141)      | IMP-20 approved           |
+| Open       | RR-31 (MySQL first migrated by BA 1.6, then BA 1.7 migrate), D16 handled by documentation | Maintainer view requested |
+
+## 3. What is done
+
+Every implementation package is approved by both reviewers: IMP-01 to IMP-20
+([`70-implementation-backlog.md`](70-implementation-backlog.md)).
+Per-requirement detail:
 [`80-requirement-traceability.md`](80-requirement-traceability.md).
 
-Test evidence (Orchestrator's local Docker matrix, IMP-14; see `impl/IMP-14.md`):
+Package change against v0.1.4 that ships: `src/` (erasure, export, outbox
+index, webhook warnings), release text (six changesets), docs (new erasure,
+privacy, retention, scope-purge and upgrading guides; updated architecture
+docs including contacts and webhooks; ADR 0038; data inventory). `vitest.config.ts` is test
+configuration and is not in the npm package.
 
-| Run | Commit    | PostgreSQL 16            | MySQL 8.4 | MongoDB 7 |
-| --- | --------- | ------------------------ | --------- | --------- |
-| 13  | `75f9a40` | 2799 passed / 21 skipped | same      | same      |
-| 14  | `f25c129` | 2831 / 21                | same      | same      |
-| 15  | `1e494c3` | 2861 / 21                | same      | same      |
+### Test evidence on the candidate
 
-The 21 skips are the same in every run: 16 are gated on `CRM_PERF`, and 5
-were already skipped in v0.1.4. CI on draft PR #41: first run `47685858535` at `cd3824a` started (D-101).
+| Source                                 | Result                                                                                               |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| CI `47792583809` (attempt 1)           | 10/10 jobs; 2,979 passed / 23 skipped on 1.7.x and beta; 2,932 / 67 on 1.6.x                         |
+| Orchestrator, clean worktree (d9c45cb) | Same code as `5f1773d` except the timeout line: identical counts; lint, typecheck, build, package OK |
+| Auditor R42                            | Diff check, headroom, timeout mutation check; read every CI log                                      |
+
+Earlier candidates and why they were replaced:
+
+| Commit    | Why not the candidate                                                               |
+| --------- | ----------------------------------------------------------------------------------- |
+| `624ba54` | BA 1.6 CI jobs failed (test gating); erasure-handler gap found (D21)                |
+| `9a7f40b` | Order-dependent MySQL test (D22) and ADR wording (D23)                              |
+| `d9c45cb` | MySQL CI job timed out in an unchanged test (D24); fixed by test configuration only |
 
 ## 4. Known limitations shipped in the release text
 
-From `.changeset/upgrade-notes-0-1-5.md`, reviewed by Legal (§28) and the
-Auditor (§R22, §R23):
+From `.changeset/upgrade-notes-0-1-5.md` and the erasure guide, reviewed by
+Legal and the Auditor:
 
 - best-effort outbox mode can leave erased events early after a failure (A08);
+- after any `500 CONTACT_ERASURE_FAILED`, deployers check their own downstream
+  cleanup; a repeat never runs hooks or handlers again; on adapters without
+  transactions, if storing `contact.deleted` fails, the in-process handler
+  does not run (RR-34);
 - the export scans the scope's whole outbox (O-1 / RR-20);
 - recipient history is bounded by retention and webhook deletion (F-11);
 - data already delivered to receivers is outside the CRM (A04-M1);
-- `crmDeleteContact` keeps the text of activity records.
+- `crmDeleteContact` keeps the text of activity records;
+- MySQL: Better Auth 1.7 migrate can fail on databases first migrated by
+  Better Auth 1.6 (RR-31, pre-existing; documented in `docs/guides/upgrading.md`, "MySQL databases first migrated
+  with Better Auth 1.6").
 
 ## 5. Process notes
 
-- Messages between sessions crossed several times. Each submission was
-  checked against the tree before it was routed (D-79 caught a missing Legal
-  Must).
-- IMP-14 run 13 had one invalid first attempt: the Docker daemon was down
-  and no tests ran. It was recorded as invalid and repeated (D-82).
-- The Orchestrator's own coordination commit `837157d` broke `pnpm lint`
-  (formatting); DX fixed it in `45ea36f`. Coordination files are now
-  formatted before every commit.
+- Messages between sessions crossed several times; each submission was
+  checked against the tree before it was routed.
+- DX's pushes were refused by its session's permission check four times. The
+  Orchestrator did not route around it; each push happened after the user
+  approved it in DX's session.
+- The CI workflow cancels in-progress runs on every push, so a push freeze
+  was kept while a candidate's run was in progress.
+- Three timeouts in unchanged tests (D-135, D-143, D-151) led to D24. The
+  Orchestrator's earlier "no timeout change" ruling was revised on that
+  evidence (D-153), and no failed job was re-run to get a green result.

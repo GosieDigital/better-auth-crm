@@ -34,18 +34,21 @@ Legal's and are not changed here.
 
 ## Vetoes
 
-| Veto         | State                             | Remaining condition                                                           |
-| ------------ | --------------------------------- | ----------------------------------------------------------------------------- |
-| VETO-LEG-001 | LIFTED for 624ba54 (D-136)        | Terms: see D-136; a later release-text or egress change needs a fresh (a)–(c) |
-| VETO-LEG-002 | Conditional, armed, not triggered | Stays armed while T-EGRESS passes                                             |
+| Veto         | State                                   | Remaining condition                                                                                                                                         |
+| ------------ | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| VETO-LEG-001 | LIFTED for 5f1773d (Legal §39.6, D-155) | Terms §37.3: no merge, tag, publish or announcement; not a compliance statement; counsel review recommended; a later src, text or egress change needs §37.6 |
+| VETO-LEG-002 | Conditional, armed, not triggered       | Stays armed while T-EGRESS passes                                                                                                                           |
 
 ## Open findings that touch requirements
 
-| Finding                    | Severity | Requirement        | State                                                |
-| -------------------------- | -------- | ------------------ | ---------------------------------------------------- |
-| AUD-015-D10                | MEDIUM   | R-08, R-13         | CLOSED (§R26)                                        |
-| AUD-015-D11                | LOW      | R-08               | CLOSED (§R26)                                        |
-| AUD-015-D12, D13           | LOW      | R-16, R-12         | CLOSED (§R27)                                        |
-| AUD-015-P03                | MEDIUM   | R-07               | CLOSED (R32, D-130)                                  |
-| AUD-015-A04                | LOW      | R-02               | CLOSED (Auditor R30, D-121)                          |
-| AUD-015-D02, P05, P06, Q01 | LOW      | R-03, R-12, IMP-14 | Open; Q01 needs CI or release-commit evidence (Q-02) |
+| Finding                    | Severity         | Requirement        | State                                          |
+| -------------------------- | ---------------- | ------------------ | ---------------------------------------------- |
+| AUD-015-D10                | MEDIUM           | R-08, R-13         | CLOSED (§R26)                                  |
+| AUD-015-D11                | LOW              | R-08               | CLOSED (§R26)                                  |
+| AUD-015-D12, D13           | LOW              | R-16, R-12         | CLOSED (§R27)                                  |
+| AUD-015-P03                | MEDIUM           | R-07               | CLOSED (R32, D-130)                            |
+| AUD-015-A04                | LOW              | R-02               | CLOSED (Auditor R30, D-121)                    |
+| AUD-015-D02, P05, P06, Q01 | LOW              | R-03, R-12, IMP-14 | CLOSED (Auditor R39, D-149)                    |
+| AUD-015-D21                | MEDIUM           | R-01, R-02, R-14   | CLOSED (Auditor R40; IMP-20, maintainer D-141) |
+| AUD-015-D22, D23           | MEDIUM, LOW      | R-01, R-02         | CLOSED (Auditor R40, D-153)                    |
+| AUD-015-D24                | MEDIUM (process) | IMP-14             | CLOSED (Auditor R42, D-156)                    |
