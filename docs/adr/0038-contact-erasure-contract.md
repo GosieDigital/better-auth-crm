@@ -68,7 +68,8 @@ Constraints:
    and never reports success after a partial erasure. On an adapter
    without transactions (best-effort outbox only), a failure after the
    contact row is deleted cannot be rolled back: the call runs the
-   `afterDelete` hooks and in-process handlers once, then fails with
+   `afterDelete` hooks once, and the in-process handlers once where
+   `contact.deleted` was recorded, then fails with
    `500 CONTACT_ERASURE_FAILED`; a repeat never runs them again.
 4. **`crmExportContactData` returns what the CRM holds about a contact**
    (server-only, read-only), as raw material for an access request, with

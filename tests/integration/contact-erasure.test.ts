@@ -1379,10 +1379,15 @@ describe.each(getTestKinds())("R-38-M1 no-transaction adapter, best-effort, on %
     // … and never runs the hook or the handler again. It stores a second
     // contact.deleted, with reason "erasure" (D-105).
     expect(seen).toEqual([`hook:${contact.id}`, `event:${contact.id}`]);
-    expect(await deletedPayloads()).toEqual([
-      { contactId: contact.id, scopeId: "default" },
-      { contactId: contact.id, scopeId: "default", reason: "erasure" },
-    ]);
+    // The outbox read has no order (AUD-015-D22): compare as a set.
+    const stored = await deletedPayloads();
+    expect(stored).toHaveLength(2);
+    expect(stored).toEqual(
+      expect.arrayContaining([
+        { contactId: contact.id, scopeId: "default" },
+        { contactId: contact.id, scopeId: "default", reason: "erasure" },
+      ]),
+    );
     for (const row of await t.outbox()) expect(hasPii(text(row)), row.event).toBe(false);
   });
 
