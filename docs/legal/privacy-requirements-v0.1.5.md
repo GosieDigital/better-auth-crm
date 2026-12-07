@@ -3293,3 +3293,20 @@ Then the §37.6 procedure applies: the src diff, the release text, and a
 fresh run of steps (a)–(c) come to me before the lift covers the new
 candidate. No veto change: VETO-LEG-001 is still not lifted for any
 commit other than `624ba54`.
+
+### 38.5 Placement of the R-38-M3 rule in the upgrade notes (2026-12-07)
+
+DX put the R-38-M3 rule into the upgrade notes' "Use the transactional
+outbox" bullet rather than into "Known limitations". **That is accepted.**
+After IMP-20 the behaviour is documented and tested, not a defect, and the
+transactional bullet is where an operator choosing a mode reads it. No
+"Known limitations" entry is needed. Conditions:
+
+- The general rule must also be in `contact-delete-erases-webhook-events`,
+  in its "Failures in `\"best-effort\"` mode" bullet (line ~20). That is
+  where the false sentence of §38.1 was, and it must not survive there in
+  any form.
+- Naming the record-failure edge in erasure guide §7 and privacy guide §4
+  is enough. The changesets may refer to §7 for it.
+
+I check both when the candidate arrives.
