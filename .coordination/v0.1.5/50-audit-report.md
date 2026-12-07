@@ -5938,6 +5938,193 @@ I read every job log myself:
   - The approval is for this hash only. Any later change outside
     `.coordination/**` needs a fresh diff check by me.
 
+## R43. Mission 002 closure check; RR-33 cross-scope analysis (new D25, D26)
+
+Requested by the Orchestrator (Mission 002 closure, items (1) and (2)).
+Item (2) on RR-31 waits for DX's analysis, and item (3) for Legal's
+briefing.
+
+### R43.1 Closure check: the findings and the feature tip
+
+- **Every AUD-015 finding up to D24 is CLOSED.** I checked every ID in
+  this report: A01–A09, D01–D24, G01, P01–P06, P08, Q01–Q05. The last
+  closures are R39 (Q01, D02, P05, P06), R40 (D21–D23) and R42 (D24).
+- **The approval terms cover the content of `5411da6`.** `git diff --stat
+  5f1773d 5411da6` touches only `.coordination/**` (8 files) and
+  `docs/legal/privacy-requirements-v0.1.5.md` (+16, Legal's register).
+  There is no package, source, test, configuration or release-text change.
+- **But see D25 below.** A new MEDIUM finding in the v0.1.5 release text
+  suspends my approval of `5f1773d`.
+
+### R43.2 Audit states misrepresented in the coordination documents
+
+**`90-release-readiness.md`**
+
+- G-2 and the Verdict state my approval correctly for its date. They must
+  now record D25 (open, blocking) and D26.
+- §4, first bullet, says "best-effort outbox mode can leave erased events
+  early after a failure (A08)". A08 (R13) is different: in best-effort
+  mode, a delete that fails after the erasure pass (for example a `409`
+  from a veto or a conflict) has already erased the contact's stored
+  events, while the contact stays.
+- §4, RR-33 is listed as "fail on MySQL". That is wrong in part (D26).
+
+**`95-mission-002-summary.md` §2**
+
+- It lists "memory" among the adapters without transactions. That is
+  wrong. The memory adapter runs transactions on Better Auth 1.6 and 1.7:
+  my probe logs `atomic=true` for memory in CI run 47792583809 on 1.6.0
+  and on 1.7.
+- It says such adapters "are refused transactional mode at start-up and
+  run best-effort". In fact `crm()` refuses to start with the
+  transactional outbox on them (`src/plugin.ts:198-209`). The deployer
+  must configure `"best-effort"`; the plugin does not switch by itself.
+
+**`80-requirement-traceability.md`**
+
+- The header still says "DRAFT, as of D-107".
+- The R-03 evidence column says "(D02 open: spec defect)". D02 is CLOSED
+  (R39).
+- The table titled "Open findings that touch requirements" lists only
+  closed findings. It now needs D25 (R-08) and D26.
+
+**`40-risk-register.md`** is stale against the audit report:
+
+- The header says "draft for audit round 2", 2026-12-06.
+- RR-01 says "OPEN until IMP-08 + IMP-13 (P01 (5)(6))". P01 is CLOSED
+  (R23.4).
+- RR-04 says "no guard". T-CLAIMS exists, and D02 is CLOSED.
+- RR-13 is "Open", but Q01 is CLOSED (R39).
+- RR-29 is "Open", but A03 is CLOSED (R7).
+- RR-30 is "Open; Legal decision", but A04 is CLOSED (R30).
+- RR-20 says the outbox index is "in review". IMP-15 is approved (R28,
+  R35).
+- RR-12 is "Pending Legal decision AQ-02", although it was decided.
+- RR-05, RR-08 and RR-09 are "Open" although D01, P04 and P03 are CLOSED.
+  A residual risk may stay open after its finding closes, but then the row
+  must say so, not imply the finding is open.
+- The section headed "RR-21 — MySQL: Better Auth 1.6 → 1.7 migrate …" is
+  RR-31; RR-21 is the legal citations. It also says "Auditor to verify",
+  but I verified it in R28.2: reproduced, pre-existing since 0.1.4, and
+  the manual `CREATE INDEX` works.
+
+None of these change a verdict, but each needs correcting before the
+documents are used for the release decision.
+
+### R43.3 Can scope ids mix on MySQL? Yes, in two ways
+
+Probes:
+
+- `tests/audit/rr33-cross-scope-probes.test.ts`;
+- `tests/audit/rr33-collation-write-probes.test.ts`.
+
+They pin the observed behaviour per adapter and pass on SQLite, memory,
+PostgreSQL 16, MySQL 8.4 and MongoDB 7.
+
+#### AUD-015-D25 (MEDIUM, blocking): the scope-purge guide deletes and returns another scope's rows on MySQL
+
+- **Requirement:** R-08 (IMP-11), the scope-purge procedure: purging one
+  scope leaves every other scope untouched. Scope isolation in general.
+- **Affected:** `docs/guides/scope-purge.md`. It is new in v0.1.5; v0.1.4
+  has no such guide.
+  - `scopeIds` and `scopeRows` read `where scopeId = X`.
+  - `purgeScope` runs `deleteMany where scopeId = X`.
+  - None of them re-checks the returned rows' `scopeId` strictly, as the
+    plugin itself does (`src/core/access.ts:368, 428, 514, 594`;
+    `dispatcher.ts` fan-out).
+- **Cause:** MySQL's default collation `utf8mb4_0900_ai_ci` (the CI
+  server default, `testing.md:119`) compares strings case- and
+  accent-insensitively. `"Tenant-A"` = `"tenant-a"` and `"café"` =
+  `"cafe"` in a `WHERE` clause. This is already documented for tags
+  (ADR 0033, `database-portability.test.ts`), but nowhere for scope ids.
+- **Evidence** (MySQL 8.4, default settings): scope A = `Tenant-A`, scope
+  B = `tenant-a`, one contact each.
+  - `scopeRows("tenant-a")` returns 2 contacts, 1 of them scope A's.
+  - `purgeScope("tenant-a")` leaves A = 0 and B = 0: **scope A's contact
+    is deleted.**
+  - PostgreSQL, MongoDB, SQLite and memory: A = 1, B = 0, no foreign row.
+- **Reproduction:** `CRM_TEST_ADAPTERS=mysql pnpm vitest run
+  tests/audit/rr33-collation-write-probes.test.ts`. The log line is
+  `AUDIT rr33w mysql purge`.
+- **Impact:** a deployer whose scope ids can differ only in case or
+  accents (tenant slugs, subdomains, customer names; not Better Auth's
+  random organization ids) gets two harms:
+  - an irreversible deletion of another tenant's CRM data;
+  - that tenant's personal data in the "returning" export of a departing
+    tenant.
+    The likelihood is low and the impact high, and the guide is release
+    text new in v0.1.5. Hence MEDIUM, and blocking.
+- **Corrective action (documentation and test only, no `src`):**
+  1. In the guide, keep only rows whose `scopeId === scopeId` (a strict
+     JavaScript comparison) in `scopeIds` and `scopeRows`.
+  2. Delete the scoped models by id (`in`, in chunks) instead of
+     `deleteMany where scopeId`, or stop with an error when the database
+     returns a row of another scope.
+  3. Add one note, in the guide and where scope ids are introduced:
+     "On MySQL's default collation, scope ids that differ only in letter
+     case or accents compare as equal. Use scope ids that are distinct
+     regardless of case and accents."
+  4. Invert my probe's D25 expectations.
+- **Re-audit criteria:**
+  - the probe shows A = 1 and no foreign row on MySQL;
+  - the existing `scope-purge-guide.test.ts` passes on every adapter;
+  - the claims and egress guards pass;
+  - a diff against `5f1773d` limited to the guide, the note and tests;
+  - one complete CI run.
+
+**Pre-existing collation effects on MySQL, observed and not leaking:**
+
+- **List:** a scope B list fails closed with a 500
+  (`findCrmScopedPage: adapter returned a row outside the scope`).
+  Scope A's records are neither returned nor visible through a get. That
+  is an availability problem for B, not a leak.
+- **Tags:** creating tag "vip" in B after A is `409 DUPLICATE_TAG`. That
+  is cross-scope interference and an existence signal. The unique index
+  `(scopeId, slug)` compares case-insensitively.
+- Both exist since v0.1.4 (code unchanged). They belong in the same note
+  and in the future backlog, not in this release's fix.
+
+#### AUD-015-D26 (LOW, release-text accuracy): without strict SQL mode, long scope ids merge silently
+
+- **Requirement:** the release text must be accurate (R-03 spirit; the
+  upgrade notes are release text).
+- **Affected:**
+  - `.changeset/upgrade-notes-0-1-5.md:22`: "Longer scope ids fail
+    there with a database error";
+  - `docs/guides/upgrading.md:150-158`: "MySQL rejects it (`Data too
+    long …`)".
+- **Evidence:** with `SET GLOBAL sql_mode=''` on MySQL 8.4, a contact
+  created in scope `"S"×191 + "X"` is stored with a 191-character
+  `scopeId` (truncated, no error). The scope `"S"×191` then **lists it
+  and reads it** (`seenFromB: 1`, `get: visible`). The D16 webhook write
+  is stored too, instead of failing.
+  - With MySQL's default strict mode (`STRICT_TRANS_TABLES`), the write
+    fails, as the text says.
+  - I reproduced the non-strict case by hand and restored the global
+    mode afterwards. It is not in the committed probe, because CI uses
+    the default mode.
+- **Impact:** a deployer running MySQL without strict mode (legacy or
+  some managed configurations) is told the write fails, when in fact two
+  scopes merge. Following the existing advice ("keep scope ids at 191
+  characters or fewer") prevents it, so the severity is LOW. The behaviour
+  is pre-existing since 0.1.4; the inaccurate sentence is new.
+- **Corrective action:** say "fail with a database error under MySQL's
+  default strict SQL mode; without it MySQL truncates them silently, and
+  records of scopes sharing the first 191 characters mix", in both
+  places. BL-16 (validating scope ids at 191 on MySQL) stays the code
+  remedy for a later release.
+- **Re-audit criteria:** the text in both places; the claims guard
+  passes. Best fixed together with D25.
+
+### R43.4 Result
+
+- **My approval of `5f1773d` is SUSPENDED** until D25 is fixed and
+  re-audited.
+- D26 is non-blocking alone, but should ride in the same commit.
+- Both fixes are documentation and tests only.
+- The release decision stays with the Orchestrator and the maintainer.
+  D-100 is unchanged.
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
