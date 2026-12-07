@@ -1,0 +1,121 @@
+# R45 (2): binary collation ALTER on a database holding case- and accent-variant scope data
+# MySQL 8.4.13, client --default-character-set=utf8mb4; fresh database, CRM 0.1.5 tree, Better Auth 1.7.30
+## v015-1.7.30: plugins crm, crm 0.1.4, better-auth 1.7.30, mode run
+plan: 109 statements
+run: ok
+
+## unique indexes that include scopeId (all CRM unique indexes below)
++------------------------+----------------------------------------------------+------------------------+
+| TABLE_NAME             | INDEX_NAME                                         | cols                   |
++------------------------+----------------------------------------------------+------------------------+
+| crmAttributeDefinition | crmAttributeDefinition_scopeId_entityType_key_uidx | scopeId,entityType,key |
+| crmTag                 | crmTag_scopeId_slug_uidx                           | scopeId,slug           |
++------------------------+----------------------------------------------------+------------------------+
++------------------------+----------------------------------------------------+------------------------+
+| TABLE_NAME             | INDEX_NAME                                         | cols                   |
++------------------------+----------------------------------------------------+------------------------+
+| crmActivityRecordTag   | crmActivityRecordTag_activityId_tagId_uidx         | activityId,tagId       |
+| crmAttributeDefinition | crmAttributeDefinition_scopeId_entityType_key_uidx | scopeId,entityType,key |
+| crmCompanyTag          | crmCompanyTag_companyId_tagId_uidx                 | companyId,tagId        |
+| crmContactTag          | crmContactTag_contactId_tagId_uidx                 | contactId,tagId        |
+| crmDealContact         | crmDealContact_dealId_contactId_uidx               | dealId,contactId       |
+| crmDealTag             | crmDealTag_dealId_tagId_uidx                       | dealId,tagId           |
+| crmOutbox              | eventId                                            | eventId                |
+| crmTag                 | crmTag_scopeId_slug_uidx                           | scopeId,slug           |
+| crmWebhookDelivery     | crmWebhookDelivery_webhookId_eventId_uidx          | webhookId,eventId      |
++------------------------+----------------------------------------------------+------------------------+
+## seed under utf8mb4_0900_ai_ci: scopes 'Tenant-A', 'tenant-a', 'tenant-á'
+## the same slug / key in a case- or accent-variant scope is refused under ai_ci (the interference)
+ERROR 1062 (23000) at line 1: Duplicate entry 'tenant-a-vip' for key 'crmTag.crmTag_scopeId_slug_uidx'
+ERROR 1062 (23000) at line 1: Duplicate entry 'tenant-á-contact-tier' for key 'crmAttributeDefinition.crmAttributeDefinition_scopeId_entityType_key_uidx'
+## check (before and after): scope ids that the column collation treats as one but that differ exactly
++------------------------+----------+-----------+
+| tbl                    | one_of   | exact_ids |
++------------------------+----------+-----------+
+| crmTag                 | Tenant-A |         3 |
+| crmContact             | Tenant-A |         3 |
+| crmAttributeDefinition | Tenant-A |         2 |
++------------------------+----------+-----------+
++---------------------------------------+---+
+| lookup                                | n |
++---------------------------------------+---+
+| tag rows WHERE scopeId='tenant-a'     | 3 |
+| contact rows WHERE scopeId='tenant-a' | 3 |
++---------------------------------------+---+
+## generated ALTERs (one per scopeId column; type and NULL-ness copied)
+ALTER TABLE `crmActivity` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmActivityRecord` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmAttributeDefinition` MODIFY `scopeId` varchar(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmAttributeValue` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmCompany` MODIFY `scopeId` varchar(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmContact` MODIFY `scopeId` varchar(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmDeal` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmNote` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmOutbox` MODIFY `scopeId` varchar(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmSegment` MODIFY `scopeId` varchar(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmTag` MODIFY `scopeId` varchar(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmWebhook` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+ALTER TABLE `crmWebhookDelivery` MODIFY `scopeId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+## run ALTERs
+mysql exit=0
++------------------------+--------------+------------------+-------------+
+| TABLE_NAME             | COLUMN_TYPE  | COLLATION_NAME   | IS_NULLABLE |
++------------------------+--------------+------------------+-------------+
+| crmActivity            | varchar(255) | utf8mb4_0900_bin | NO          |
+| crmActivityRecord      | varchar(255) | utf8mb4_0900_bin | NO          |
+| crmAttributeDefinition | varchar(191) | utf8mb4_0900_bin | NO          |
+| crmAttributeValue      | varchar(255) | utf8mb4_0900_bin | NO          |
+| crmCompany             | varchar(191) | utf8mb4_0900_bin | NO          |
+| crmContact             | varchar(191) | utf8mb4_0900_bin | NO          |
+| crmDeal                | varchar(255) | utf8mb4_0900_bin | NO          |
+| crmNote                | varchar(255) | utf8mb4_0900_bin | NO          |
+| crmOutbox              | varchar(191) | utf8mb4_0900_bin | NO          |
+| crmSegment             | varchar(191) | utf8mb4_0900_bin | NO          |
+| crmTag                 | varchar(191) | utf8mb4_0900_bin | NO          |
+| crmWebhook             | varchar(255) | utf8mb4_0900_bin | NO          |
+| crmWebhookDelivery     | varchar(255) | utf8mb4_0900_bin | NO          |
++------------------------+--------------+------------------+-------------+
+## after
+(no rows: each exact id is its own group now)
++---------------------------------------+---+
+| lookup                                | n |
++---------------------------------------+---+
+| tag rows WHERE scopeId='tenant-a'     | 1 |
+| contact rows WHERE scopeId='tenant-a' | 1 |
++---------------------------------------+---+
+## the slug / key refused before is accepted now in the variant scope; within one scope still refused
+ERROR 1062 (23000) at line 1: Duplicate entry 'tenant-a-vip' for key 'crmTag.crmTag_scopeId_slug_uidx'
++----+-----------+------+
+| id | scopeId   | slug |
++----+-----------+------+
+| t1 | Tenant-A  | vip  |
+| t2 | tenant-a  | gold |
+| t3 | tenant-á  | blue |
+| t4 | tenant-a  | vip  |
++----+-----------+------+
++----+-----------+-------+
+| id | scopeId   | key   |
++----+-----------+-------+
+| a1 | Tenant-A  | tier  |
+| a2 | tenant-a  | tier2 |
+| a3 | tenant-á  | tier  |
++----+-----------+-------+
+## re-plan
+## v015-1.7.30: plugins crm, crm 0.1.4, better-auth 1.7.30, mode plan
+plan: 1 statements
+## v015-1.6.0: plugins crm, crm 0.1.4, better-auth 1.6.0, mode plan
+plan: 1 statements
+
+## collation-explicit check, run after the ALTER (the form proposed for the docs)
++----------+-----------+-----------------------------+
+| loose_id | exact_ids | ids                         |
++----------+-----------+-----------------------------+
+| Tenant-A |         3 | Tenant-A,tenant-a,tenant-á  |
++----------+-----------+-----------------------------+
+
+## note added with the D-163 amendment
+"plan: 1 statements" in the re-plan above is the probe's count of the
+compiled SQL text ";" (an empty plan: compileMigrations returned no
+statement, only the terminator; the probe logs the statements on the
+following lines, and none is listed). Raw logs: scratch probe output
+m-coll / m-coll2 / m-wa, each "plan: 1 statements" followed by "  ;".

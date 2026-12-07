@@ -1,0 +1,35 @@
+name: Bug report
+description: Something in the CRM plugin does not work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not paste real personal data**: no real names, e-mail addresses, phone numbers, CRM records, webhook payloads, logs or database dumps from a live system. Use made-up values such as `jane@example.com`, and remove webhook URLs and secrets. Report security vulnerabilities privately (see SECURITY.md), not here.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce
+      description: A minimal configuration and the calls that show the problem, with made-up data.
+  - type: textarea
+    id: versions
+    attributes:
+      label: Versions
+      description: "@gosiedigital/better-auth-crm, better-auth, database and adapter, Node.js"
+  - type: checkboxes
+    id: no-personal-data
+    attributes:
+      label: Personal data
+      options:
+        - label: This report contains no real personal data.
+          required: true

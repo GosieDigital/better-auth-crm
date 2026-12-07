@@ -1,0 +1,5 @@
+# ALTER text -> varchar(191) with a 200-character value, session sql_mode='' (scratch copy of crmOutbox in rr31_m_wa2)
+Level	Code	Message
+Warning	1265	Data truncated for column 'status' at row 1
+id	len_after
+o3	191

@@ -1,0 +1,15 @@
+
+ RUN  v5.1.2 /tmp/tmp.Tjvyk3PU3x
+
+(node:9844) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+stderr | tests/unit/zz-imp15.test.ts > IMP-15 mongodb v014
+[2m2026-12-06T19:34:17.775Z[0m [33mWARN[0m [1m[Better Auth]:[0m [better-auth] Base URL is not set. Set the baseURL option or BETTER_AUTH_URL env, or use a dynamic baseURL with allowedHosts for multi-host setups. Without it the origin is derived from the incoming request, and callbacks and redirects may not work correctly.
+
+·
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  19:34:14
+   Duration  6.74s (tests 84%, transform 9%, import 7%)
+

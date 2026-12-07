@@ -1200,6 +1200,192 @@ describe.each(getTestKinds())("webhooks on %s", (kind) => {
       expect((await t.stats("a")).deliveries.succeeded).toBe(0);
     });
 
+    describe("failedOlderThanSeconds: dead letters get their own maximum age (IMP-07, R-07)", () => {
+      const DAY = 86_400;
+      type Row = { id: string; status: string; scopeId: string; outboxId?: string };
+      /** One succeeded delivery ("Delivered") and one failed one ("Broken"), per scope. */
+      const deadLetters = async (scopes: string[] = ["a"]) => {
+        const t = await setup({ webhooks: { retry: { maxAttempts: 1 } } });
+        t.receiver.respond = (r) => ({
+          status: JSON.parse(r.body).data.tag.name.startsWith("Broken") ? 500 : 200,
+        });
+        for (const id of scopes) {
+          await t.createHook({}, t.inScope(id));
+          await t.tag(`Delivered ${id}`, t.inScope(id));
+          await t.tag(`Broken ${id}`, t.inScope(id));
+        }
+        await t.dispatch();
+        return t;
+      };
+      const statuses = async (t: Awaited<ReturnType<typeof setup>>, model: string) =>
+        (await t.rows<Row>(model)).map((row) => row.status).sort();
+
+      it("unset: today's behaviour (failed rows kept without includeFailed)", async () => {
+        const t = await deadLetters();
+        expect(await t.prune({}, inDays(400))).toEqual({
+          deliveries: 1,
+          events: 1,
+          hasMore: false,
+          cursor: null,
+        });
+        expect(await statuses(t, CRM_MODELS.webhookDelivery)).toEqual(["failed"]);
+        expect(await statuses(t, CRM_MODELS.outbox)).toEqual(["processed"]);
+      });
+
+      it("deletes dead letters only once they are older than their own age", async () => {
+        const t = await deadLetters();
+        const options = { failedOlderThanSeconds: 90 * DAY };
+        // Day 31: the finished rows go (30-day default); the dead letter stays.
+        expect(await t.prune(options, inDays(31))).toEqual({
+          deliveries: 1,
+          events: 1,
+          hasMore: false,
+          cursor: null,
+        });
+        expect(await statuses(t, CRM_MODELS.webhookDelivery)).toEqual(["failed"]);
+        // Day 91: the failed delivery goes, and with it its (processed) event.
+        expect(await t.prune(options, inDays(91))).toEqual({
+          deliveries: 1,
+          events: 1,
+          hasMore: false,
+          cursor: null,
+        });
+        expect(await t.rows(CRM_MODELS.webhookDelivery)).toEqual([]);
+        expect(await t.rows(CRM_MODELS.outbox)).toEqual([]);
+      });
+
+      it("takes precedence over includeFailed for dead letters; finished rows keep olderThanSeconds", async () => {
+        const t = await deadLetters();
+        const result = await t.prune(
+          { includeFailed: true, failedOlderThanSeconds: 90 * DAY, olderThanSeconds: 10 * DAY },
+          inDays(31),
+        );
+        expect(result).toMatchObject({ deliveries: 1, events: 1 });
+        expect(await statuses(t, CRM_MODELS.webhookDelivery)).toEqual(["failed"]);
+        // A dead-letter age shorter than olderThanSeconds: the failed
+        // delivery goes at its age; its event is `processed` and goes at
+        // olderThanSeconds, like every finished event.
+        const t2 = await deadLetters();
+        const options = { failedOlderThanSeconds: 1 * DAY, olderThanSeconds: 30 * DAY };
+        expect(await t2.prune(options, inDays(2))).toMatchObject({ deliveries: 1, events: 0 });
+        expect(await statuses(t2, CRM_MODELS.webhookDelivery)).toEqual(["succeeded"]);
+        expect(await t2.prune(options, inDays(31))).toMatchObject({ deliveries: 1, events: 2 });
+        expect(await t2.rows(CRM_MODELS.outbox)).toEqual([]);
+      });
+
+      it("treats canceled deliveries and failed outbox events as dead letters", async () => {
+        const t = await deadLetters();
+        const [failed] = (await t.rows<Row>(CRM_MODELS.webhookDelivery)).filter(
+          (row) => row.status === "failed",
+        );
+        if (!failed) throw new Error("no failed delivery");
+        await t.db.update({
+          model: CRM_MODELS.webhookDelivery,
+          where: [{ field: "id", value: failed.id }],
+          update: { status: "canceled" },
+        });
+        // An event whose fan-out gave up (no delivery at all).
+        await t.tag("Never fanned out");
+        const [queued] = (await t.rows<Row>(CRM_MODELS.outbox)).filter(
+          (row) => row.status === "pending",
+        );
+        if (!queued) throw new Error("no pending event");
+        await t.db.update({
+          model: CRM_MODELS.outbox,
+          where: [{ field: "id", value: queued.id }],
+          update: { status: "failed" },
+        });
+        expect(await t.prune({ failedOlderThanSeconds: 90 * DAY }, inDays(31))).toMatchObject({
+          deliveries: 1,
+          events: 1,
+        });
+        expect(await statuses(t, CRM_MODELS.outbox)).toEqual(["failed", "processed"]);
+        expect(await t.prune({ failedOlderThanSeconds: 90 * DAY }, inDays(91))).toMatchObject({
+          deliveries: 1,
+          events: 2,
+        });
+        expect(await t.rows(CRM_MODELS.outbox)).toEqual([]);
+      });
+
+      it("F-4: keeps an event still referenced by a non-failed delivery, and never deletes pending rows", async () => {
+        const t = await setup({ webhooks: { retry: { maxAttempts: 1 } } });
+        t.receiver.respond = () => ({ status: 500 });
+        await t.createHook();
+        await t.createHook({ url: "https://b.example.com/hook" });
+        await t.tag("Broken");
+        await t.dispatch();
+        const deliveries = await t.rows<Row>(CRM_MODELS.webhookDelivery);
+        expect(deliveries.map((row) => row.status)).toEqual(["failed", "failed"]);
+        // One of the two is re-queued (as by a manual retry).
+        await t.db.update({
+          model: CRM_MODELS.webhookDelivery,
+          where: [{ field: "id", value: (deliveries[1] as Row).id }],
+          update: { status: "pending" },
+        });
+        await t.tag("Queued"); // a pending outbox event
+        const result = await t.prune(
+          { failedOlderThanSeconds: 0, olderThanSeconds: 0 },
+          inDays(3650),
+        );
+        expect(result).toEqual({ deliveries: 1, events: 0, hasMore: false, cursor: null });
+        expect(await statuses(t, CRM_MODELS.webhookDelivery)).toEqual(["pending"]);
+        expect(await statuses(t, CRM_MODELS.outbox)).toEqual(["pending", "processed"]);
+      });
+
+      it("isolation: with scopeId, another scope's old dead letters are untouched", async () => {
+        const t = await deadLetters(["a", "b"]);
+        expect(
+          await t.prune({ scopeId: "a", failedOlderThanSeconds: 0 }, inDays(31)),
+        ).toMatchObject({ deliveries: 2, events: 2 });
+        const left = await t.rows<Row>(CRM_MODELS.webhookDelivery);
+        expect(left.map((row) => `${row.scopeId}:${row.status}`).sort()).toEqual([
+          "b:failed",
+          "b:succeeded",
+        ]);
+        expect((await t.rows<Row>(CRM_MODELS.outbox)).every((row) => row.scopeId === "b")).toBe(
+          true,
+        );
+      });
+
+      it("pages with limit and cursor over both kinds of rows", async () => {
+        const t = await deadLetters(["a", "b", "c"]);
+        let total = { deliveries: 0, events: 0 };
+        let cursor: string | null = null;
+        for (let call = 0; call < 20; call += 1) {
+          const result = await t.prune(
+            { limit: 2, failedOlderThanSeconds: 0, ...(cursor ? { cursor } : {}) },
+            inDays(31),
+          );
+          total = {
+            deliveries: total.deliveries + result.deliveries,
+            events: total.events + result.events,
+          };
+          cursor = result.cursor;
+          if (!result.hasMore) break;
+        }
+        expect(total).toEqual({ deliveries: 6, events: 6 });
+        expect(await t.rows(CRM_MODELS.outbox)).toEqual([]);
+      });
+
+      it("the server-only endpoint validates the age (fixed 400, no row read)", async () => {
+        const t = await deadLetters();
+        const prune = (
+          t.api as unknown as {
+            crmPruneWebhookEvents: (input: { body: Record<string, unknown> }) => Promise<unknown>;
+          }
+        ).crmPruneWebhookEvents;
+        for (const value of [-1, 1.5, "90", 315_360_001]) {
+          expect((await rejection(prune({ body: { failedOlderThanSeconds: value } }))).status).toBe(
+            "BAD_REQUEST",
+          );
+        }
+        expect(await t.rows(CRM_MODELS.webhookDelivery)).toHaveLength(2);
+        await expect(prune({ body: { failedOlderThanSeconds: 0 } })).resolves.toMatchObject({
+          deliveries: 1,
+        });
+      });
+    });
+
     it("reports counts, lag, activity and sanitized recent failures", async () => {
       const t = await setup({ webhooks: { retry: { maxAttempts: 2 } } });
       await t.createHook();

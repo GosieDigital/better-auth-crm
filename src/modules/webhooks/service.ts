@@ -9,6 +9,7 @@ import {
   findCrmScopedPage,
 } from "../../core/access";
 import { updateCrmRecordIf } from "../../core/compare-and-set";
+import { isCrmContactSubjectEvent, isCrmErasureMarker } from "../../core/erasure";
 import { CRM_ERROR_CODES } from "../../core/errors";
 import { createCrmEventId } from "../../core/events";
 import { type CrmPage, findCrmPage } from "../../core/listing";
@@ -22,10 +23,12 @@ import {
   sendWebhookRequest,
   signingSecrets,
 } from "./delivery";
+import { parseStoredOutboxPayload } from "./erasure";
 import { assertCrmWebhookUrl, CrmWebhookUrlError } from "./network";
 import {
   createLockToken,
   type StoredDelivery,
+  type StoredOutboxEvent,
   type StoredWebhook,
   toDelivery,
   toWebhook,
@@ -96,6 +99,42 @@ function validEvents(
 }
 
 /**
+ * A04-S1 (legal §19, AUD-015-A04; R-14): a webhook that receives events
+ * with a contact's data but is subscribed to neither `contact.deleted` nor
+ * `"*"` is not told when that contact is deleted or erased. Warns through
+ * Better Auth's logger with the webhook id and the event names only (never
+ * the URL, the description or the secret). A warning only: what is stored
+ * and delivered does not change, and a failing logger does not change the
+ * outcome.
+ *
+ * `reenabled` (IMP-16, maintainer Q-04, legal §31.5): the webhook was
+ * switched from disabled to enabled and the request did not set its events;
+ * the stored subscription is checked, and the text is Legal's.
+ */
+function warnIfErasureNotSubscribed(
+  access: CrmAccess,
+  webhookId: string,
+  events: readonly CrmWebhookEventSelector[],
+  reenabled = false,
+): void {
+  if (events.includes("*") || events.includes("contact.deleted")) return;
+  const inScope = events.filter((event) => isCrmContactSubjectEvent(event));
+  if (inScope.length === 0) return;
+  const notTold =
+    'is not subscribed to "contact.deleted": it is not told when a contact is deleted or erased';
+  try {
+    access.logger?.warn(
+      reenabled
+        ? `[crm] webhook ${webhookId} is enabled and receives contact data, but ${notTold}`
+        : `[crm] webhook ${webhookId} receives events with contact data (${inScope.join(", ")}) ` +
+            `but ${notTold}`,
+    );
+  } catch {
+    // Logging must not change the outcome of the request.
+  }
+}
+
+/**
  * Registers a webhook in the access's scope and returns it with its signing
  * secret — the only time, besides rotation, the secret is ever returned.
  * Needs `webhook:create`. At most `webhooks.maxWebhooksPerScope` per scope.
@@ -136,7 +175,9 @@ export async function createWebhook(
       },
     });
   });
-  return { webhook: toWebhook(row), secret };
+  const webhook = toWebhook(row);
+  warnIfErasureNotSubscribed(access, webhook.id, webhook.events);
+  return { webhook, secret };
 }
 
 /** By id within the scope. Missing, out-of-scope and denied → `WEBHOOK_NOT_FOUND`. */
@@ -172,7 +213,9 @@ export async function listWebhooks(
  * Changes a webhook's URL, events, description or enabled state. Needs
  * `webhook:update`. Disabling cancels its pending deliveries (status
  * `canceled`, re-queueable with `crmRetryWebhookDelivery`), and no events
- * are recorded for it while it is disabled.
+ * are recorded for it while it is disabled. Logs the A04-S1 warning when
+ * the request sets events, or re-enables a disabled webhook, and the
+ * subscription lacks `contact.deleted` (see `warnIfErasureNotSubscribed`).
  */
 export async function updateWebhook(
   access: CrmAccess,
@@ -192,15 +235,19 @@ export async function updateWebhook(
     const url = validUrl(access, data.url);
     if (url !== current.url) update.url = url;
   }
+  let events: CrmWebhookEventSelector[] | undefined;
   if (data.events !== undefined) {
-    const events = validEvents(access, data.events);
+    events = validEvents(access, data.events);
     if (JSON.stringify(events) !== JSON.stringify(current.events)) update.events = events;
   }
   if (data.description !== undefined && data.description !== current.description) {
     update.description = data.description;
   }
   if (data.enabled !== undefined && data.enabled !== current.enabled) update.enabled = data.enabled;
-  if (Object.keys(update).length === 0) return current;
+  if (Object.keys(update).length === 0) {
+    if (events !== undefined) warnIfErasureNotSubscribed(access, current.id, events);
+    return current;
+  }
 
   const row = await access.adapter.transaction(async (trx) => {
     const row = await trx.update<StoredWebhook>({
@@ -228,7 +275,13 @@ export async function updateWebhook(
     }
     return row;
   });
-  return toWebhook(row);
+  const webhook = toWebhook(row);
+  if (events !== undefined) warnIfErasureNotSubscribed(access, webhook.id, webhook.events);
+  // IMP-16 (Q-04): re-enabled without new events: check what is stored.
+  else if (update.enabled === true) {
+    warnIfErasureNotSubscribed(access, webhook.id, webhook.events, true);
+  }
+  return webhook;
 }
 
 /** Deletes a webhook and all its deliveries (`cascade`). Needs `webhook:delete`. */
@@ -388,7 +441,9 @@ export async function listWebhookDeliveries(
  * Re-queues a `failed`, `canceled` or `succeeded` delivery for an immediate
  * attempt, with a fresh attempt budget. Needs `webhook:retry` on its webhook
  * (else `404 WEBHOOK_DELIVERY_NOT_FOUND`). A `pending` delivery is already
- * queued: `409 WEBHOOK_DELIVERY_PENDING`. Receivers get the same event id
+ * queued: `409 WEBHOOK_DELIVERY_PENDING`. A delivery of an event whose
+ * data was erased (R-01) is never re-sent: `409 WEBHOOK_EVENT_ERASED`.
+ * Receivers get the same event id
  * again and must deduplicate on it.
  */
 export async function retryWebhookDelivery(
@@ -414,6 +469,15 @@ export async function retryWebhookDelivery(
   }
   if (delivery.status === "pending") {
     throw APIError.from("CONFLICT", CRM_ERROR_CODES.WEBHOOK_DELIVERY_PENDING);
+  }
+  // R-01: an erased event is never sent again. (An erasure that commits
+  // after this check is caught by the dispatcher's pre-send check.)
+  const event = await access.adapter.findOne<StoredOutboxEvent>({
+    model: CRM_MODELS.outbox,
+    where: [{ field: "id", value: delivery.outboxId }, ...crmScopeWhere(access)],
+  });
+  if (event && isCrmErasureMarker(parseStoredOutboxPayload(event.payload))) {
+    throw APIError.from("CONFLICT", CRM_ERROR_CODES.WEBHOOK_EVENT_ERASED);
   }
   const row = await access.adapter.transaction(async (trx) =>
     updateCrmRecordIf<StoredDelivery>(trx, {

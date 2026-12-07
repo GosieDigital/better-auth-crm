@@ -383,11 +383,16 @@ await authClient.crm.timeline.list({
 
 ## Limits
 
-- **Erasure.** Deleting a contact keeps the activities linked to it and
-  clears only the link, so free text that mentions the person (title,
-  description) remains. To erase a person's data, list their activities with
-  `crmListActivities({ contactId })` and delete or edit them before deleting
-  the contact ([security.md](security.md)).
+- **Erasure.** `crmDeleteContact` keeps the activities linked to the
+  contact and clears only the link, so free text that mentions the person
+  (title, description) remains. `crmEraseContact` (server-only) by default
+  (`activityRecords: "erase"`) deletes the records whose only subject is
+  the contact, and keeps those also linked to a company or deal with their
+  title replaced by `[erased]`, their description cleared and the contact
+  link removed. With `"keep"` it behaves like `crmDeleteContact`.
+  Activities that name the person but are not linked to
+  them are never touched. See [contacts.md](contacts.md#completing-an-erasure-crmerasecontact-server-only)
+  and the [erasure guide](../guides/erasure.md).
 
 - One contact, one company and one deal per activity. Several contacts per
   meeting would need a join table (ADR 0023, alternatives).

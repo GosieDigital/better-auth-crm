@@ -1,0 +1,2 @@
+Checked 382 files in 297ms. No fixes applied.
+Found 1 warning.

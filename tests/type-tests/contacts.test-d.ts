@@ -3,6 +3,7 @@ import { createAuthClient } from "better-auth/client";
 import { describe, expectTypeOf, it } from "vitest";
 import { type CrmPage, crm } from "../../src";
 import { crmClient } from "../../src/client";
+import type { CrmContactExportRecipient } from "../../src/modules/contacts/export";
 
 const models = { contact: { stages: ["lead", "customer", "churned"] } } as const;
 const auth = betterAuth({ plugins: [crm({ lifecycle: { models } })] });
@@ -101,5 +102,28 @@ describe("contact endpoint types", () => {
     // @ts-expect-error unknown stage
     client.crm.contact.create({ firstName: "Ada", lifecycleStage: "vip" });
     client.crm.contact.linkUser({ contactId: "c", userId: "u" });
+  });
+
+  it("keeps the server-only erase and export calls off the client (RR-11)", () => {
+    const client = createAuthClient({ plugins: [crmClient<typeof models>()] });
+    expectTypeOf(client.crm.contact).not.toHaveProperty("export");
+    expectTypeOf(client.crm.contact).not.toHaveProperty("exportData");
+    expectTypeOf(client.crm.contact).not.toHaveProperty("erase");
+    expectTypeOf(client.crm).not.toHaveProperty("exportContactData");
+    // Present on the server API, with trusted input only.
+    auth.api.crmExportContactData({ body: { contactId: "c", scopeId: "s", maxRecords: 5 } });
+    // @ts-expect-error maxRecords is a number
+    auth.api.crmExportContactData({ body: { contactId: "c", maxRecords: "5" } });
+  });
+
+  it("names a recipient by its origin, never a url (IMP-06-F1, AUD-015-A09)", () => {
+    type Export = Awaited<ReturnType<typeof auth.api.crmExportContactData>>;
+    type Recipient = Export["webhookEvents"][number]["recipients"][number];
+    type ErasedRecipient = Export["erasedEvents"][number]["recipients"][number];
+    expectTypeOf<Recipient>().toHaveProperty("origin").toEqualTypeOf<string | null>();
+    expectTypeOf<Recipient>().not.toHaveProperty("url");
+    expectTypeOf<ErasedRecipient>().toHaveProperty("origin");
+    expectTypeOf<ErasedRecipient>().not.toHaveProperty("url");
+    expectTypeOf<CrmContactExportRecipient>().not.toHaveProperty("url");
   });
 });

@@ -1,0 +1,5 @@
+DB: mysql | 8.4.13	REPEATABLE-READ
+ Test Files  100 passed | 2 skipped (102)
+      Tests  2872 passed | 21 skipped (2893)
+Type Errors  no errors
+mysql: Com_commit	14054 Com_create_db	712 

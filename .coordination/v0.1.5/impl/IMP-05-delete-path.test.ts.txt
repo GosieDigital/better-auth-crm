@@ -1,0 +1,75 @@
+// TEMPORARY (IMP-05 evidence: crmDeleteContact's adapter calls unchanged); not committed.
+import { betterAuth } from "better-auth";
+import type { DBAdapter } from "better-auth/types";
+import { describe, expect, it } from "vitest";
+import { crm } from "../../src";
+import { crmTrustedAccess } from "../../src/core/access";
+import { resolveCrmOptions } from "../../src/core/options";
+import { deleteContact as current } from "../../src/modules/contacts/service";
+import { deleteContact as previous } from "../../src/modules/contacts/service-old.tmp";
+import { getTestKinds } from "../helpers/test-instance";
+import { createCrmWorld } from "../helpers/world";
+
+const typed = () => betterAuth({ plugins: [crm({ companies: true, activities: true, notes: true, tags: true, webhooks: true })] });
+type Auth = ReturnType<typeof typed>;
+const METHODS = ["findOne", "findMany", "count", "create", "update", "updateMany", "delete", "deleteMany"] as const;
+
+function mask(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(mask);
+  if (value instanceof Date) return "<date>";
+  if (value && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) out[k] = ["field", "operator", "model", "connector", "direction"].includes(k) ? v : mask(v);
+    return out;
+  }
+  return typeof value === "string" ? "<s>" : value;
+}
+
+function record(adapter: DBAdapter, log: unknown[], prefix = ""): DBAdapter {
+  return new Proxy(adapter, {
+    get(target, key, receiver) {
+      const original = Reflect.get(target, key, receiver);
+      if (typeof key === "string" && (METHODS as readonly string[]).includes(key)) {
+        return (q: unknown) => { log.push([prefix + key, mask(q)]); return (original as (q: unknown) => unknown).call(target, q); };
+      }
+      if (key === "transaction") {
+        return (cb: (trx: DBAdapter) => Promise<unknown>) => {
+          log.push([`${prefix}transaction`]);
+          return (original as (cb: unknown) => unknown).call(target, (trx: DBAdapter) => cb(record(trx, log, "trx.")));
+        };
+      }
+      return original;
+    },
+  });
+}
+
+describe.each(getTestKinds())("IMP-05: crmDeleteContact path on %s", (kind) => {
+  for (const mode of ["best-effort", "transactional"] as const) {
+    it(`${mode}: identical adapter calls before and after IMP-05`, async (ctx) => {
+      const opts = { authorize: () => true, companies: true, activities: true, notes: true, tags: true, webhooks: { outbox: mode, transport: async () => ({ status: 200 }) } };
+      const w = await createCrmWorld<Auth>(kind, crm(opts as never));
+      if (mode === "transactional" && !(await w.db.transaction(async (trx) => (trx as unknown) !== w.db))) return ctx.skip();
+      const me = await w.signUp("ops@example.com");
+      const api = w.auth.api;
+      await api.crmCreateWebhook({ body: { url: "https://h.example.com/x", events: ["*"] }, headers: me.headers });
+      const company = await api.crmCreateCompany({ body: { name: "Acme" }, headers: me.headers });
+      const seed = async (email: string) => {
+        const c = await api.crmCreateContact({ body: { email, firstName: "Erika" }, headers: me.headers });
+        await api.crmCreateActivity({ body: { type: "call", title: "Called Erika", contactId: c.id }, headers: me.headers } as never);
+        await api.crmCreateActivity({ body: { type: "meeting", title: "Met Erika", contactId: c.id, companyId: company.id }, headers: me.headers } as never);
+        await api.crmCreateNote({ body: { contactId: c.id, content: "About Erika" }, headers: me.headers } as never);
+        return c.id;
+      };
+      const a = await seed("a@example.com");
+      const b = await seed("b@example.com");
+      const context = await (w.auth as never as { $context: Promise<{ adapter: DBAdapter; logger: unknown }> }).$context;
+      const resolved = resolveCrmOptions(opts as never);
+      const access = (adapter: DBAdapter) => crmTrustedAccess({ context: { ...context, adapter } } as never, resolved, undefined);
+      const la: unknown[] = []; const lb: unknown[] = [];
+      await previous(access(record(context.adapter, la)), { contactId: a });
+      await current(access(record(context.adapter, lb)), { contactId: b });
+      expect(lb).toEqual(la);
+      console.log(`[imp05] ${kind} ${mode}: ${la.length} adapter calls identical`);
+    });
+  }
+});

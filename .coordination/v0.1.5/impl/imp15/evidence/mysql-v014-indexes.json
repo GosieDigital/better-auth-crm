@@ -1,0 +1,22 @@
+[
+  {
+    "INDEX_NAME": "crmOutbox_scopeId_idx",
+    "cols": "scopeId"
+  },
+  {
+    "INDEX_NAME": "crmOutbox_status_availableAt_idx",
+    "cols": "status,availableAt"
+  },
+  {
+    "INDEX_NAME": "crmOutbox_status_updatedAt_idx",
+    "cols": "status,updatedAt"
+  },
+  {
+    "INDEX_NAME": "eventId",
+    "cols": "eventId"
+  },
+  {
+    "INDEX_NAME": "PRIMARY",
+    "cols": "id"
+  }
+]

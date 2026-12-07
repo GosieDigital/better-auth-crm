@@ -1,0 +1,12 @@
+
+ RUN  v5.1.2 /home/user/better-auth-crm
+
+(node:11644) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+·
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  19:38:43
+   Duration  524ms (import 64%, transform 28%, tests 7%, worker 1%)
+

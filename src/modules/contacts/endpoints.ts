@@ -1,14 +1,18 @@
 import { createAuthEndpoint, sessionMiddleware } from "better-auth/api";
 import type * as z from "zod";
-import { crmSessionAccess } from "../../core/access";
+import { crmSessionAccess, crmTrustedAccess } from "../../core/access";
+import { SERVER_ONLY_METADATA } from "../../core/compat";
 import { crmPath } from "../../core/endpoints";
 import type { ContactStageOf } from "../../core/lifecycle/types";
 import type { CrmPage } from "../../core/listing";
 import type { ResolvedCrmOptions } from "../../core/options";
 import { queryInputSchema } from "../../core/query/schema";
+import { type CrmContactExport, exportContactData } from "./export";
 import {
+  type CrmEraseContactResult,
   createContact,
   deleteContact,
+  eraseContact,
   getContact,
   linkContactUser,
   listContacts,
@@ -26,6 +30,8 @@ import type {
 import {
   createContactInputSchema,
   deleteContactInputSchema,
+  eraseContactInputSchema,
+  exportContactDataInputSchema,
   getContactInputSchema,
   linkContactUserInputSchema,
   listContactsInputSchema,
@@ -135,6 +141,31 @@ export function createContactEndpoints<M>(options: ResolvedCrmOptions) {
       { method: "POST", body: deleteContactInputSchema, use: [sessionMiddleware] },
       async (ctx): Promise<{ success: true }> =>
         deleteContact(await crmSessionAccess(ctx, options), ctx.body),
+    ),
+    /**
+     * Server-only (no HTTP route, no client method): erases a contact, or
+     * completes the erasure of one that is already deleted (legal §17.6).
+     * Trusted code names the scope; the `authorize` policy is not consulted.
+     */
+    crmEraseContact: createAuthEndpoint(
+      { method: "POST", body: eraseContactInputSchema, metadata: SERVER_ONLY_METADATA },
+      async (ctx): Promise<CrmEraseContactResult> => {
+        const { scopeId, ...data } = ctx.body;
+        return eraseContact(crmTrustedAccess(ctx, options, scopeId), data);
+      },
+    ),
+    /**
+     * Server-only (no HTTP route, no client method), read-only: the data the
+     * CRM holds about a contact as JSON (IMP-06, legal §24). Trusted code
+     * names the scope; the `authorize` policy is not consulted. Raw material
+     * for an access or portability answer, not that answer.
+     */
+    crmExportContactData: createAuthEndpoint(
+      { method: "POST", body: exportContactDataInputSchema, metadata: SERVER_ONLY_METADATA },
+      async (ctx): Promise<CrmContactExport> => {
+        const { scopeId, ...data } = ctx.body;
+        return exportContactData(crmTrustedAccess(ctx, options, scopeId), data);
+      },
     ),
   };
 }

@@ -215,6 +215,239 @@ modules), then the contact — explicitly, not via `ON DELETE CASCADE`, which
 the memory and MongoDB adapters do not enforce. Deals, tags, companies, other
 scopes and any linked or owning **Better Auth user are kept**.
 
+With the webhooks module enabled, the delete also erases the contact's
+stored webhook events: payloads of `contact.created/updated/linked/unlinked`
+and of notes and activities about the contact are replaced by
+`{ "erased": true, "subject": { "type": "contact", "id": "…" } }`, and their
+pending deliveries are canceled (see the webhooks architecture). Erasure
+takes precedence over at-least-once delivery: a receiver can get
+`contact.deleted` for a contact whose earlier events it never received. If
+that erasure fails, the call answers `500 CONTACT_ERASURE_FAILED` and never
+`{ success: true }`. In the `"best-effort"` outbox mode a failure can come
+after the delete has committed; the `afterDelete` hooks and the in-process
+`contact.deleted` handler still run before the failure is reported. Complete
+the erasure with `crmEraseContact` (below).
+
+### Completing an erasure (`crmEraseContact`, server-only)
+
+The step-by-step procedure, with what the CRM does and does not erase, is
+in the [erasure guide](../guides/erasure.md); retention periods are in the
+[retention guide](../guides/retention.md).
+
+```ts
+await auth.api.crmEraseContact({
+  body: { contactId, scopeId, activityRecords: "erase" }, // or "keep"; default "erase"
+});
+// → { success: true, contactDeleted: boolean, eventsErased: number,
+//     deletedEventRecorded: boolean, activityRecordsDeleted: number,
+//     activityRecordsRedacted: number, activityRecords: "erase" | "keep" }
+```
+
+Server-only: `auth.api` only, no HTTP route, no client method, and the
+`authorize` policy is not consulted. Trusted server code names the scope
+(`scopeId`, validated like `crmTrackActivity`'s: required with resolved
+scopes, the default scope otherwise), and only that scope's rows are read or
+changed.
+
+- If the contact still exists, the call deletes it as `crmDeleteContact` does
+  (`contactDeleted: true`), and handles its activity records as
+  `activityRecords` says (below).
+- If it is already gone — after a `500 CONTACT_ERASURE_FAILED`, or for a
+  contact deleted before 0.1.5 — the call re-runs the erasure of its stored
+  webhook events and writes a `contact.deleted` event with
+  `reason: "erasure"` to the outbox unless the scope already has one with
+  that reason for the id (`contactDeleted: false`). After a
+  `crmDeleteContact`, receivers can therefore get `contact.deleted` more
+  than once, without and with `reason`, in either order (again after
+  pruning removed the event with `reason`) ([erasure guide
+§4](../guides/erasure.md#reason-erasure-on-contactdeleted)). As for every event,
+  the outbox stores it only when an enabled webhook of the scope subscribes
+  to `contact.deleted` (or `"*"`). In-process `events` handlers are not
+  called by this branch: the delete itself notified them, once. Stored events of contacts deleted
+  before 0.1.5 keep their data until they are pruned or this call is made
+  with that contact's id.
+- `eventsErased` counts the scope's stored events about the id that the
+  call matched and left holding the erasure marker (including ones erased
+  earlier); `deletedEventRecorded` is `true` only when this call actually
+  stored a `contact.deleted` event in the outbox.
+
+The call is idempotent and never reports success after a partial erasure.
+It fails with `500 CONTACT_ERASURE_FAILED`, with `409 RECORD_CONFLICT` when
+the contact or one of its activity records changed after the hook
+pre-check, or with a hook's veto; a repeat completes it.
+
+- **Best-effort outbox mode: stored events can be erased by a failed
+  call.** The contact's stored webhook events are erased **before** the
+  delete transaction (and again after it). A call that fails after the
+  pre-check, for example with `409 RECORD_CONFLICT`, can leave the contact
+  and its activity records in place while its stored events already carry
+  the erasure marker and their pending deliveries are canceled; receivers
+  do not get those events. A call that fails before the delete erases data
+  early, never late. Repeat the
+  call to complete the erasure. (Audit probe 3 in
+  `tests/audit/imp05-activity-erasure-probes.test.ts`, AUD-015-A08.) In the
+  `"transactional"` mode the same failure rolls everything back.
+  A hook veto fails the call before anything is written, in both modes.
+
+**Activity records** (`crmActivityRecord`: calls, meetings, e-mails, tasks)
+linked to the contact, when the contact still exists:
+
+| `activityRecords`   | Record linked only to the contact                                       | Record also linked to a company or deal                                                              |
+| ------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `"erase"` (default) | deleted, with its tag assignments                                       | kept for the company or deal; `title` becomes `"[erased]"`, `description` `null`, `contactId` `null` |
+| `"keep"`            | kept with its text; `contactId` set to `null`, as by `crmDeleteContact` | the same                                                                                             |
+
+- `"[erased]"` is a fixed constant: the same in every locale, never derived
+  from input, and free of personal data, so receivers and UIs can recognize
+  a redacted record by it.
+- `"keep"` is for a retention duty or legal claims you have assessed
+  (GDPR Art. 17(3)(b) or (e)). It is not an erasure of that text. The stored
+  webhook events about the records are erased either way.
+- `activityRecords` in the result is the mode the call ran with.
+  `activityRecordsDeleted` and `activityRecordsRedacted` count what the call
+  did. They are `0` with `"keep"`, without the activities module, and when the
+  contact no longer exists. On such a call `0` means that no records **could
+  be found**, not that none existed (see "Contacts already deleted").
+- The changes run in the delete's transaction, before the contact row is
+  deleted, in both outbox modes. With an adapter without real transactions
+  (possible only in the `"best-effort"` mode) the steps run in order without
+  rollback: a failure can leave some records already deleted or redacted
+  while the contact still exists; the call fails, and a repeat completes the
+  rest. They record the usual events:
+  `activity.deleted` (ids only) and `activity.updated` (the redacted record
+  and the changed field names, never the previous text).
+- Hooks: every affected record's `activity` `beforeDelete` / `beforeUpdate`
+  hooks run **before anything is written**. A veto fails the whole call, and
+  nothing is erased. Hooks can veto the erasure's change, not alter it; a
+  record changed after its hook saw it fails the call with
+  `409 RECORD_CONFLICT`, and a repeat completes it. Records created after
+  that check are erased without a before-hook: a record nobody knew about
+  is not held back, so a before-hook used as a retention hold covers only
+  the records that existed when the call started. `"keep"` is the supported
+  way to keep records. The `afterDelete` /
+  `afterUpdate` hooks run after the commit (in process, with the records as
+  they were). An after-hook that stores or forwards the previous text keeps
+  the erased data alive: do not persist it.
+- **Contacts already deleted.** `crmDeleteContact`, and every delete before
+  0.1.5, detaches the records from the contact, so a later `crmEraseContact`
+  with that id cannot find them and changes none of them; their text stays
+  in unlinked records. Use `crmEraseContact` instead of `crmDeleteContact`
+  when the records may hold the person's data. For contacts already deleted,
+  find the records another way (by date, owner, company or deal, or by
+  searching their text) and edit or delete them yourself.
+
+**Success is not proof.** The call cannot tell a contact deleted long ago
+from a mistyped id: both succeed, with `contactDeleted: false` and, when
+nothing was stored, `eventsErased: 0`. Success for an unknown id does not
+prove that the intended person was erased. Pass the id of the record that was
+actually deleted, and check the counts.
+
+### Exporting a contact's data (`crmExportContactData`, server-only)
+
+An export reads every stored webhook event of the scope, like an erasure;
+the cost and how pruning bounds it are in the
+[erasure guide](../guides/erasure.md#9-cost-and-scale).
+
+```ts
+const data = await auth.api.crmExportContactData({
+  body: { contactId, scopeId, maxRecords: 10_000 }, // maxRecords optional
+});
+// → { format: "better-auth-crm/contact-export", version: 1, exportedAt,
+//     scopeId, complete, limits: { maxRecords }, contact, company, tags,
+//     deals, notes, timeline, activityRecords, webhookEvents,
+//     erasedEventCount, erasedEvents, sections }
+```
+
+A read-only export of what the CRM stores about one contact, as JSON
+(structured and machine-readable). It is **raw material** for your answer
+to an access or portability request (GDPR Art. 15 and 20, and similar
+laws), not a response ready to hand over. Before you send anything:
+
+- verify the requester's identity before you call it (see the privacy
+  guide, IMP-09);
+- add the data listed under "Not in the export";
+- review the output for other people's data: notes and records can mention
+  others, and fields such as `authorUserId` name your operators;
+- name the recipients (below).
+
+Server-only, like `crmEraseContact`: `auth.api` only, no HTTP route, no
+client method, and the `authorize` policy is not consulted. Trusted server
+code names the scope (`scopeId`), and only that scope's rows are read. A
+contact of another scope and an id that never existed both answer
+`404 CONTACT_NOT_FOUND`, identically. Any other failure answers
+`500 CONTACT_EXPORT_FAILED`; repeat the call. The library never logs the
+export's content. The output is personal data: deliver it securely.
+
+**What is in it**
+
+| Field             | Contents                                                                                                                                                    |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `contact`         | the contact record with its custom attributes (`attributes`, by key), including `linkedUserId` and `ownerUserId`                                            |
+| `company`         | the contact's company: `companyId` and `name`                                                                                                               |
+| `tags`            | the contact's tags: `tagId` and `name`                                                                                                                      |
+| `deals`           | each linked deal: `dealId`, the contact's `role`, `name`, `pipeline`, `stage`, `status`, `amount`, `currency`, `expectedCloseDate`, `closedAt`              |
+| `notes`           | notes about the contact, with `authorUserId`                                                                                                                |
+| `timeline`        | timeline entries whose `contactId` is the contact, with `actorUserId` and `properties` as stored                                                            |
+| `activityRecords` | activity records linked to the contact, with `ownerUserId` and their tags                                                                                   |
+| `webhookEvents`   | stored webhook events about the contact (the set `crmEraseContact` would erase): `eventId`, `event`, `createdAt`, `status`, the stored `data`, `recipients` |
+| `erasedEvents`    | events about the contact whose data was already erased: `eventId`, `event`, `createdAt`, `recipients` only; `erasedEventCount` counts them                  |
+
+- **Recipients.** Each event lists the webhooks it went or goes to:
+  `webhookId`, `origin` (scheme, host and port of the webhook URL), `description`,
+  `deliveryStatus` and `deliveredAt`. The path, query string, fragment and
+  credentials of the webhook URL are left out, because they can carry a
+  receiver's credential (a token in the path, for example). An origin alone
+  (for example a shared automation host) may not identify the recipient: in
+  your answer, name the recipient's organization or category behind each
+  one. If a receiver's host name itself contains a secret, remove it before
+  you hand the export over. Deleting a webhook deletes its delivery rows, and pruning deletes old
+  ones: such deliveries are no longer listed, so keep your own record of
+  past recipients if you delete webhooks or prune. Before you delete a
+  webhook, record its URL, description and the period it was active (for
+  example in your records of processing).
+- **Other people.** References to other people stay in their own fields
+  (`authorUserId`, `actorUserId`, `ownerUserId`, ids inside `properties`),
+  never merged into the contact's data, so you can filter them.
+- **No deduplication.** Every stored event is listed with its data, so
+  older values (for example before a correction) stay visible.
+
+**Size and completeness.** Each list section (`notes`, `timeline`,
+`activityRecords`, `webhookEvents`, `erasedEvents`) holds at most
+`maxRecords` rows, oldest first (default 10,000, no upper limit). A longer
+section is cut, and its `sections.<name>.truncated` is `true` and
+`complete` is `false`; the call never fails because of size. **A truncated
+export is not a complete answer:** repeat it with a higher `maxRecords`, or
+complete the section by hand with the list APIs.
+
+**Consistency.** The sections are read one after another, not as one
+snapshot. A record changed during the export can appear in one state in one
+section and in another state elsewhere; `exportedAt` is the start time. A
+repeat gives a consistent view if nothing changes in between.
+
+**Not in the export (search yourself).** The CRM cannot attribute these to
+the contact, or they are not stored by it:
+
+- Notes and activity records on deals or companies (not on the contact),
+  even if they mention the person.
+- Events that carry ids only (`deal.contactLinked`, `deal.contactUnlinked`,
+  `tag.assigned`, `tag.unassigned`, `lifecycle.stageChanged`, `*.deleted`),
+  and events about companies, deals or definitions.
+- Segment filters that name the person (an e-mail address or a name).
+- Activity records detached by an earlier `crmDeleteContact` (they no
+  longer name the contact; see "Contacts already deleted").
+- Timeline entries of deals or companies that name the contact's id only
+  inside `properties` (for example earlier deal links).
+- Deal descriptions, deal owners and deal custom attributes, and every field
+  of the company other than its name.
+- Tags on companies and tags on deals.
+- Better Auth's own data: the user, sessions and accounts of a linked user
+  (`linkedUserId`). Add them yourself. If the person is also one of your
+  operators, the data they created as an operator (notes, records,
+  timeline entries with their user id) is personal data about them too:
+  find it by their user id.
+- Your application's own tables, logs, and data already delivered to
+  webhook receivers.
+
 ### When a Better Auth user is deleted
 
 Contacts are never deleted with a user. `linkedUserId` and `ownerUserId` are
@@ -257,7 +490,12 @@ authorize: ({ action, session, entity, targetUserId }) => {
 | company change | (part of `contact.updated`)                                                              | `crm.contact.company_changed { from, to }` (company ids) |
 | stage change   | `lifecycle.stageChanged { model: "contact", from, to }`                                  | `crm.lifecycle.stage_changed` (if `recordTransitions`)   |
 | link / unlink  | `contact.linked` / `contact.unlinked { contact, userId }`                                | `crm.contact.linked` / `crm.contact.unlinked { userId }` |
-| delete         | `contact.deleted { contactId, scopeId }`                                                 | none: the contact's activities are deleted with it       |
+| delete / erase | `contact.deleted { contactId, scopeId, reason? }` ¶                                      | none: the contact's activities are deleted with it       |
+
+¶ `reason: "erasure"` only when `crmEraseContact` recorded the event; the key
+is absent on every other path, including `crmDeleteContact`. Its absence does
+not mean the data may be kept ([erasure guide
+§4](../guides/erasure.md#reason-erasure-on-contactdeleted)).
 
 `changes` and `fields` contain field **names** only; values such as phone
 numbers or emails are never copied into the timeline. Activities carry the
@@ -266,21 +504,22 @@ their `actorUserId` is the authenticated operator — never the contact.
 
 ## Errors
 
-| Status | Code                             | When                                                                                                                        |
-| ------ | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| 400    | Better Auth `VALIDATION_ERROR`   | invalid input, unknown stage, bad date/limit/email                                                                          |
-| 400    | `CONTACT_NAME_OR_EMAIL_REQUIRED` | an update would leave no name and no email                                                                                  |
-| 400    | `INVALID_REFERENCE`              | `ownerUserId` / `linkedUserId` / `userId` is not a user of the scope, or `companyId` is not a readable company of the scope |
-| 400    | `INVALID_TRANSITION`             | transition not allowed                                                                                                      |
-| 400    | `INVALID_CURSOR`                 | tampered cursor                                                                                                             |
-| 401    | `UNAUTHORIZED`                   | no session                                                                                                                  |
-| 403    | `SCOPE_NOT_RESOLVED`             | the scope resolver returned no scope                                                                                        |
-| 403    | `FORBIDDEN`                      | create / list / assign / link denied                                                                                        |
-| 404    | `CONTACT_NOT_FOUND`              | contact missing, in another scope, **or** not accessible                                                                    |
-| 409    | `USER_ALREADY_LINKED`            | the user is linked to another contact in this scope                                                                         |
-| 409    | `CONTACT_ALREADY_LINKED`         | the contact is linked to a different user                                                                                   |
-| 409    | `LINK_CONFLICT`                  | the contact's linked user changed concurrently; reload and retry                                                            |
-| 409    | `STAGE_CONFLICT`                 | the lifecycle stage changed concurrently; reload and retry                                                                  |
+| Status | Code                             | When                                                                                                                                                                  |
+| ------ | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400    | Better Auth `VALIDATION_ERROR`   | invalid input, unknown stage, bad date/limit/email                                                                                                                    |
+| 400    | `CONTACT_NAME_OR_EMAIL_REQUIRED` | an update would leave no name and no email                                                                                                                            |
+| 400    | `INVALID_REFERENCE`              | `ownerUserId` / `linkedUserId` / `userId` is not a user of the scope, or `companyId` is not a readable company of the scope                                           |
+| 400    | `INVALID_TRANSITION`             | transition not allowed                                                                                                                                                |
+| 400    | `INVALID_CURSOR`                 | tampered cursor                                                                                                                                                       |
+| 401    | `UNAUTHORIZED`                   | no session                                                                                                                                                            |
+| 403    | `SCOPE_NOT_RESOLVED`             | the scope resolver returned no scope                                                                                                                                  |
+| 403    | `FORBIDDEN`                      | create / list / assign / link denied                                                                                                                                  |
+| 404    | `CONTACT_NOT_FOUND`              | contact missing, in another scope, **or** not accessible                                                                                                              |
+| 409    | `USER_ALREADY_LINKED`            | the user is linked to another contact in this scope                                                                                                                   |
+| 409    | `CONTACT_ALREADY_LINKED`         | the contact is linked to a different user                                                                                                                             |
+| 409    | `LINK_CONFLICT`                  | the contact's linked user changed concurrently; reload and retry                                                                                                      |
+| 409    | `STAGE_CONFLICT`                 | the lifecycle stage changed concurrently; reload and retry                                                                                                            |
+| 500    | `CONTACT_ERASURE_FAILED`         | delete, `crmEraseContact`: the contact's stored webhook events could not be completely erased (the database error is not exposed); complete it with `crmEraseContact` |
 
 ## Tests
 

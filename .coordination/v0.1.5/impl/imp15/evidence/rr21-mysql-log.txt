@@ -1,0 +1,25 @@
+## migrate16
+before: crmOutbox indexes []; indexes in database: 0
+plan: 79 statements; mentions scopeId_createdAt: false
+result: ok
+after: crmOutbox indexes ["crmOutbox_scopeId_idx","eventId","PRIMARY"]; indexes in database: 82
+crmOutbox columns: createdAt timestamp(3), scopeId varchar(255), status text
+migrate16 done ("version":"1.6.0")
+## migrate17
+before: crmOutbox indexes ["crmOutbox_scopeId_idx","eventId","PRIMARY"]; indexes in database: 82
+result: BetterAuthError: Cannot create database index "crmOutbox_status_availableAt_idx" on existing table "crmOutbox" because its columns can exceed MySQL's 3072-byte index-key limit. Bound the indexed string columns to the generated schema lengths, resolve oversized values, then run the migration again.
+after: crmOutbox indexes ["crmOutbox_scopeId_idx","eventId","PRIMARY"]; indexes in database: 82
+crmOutbox columns: createdAt timestamp(3), scopeId varchar(255), status text
+migrate17 done ("version":"1.7.28")
+## manual
+before: crmOutbox indexes ["crmOutbox_scopeId_idx","eventId","PRIMARY"]; indexes in database: 82
+statement: CREATE INDEX `crmOutbox_scopeId_createdAt_idx` ON `crmOutbox` (`scopeId`, `createdAt`);
+after: crmOutbox indexes ["crmOutbox_scopeId_createdAt_idx","crmOutbox_scopeId_idx","eventId","PRIMARY"]; indexes in database: 83
+crmOutbox columns: createdAt timestamp(3), scopeId varchar(255), status text
+manual done ("version":"1.7.28")
+## plan17
+before: crmOutbox indexes ["crmOutbox_scopeId_createdAt_idx","crmOutbox_scopeId_idx","eventId","PRIMARY"]; indexes in database: 83
+result: BetterAuthError: Cannot create database index "crmOutbox_status_availableAt_idx" on existing table "crmOutbox" because its columns can exceed MySQL's 3072-byte index-key limit. Bound the indexed string columns to the generated schema lengths, resolve oversized values, then run the migration again.
+after: crmOutbox indexes ["crmOutbox_scopeId_createdAt_idx","crmOutbox_scopeId_idx","eventId","PRIMARY"]; indexes in database: 83
+crmOutbox columns: createdAt timestamp(3), scopeId varchar(255), status text
+plan17 done ("version":"1.7.28")

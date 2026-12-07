@@ -1,0 +1,22 @@
+[
+  {
+    "indexname": "crmOutbox_eventId_key",
+    "indexdef": "CREATE UNIQUE INDEX \"crmOutbox_eventId_key\" ON public.\"crmOutbox\" USING btree (\"eventId\")"
+  },
+  {
+    "indexname": "crmOutbox_pkey",
+    "indexdef": "CREATE UNIQUE INDEX \"crmOutbox_pkey\" ON public.\"crmOutbox\" USING btree (id)"
+  },
+  {
+    "indexname": "crmOutbox_scopeId_idx",
+    "indexdef": "CREATE INDEX \"crmOutbox_scopeId_idx\" ON public.\"crmOutbox\" USING btree (\"scopeId\")"
+  },
+  {
+    "indexname": "crmOutbox_status_availableAt_idx",
+    "indexdef": "CREATE INDEX \"crmOutbox_status_availableAt_idx\" ON public.\"crmOutbox\" USING btree (status, \"availableAt\")"
+  },
+  {
+    "indexname": "crmOutbox_status_updatedAt_idx",
+    "indexdef": "CREATE INDEX \"crmOutbox_status_updatedAt_idx\" ON public.\"crmOutbox\" USING btree (status, \"updatedAt\")"
+  }
+]

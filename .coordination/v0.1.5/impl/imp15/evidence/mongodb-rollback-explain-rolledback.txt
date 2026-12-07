@@ -1,0 +1,819 @@
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"scopeId":"s05"}},{"$sort":{"createdAt":1}},{"$limit":102}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"createdAt":1},"memLimit":104857600,"limitAmount":102,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1},"indexName":"crmOutbox_scopeId_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"]}}}}
+executionStats: totalKeysExamined=10000 totalDocsExamined=10000 nReturned=102 ms=8
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:00Z"}}]}},{"$sort":{"_id":1}},{"$limit":101}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":101,"type":"simple","inputStage":{"stage":"FETCH","filter":{"createdAt":{"$eq":"2026-01-01T00:00:00.000Z"}},"inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1},"indexName":"crmOutbox_scopeId_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"]}}}}
+executionStats: totalKeysExamined=10000 totalDocsExamined=10000 nReturned=3 ms=15
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:00Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":99}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"createdAt":1},"memLimit":104857600,"limitAmount":99,"type":"simple","inputStage":{"stage":"FETCH","filter":{"createdAt":{"$gt":"2026-01-01T00:00:00.000Z"}},"inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1},"indexName":"crmOutbox_scopeId_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"]}}}}
+executionStats: totalKeysExamined=10000 totalDocsExamined=10000 nReturned=99 ms=8
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:01Z"}}]}},{"$sort":{"_id":1}},{"$limit":98}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":98,"type":"simple","inputStage":{"stage":"FETCH","filter":{"createdAt":{"$eq":"2026-01-01T00:00:01.000Z"}},"inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1},"indexName":"crmOutbox_scopeId_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"]}}}}
+executionStats: totalKeysExamined=10000 totalDocsExamined=10000 nReturned=3 ms=15
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:01Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":96}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"createdAt":1},"memLimit":104857600,"limitAmount":96,"type":"simple","inputStage":{"stage":"FETCH","filter":{"createdAt":{"$gt":"2026-01-01T00:00:01.000Z"}},"inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1},"indexName":"crmOutbox_scopeId_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"]}}}}
+executionStats: totalKeysExamined=10000 totalDocsExamined=10000 nReturned=96 ms=8
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:02Z"}}]}},{"$sort":{"_id":1}},{"$limit":95}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":95,"type":"simple","inputStage":{"stage":"FETCH","filter":{"createdAt":{"$eq":"2026-01-01T00:00:02.000Z"}},"inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1},"indexName":"crmOutbox_scopeId_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"]}}}}
+executionStats: totalKeysExamined=10000 totalDocsExamined=10000 nReturned=3 ms=22
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:02Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":93}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"createdAt":1},"memLimit":104857600,"limitAmount":93,"type":"simple","inputStage":{"stage":"FETCH","filter":{"createdAt":{"$gt":"2026-01-01T00:00:02.000Z"}},"inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1},"indexName":"crmOutbox_scopeId_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"]}}}}
+executionStats: totalKeysExamined=10000 totalDocsExamined=10000 nReturned=93 ms=15
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:03Z"}}]}},{"$sort":{"_id":1}},{"$limit":92}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":92,"type":"simple","inputStage":{"stage":"FETCH","filter":{"createdAt":{"$eq":"2026-01-01T00:00:03.000Z"}},"inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1},"indexName":"crmOutbox_scopeId_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"]}}}}
+executionStats: totalKeysExamined=10000 totalDocsExamined=10000 nReturned=3 ms=25
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:03Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":90}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"createdAt":1},"memLimit":104857600,"limitAmount":90,"type":"simple","inputStage":{"stage":"FETCH","filter":{"createdAt":{"$gt":"2026-01-01T00:00:03.000Z"}},"inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1},"indexName":"crmOutbox_scopeId_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"]}}}}
+executionStats: totalKeysExamined=10000 totalDocsExamined=10000 nReturned=90 ms=13
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:04Z"}}]}},{"$sort":{"_id":1}},{"$limit":89}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":89,"type":"simple","inputStage":{"stage":"FETCH","filter":{"createdAt":{"$eq":"2026-01-01T00:00:04.000Z"}},"inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1},"indexName":"crmOutbox_scopeId_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"]}}}}
+executionStats: totalKeysExamined=10000 totalDocsExamined=10000 nReturned=3 ms=24
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:04Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":87}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"createdAt":1},"memLimit":104857600,"limitAmount":87,"type":"simple","inputStage":{"stage":"FETCH","filter":{"createdAt":{"$gt":"2026-01-01T00:00:04.000Z"}},"inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1},"indexName":"crmOutbox_scopeId_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"]}}}}
+executionStats: totalKeysExamined=10000 totalDocsExamined=10000 nReturned=87 ms=13
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:05Z"}}]}},{"$sort":{"_id":1}},{"$limit":86}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":86,"type":"simple","inputStage":{"stage":"FETCH","filter":{"createdAt":{"$eq":"2026-01-01T00:00:05.000Z"}},"inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1},"indexName":"crmOutbox_scopeId_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"]}}}}
+executionStats: totalKeysExamined=10000 totalDocsExamined=10000 nReturned=3 ms=24
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:05Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":84}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"createdAt":1},"memLimit":104857600,"limitAmount":84,"type":"simple","inputStage":{"stage":"FETCH","filter":{"createdAt":{"$gt":"2026-01-01T00:00:05.000Z"}},"inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1},"indexName":"crmOutbox_scopeId_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"]}}}}
+executionStats: totalKeysExamined=10000 totalDocsExamined=10000 nReturned=84 ms=13
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:06Z"}}]}},{"$sort":{"_id":1}},{"$limit":83}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":83,"type":"simple","inputStage":{"stage":"FETCH","filter":{"createdAt":{"$eq":"2026-01-01T00:00:06.000Z"}},"inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1},"indexName":"crmOutbox_scopeId_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"]}}}}
+executionStats: totalKeysExamined=10000 totalDocsExamined=10000 nReturned=3 ms=15
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:06Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":81}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"createdAt":1},"memLimit":104857600,"limitAmount":81,"type":"simple","inputStage":{"stage":"FETCH","filter":{"createdAt":{"$gt":"2026-01-01T00:00:06.000Z"}},"inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1},"indexName":"crmOutbox_scopeId_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"]}}}}
+executionStats: totalKeysExamined=10000 totalDocsExamined=10000 nReturned=81 ms=8
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:07Z"}}]}},{"$sort":{"_id":1}},{"$limit":80}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":80,"type":"simple","inputStage":{"stage":"FETCH","filter":{"createdAt":{"$eq":"2026-01-01T00:00:07.000Z"}},"inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1},"indexName":"crmOutbox_scopeId_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"]}}}}
+executionStats: totalKeysExamined=10000 totalDocsExamined=10000 nReturned=3 ms=14
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:07Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":78}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"createdAt":1},"memLimit":104857600,"limitAmount":78,"type":"simple","inputStage":{"stage":"FETCH","filter":{"createdAt":{"$gt":"2026-01-01T00:00:07.000Z"}},"inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1},"indexName":"crmOutbox_scopeId_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"]}}}}
+executionStats: totalKeysExamined=10000 totalDocsExamined=10000 nReturned=78 ms=8
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:08Z"}}]}},{"$sort":{"_id":1}},{"$limit":77}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":77,"type":"simple","inputStage":{"stage":"FETCH","filter":{"createdAt":{"$eq":"2026-01-01T00:00:08.000Z"}},"inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1},"indexName":"crmOutbox_scopeId_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"]}}}}
+executionStats: totalKeysExamined=10000 totalDocsExamined=10000 nReturned=3 ms=16
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:08Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":75}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"createdAt":1},"memLimit":104857600,"limitAmount":75,"type":"simple","inputStage":{"stage":"FETCH","filter":{"createdAt":{"$gt":"2026-01-01T00:00:08.000Z"}},"inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1},"indexName":"crmOutbox_scopeId_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"]}}}}
+executionStats: totalKeysExamined=10000 totalDocsExamined=10000 nReturned=75 ms=8
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:09Z"}}]}},{"$sort":{"_id":1}},{"$limit":74}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":74,"type":"simple","inputStage":{"stage":"FETCH","filter":{"createdAt":{"$eq":"2026-01-01T00:00:09.000Z"}},"inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1},"indexName":"crmOutbox_scopeId_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"]}}}}
+executionStats: totalKeysExamined=10000 totalDocsExamined=10000 nReturned=3 ms=15
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:09Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":72}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"createdAt":1},"memLimit":104857600,"limitAmount":72,"type":"simple","inputStage":{"stage":"FETCH","filter":{"createdAt":{"$gt":"2026-01-01T00:00:09.000Z"}},"inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1},"indexName":"crmOutbox_scopeId_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"]}}}}
+executionStats: totalKeysExamined=10000 totalDocsExamined=10000 nReturned=72 ms=8
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:10Z"}}]}},{"$sort":{"_id":1}},{"$limit":71}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":71,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225610000), new Date(1767225610000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=1
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:10Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":69}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":69,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225610000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=69 totalDocsExamined=69 nReturned=69 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:11Z"}}]}},{"$sort":{"_id":1}},{"$limit":68}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":68,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225611000), new Date(1767225611000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:11Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":66}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":66,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225611000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=66 totalDocsExamined=66 nReturned=66 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:12Z"}}]}},{"$sort":{"_id":1}},{"$limit":65}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":65,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225612000), new Date(1767225612000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:12Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":63}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":63,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225612000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=63 totalDocsExamined=63 nReturned=63 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:13Z"}}]}},{"$sort":{"_id":1}},{"$limit":62}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":62,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225613000), new Date(1767225613000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:13Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":60}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":60,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225613000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=60 totalDocsExamined=60 nReturned=60 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:14Z"}}]}},{"$sort":{"_id":1}},{"$limit":59}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":59,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225614000), new Date(1767225614000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:14Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":57}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":57,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225614000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=57 totalDocsExamined=57 nReturned=57 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:15Z"}}]}},{"$sort":{"_id":1}},{"$limit":56}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":56,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225615000), new Date(1767225615000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:15Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":54}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":54,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225615000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=54 totalDocsExamined=54 nReturned=54 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:16Z"}}]}},{"$sort":{"_id":1}},{"$limit":53}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":53,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225616000), new Date(1767225616000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:16Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":51}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":51,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225616000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=51 totalDocsExamined=51 nReturned=51 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:17Z"}}]}},{"$sort":{"_id":1}},{"$limit":50}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":50,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225617000), new Date(1767225617000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:17Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":48}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":48,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225617000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=48 totalDocsExamined=48 nReturned=48 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:18Z"}}]}},{"$sort":{"_id":1}},{"$limit":47}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":47,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225618000), new Date(1767225618000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:18Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":45}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":45,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225618000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=45 totalDocsExamined=45 nReturned=45 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:19Z"}}]}},{"$sort":{"_id":1}},{"$limit":44}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":44,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225619000), new Date(1767225619000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:19Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":42}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":42,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225619000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=42 totalDocsExamined=42 nReturned=42 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:20Z"}}]}},{"$sort":{"_id":1}},{"$limit":41}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":41,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225620000), new Date(1767225620000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:20Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":39}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":39,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225620000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=39 totalDocsExamined=39 nReturned=39 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:21Z"}}]}},{"$sort":{"_id":1}},{"$limit":38}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":38,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225621000), new Date(1767225621000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:21Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":36}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":36,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225621000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=36 totalDocsExamined=36 nReturned=36 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:22Z"}}]}},{"$sort":{"_id":1}},{"$limit":35}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":35,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225622000), new Date(1767225622000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:22Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":33}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":33,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225622000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=33 totalDocsExamined=33 nReturned=33 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:23Z"}}]}},{"$sort":{"_id":1}},{"$limit":32}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":32,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225623000), new Date(1767225623000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:23Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":30}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":30,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225623000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=30 totalDocsExamined=30 nReturned=30 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:24Z"}}]}},{"$sort":{"_id":1}},{"$limit":29}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":29,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225624000), new Date(1767225624000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:24Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":27}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":27,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225624000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=27 totalDocsExamined=27 nReturned=27 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:25Z"}}]}},{"$sort":{"_id":1}},{"$limit":26}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":26,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225625000), new Date(1767225625000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:25Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":24}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":24,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225625000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=24 totalDocsExamined=24 nReturned=24 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:26Z"}}]}},{"$sort":{"_id":1}},{"$limit":23}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":23,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225626000), new Date(1767225626000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:26Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":21}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":21,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225626000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=21 totalDocsExamined=21 nReturned=21 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:27Z"}}]}},{"$sort":{"_id":1}},{"$limit":20}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":20,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225627000), new Date(1767225627000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:27Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":18}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":18,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225627000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=18 totalDocsExamined=18 nReturned=18 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:28Z"}}]}},{"$sort":{"_id":1}},{"$limit":17}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":17,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225628000), new Date(1767225628000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:28Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":15}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":15,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225628000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=15 totalDocsExamined=15 nReturned=15 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:29Z"}}]}},{"$sort":{"_id":1}},{"$limit":14}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":14,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225629000), new Date(1767225629000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:29Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":12}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":12,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225629000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=12 totalDocsExamined=12 nReturned=12 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:30Z"}}]}},{"$sort":{"_id":1}},{"$limit":11}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":11,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225630000), new Date(1767225630000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:30Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":9}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":9,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225630000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=9 totalDocsExamined=9 nReturned=9 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:31Z"}}]}},{"$sort":{"_id":1}},{"$limit":8}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":8,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225631000), new Date(1767225631000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:31Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":6}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":6,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225631000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=6 totalDocsExamined=6 nReturned=6 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:32Z"}}]}},{"$sort":{"_id":1}},{"$limit":5}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":5,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225632000), new Date(1767225632000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:32Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":3}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":3,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225632000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:33Z"}}]}},{"$sort":{"_id":1}},{"$limit":2}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":2,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225633000), new Date(1767225633000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=2 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:33Z"}},{"_id":{"$gt":{"$oid":"6b15b8b7708282ee1926ea40"}}}]}},{"$sort":{"_id":1}},{"$limit":101}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":101,"type":"simple","inputStage":{"stage":"FETCH","filter":{"_id":{"$gt":"6b15b8b7708282ee1926ea40"}},"inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225633000), new Date(1767225633000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=2 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:33Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":100}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":100,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225633000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=100 totalDocsExamined=100 nReturned=100 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:34Z"}}]}},{"$sort":{"_id":1}},{"$limit":99}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":99,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225634000), new Date(1767225634000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:34Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":97}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":97,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225634000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=97 totalDocsExamined=97 nReturned=97 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:35Z"}}]}},{"$sort":{"_id":1}},{"$limit":96}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":96,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225635000), new Date(1767225635000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:35Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":94}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":94,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225635000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=94 totalDocsExamined=94 nReturned=94 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:36Z"}}]}},{"$sort":{"_id":1}},{"$limit":93}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":93,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225636000), new Date(1767225636000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:36Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":91}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":91,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225636000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=91 totalDocsExamined=91 nReturned=91 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:37Z"}}]}},{"$sort":{"_id":1}},{"$limit":90}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":90,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225637000), new Date(1767225637000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:37Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":88}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":88,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225637000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=88 totalDocsExamined=88 nReturned=88 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:38Z"}}]}},{"$sort":{"_id":1}},{"$limit":87}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":87,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225638000), new Date(1767225638000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:38Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":85}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":85,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225638000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=85 totalDocsExamined=85 nReturned=85 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:39Z"}}]}},{"$sort":{"_id":1}},{"$limit":84}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":84,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225639000), new Date(1767225639000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:39Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":82}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":82,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225639000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=82 totalDocsExamined=82 nReturned=82 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:40Z"}}]}},{"$sort":{"_id":1}},{"$limit":81}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":81,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225640000), new Date(1767225640000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:40Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":79}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":79,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225640000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=79 totalDocsExamined=79 nReturned=79 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:41Z"}}]}},{"$sort":{"_id":1}},{"$limit":78}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":78,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225641000), new Date(1767225641000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:41Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":76}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":76,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225641000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=76 totalDocsExamined=76 nReturned=76 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:42Z"}}]}},{"$sort":{"_id":1}},{"$limit":75}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":75,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225642000), new Date(1767225642000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:42Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":73}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":73,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225642000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=73 totalDocsExamined=73 nReturned=73 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:43Z"}}]}},{"$sort":{"_id":1}},{"$limit":72}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":72,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225643000), new Date(1767225643000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:43Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":70}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":70,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225643000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=70 totalDocsExamined=70 nReturned=70 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:44Z"}}]}},{"$sort":{"_id":1}},{"$limit":69}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":69,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225644000), new Date(1767225644000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:44Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":67}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":67,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225644000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=67 totalDocsExamined=67 nReturned=67 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:45Z"}}]}},{"$sort":{"_id":1}},{"$limit":66}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":66,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225645000), new Date(1767225645000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:45Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":64}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":64,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225645000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=64 totalDocsExamined=64 nReturned=64 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:46Z"}}]}},{"$sort":{"_id":1}},{"$limit":63}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":63,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225646000), new Date(1767225646000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:46Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":61}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":61,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225646000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=61 totalDocsExamined=61 nReturned=61 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:47Z"}}]}},{"$sort":{"_id":1}},{"$limit":60}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":60,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225647000), new Date(1767225647000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:47Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":58}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":58,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225647000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=58 totalDocsExamined=58 nReturned=58 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:48Z"}}]}},{"$sort":{"_id":1}},{"$limit":57}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":57,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225648000), new Date(1767225648000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:48Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":55}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":55,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225648000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=55 totalDocsExamined=55 nReturned=55 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:49Z"}}]}},{"$sort":{"_id":1}},{"$limit":54}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":54,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225649000), new Date(1767225649000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:49Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":52}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":52,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225649000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=52 totalDocsExamined=52 nReturned=52 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:50Z"}}]}},{"$sort":{"_id":1}},{"$limit":51}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":51,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225650000), new Date(1767225650000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:50Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":49}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":49,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225650000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=49 totalDocsExamined=49 nReturned=49 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:51Z"}}]}},{"$sort":{"_id":1}},{"$limit":48}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":48,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225651000), new Date(1767225651000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:51Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":46}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":46,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225651000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=46 totalDocsExamined=46 nReturned=46 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:52Z"}}]}},{"$sort":{"_id":1}},{"$limit":45}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":45,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225652000), new Date(1767225652000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:52Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":43}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":43,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225652000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=43 totalDocsExamined=43 nReturned=43 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:53Z"}}]}},{"$sort":{"_id":1}},{"$limit":42}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":42,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225653000), new Date(1767225653000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:53Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":40}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":40,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225653000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=40 totalDocsExamined=40 nReturned=40 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:54Z"}}]}},{"$sort":{"_id":1}},{"$limit":39}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":39,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225654000), new Date(1767225654000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:54Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":37}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":37,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225654000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=37 totalDocsExamined=37 nReturned=37 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:55Z"}}]}},{"$sort":{"_id":1}},{"$limit":36}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":36,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225655000), new Date(1767225655000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:55Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":34}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":34,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225655000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=34 totalDocsExamined=34 nReturned=34 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:56Z"}}]}},{"$sort":{"_id":1}},{"$limit":33}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":33,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225656000), new Date(1767225656000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:56Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":31}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":31,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225656000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=31 totalDocsExamined=31 nReturned=31 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:57Z"}}]}},{"$sort":{"_id":1}},{"$limit":30}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":30,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225657000), new Date(1767225657000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:57Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":28}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":28,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225657000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=28 totalDocsExamined=28 nReturned=28 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:58Z"}}]}},{"$sort":{"_id":1}},{"$limit":27}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":27,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225658000), new Date(1767225658000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:58Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":25}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":25,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225658000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=25 totalDocsExamined=25 nReturned=25 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:00:59Z"}}]}},{"$sort":{"_id":1}},{"$limit":24}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":24,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225659000), new Date(1767225659000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:00:59Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":22}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":22,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225659000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=22 totalDocsExamined=22 nReturned=22 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:01:00Z"}}]}},{"$sort":{"_id":1}},{"$limit":21}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":21,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225660000), new Date(1767225660000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:01:00Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":19}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":19,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225660000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=19 totalDocsExamined=19 nReturned=19 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:01:01Z"}}]}},{"$sort":{"_id":1}},{"$limit":18}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":18,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225661000), new Date(1767225661000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:01:01Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":16}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":16,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225661000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=16 totalDocsExamined=16 nReturned=16 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:01:02Z"}}]}},{"$sort":{"_id":1}},{"$limit":15}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":15,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225662000), new Date(1767225662000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:01:02Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":13}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":13,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225662000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=13 totalDocsExamined=13 nReturned=13 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:01:03Z"}}]}},{"$sort":{"_id":1}},{"$limit":12}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":12,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225663000), new Date(1767225663000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:01:03Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":10}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":10,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225663000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=10 totalDocsExamined=10 nReturned=10 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:01:04Z"}}]}},{"$sort":{"_id":1}},{"$limit":9}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":9,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225664000), new Date(1767225664000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:01:04Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":7}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":7,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225664000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=7 totalDocsExamined=7 nReturned=7 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:01:05Z"}}]}},{"$sort":{"_id":1}},{"$limit":6}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":6,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225665000), new Date(1767225665000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:01:05Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":4}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":4,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225665000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=4 totalDocsExamined=4 nReturned=4 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:01:06Z"}}]}},{"$sort":{"_id":1}},{"$limit":3}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":3,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225666000), new Date(1767225666000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:01:06Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":101}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":101,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225666000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=101 totalDocsExamined=101 nReturned=101 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:01:07Z"}}]}},{"$sort":{"_id":1}},{"$limit":100}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":100,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225667000), new Date(1767225667000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:01:07Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":98}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":98,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225667000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=98 totalDocsExamined=98 nReturned=98 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:01:08Z"}}]}},{"$sort":{"_id":1}},{"$limit":97}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":97,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225668000), new Date(1767225668000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:01:08Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":95}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":95,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225668000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=95 totalDocsExamined=95 nReturned=95 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:01:09Z"}}]}},{"$sort":{"_id":1}},{"$limit":94}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":94,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225669000), new Date(1767225669000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:01:09Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":92}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":92,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225669000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=92 totalDocsExamined=92 nReturned=92 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:01:10Z"}}]}},{"$sort":{"_id":1}},{"$limit":91}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":91,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225670000), new Date(1767225670000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:01:10Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":89}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":89,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225670000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=89 totalDocsExamined=89 nReturned=89 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:01:11Z"}}]}},{"$sort":{"_id":1}},{"$limit":88}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":88,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225671000), new Date(1767225671000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:01:11Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":86}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":86,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225671000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=86 totalDocsExamined=86 nReturned=86 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:01:12Z"}}]}},{"$sort":{"_id":1}},{"$limit":85}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":85,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225672000), new Date(1767225672000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:01:12Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":83}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":83,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225672000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=83 totalDocsExamined=83 nReturned=83 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:01:13Z"}}]}},{"$sort":{"_id":1}},{"$limit":82}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":82,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225673000), new Date(1767225673000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:01:13Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":80}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":80,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225673000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=80 totalDocsExamined=80 nReturned=80 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:01:14Z"}}]}},{"$sort":{"_id":1}},{"$limit":79}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":79,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225674000), new Date(1767225674000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:01:14Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":77}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":77,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225674000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=77 totalDocsExamined=77 nReturned=77 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:01:15Z"}}]}},{"$sort":{"_id":1}},{"$limit":76}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":76,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225675000), new Date(1767225675000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:01:15Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":74}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":74,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225675000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=74 totalDocsExamined=74 nReturned=74 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:01:16Z"}}]}},{"$sort":{"_id":1}},{"$limit":73}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":73,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225676000), new Date(1767225676000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:01:16Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":71}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":71,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225676000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=71 totalDocsExamined=71 nReturned=71 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:01:17Z"}}]}},{"$sort":{"_id":1}},{"$limit":70}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":70,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225677000), new Date(1767225677000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:01:17Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":68}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":68,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225677000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=68 totalDocsExamined=68 nReturned=68 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:01:18Z"}}]}},{"$sort":{"_id":1}},{"$limit":67}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":67,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225678000), new Date(1767225678000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:01:18Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":65}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":65,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225678000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=65 totalDocsExamined=65 nReturned=65 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:01:19Z"}}]}},{"$sort":{"_id":1}},{"$limit":64}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":64,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225679000), new Date(1767225679000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:01:19Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":62}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":62,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225679000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=62 totalDocsExamined=62 nReturned=62 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:01:20Z"}}]}},{"$sort":{"_id":1}},{"$limit":61}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":61,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225680000), new Date(1767225680000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:01:20Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":59}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":59,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225680000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=59 totalDocsExamined=59 nReturned=59 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:01:21Z"}}]}},{"$sort":{"_id":1}},{"$limit":58}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":58,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225681000), new Date(1767225681000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:01:21Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":56}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":56,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225681000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=56 totalDocsExamined=56 nReturned=56 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:01:22Z"}}]}},{"$sort":{"_id":1}},{"$limit":55}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":55,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225682000), new Date(1767225682000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:01:22Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":53}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":53,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225682000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=53 totalDocsExamined=53 nReturned=53 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:01:23Z"}}]}},{"$sort":{"_id":1}},{"$limit":52}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":52,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225683000), new Date(1767225683000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:01:23Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":50}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":50,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225683000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=50 totalDocsExamined=50 nReturned=50 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:01:24Z"}}]}},{"$sort":{"_id":1}},{"$limit":49}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":49,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225684000), new Date(1767225684000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:01:24Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":47}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":47,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225684000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=47 totalDocsExamined=47 nReturned=47 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:01:25Z"}}]}},{"$sort":{"_id":1}},{"$limit":46}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":46,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225685000), new Date(1767225685000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:01:25Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":44}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":44,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225685000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=44 totalDocsExamined=44 nReturned=44 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:01:26Z"}}]}},{"$sort":{"_id":1}},{"$limit":43}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":43,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225686000), new Date(1767225686000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:01:26Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":41}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":41,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225686000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=41 totalDocsExamined=41 nReturned=41 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:01:27Z"}}]}},{"$sort":{"_id":1}},{"$limit":40}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":40,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225687000), new Date(1767225687000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:01:27Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":38}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":38,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225687000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=38 totalDocsExamined=38 nReturned=38 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:01:28Z"}}]}},{"$sort":{"_id":1}},{"$limit":37}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":37,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225688000), new Date(1767225688000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:01:28Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":35}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":35,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225688000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=35 totalDocsExamined=35 nReturned=35 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:01:29Z"}}]}},{"$sort":{"_id":1}},{"$limit":34}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":34,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225689000), new Date(1767225689000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:01:29Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":32}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":32,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225689000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=32 totalDocsExamined=32 nReturned=32 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:01:30Z"}}]}},{"$sort":{"_id":1}},{"$limit":31}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":31,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225690000), new Date(1767225690000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:01:30Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":29}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":29,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225690000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=29 totalDocsExamined=29 nReturned=29 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:01:31Z"}}]}},{"$sort":{"_id":1}},{"$limit":28}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":28,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225691000), new Date(1767225691000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:01:31Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":26}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":26,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225691000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=26 totalDocsExamined=26 nReturned=26 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:01:32Z"}}]}},{"$sort":{"_id":1}},{"$limit":25}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":25,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225692000), new Date(1767225692000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:01:32Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":23}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":23,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225692000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=23 totalDocsExamined=23 nReturned=23 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:01:33Z"}}]}},{"$sort":{"_id":1}},{"$limit":22}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":22,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225693000), new Date(1767225693000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:01:33Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":20}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":20,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225693000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=20 totalDocsExamined=20 nReturned=20 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:01:34Z"}}]}},{"$sort":{"_id":1}},{"$limit":19}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":19,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225694000), new Date(1767225694000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:01:34Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":17}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":17,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225694000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=17 totalDocsExamined=17 nReturned=17 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:01:35Z"}}]}},{"$sort":{"_id":1}},{"$limit":16}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":16,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225695000), new Date(1767225695000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:01:35Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":14}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":14,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225695000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=14 totalDocsExamined=14 nReturned=14 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:01:36Z"}}]}},{"$sort":{"_id":1}},{"$limit":13}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":13,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225696000), new Date(1767225696000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:01:36Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":11}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":11,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225696000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=11 totalDocsExamined=11 nReturned=11 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:01:37Z"}}]}},{"$sort":{"_id":1}},{"$limit":10}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":10,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225697000), new Date(1767225697000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:01:37Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":8}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":8,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225697000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=8 totalDocsExamined=8 nReturned=8 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:01:38Z"}}]}},{"$sort":{"_id":1}},{"$limit":7}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":7,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225698000), new Date(1767225698000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:01:38Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":5}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":5,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225698000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=5 totalDocsExamined=5 nReturned=5 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:01:39Z"}}]}},{"$sort":{"_id":1}},{"$limit":4}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":4,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225699000), new Date(1767225699000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=3 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:01:39Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":2}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":2,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225699000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=2 totalDocsExamined=2 nReturned=2 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$date":"2026-01-01T00:01:40Z"}}]}},{"$sort":{"_id":1}},{"$limit":1}],"cursor":{}}
+winningPlan: {"stage":"SORT","sortPattern":{"_id":1},"memLimit":104857600,"limitAmount":1,"type":"simple","inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[new Date(1767225700000), new Date(1767225700000)]"]}}}}
+executionStats: totalKeysExamined=3 totalDocsExamined=3 nReturned=1 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"createdAt":{"$gt":{"$date":"2026-01-01T00:01:39Z"}}}]}},{"$sort":{"createdAt":1}},{"$limit":102}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":102,"inputStage":{"stage":"FETCH","inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["(new Date(1767225699000), new Date(9223372036854775807)]"]}}}}
+executionStats: totalKeysExamined=102 totalDocsExamined=102 nReturned=102 ms=0
+
+## {"aggregate":"crmOutbox","pipeline":[{"$match":{"$and":[{"scopeId":"s05"},{"event":"contact.deleted"}]}},{"$sort":{"createdAt":1}},{"$limit":102}],"cursor":{}}
+winningPlan: {"stage":"LIMIT","limitAmount":102,"inputStage":{"stage":"FETCH","filter":{"event":{"$eq":"contact.deleted"}},"inputStage":{"stage":"IXSCAN","keyPattern":{"scopeId":1,"createdAt":1},"indexName":"crmOutbox_scopeId_createdAt_idx","isMultiKey":false,"multiKeyPaths":{"scopeId":[],"createdAt":[]},"isUnique":false,"isSparse":false,"isPartial":false,"indexVersion":2,"direction":"forward","indexBounds":{"scopeId":["[\"s05\", \"s05\"]"],"createdAt":["[MinKey, MaxKey]"]}}}}
+executionStats: totalKeysExamined=10000 totalDocsExamined=10000 nReturned=0 ms=14

@@ -28,7 +28,7 @@ export const auth = betterAuth({
 
 Then run Better Auth's migration, as in
 [getting started](getting-started.md). It adds `crmWebhook`, `crmWebhookDelivery` and `crmOutbox`.
-MongoDB needs no migration.
+On MongoDB the adapter creates the collections on first write; with Better Auth 1.7 their indexes are created when the application starts ([upgrading](upgrading.md#better-auth-17-on-mongodb)).
 
 The options and their defaults:
 
@@ -68,7 +68,7 @@ really runs transactions, and fails with an explanation if it does not.
 ```ts
 const { webhook, secret } = await authClient.crm.webhook.create({
   url: "https://example.com/hooks/crm",
-  events: ["deal.won", "deal.lost", "contact.created"], // or ["*"]
+  events: ["deal.won", "deal.lost", "contact.created", "contact.deleted"], // or ["*"]
   description: "Billing sync",
 });
 // Store `secret` in the receiving system now. It is never shown again.
@@ -78,6 +78,37 @@ const { webhook, secret } = await authClient.crm.webhook.create({
 `deal.won` needs deals and a lifecycle with a `won` stage. Otherwise the
 request is rejected with `400 INVALID_WEBHOOK_EVENT`. `["*"]` subscribes to
 every event, including ones a later configuration adds.
+
+If a webhook receives events that carry a contact's data
+(`contact.created`/`updated`/`linked`/`unlinked`, `note.created`/`updated`,
+`activity.created`/`updated`/`tracked`) but is subscribed to neither
+`contact.deleted` nor `"*"`, it is not told when that contact is deleted
+or erased. `crmCreateWebhook` and `crmUpdateWebhook` then log a warning
+through Better Auth's logger, with the webhook id and the event names only.
+`crmUpdateWebhook` also logs one, with the webhook id only, when it
+re-enables a disabled webhook whose stored subscription is like that. The
+subscription is stored as given: nothing is added and the request is not
+rejected. Webhooks created before 0.1.5 are checked only when they are
+re-enabled or their events are updated, so review their subscriptions by
+hand. Subscribe such webhooks to
+`contact.deleted`, or tell the receiver about erasures another way.
+
+Each receiver keeps its own copy of what it was sent. Erasing a contact in
+the CRM does not reach that copy: the receiver must delete it when it gets
+`contact.deleted`. See the [erasure guide](erasure.md) and, for how long
+the CRM keeps stored events, the [retention guide](retention.md).
+
+`contact.deleted` carries `{ contactId, scopeId }` and, since 0.1.5, an
+optional `reason`. `reason: "erasure"` means only that `crmEraseContact`
+recorded the event; the field is absent on every other path, including
+`crmDeleteContact`. Its absence does not mean that the receiver may keep
+the contact's data, nor that no erasure request exists, and telling
+recipients of an erasure remains the controller's duty (GDPR Art. 19).
+A receiver can get `contact.deleted` more than once for one contact,
+without `reason` and with it, in either order: handle every one
+idempotently; the one with `reason` is not an error, and the one without
+it is not a request to keep the data ([erasure guide
+§4](erasure.md#reason-erasure-on-contactdeleted)).
 
 Check the endpoint by sending a signed `webhook.test` request. Nothing is
 stored:
@@ -371,13 +402,22 @@ crm({
   already counts in `retrying`, and `lastAttemptAt` can be the time of a
   claim whose outcome is not recorded yet.
 - **Clean up:** call the server-only `auth.api.crmPruneWebhookEvents({ body:
-  { olderThanSeconds?, includeFailed?, limit?, scopeId?, cursor? } })` from a
+  { olderThanSeconds?, includeFailed?, failedOlderThanSeconds?, limit?,
+  scopeId?, cursor? } })` from a
   scheduled job. It deletes, in batches of at most `limit` (default 500, at
   most 1000) per table:
   - `succeeded` deliveries unchanged for `olderThanSeconds` (default 30
     days), and with `includeFailed: true` also `failed` and `canceled` ones;
   - `processed` outbox events (with `includeFailed`, also `failed` ones) as
-    old, once no delivery references them.
+    old, once no delivery references them;
+  - with `failedOlderThanSeconds`, dead letters (`failed` and `canceled`
+    deliveries, `failed` outbox events) unchanged for that long, whatever
+    `includeFailed` says. Without `includeFailed` or `failedOlderThanSeconds`,
+    dead letters and the payloads of their events are kept indefinitely.
+    The payload of a dead letter's event is deleted once both
+    `failedOlderThanSeconds` and `olderThanSeconds` have passed. To delete
+    it with the dead letter, set `failedOlderThanSeconds` at least as long
+    as `olderThanSeconds`.
 
   Pending events and deliveries (queued, retrying or leased by a dispatcher)
   are never deleted, and neither is the event of a kept delivery, so manual

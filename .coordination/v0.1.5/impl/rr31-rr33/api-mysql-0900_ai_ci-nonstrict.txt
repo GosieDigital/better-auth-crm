@@ -1,0 +1,29 @@
+## mysql
+# case: case and accent variants of a scope id
+  create contact in ["Acme"]: ok id=ubG2Px stored.scopeId=["Acme"]
+  list contacts in ["acme"]: FAILED  findCrmScopedPage: adapter returned a row outside the scope
+  get ubG2Px in ["acme"]: FAILED NOT_FOUND CONTACT_NOT_FOUND
+  update ubG2Px in ["acme"]: FAILED NOT_FOUND CONTACT_NOT_FOUND
+  list contacts in ["Acme"]: ok 1 item(s): AcmeUpper@["Acme"]
+  create contact in ["café"]: ok id=FKnToM stored.scopeId=["café"]
+  list contacts in ["cafe"]: FAILED  findCrmScopedPage: adapter returned a row outside the scope
+  get FKnToM in ["CAFE"]: FAILED NOT_FOUND CONTACT_NOT_FOUND
+  create contact in ["pad"]: ok id=8uiZ4F stored.scopeId=["pad"]
+  list contacts in ["pad "]: ok 0 item(s): 
+  create tag "VIP" in ["Acme"]: ok slug=vip
+  create tag "VIP" in ["acme"]: FAILED CONFLICT DUPLICATE_TAG
+# case: lengths
+  create contact in [xxx…xx1 len=191]: ok id=MoV88X stored.scopeId=[xxx…xx1 len=191]
+  create contact in [xxx…xx1 len=192]: ok id=bgBExO stored.scopeId=[xxx…xxx len=191]
+  create contact in [xxx…xx2 len=255]: ok id=l1udHa stored.scopeId=[xxx…xxx len=191]
+# case: two ids of 200 characters sharing a 191-character prefix, and the prefix itself
+  create contact in [ppp…AAA len=200]: ok id=AAqMYT stored.scopeId=[ppp…ppp len=191]
+  list contacts in [ppp…AAA len=200]: ok 0 item(s): 
+  create contact in [ppp…BBB len=200]: ok id=M3rNEr stored.scopeId=[ppp…ppp len=191]
+  list contacts in [ppp…BBB len=200]: ok 0 item(s): 
+  list contacts in [ppp…ppp len=191]: ok 2 item(s): InB@[ppp…ppp len=191], InA@[ppp…ppp len=191]
+  get AAqMYT in [ppp…ppp len=191]: ok InA@[ppp…ppp len=191]
+  get AAqMYT in [ppp…BBB len=200]: FAILED NOT_FOUND CONTACT_NOT_FOUND
+  create tag "Shared" in [ppp…AAA len=200]: ok slug=shared
+  create tag "Shared" in [ppp…BBB len=200]: FAILED  Duplicate entry 'pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp' for key 'crmTag.crmTag_scopeId_slug_uidx'
+

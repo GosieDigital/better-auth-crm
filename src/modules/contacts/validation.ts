@@ -85,6 +85,28 @@ export const getContactInputSchema = z
 
 export const deleteContactInputSchema = z.object({ contactId: idSchema });
 
+/**
+ * Input of the server-only `crmEraseContact`. `scopeId` is trusted input,
+ * validated by `crmTrustedAccess`. Unknown keys are stripped.
+ */
+export const eraseContactInputSchema = z.object({
+  scopeId: idSchema.optional(),
+  contactId: idSchema,
+  /** R-06: what happens to the contact's activity records (default `"erase"`). */
+  activityRecords: z.enum(["erase", "keep"]).optional(),
+});
+
+/**
+ * Input of the server-only `crmExportContactData` (IMP-06). `scopeId` is
+ * trusted input, validated by `crmTrustedAccess`. `maxRecords` limits each
+ * list section (default 10,000, no upper cap; legal §24 Q1).
+ */
+export const exportContactDataInputSchema = z.object({
+  scopeId: idSchema.optional(),
+  contactId: idSchema,
+  maxRecords: z.number().int().positive().optional(),
+});
+
 export const linkContactUserInputSchema = z.object({ contactId: idSchema, userId: idSchema });
 
 export const unlinkContactUserInputSchema = z.object({ contactId: idSchema });

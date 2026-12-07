@@ -1,0 +1,3 @@
+erase after rollback: 14791 ms; outbox selects 6800; result {"success":true,"contactDeleted":false,"eventsErased":31,"deletedEventRecorded":false,"activityRecordsDeleted":0,"activityRecordsRedacted":0,"activityRecords":"erase"}
+re-plan after rollback: "create index \"crmOutbox_scopeId_createdAt_idx\" on \"crmOutbox\" (\"scopeId\", \"createdAt\");"
+outbox rows: 200000

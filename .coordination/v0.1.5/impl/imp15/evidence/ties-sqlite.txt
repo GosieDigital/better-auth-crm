@@ -1,0 +1,7 @@
+TIES k=1 rows=10000 distinct=10000 outboxReads=100 ms=145
+TIES k=2 rows=10000 distinct=5000 outboxReads=10199 ms=3272
+TIES k=3 rows=10000 distinct=3334 outboxReads=6799 ms=2096
+TIES k=10 rows=10000 distinct=1000 outboxReads=2199 ms=685
+TIES k=50 rows=10000 distinct=200 outboxReads=599 ms=261
+TIES k=200 rows=10000 distinct=50 outboxReads=249 ms=206
+TIES k=setupB rows=10000 distinct=201 outboxReads=538 ms=230

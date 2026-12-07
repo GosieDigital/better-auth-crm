@@ -1,0 +1,22 @@
+name: Feature request
+description: Propose a change or a new capability
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not paste real personal data**: no real names, e-mail addresses, phone numbers, CRM records, webhook payloads, logs or database dumps from a live system. Use made-up examples such as `jane@example.com`.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: The change you propose
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered

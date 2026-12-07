@@ -200,6 +200,14 @@ describe.each([
     ] as const) {
       await expect(countWhere(world.adapter, model, "id", id), model).resolves.toBe(1);
     }
+    // Notes on the contact's company and deal are other subjects: kept
+    // (IMP-08 store table, AUD-015 §R16 D01).
+    for (const [field, id] of [
+      ["companyId", target.company.id],
+      ["dealId", target.deal.id],
+    ] as const) {
+      await expect(countWhere(world.adapter, CRM_MODELS.note, field, id), field).resolves.toBe(1);
+    }
   });
 
   it("deleting a company removes or detaches every reference, keeping contacts and deals", async () => {

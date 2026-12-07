@@ -1,0 +1,66 @@
+ RUN  v5.1.2 /tmp/claude-0/s/189865285575/scratchpad/rr31/t-v015-1.7.30
+ ❯ tests/integration/zz-purge.test.ts (8 tests | 2 failed | 4 skipped) 5412ms
+   ❯ scope purge guide on mysql (4)
+     × purges every CRM model of the scope and leaves another scope untouched 2133ms
+     × reads the scope's rows before the purge, for returning them 2229ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  tests/integration/zz-purge.test.ts > scope purge guide on mysql > purges every CRM model of the scope and leaves another scope untouched
+AssertionError: expected { crmWebhookDelivery: +0, …(12) } to deeply equal { crmWebhookDelivery: 33, …(12) }
+- Expected
++ Received
+  {
+-   "crmActivity": 10,
+-   "crmActivityRecord": 2,
+-   "crmAttributeDefinition": 2,
+-   "crmAttributeValue": 2,
+-   "crmCompany": 2,
+-   "crmContact": 2,
+-   "crmDeal": 2,
+-   "crmNote": 2,
+-   "crmOutbox": 34,
+-   "crmSegment": 2,
+-   "crmTag": 2,
+-   "crmWebhook": 2,
+-   "crmWebhookDelivery": 33,
++   "crmActivity": 0,
++   "crmActivityRecord": 0,
++   "crmAttributeDefinition": 0,
++   "crmAttributeValue": 0,
++   "crmCompany": 0,
++   "crmContact": 0,
++   "crmDeal": 0,
++   "crmNote": 0,
++   "crmOutbox": 0,
++   "crmSegment": 0,
++   "crmTag": 0,
++   "crmWebhook": 0,
++   "crmWebhookDelivery": 0,
+  }
+ ❯ tests/integration/zz-purge.test.ts:165:52
+    163|
+    164|     // The other scope is unchanged, row for row.
+    165|     expect(await counts(world, guide, "TENANT-A")).toEqual(otherCounts…
+       |                                                    ^
+    166|     const otherAfter = await guide.scopeRows("TENANT-A");
+    167|     for (const model of Object.values(CRM_MODELS)) {
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+ FAIL  tests/integration/zz-purge.test.ts > scope purge guide on mysql > reads the scope's rows before the purge, for returning them
+AssertionError: expected [ 'p@tenant-a.example', …(1) ] to deeply equal [ 'p@tenant-a.example' ]
+- Expected
++ Received
+  [
+    "p@tenant-a.example",
++   "p@tenant-a.example",
+  ]
+ ❯ tests/integration/zz-purge.test.ts:233:42
+    231|     const contacts = rows[CRM_MODELS.contact] as unknown as { email: s…
+    232|     // The erased contact is gone; the other one is there, with its ow…
+    233|     expect(contacts.map((c) => c.email)).toEqual(["p@tenant-a.example"…
+       |                                          ^
+    234|     for (const model of guide.SCOPED_MODELS) {
+    235|       for (const row of (rows[model] ?? []) as unknown as { scopeId: s…
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+ Test Files  1 failed (1)
+      Tests  2 failed | 2 passed | 4 skipped (8)
+   Start at  10:43:52
+   Duration  7.10s (tests 77%, transform 12%, import 10%)

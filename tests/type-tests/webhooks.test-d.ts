@@ -115,3 +115,19 @@ describe("event metadata types", () => {
     }
   });
 });
+
+describe("contact.deleted reason (IMP-04, Q-03 D)", () => {
+  it('is an optional literal "erasure" in the payload and the envelope', () => {
+    type Deleted = Extract<CrmEventEnvelope, { type: "contact.deleted" }>["data"];
+    expectTypeOf<Deleted>().toEqualTypeOf<{
+      contactId: string;
+      scopeId: string;
+      reason?: "erasure";
+    }>();
+    // A 0.1.4-shaped payload (no reason) is still valid.
+    expectTypeOf({ contactId: "c", scopeId: "s" }).toExtend<Deleted>();
+    // @ts-expect-error: no other reason value exists.
+    const other: Deleted = { contactId: "c", scopeId: "s", reason: "delete" };
+    void other;
+  });
+});

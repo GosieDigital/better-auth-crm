@@ -32,6 +32,15 @@ export interface CrmWebhookPruneInput {
    */
   includeFailed?: boolean | undefined;
   /**
+   * The retention of dead letters (R-07, LEG-004): `failed` and `canceled`
+   * deliveries and `failed` outbox events unchanged for this many seconds
+   * are deleted, whatever `includeFailed` says. Unset: `failed` rows follow
+   * `includeFailed` (kept, or deleted after `olderThanSeconds`), as before.
+   * The other rules are unchanged: an outbox event still referenced by a
+   * remaining delivery is kept, and `pending` rows are never deleted.
+   */
+  failedOlderThanSeconds?: number | undefined;
+  /**
    * At most this many deliveries, and this many outbox events, are deleted
    * per call. With `cursor`, also at most this many outbox events are
    * examined. Default 500.
@@ -184,11 +193,14 @@ async function unreferencedEvents(adapter: DBAdapter, eventIds: string[]): Promi
 /**
  * Deletes old, finished webhook rows, in bounded batches.
  *
- * 1. **Deliveries** that are `succeeded` (and, with `includeFailed`,
- *    `failed` or `canceled`) and unchanged for `olderThanSeconds`: the
- *    oldest `limit` of them. Every such delivery can be deleted.
- * 2. **Outbox events** that are `processed` (and, with `includeFailed`,
- *    `failed`), unchanged for `olderThanSeconds`, and referenced by no
+ * 1. **Deliveries** that are `succeeded` and unchanged for
+ *    `olderThanSeconds`, then dead letters (`failed` or `canceled`)
+ *    unchanged for `failedOlderThanSeconds` (or, without it and with
+ *    `includeFailed`, for `olderThanSeconds`): the oldest `limit` of them
+ *    in all. Every such delivery can be deleted.
+ * 2. **Outbox events** that are `processed` and unchanged for
+ *    `olderThanSeconds`, or `failed` and as old as dead letters must be
+ *    (see 1.), and referenced by no
  *    remaining delivery: an event whose delivery is kept stays, because a
  *    manual retry needs its payload. Candidates are scanned oldest first
  *    (`updatedAt`, then `id`), in pages; each page is checked for
@@ -229,36 +241,78 @@ export async function pruneCrmWebhookEvents(
   const olderThan =
     input.olderThanSeconds ?? CRM_WEBHOOK_MAINTENANCE_DEFAULTS.pruneOlderThanSeconds;
   const cutoff = new Date(now.getTime() - olderThan * 1000);
+  // Dead letters: their own age when given, else `includeFailed`'s rule.
+  const failedCutoff =
+    input.failedOlderThanSeconds !== undefined
+      ? new Date(now.getTime() - input.failedOlderThanSeconds * 1000)
+      : input.includeFailed
+        ? cutoff
+        : null;
   const limit = input.limit ?? CRM_WEBHOOK_MAINTENANCE_DEFAULTS.pruneLimit;
   const scope = scopeClause(input.scopeId);
-
-  const deliveryStatuses = input.includeFailed
-    ? ["succeeded", "failed", "canceled"]
-    : ["succeeded"];
-  const deliveryWhere: Where[] = [
-    { field: "status", operator: "in", value: deliveryStatuses },
-    { field: "updatedAt", operator: "lte", value: cutoff },
+  const olderThanCutoff = (statuses: string[], before: Date): Where[] => [
+    { field: "status", operator: "in", value: statuses },
+    { field: "updatedAt", operator: "lte", value: before },
     ...scope,
   ];
-  const deliveries = await adapter.findMany<Pick<StoredDelivery, "id">>({
-    model: CRM_MODELS.webhookDelivery,
-    where: deliveryWhere,
-    sortBy: { field: "updatedAt", direction: "asc" },
-    limit,
-  });
-  const deletedDeliveries = await deleteCounted(
-    adapter,
-    CRM_MODELS.webhookDelivery,
-    deliveries.map((row) => row.id),
-    deliveryWhere,
-  );
 
-  const eventStatuses = input.includeFailed ? ["processed", "failed"] : ["processed"];
-  const eventWhere: Where[] = [
-    { field: "status", operator: "in", value: eventStatuses },
-    { field: "updatedAt", operator: "lte", value: cutoff },
-    ...scope,
-  ];
+  // Without `failedOlderThanSeconds` every statement is exactly v0.1.4's
+  // (D-19; AUD-015-A05): one query per table, ordered by `updatedAt`, so
+  // under `limit` older dead letters go before newer finished rows.
+  const ownDeadLetterAge = input.failedOlderThanSeconds !== undefined;
+
+  // Deliveries. With the option: finished ones first, then dead letters,
+  // `limit` in all.
+  const deliveryGroups: Where[][] = !ownDeadLetterAge
+    ? [
+        olderThanCutoff(
+          input.includeFailed ? ["succeeded", "failed", "canceled"] : ["succeeded"],
+          cutoff,
+        ),
+      ]
+    : [olderThanCutoff(["succeeded"], cutoff)];
+  if (ownDeadLetterAge && failedCutoff !== null)
+    deliveryGroups.push(olderThanCutoff(["failed", "canceled"], failedCutoff));
+  let foundDeliveries = 0;
+  let deletedDeliveries = 0;
+  for (const where of deliveryGroups) {
+    if (foundDeliveries >= limit) break;
+    const deliveries = await adapter.findMany<Pick<StoredDelivery, "id">>({
+      model: CRM_MODELS.webhookDelivery,
+      where,
+      sortBy: { field: "updatedAt", direction: "asc" },
+      limit: limit - foundDeliveries,
+    });
+    foundDeliveries += deliveries.length;
+    deletedDeliveries += await deleteCounted(
+      adapter,
+      CRM_MODELS.webhookDelivery,
+      deliveries.map((row) => row.id),
+      where,
+    );
+  }
+
+  // Outbox events: one keyset scan over the candidates of both ages (the
+  // later cutoff), each row then held to its own status's age. Without the
+  // option: v0.1.4's single condition, for the scan and the delete.
+  const legacyWhere: Where[] | null = ownDeadLetterAge
+    ? null
+    : olderThanCutoff(input.includeFailed ? ["processed", "failed"] : ["processed"], cutoff);
+  const processedWhere = olderThanCutoff(["processed"], cutoff);
+  const failedWhere = failedCutoff === null ? null : olderThanCutoff(["failed"], failedCutoff);
+  const eventWhere: Where[] =
+    legacyWhere ??
+    (failedCutoff === null
+      ? processedWhere
+      : olderThanCutoff(
+          ["processed", "failed"],
+          failedCutoff.getTime() > cutoff.getTime() ? failedCutoff : cutoff,
+        ));
+  const isDue = (row: Pick<StoredOutboxEvent, "status" | "updatedAt">): boolean => {
+    const changed = new Date(row.updatedAt as unknown as string | Date).getTime();
+    if (row.status === "processed") return changed <= cutoff.getTime();
+    return failedCutoff !== null && row.status === "failed" && changed <= failedCutoff.getTime();
+  };
   // Without a cursor the scan is bounded by deletions only (see above).
   const examineAtMost = input.cursor === undefined ? Number.POSITIVE_INFINITY : limit;
   let cursor: string | null = input.cursor ?? null;
@@ -267,20 +321,55 @@ export async function pruneCrmWebhookEvents(
   let started = false;
   while ((!started || cursor !== null) && deletedEvents < limit && examined < examineAtMost) {
     started = true;
-    const page = await findCrmPage<Pick<StoredOutboxEvent, "id" | "updatedAt">>(adapter, {
-      model: CRM_MODELS.outbox,
-      where: eventWhere,
-      sortBy: EVENT_SCAN_ORDER,
-      limit: Math.min(CRM_PAGINATION.maxLimit, limit - deletedEvents, examineAtMost - examined),
-      ...(cursor === null ? {} : { cursor }),
-    });
+    const page = await findCrmPage<Pick<StoredOutboxEvent, "id" | "status" | "updatedAt">>(
+      adapter,
+      {
+        model: CRM_MODELS.outbox,
+        where: eventWhere,
+        sortBy: EVENT_SCAN_ORDER,
+        limit: Math.min(CRM_PAGINATION.maxLimit, limit - deletedEvents, examineAtMost - examined),
+        ...(cursor === null ? {} : { cursor }),
+      },
+    );
     examined += page.items.length;
     cursor = page.nextCursor;
-    const unreferenced = await unreferencedEvents(
-      adapter,
-      page.items.map((row) => String(row.id)),
+    if (legacyWhere !== null) {
+      const unreferenced = await unreferencedEvents(
+        adapter,
+        page.items.map((row) => String(row.id)),
+      );
+      deletedEvents += await deleteCounted(adapter, CRM_MODELS.outbox, unreferenced, legacyWhere);
+      if (page.items.length === 0) break;
+      continue;
+    }
+    const due = page.items.filter(isDue);
+    const unreferenced = new Set(
+      await unreferencedEvents(
+        adapter,
+        due.map((row) => String(row.id)),
+      ),
     );
-    deletedEvents += await deleteCounted(adapter, CRM_MODELS.outbox, unreferenced, eventWhere);
+    // Each delete repeats its own status and age conditions.
+    const processed = due.filter(
+      (row) => row.status === "processed" && unreferenced.has(String(row.id)),
+    );
+    deletedEvents += await deleteCounted(
+      adapter,
+      CRM_MODELS.outbox,
+      processed.map((row) => String(row.id)),
+      processedWhere,
+    );
+    if (failedWhere !== null) {
+      const failed = due.filter(
+        (row) => row.status === "failed" && unreferenced.has(String(row.id)),
+      );
+      deletedEvents += await deleteCounted(
+        adapter,
+        CRM_MODELS.outbox,
+        failed.map((row) => String(row.id)),
+        failedWhere,
+      );
+    }
     if (page.items.length === 0) break;
   }
 
@@ -291,7 +380,7 @@ export async function pruneCrmWebhookEvents(
     // rows changed meanwhile); an unfinished scan is, because `cursor`
     // advances. Without a cursor the scan only stops early after deleting
     // `limit` events, so every `true` means rows were deleted.
-    hasMore: (deliveries.length === limit && deletedDeliveries > 0) || cursor !== null,
+    hasMore: (foundDeliveries === limit && deletedDeliveries > 0) || cursor !== null,
     cursor,
   };
 }

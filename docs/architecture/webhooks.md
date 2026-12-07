@@ -185,6 +185,27 @@ accepted a request but before the success was recorded, the event is sent a
 second time with the same `X-CRM-Event-Id` and `X-CRM-Delivery`. Receivers
 deduplicate on `X-CRM-Event-Id`.
 
+**Contact erasure takes precedence over at-least-once delivery.** When a contact is
+deleted, its stored events (`contact.created/updated/linked/unlinked`, and
+notes and activities about it) are redacted to
+`{ "erased": true, "subject": { "type": "contact", "id": "…" } }` and their
+pending deliveries are canceled (`lastError: "subject erased"`). Fan-out and
+every attempt check that such an event's contact still exists, so an event
+about a deleted contact is not sent, except by an attempt that had already
+passed its final pre-send check when the delete committed; that attempt's
+outcome is discarded and it is never retried. A receiver
+learns of the deletion only if its webhook subscribes to `contact.deleted`
+(or `"*"`); see the [erasure guide](../guides/erasure.md#4-receivers).
+
+**Receivers are recipients of personal data.** Every event that was
+delivered left a copy with its receiver; erasing the stored event does not
+erase that copy. The delivery rows record which webhook received which
+event, until they are pruned or the webhook is deleted (deleting a webhook
+deletes its delivery rows), so keep your own record of past recipients if
+you need it. A receiver outside your organization, or outside the EU/EEA,
+can be a recipient or a transfer you must account for. See the
+[erasure guide](../guides/erasure.md#4-receivers).
+
 ### Retries
 
 | Outcome                                | Next state                                                                      |
@@ -193,6 +214,7 @@ deduplicate on `X-CRM-Event-Id`.
 | `3xx`                                  | failure (`redirects are not followed`)                                          |
 | `4xx`, `5xx`, timeout or network error | `pending` with backoff, or `failed` after `retry.maxAttempts` (the dead letter) |
 | webhook disabled or deleted            | `canceled` when disabled, or the row is deleted with the webhook                |
+| the event's contact was deleted        | `canceled` (`subject erased`), the payload redacted; never retried              |
 
 Backoff is exponential with "equal jitter": `initialDelayMs · 2^(n−1)`,
 capped at `maxDelayMs`, then a uniformly random value between half and all of
@@ -341,10 +363,15 @@ its webhook and event.
 batches, through the adapter's ordinary `findMany` and conditional
 `deleteMany`:
 
-1. Deliveries with `status` in `succeeded` (plus `failed` and `canceled` with
-   `includeFailed`) and `updatedAt` older than `olderThanSeconds`.
-2. Outbox events with `status` in `processed` (plus `failed` with
-   `includeFailed`), equally old, that no remaining delivery references.
+1. Deliveries with `status` `succeeded` and `updatedAt` older than
+   `olderThanSeconds`, then dead letters (`failed`, `canceled`) older than
+   `failedOlderThanSeconds` — or, without it and with `includeFailed`, older
+   than `olderThanSeconds` (two queries sharing `limit`).
+2. Outbox events that no remaining delivery references: `processed` ones
+   older than `olderThanSeconds`, and `failed` ones as old as dead letters
+   must be. One keyset scan covers both, over the candidates older than the
+   later of the two cutoffs; each row is then held to its own status's age,
+   and each delete repeats that status's conditions.
    They are scanned with keyset pagination (`updatedAt`, then `id`; the
    shared `findCrmPage`, pages of at most 100), and each page's references
    are read with one `outboxId IN (…)` query instead of one query per event.
