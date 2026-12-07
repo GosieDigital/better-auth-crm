@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { CRM_MODELS, type CrmWebhookRequest, crm } from "../../src";
 import { decodeOutboxPayload } from "../../src/modules/webhooks/outbox";
 import { getTestKinds } from "../helpers/test-instance";
+import { outboxFor } from "../helpers/transactions";
 import { createCrmWorld } from "../helpers/world";
 
 /**
@@ -29,6 +30,8 @@ describe.each(getTestKinds())("contact.deleted reason on %s", (kind) => {
         activities,
         authorize: () => true,
         webhooks: {
+          // Better Auth 1.6 test databases run no transactions: best-effort there.
+          outbox: await outboxFor(kind),
           transport: async (request: CrmWebhookRequest) => {
             if (!receiver.up) return { status: 503 };
             requests.push(request);

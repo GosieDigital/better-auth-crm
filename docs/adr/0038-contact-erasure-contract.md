@@ -65,7 +65,11 @@ Constraints:
    contact that is already gone, re-runs the event erasure and records a
    `contact.deleted` with `reason: "erasure"` unless the scope already
    stores one with that reason for the id (decision 6). It is idempotent
-   and never reports success after a partial erasure.
+   and never reports success after a partial erasure. On an adapter
+   without transactions (best-effort outbox only), a failure after the
+   contact row is deleted cannot be rolled back: the call runs the
+   `afterDelete` hooks and in-process handlers once, then fails with
+   `500 CONTACT_ERASURE_FAILED`; a repeat never runs them again.
 4. **`crmExportContactData` returns what the CRM holds about a contact**
    (server-only, read-only), as raw material for an access request, with
    a documented list of what it does not search.

@@ -240,6 +240,10 @@ function interceptFindOne(
  * Makes the next `updateMany` of the outbox (on the adapter and on the
  * transaction adapters it hands out) fail with a driver-like error whose
  * message quotes stored values, optionally only once `when()` holds.
+ * `inTransaction` is true for a call made inside `adapter.transaction()`,
+ * also where the adapter runs no transactions and hands out itself (Better
+ * Auth 1.6 test instances): `when` can then still tell the in-transaction
+ * steps from the best-effort final pass, which runs after the callback.
  */
 function injectOutboxUpdateFailure(
   adapter: DBAdapter,
@@ -248,13 +252,15 @@ function injectOutboxUpdateFailure(
   const originalUpdateMany = adapter.updateMany;
   const originalTransaction = adapter.transaction;
   const state = { fired: false, restore: () => {} };
+  /** Open `adapter.transaction()` callbacks (requests in a test run one at a time). */
+  let depth = 0;
   const wrap = <A extends Pick<DBAdapter, "updateMany">>(
     target: A,
     base: A["updateMany"],
-    inTransaction: boolean,
+    inTransaction: () => boolean,
   ) => {
     target.updateMany = (async (query: { model: string }) => {
-      if (!state.fired && query.model === CRM_MODELS.outbox && (await when(inTransaction))) {
+      if (!state.fired && query.model === CRM_MODELS.outbox && (await when(inTransaction()))) {
         state.fired = true;
         const error = new Error(`duplicate value "${PII.email}" for payload ${PII.phone}`);
         (error as { code?: string }).code = "ER_TEST";
@@ -263,11 +269,16 @@ function injectOutboxUpdateFailure(
       return base.call(target, query as never);
     }) as A["updateMany"];
   };
-  wrap(adapter, originalUpdateMany.bind(adapter), false);
+  wrap(adapter, originalUpdateMany.bind(adapter), () => depth > 0);
   adapter.transaction = (async (fn: (trx: DBTransactionAdapter) => Promise<unknown>) =>
     originalTransaction.call(adapter, async (trx) => {
-      if ((trx as unknown) !== adapter) wrap(trx, trx.updateMany.bind(trx), true);
-      return fn(trx);
+      if ((trx as unknown) !== adapter) wrap(trx, trx.updateMany.bind(trx), () => true);
+      depth++;
+      try {
+        return await fn(trx);
+      } finally {
+        depth--;
+      }
     })) as DBAdapter["transaction"];
   state.restore = () => {
     adapter.updateMany = originalUpdateMany;
@@ -1272,5 +1283,158 @@ describe.each(getTestKinds())("R-01 contact erasure on %s", (kind) => {
       expect(t.requests.every((request) => request.url === OK_URL)).toBe(true);
       expect(t.requests.some((request) => request.body.includes(PII.email))).toBe(true);
     });
+  });
+});
+
+/**
+ * R-38-M1 / IMP-20 (Legal §38, §38.4): best-effort outbox on an adapter that
+ * runs no transactions. The adapter's `transaction()` is replaced with
+ * Better Auth's as-is behaviour (the callback runs with the adapter itself),
+ * so this runs on every Better Auth version. A step after the contact row
+ * is deleted fails: the delete is final, so the call still runs the
+ * afterDelete hooks and in-process handlers once, then fails with the fixed
+ * 500 (R-38-M4); a repeated crmEraseContact completes the CRM's erasure and
+ * runs neither again.
+ */
+describe.each(getTestKinds())("R-38-M1 no-transaction adapter, best-effort, on %s", (kind) => {
+  async function noTransactions(afterDelete?: (id: string) => void) {
+    const seen: string[] = [];
+    const t = await setup(kind, "best-effort", () => true, {
+      events: {
+        "contact.deleted": (payload: { contactId: string }) =>
+          void seen.push(`event:${payload.contactId}`),
+      },
+      hooks: {
+        contact: {
+          afterDelete: ({ contact }: { contact: { id: string } }) => {
+            seen.push(`hook:${contact.id}`);
+            afterDelete?.(contact.id);
+          },
+        },
+      },
+    });
+    const adapter = t.endpointAdapter;
+    // No transactions: the callback runs with the adapter itself.
+    adapter.transaction = (async (fn: (trx: DBTransactionAdapter) => Promise<unknown>) =>
+      fn(adapter as unknown as DBTransactionAdapter)) as DBAdapter["transaction"];
+    expect(await adapter.transaction(async (trx) => (trx as unknown) === adapter)).toBe(true);
+    await t.hooks();
+    const contact = await t.createContact();
+    const contactRow = () =>
+      t.world.db.findOne({
+        model: CRM_MODELS.contact,
+        where: [{ field: "id", value: contact.id }],
+      });
+    const deletedPayloads = async () =>
+      (await t.outbox())
+        .filter((row) => row.event === "contact.deleted")
+        .map((row) => JSON.parse(text(row)) as Record<string, unknown>);
+    const recover = () =>
+      (
+        t.api as unknown as {
+          crmEraseContact: (input: {
+            body: { contactId: string };
+          }) => Promise<{ success: boolean; contactDeleted: boolean }>;
+        }
+      ).crmEraseContact({ body: { contactId: contact.id } });
+    /** Fails the first outbox update inside the callback once the row is gone. */
+    const failErasureStep = () => {
+      const state = { firedInTransaction: undefined as boolean | undefined };
+      const failing = injectOutboxUpdateFailure(adapter, async (inTransaction) => {
+        if (!inTransaction || (await contactRow()) !== null) return false;
+        state.firedInTransaction = inTransaction;
+        return true;
+      });
+      return { state, restore: failing.restore };
+    };
+    return { t, adapter, seen, contact, contactRow, deletedPayloads, recover, failErasureStep };
+  }
+
+  it("control: without a failure the delete succeeds and runs the hook and the handler once", async () => {
+    const { t, seen, contact, contactRow, deletedPayloads } = await noTransactions();
+    await t.deleteContact(contact.id);
+    expect(await contactRow()).toBeNull();
+    expect(seen).toEqual([`hook:${contact.id}`, `event:${contact.id}`]);
+    expect(await deletedPayloads()).toEqual([{ contactId: contact.id, scopeId: "default" }]);
+    for (const row of await t.outbox()) expect(hasPii(text(row)), row.event).toBe(false);
+  });
+
+  it("the outbox-erasure step fails after the contact row is deleted: 500, and the hook and handler run once", async () => {
+    const { t, seen, contact, contactRow, deletedPayloads, recover, failErasureStep } =
+      await noTransactions();
+    const failing = failErasureStep();
+    const failure = await rejection(t.deleteContact(contact.id));
+    failing.restore();
+
+    expect(failing.state.firedInTransaction).toBe(true);
+    // Never success (R-38-M4).
+    expect(failure).toEqual({ status: "INTERNAL_SERVER_ERROR", code: "CONTACT_ERASURE_FAILED" });
+    expect(await contactRow()).toBeNull();
+    expect(seen).toEqual([`hook:${contact.id}`, `event:${contact.id}`]);
+    // The webhook outbox holds contact.deleted (without reason).
+    expect(await deletedPayloads()).toEqual([{ contactId: contact.id, scopeId: "default" }]);
+
+    // A repeated crmEraseContact completes the CRM's erasure …
+    expect(await recover()).toMatchObject({ success: true, contactDeleted: false });
+    // … and never runs the hook or the handler again. It stores a second
+    // contact.deleted, with reason "erasure" (D-105).
+    expect(seen).toEqual([`hook:${contact.id}`, `event:${contact.id}`]);
+    expect(await deletedPayloads()).toEqual([
+      { contactId: contact.id, scopeId: "default" },
+      { contactId: contact.id, scopeId: "default", reason: "erasure" },
+    ]);
+    for (const row of await t.outbox()) expect(hasPii(text(row)), row.event).toBe(false);
+  });
+
+  it("recording contact.deleted fails after the contact row is deleted: 500, the hook runs, the handler does not", async () => {
+    const { t, adapter, seen, contact, contactRow, deletedPayloads, recover } =
+      await noTransactions();
+    const create = adapter.create;
+    let fired = false;
+    adapter.create = (async (query: { model: string; data: Record<string, unknown> }) => {
+      if (
+        !fired &&
+        query.model === CRM_MODELS.outbox &&
+        query.data.event === "contact.deleted" &&
+        (await contactRow()) === null
+      ) {
+        fired = true;
+        const error = new Error(`duplicate value "${PII.email}" for payload ${PII.phone}`);
+        (error as { code?: string }).code = "ER_TEST";
+        throw error;
+      }
+      return create.call(adapter, query as never);
+    }) as DBAdapter["create"];
+    const failure = await rejection(t.deleteContact(contact.id));
+    adapter.create = create;
+
+    expect(fired).toBe(true);
+    // Never success (R-38-M4); the driver's message is not returned.
+    expect(failure).toEqual({ status: "INTERNAL_SERVER_ERROR", code: "CONTACT_ERASURE_FAILED" });
+    expect(await contactRow()).toBeNull();
+    // The event was never recorded, so no handler receives it (legal §38.4).
+    expect(seen).toEqual([`hook:${contact.id}`]);
+    expect(await deletedPayloads()).toEqual([]);
+
+    // A repeated crmEraseContact completes the CRM's erasure and stores
+    // contact.deleted with reason "erasure"; it runs neither again.
+    expect(await recover()).toMatchObject({ success: true, contactDeleted: false });
+    expect(seen).toEqual([`hook:${contact.id}`]);
+    expect(await deletedPayloads()).toEqual([
+      { contactId: contact.id, scopeId: "default", reason: "erasure" },
+    ]);
+    for (const row of await t.outbox()) expect(hasPii(text(row)), row.event).toBe(false);
+  });
+
+  it("an afterDelete hook that throws after the failure does not stop the 500 or the handler", async () => {
+    const { t, seen, contact, contactRow, failErasureStep } = await noTransactions(() => {
+      throw new Error(`hook failed for ${PII.email}`);
+    });
+    const failing = failErasureStep();
+    const failure = await rejection(t.deleteContact(contact.id));
+    failing.restore();
+    expect(failure).toEqual({ status: "INTERNAL_SERVER_ERROR", code: "CONTACT_ERASURE_FAILED" });
+    expect(await contactRow()).toBeNull();
+    expect(seen).toEqual([`hook:${contact.id}`, `event:${contact.id}`]);
   });
 });

@@ -2,6 +2,7 @@ import { betterAuth } from "better-auth";
 import { describe, expect, it, vi } from "vitest";
 import { CRM_MODELS, type CrmWebhookEventSelector, crm } from "../../src";
 import { getTestKinds } from "../helpers/test-instance";
+import { outboxFor } from "../helpers/transactions";
 import { createCrmWorld, rejection } from "../helpers/world";
 
 /**
@@ -33,6 +34,8 @@ async function setup(
       notes: true,
       activities: true,
       webhooks: {
+        // Better Auth 1.6 test databases run no transactions: best-effort there.
+        outbox: await outboxFor(kind),
         transport: async () => ({ status: 200 }),
         ...(options.maxWebhooksPerScope === undefined
           ? {}
