@@ -1,5 +1,5 @@
-     × a link written during the purge, after the link phase (OBSERVED per adapter) 114ms
-     × a link written during the purge, after the link phase (OBSERVED per adapter) 185ms
+     × a link written during the purge, after the link phase (OBSERVED per adapter) 129ms
+     × a link written during the purge, after the link phase (OBSERVED per adapter) 279ms
  FAIL  tests/audit/imp11-scope-purge-probes.test.ts > IMP-11 audit probes on memory > a link written during the purge, after the link phase (OBSERVED per adapter)
  FAIL  tests/audit/imp11-scope-purge-probes.test.ts > IMP-11 audit probes on sqlite > a link written during the purge, after the link phase (OBSERVED per adapter)
 ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯

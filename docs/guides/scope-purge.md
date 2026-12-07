@@ -244,9 +244,9 @@ async function purgeScope(scopeId: string): Promise<void> {
 // Step 4. Reads every row of the scoped models without a scope filter and
 // compares in JavaScript, so it does not depend on the database's comparison.
 // `left`: rows whose scopeId is exactly `scopeId`. `review`: rows of other
-// scope ids that a loose comparison could confuse with it (same letters apart
-// from case or accents), or that may be its id cut off at 191 or more
-// characters. Link rows are checked by the ids `scopeRows` read before the purge.
+// scope ids that differ from it only in case, accents or character width, or
+// that may be its id cut off at 191 or more characters. Not every pair MySQL
+// treats as equal is listed (for example "æ" and "ae"). Link rows are checked by the ids `scopeRows` read before the purge.
 async function checkScopeGone(
   scopeId: string,
   before: Record<string, unknown[]>,
@@ -315,13 +315,16 @@ another scope's row count as this one's.
   the link rows read in step 2 that still exist. Every list must be empty;
   if one is not, run the purge again.
 - **`review`** lists rows of _other_ scope ids that a loose comparison
-  could confuse with the purged one: the same letters apart from case or
-  accents, or the purged id cut off at 191 characters or more (MySQL
+  could confuse with the purged one, for example ids that differ only in
+  case, accents or character width, or the purged id cut off at 191
+  characters or more (MySQL
   without strict SQL mode stores a too-long id cut off,
   [upgrading guide](upgrading.md#mysql-crmoutboxscopeid-on-fresh-databases)). They are not counted as
   left. Check each one: it may belong to another customer (leave it), or
   it may be this customer's row stored under a cut-off id (then delete it
-  yourself, by id).
+  yourself, by id). MySQL treats a few more strings as equal (such as `æ`
+  and `ae`), which this check does not list; `left` does not depend on
+  this, and the purge itself compares exactly.
 
 The check reads whole tables, so it takes longer than the purge on a large
 database. It finds link rows only through the ids read in step 2, so it
@@ -406,11 +409,15 @@ and then in a maintenance window:
   `crmAttributeDefinition` rebuilds the unique indexes on
   `(scopeId, slug)` and `(scopeId, entityType, key)`. On a large table this
   takes time, and writes to it may wait until it finishes.
-- Exact comparison only separates ids, never joins them, so data that the
-  old unique indexes accepted also fits the rebuilt ones. In our test on
-  MySQL 8.4, with rows of `tenant-a`, `Tenant-A` and `tenant-á`, all 13
+- They lose no row and cannot fail because of duplicate keys: exact
+  comparison only separates scope ids, never joins them, and `slug` and
+  `key` keep their own collation, so data that the old unique indexes
+  accepted also fits the rebuilt ones. A statement can still fail for
+  other reasons, such as a lock wait timeout or a full disk. In our test
+  on MySQL 8.4, with rows of `tenant-a`, `Tenant-A` and `tenant-á`, all 13
   statements succeeded, the tag and attribute rows were all still there,
-  and Better Auth's migration (1.6 and 1.7) planned nothing afterwards.
+  and Better Auth's migration (1.6 and 1.7) planned nothing afterwards
+  (`.coordination/v0.1.5/impl/IMP-21.md`).
 - The statements change how ids are compared, not the rows. They do not
   separate rows that are already mixed: a row stored under a cut-off id
   (see the upgrading guide) or written into the wrong scope stays where it
@@ -435,6 +442,9 @@ does not match.
 
 **What the recipe does not cover.** A link written during the purge
 (step 1). And the CRM itself: on MySQL with the default collation, its
-uniqueness checks, per-scope limits, `crmPruneWebhookEvents({ scopeId })`
-and `crmGetWebhookStats({ scopeId })` still compare scope ids in the
-database ([upgrading guide](upgrading.md#mysql-scope-ids-that-differ-only-in-case-or-accents)).
+uniqueness checks, limits and statistics may treat such scopes as one, and
+a per-scope prune, `crmPruneWebhookEvents({ scopeId })`, can also delete
+old finished, failed or canceled rows of a scope whose id differs only in
+case or accents
+([upgrading guide](upgrading.md#mysql-scope-ids-that-differ-only-in-case-or-accents)).
+The `scopeId` statements above make these comparisons exact too.

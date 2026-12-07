@@ -177,9 +177,9 @@ async function purgeScope(scopeId: string): Promise<void> {
 // Step 4. Reads every row of the scoped models without a scope filter and
 // compares in JavaScript, so it does not depend on the database's comparison.
 // `left`: rows whose scopeId is exactly `scopeId`. `review`: rows of other
-// scope ids that a loose comparison could confuse with it (same letters apart
-// from case or accents), or that may be its id cut off at 191 or more
-// characters. Link rows are checked by the ids `scopeRows` read before the purge.
+// scope ids that differ from it only in case, accents or character width, or
+// that may be its id cut off at 191 or more characters. Not every pair MySQL
+// treats as equal is listed (for example "æ" and "ae"). Link rows are checked by the ids `scopeRows` read before the purge.
 async function checkScopeGone(
   scopeId: string,
   before: Record<string, unknown[]>,
