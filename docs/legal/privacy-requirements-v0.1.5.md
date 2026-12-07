@@ -3428,3 +3428,132 @@ It qualifies under §37.6 as pre-agreed, so no fresh run of steps (a)–(c)
 is needed. **VETO-LEG-001 stays lifted and covers `5f1773d`**, on the
 §37.3 terms. This is subject to CI run 47792583809 passing: if it fails
 and the fix touches src, release text or egress code, §37.6 applies again.
+
+## 40. AUD-015-D25 and D26: scope purge on MySQL (2026-12-07)
+
+Source: the Orchestrator's routing of Auditor R43 (`0c45ac0`; D-157;
+feature `facd459`). The Auditor suspended its approval of `5f1773d`.
+
+### 40.1 What I checked
+
+On `facd459`, `docs/guides/scope-purge.md` (IMP-11, R-08) filters the
+scope's rows only with `where: [{ field: "scopeId", value: scopeId }]`. The
+filter appears in `scopeIds` (:97), `scopeRows` (:116) and the final
+`deleteMany` of `purgeScope` (:162) **[V: file read]**. The step-4 check
+calls `scopeRows` again, so it uses the same filter and cannot catch a row
+from another scope.
+
+I have not reproduced the MySQL behaviour myself. The Auditor reports that
+probes reproduced it, and the Orchestrator confirmed the lines. That
+utf8mb4_0900_ai_ci is MySQL's default collation and compares strings
+without regard to case or accents is the Auditor's technical finding, not
+mine. I rely on it here.
+
+The guide entered the repository in `8fac3d9` (2026-12-06), as v0.1.5 work.
+The latest published version, 0.1.4, does not contain it. No published
+user has run this recipe.
+
+### 40.2 Legal assessment [I]
+
+Under D25, on MySQL with the default collation, the recipe for a scope
+called "tenant-a" does two things:
+
+- `purgeScope("tenant-a")` deletes rows of another scope, for example
+  "Tenant-A". For the other customer, this is accidental destruction of
+  personal data. Where the deployer is the other customer's processor,
+  this would probably be a personal data breach in the sense of GDPR
+  Art. 4(12). Art. 33(2) then requires the processor to notify that
+  controller without undue delay (see also Art. 28(3)(f)).
+- `scopeRows("tenant-a")`, which the guide offers for returning data to
+  the departing customer, lists the other customer's rows. Handing them
+  over discloses one customer's personal data to another, which raises
+  the same breach question for confidentiality.
+
+The library's own API paths do not show this behaviour, according to the
+Auditor. The defect sits in a published procedure whose only purpose is to
+delete or return one customer's data. The guide also cites a test,
+"leaves another scope untouched", as evidence. As written, that test does
+not hold on MySQL with the default collation. A deployer can reasonably
+rely on that statement. I rate D25 as material to R-08 and to R-03, the
+rule against assurance-type statements the code does not support.
+
+D26 (LOW): without MySQL strict mode, a scope id of 192 characters or more
+is truncated to 191, and its rows become readable by the scope whose id
+equals those 191 characters. That is a confidentiality issue. It needs an
+unusual id length that the deployer chooses, so the likelihood is low. The
+release text (upgrade notes :22; `upgrading.md` :150–158) says such ids
+"fail". That is true only in strict mode, so as written it is incomplete.
+
+None of this is legal advice. Whether a given event is a breach, and what
+notification it needs, depends on the deployment and is for the deployer
+and their counsel. I add D25 to the counsel briefing (see §40.5).
+
+### 40.3 Effect on VETO-LEG-001
+
+The lift in §39.6 rested on the release text as it stood. D25 is a new
+fact about that release text. It concerns R-08 and is not covered by any
+of the §37.3 terms.
+
+**The lift for `5f1773d` is ON HOLD** for release purposes, in the same
+way as §37.5. It is not revoked. My review of IMP-20 and of the other items
+in §§37–39 stands. The hold ends when one of these lands on the feature
+branch and I have reviewed it:
+
+- (a) a fix to the recipe and the release text that meets R-40-M1 to
+  R-40-M5; or
+- (b) removing the scope-purge recipe from the 0.1.5 release text. That
+  means removing the guide and every reference to it, and recording R-08
+  as deferred in the traceability file. R-08 is a Should requirement, so
+  deferring it is legally acceptable. It must not be described as met.
+
+Which option to take, and how to build it, is for the maintainer and the
+technical roles. Under §37.6, a docs change to release text needs a fresh
+run of steps (a)–(c) and my review, even without any src change. Both (a)
+and (b) need the maintainer's approval first, as the Orchestrator noted.
+This hold does not authorize any implementation.
+
+VETO-LEG-002 is unaffected.
+
+### 40.4 Requirements for the fix
+
+- **R-40-M1 (Must).** On every adapter and database the guide names as
+  supported, including MySQL with its default collation, neither the
+  purge nor the read may delete, return or count a row whose `scopeId`
+  differs from the requested one, even by case or accents only. The
+  guide's test references must name tests that demonstrate this under
+  those conditions, or must say which conditions they do not cover.
+- **R-40-M2 (Must).** If the procedure meets a row of another scope, it
+  must stop, before any further delete. It must not hand that row over and
+  must tell the operator plainly what happened. The guide then says, in a
+  sentence or two, that rows of another customer may already have been
+  read or deleted by an earlier run. The operator should check that and
+  consider whether that customer must be informed. It must not state
+  whether a breach occurred, or what notification is due.
+- **R-40-M3 (Must).** The step-4 check must not be able to report "empty"
+  while rows of the scope remain, and must not report another scope's rows
+  as the scope's own. Equivalently, it must not rely on the same lenient
+  filter it is meant to check.
+- **R-40-M4 (Must).** The release text must tell MySQL deployers that
+  scope ids that differ only in case or accents can be treated as equal
+  by the database. It must tell them what to do about it, in terms the
+  technical roles choose. It must not say that the CRM keeps scopes
+  apart on MySQL in every case.
+- **R-40-M5 (Must, D26).** The upgrade notes and `upgrading.md` must not
+  say without condition that long scope ids "fail". They must say what
+  happens without strict mode, including that the rows can become readable
+  by another scope, and keep the 191-character advice.
+- **R-40-S1 (Should).** One line in the guide's "Before you start" list
+  should remind the operator that deleting or returning the wrong
+  customer's data is itself a data-protection matter (integrity and
+  confidentiality, GDPR Art. 5(1)(f), Art. 32 **[I]**), and that the
+  procedure should be tested on a copy first. It must not say that the
+  library or the recipe ensures Art. 32.
+
+Claims rules (R-03) apply to all the new text. The text must not say
+"safe", "guaranteed" or "compliant", and must contain no phrase the
+IMP-19 guard rejects.
+
+### 40.5 Counsel briefing
+
+D25 and D26 are added to `external-review-briefing-v0.1.5.md`: §4.8, a row
+in §7, and question G-11.
