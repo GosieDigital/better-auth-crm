@@ -6322,6 +6322,75 @@ only.
 
 No technical inaccuracy remains in §3, §4 or §7.
 
+## R46. IMP-21 post-push audit on `75adf81` (D25, D26, D-173)
+
+**Scope.** Candidate `75adf81` (feature; merge `fe730ee` of DX's
+`2983904`). Diff `5f1773d..75adf81` outside `.coordination`, checked by
+hash: 11 files, none under `src/`, no `package.json` or lockfile. The
+files are the changeset, ADR 0038, `retention.md`, `scope-purge.md`,
+`upgrading.md`, two Legal files, my two rr33 probes (unchanged since
+`0c45ac0`), the guide test and the guide type test. This is within the
+agreed diff limit.
+
+### R46.1 Evidence (auditor's own runs)
+
+| Check                                                                                         | Result                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Guide on all 5 adapters (`scope-purge-guide`, rr33 ×2, imp11)                                 | MySQL: `scopeRows(B)` and `purgeScope(B)` throw "Scope purge stopped: the database returned a row of another scope (crmContact). This run deleted nothing…"; A=1, B=1. SQLite, PG, Mongo, memory: ok, A=1, B=0                                                                                                                                                                                                                                       |
+| Probes updated (my commit `56977b8`)                                                          | rr33 purge pin inverted (A's row never deleted; MySQL throws before any delete). imp11 late link re-anchored on the first delete of a scoped model, checked with `checkScopeGone(scopeId, before)`: `left` is empty on all 5 adapters, as step 4 states. The late link row remains on MySQL, Mongo and memory; on SQLite and PG the FK cascade removes it (pinned per adapter)                                                                       |
+| Mutation 3 (offset paging restored in `checkScopeGone`)                                       | Killed on SQLite, PG, MySQL, Mongo (`expected undefined to deeply equal [<id>]`); memory passes either way, as the guide says. Guide restored, `git diff` clean                                                                                                                                                                                                                                                                                      |
+| Per-scope prune across `tenant-a`/`Tenant-A` (new `tests/audit/r46-prune-case-scope.test.ts`) | MySQL: 2 deliveries and 2 events pruned, none left. Others: 1 and 1, `Tenant-A` left. Matches `retention.md`, `upgrading.md`, the changeset and guide §6 (Legal R-40-M6, M7)                                                                                                                                                                                                                                                                         |
+| §6 statements, MySQL 8.4.13, DB migrated by BA 1.7.28                                         | Generator returned 13 statements, keeping `varchar(191)`/`varchar(255)` and `NOT NULL`. All succeeded; row counts unchanged; all 13 columns are `utf8mb4_0900_bin`; unique indexes `(scopeId,slug)` and `(scopeId,entityType,key)` present. Afterwards `where scopeId='tenant-a'` returns 1 row, and slug `t0` can be created in `Tenant-A`. BA 1.7 and BA 1.6 migrations each planned nothing. The duplicate query still lists the 3 ids, as stated |
+| Same, DB migrated by BA 1.6.0                                                                 | 13 statements (all `varchar(255)`; BA 1.6 creates no compound unique index) succeeded with counts unchanged; BA 1.6 planned nothing. BA 1.7 planning on this DB fails with `Cannot create database index "crmOutbox_status_availableAt_idx"`. The control DB without the ALTERs fails identically, so this is the known RR-21 error, documented at `upgrading.md:127`, and not caused by the ALTERs                                                  |
+| D-173 dispute: old test at `32b2046` with mutation 3 (worktree)                               | The mutant is killed on all 5 adapters, PG and Mongo included. Without the mutant: 5/5 pass                                                                                                                                                                                                                                                                                                                                                          |
+| Full suite at `56977b8` (= `75adf81` + my probes)                                             | default, PG, MySQL, Mongo: each 3014 passed, 23 skipped, 0 failed. Lint 0 (one pre-existing size warning), typecheck 0                                                                                                                                                                                                                                                                                                                               |
+| BA 1.6.0 tree, same tests (SQLite, memory, Mongo)                                             | Pass, with the same pins (the SQLite cascade holds on 1.6). PG and MySQL could not run on 1.6 locally: the 1.6 test instance's credentials were refused. CI's 1.6 jobs run SQLite and memory only                                                                                                                                                                                                                                                    |
+| CI run 47828836528 on `75adf81`                                                               | 10/10 jobs red, and the only failures are my probes awaiting this update: imp11 "a link written during the purge…" in every job, and the rr33 purge pin on MySQL. Nothing else failed                                                                                                                                                                                                                                                                |
+
+### R46.2 Rulings
+
+- **D25 (MEDIUM): CLOSED on the evidence above**, subject to one green
+  CI run on the feature head that contains `56977b8`. The guide no longer
+  reads or deletes another scope's rows on any adapter. On MySQL it stops
+  before the first delete. Prune, uniqueness, limits and stats under
+  MySQL's collation are disclosed in the changeset, upgrading, retention
+  and guide §6, and reproduced (prune).
+- **D26 (LOW): CLOSED.** The strict and non-strict clause is present in
+  the changeset (`:22`, and the migration paragraph), in `upgrading.md`
+  (reproduced on MySQL 8.4 with `sql_mode=''`, R43) and in ADR 0038 l. 28.
+  The scoping "on databases Better Auth 1.7 created" is confirmed: a BA 1.6
+  database has `varchar(255)` throughout.
+- **D-173: premise WITHDRAWN (auditor error).** My claim that the old
+  keyset test was vacuous on PG and Mongo was wrong: at `32b2046` it
+  killed the offset mutant there too, as DX's `imp21/mutation.txt` says.
+  The precondition assertions added in Amendment E remain an improvement,
+  but were not needed to make the test effective.
+- **New D27 (LOW, docs, non-blocking).** Guide §6's duplicate query shows
+  only one spelling in `ids` under the default collation, because
+  `GROUP_CONCAT(DISTINCT scopeId)` dedupes with the column's `ai_ci`
+  collation. Reproduction: rows `tenant-a`, `Tenant-A`, `tenant-á` give
+  `exact_ids=3, ids=tenant-a`. The count is right, so the check still
+  flags the problem, but the operator does not see which ids are
+  involved. Fix: `GROUP_CONCAT(DISTINCT scopeId COLLATE utf8mb4_0900_bin)`,
+  which gives `Tenant-A,tenant-a,tenant-á` (verified). Re-audit: the query
+  in the guide lists all spellings before the ALTER.
+- **Nit N46-1 (wording, non-blocking).** In §6, "Better Auth's migration
+  (1.6 and 1.7) planned nothing afterwards" is true for each version on
+  the database it created. On a database that BA 1.6 created, BA 1.7's
+  migration still stops at the known RR-21 index, with or without the
+  ALTERs. Suggest "…on the databases each created" plus a link to the
+  BA 1.6 section of the upgrading guide.
+
+### R46.3 Status
+
+- D25 and D26 are closed (D25 subject to CI). D27 is LOW and N46-1 is a
+  nit; neither blocks. No veto is active.
+- The suspension of R43.4 is **lifted for the candidate `75adf81` +
+  `56977b8`**, conditional on one complete green CI run of the feature
+  head that merges `56977b8`. If that run shows any failure other than
+  infrastructure, the suspension resumes.
+- D-100 is unchanged: draft PR only.
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
