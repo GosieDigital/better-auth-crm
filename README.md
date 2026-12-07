@@ -386,8 +386,8 @@ Stored events and their deliveries stay in the outbox until your code
 prunes them: **nothing is pruned unless you schedule `crmPruneWebhookEvents`**
 (loop while `hasMore` is `true`; [retention guide](docs/guides/retention.md)).
 Since 0.1.5 (not yet released), deleting a contact also erases its stored
-events and cancels their undelivered deliveries (see
-[Privacy and personal data](#privacy-and-personal-data)). A receiver learns
+events and cancels their undelivered deliveries, with the limits described
+under [Privacy and personal data](#privacy-and-personal-data). A receiver learns
 of a contact's deletion only if its webhook subscribes to `contact.deleted`
 (or `"*"`); creating or updating a webhook that receives contact data
 without that subscription logs a warning.
@@ -444,7 +444,10 @@ Every endpoint is listed in the [API reference](docs/api/api-design.md).
 The CRM stores personal data about the people in it, in ordinary database
 columns of your own database ([data inventory](docs/legal/data-inventory.md)).
 You, the organization that deploys it and decides how its data is used,
-are the controller of that data. The library runs in your infrastructure
+are the controller of that data. If you run the CRM for your own customers
+(as a SaaS), you are usually their processor for the data they put in it,
+and you need an Art. 28 agreement with each of them
+([privacy guide §1](docs/guides/privacy.md#1-roles)). The library runs in your infrastructure
 and sends its maintainers nothing. Which data-protection laws apply, and
 whether your use of the CRM meets them, depends on your deployment and is
 for you and your counsel to decide. This section and the guides it links
@@ -466,7 +469,9 @@ Technical controls (the linked guides cite the tests that cover them):
 - **Deleting a contact** (`crmDeleteContact`, 0.1.5) erases the contact's
   stored webhook events (their data is replaced by an erasure marker with
   the contact id) and cancels their undelivered deliveries. Erasure takes
-  precedence over at-least-once delivery.
+  precedence over at-least-once delivery; a delivery attempt already past
+  its last check when the erasure commits can still send once
+  ([erasure guide](docs/guides/erasure.md#outbox-modes-use-transactional)).
 - **Erasing a contact** (server-only `auth.api.crmEraseContact`, 0.1.5)
   does the same, and with `activityRecords: "erase"` (the default) also
   deletes the contact's activity records, or redacts them where they are
@@ -546,8 +551,9 @@ Which call to use, and what each one deletes, keeps and leaves to you:
   [Operating models](#operating-models)).
 
 The library and its documentation make no claim that a deployment meets
-any data-protection law, and the maintainers are not your processor for
-the data in your CRM. See
+any data-protection law. The maintainers are not your processor for the
+data in your CRM, since they receive none of it through the library
+([privacy guide §1](docs/guides/privacy.md#1-roles)). See
 [what this library does not claim](docs/guides/privacy.md#12-what-this-library-does-not-claim).
 
 ## Upgrading
@@ -568,11 +574,14 @@ yet released):
   On a fresh MySQL database created by Better Auth 1.7,
   `crmOutbox.scopeId` is `varchar(191)` instead of `varchar(255)`.
 - **Behaviour change:** with webhooks enabled, `crmDeleteContact` erases
-  the contact's stored events and cancels their undelivered deliveries.
+  the contact's stored events and cancels their undelivered deliveries (see
+  [Privacy and personal data](#privacy-and-personal-data) for the limits).
   New error codes: `500 CONTACT_ERASURE_FAILED`, `409 WEBHOOK_EVENT_ERASED`,
   `500 CONTACT_EXPORT_FAILED`. `contact.deleted` gains an optional
   `reason: "erasure"`. No API is removed.
-- Rolling back to 0.1.4 needs no change: 0.1.4 ignores the index.
+- Rolling back to 0.1.4 needs no schema change (0.1.4 ignores the index),
+  but 0.1.4 does not erase stored events when a contact is deleted and has
+  no `crmEraseContact` or `crmExportContactData`.
 
 ## Database portability
 
