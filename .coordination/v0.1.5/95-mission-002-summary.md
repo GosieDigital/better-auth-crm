@@ -39,9 +39,13 @@ was written before implementation. As built, the differences that matter:
   `500 CONTACT_ERASURE_FAILED` after running `afterDelete` hooks, and running
   in-process handlers where `contact.deleted` was recorded (IMP-20). A repeat
   call completes the CRM's own erasure and never runs hooks or handlers again.
-- **Adapters without transactions** (Better Auth 1.6 Kysely without
-  `transaction: true`, memory, custom adapters) are refused transactional
-  mode at start-up and run best-effort. The residual edge is RR-34.
+- **Adapters without transactions** (for example Better Auth 1.6 Kysely
+  without `transaction: true`, or custom adapters without transactions):
+  `crm()` refuses to start with the transactional outbox on them
+  (`src/plugin.ts:198-209`); the deployer must configure `"best-effort"`, and
+  the plugin does not switch by itself. The memory adapter does run
+  transactions on Better Auth 1.6 and 1.7 (Auditor R43.2, corrected D-159).
+  The residual edge is RR-34.
 - **Index.** Declared through the plugin schema API. Better Auth 1.6 ignores
   plugin indexes, so it is created by hand there (`docs/guides/upgrading.md`).
 - **Architecture docs** updated in place: `docs/architecture/contacts.md`,

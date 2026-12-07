@@ -32,14 +32,14 @@ marked [u] (unverified) and of open legal questions Q-L-01…07 (§37.3 term 5,
 
 ## 1. Release gates
 
-| #   | Gate                                                         | State                                                                                       | Evidence                                    |
-| --- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------- | ------------------------------------------- |
-| G-1 | VETO-LEG-001 lifted for the candidate                        | Met: lifted for `5f1773d`                                                                   | Legal register §39, §39.5, §39.6; D-148–155 |
-| G-2 | No release-blocking audit finding                            | Met: all AUD-015 findings closed; candidate approved                                        | `50-audit-report.md` R38–R42; D-156         |
-| G-3 | Full suite on real databases and supported Better Auth range | Met: PG 16, MySQL 8.4, Mongo 7; BA 1.6.0, release-1.6, 1.7.0, latest, 1.8 beta              | CI `47792583809`; Auditor R42 read all logs |
-| G-4 | Claims and egress guards on the versioned release text       | Met: 154/154 after `changeset version` (throwaway); Auditor 281/281 with erasure-docs tests | D-150; Auditor R39                          |
-| G-5 | Maintainer decisions implemented                             | Met: Q-01…Q-05, ADR 0038, D21 Remedy B (D-141)                                              | §2                                          |
-| G-6 | Release authorisation                                        | **Not given**                                                                               | D-100                                       |
+| #   | Gate                                                         | State                                                                                       | Evidence                                                                      |
+| --- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| G-1 | VETO-LEG-001 lifted for the candidate                        | Met: lifted for `5f1773d`                                                                   | Legal register §39, §39.5, §39.6; D-148–155; D25 assessment requested (D-157) |
+| G-2 | No release-blocking audit finding                            | **NOT MET**: AUD-015-D25 open (blocking), D26 open; approval of `5f1773d` suspended (R43)   | `50-audit-report.md` R38–R42; D-156                                           |
+| G-3 | Full suite on real databases and supported Better Auth range | Met: PG 16, MySQL 8.4, Mongo 7; BA 1.6.0, release-1.6, 1.7.0, latest, 1.8 beta              | CI `47792583809`; Auditor R42 read all logs                                   |
+| G-4 | Claims and egress guards on the versioned release text       | Met: 154/154 after `changeset version` (throwaway); Auditor 281/281 with erasure-docs tests | D-150; Auditor R39                                                            |
+| G-5 | Maintainer decisions implemented                             | Met: Q-01…Q-05, ADR 0038, D21 Remedy B (D-141)                                              | §2                                                                            |
+| G-6 | Release authorisation                                        | **Not given**                                                                               | D-100                                                                         |
 
 ## 2. Maintainer decisions
 
@@ -91,7 +91,9 @@ Earlier candidates and why they were replaced:
 From `.changeset/upgrade-notes-0-1-5.md` and the erasure guide, reviewed by
 Legal and the Auditor:
 
-- best-effort outbox mode can leave erased events early after a failure (A08);
+- in best-effort mode, a delete that fails after the erasure pass (for
+  example `409` from a veto or a conflict) has already erased the contact's
+  stored events while the contact stays (A08; corrected D-159);
 - after any `500 CONTACT_ERASURE_FAILED`, deployers check their own downstream
   cleanup; a repeat never runs hooks or handlers again; on adapters without
   transactions, if storing `contact.deleted` fails, the in-process handler
@@ -103,6 +105,10 @@ Legal and the Auditor:
 - MySQL: Better Auth 1.7 migrate can fail on databases first migrated by
   Better Auth 1.6 (RR-31, pre-existing; documented in `docs/guides/upgrading.md`, "MySQL databases first migrated
   with Better Auth 1.6").
+- MySQL scope ids (RR-33): ids of 192–255 characters are rejected in strict
+  SQL mode (the default) but silently truncated to 191 without it (D26); and
+  MySQL's default collation compares ids case- and accent-insensitively
+  (D25). Release text being corrected (IMP-21).
 
 ## 5. Process notes
 
