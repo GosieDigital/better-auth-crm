@@ -54,3 +54,27 @@ restored afterwards: cmp identical
  FAIL  tests/integration/scope-purge-guide.test.ts > scope purge guide on mongodb > the step-4 check finds a remaining row when another scope deletes during the check
 ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
 restored afterwards: cmp identical
+
+## mutation 3, rerun after the test was rewritten (D-173/D-174): offset paging restored
+### sqlite
+      Tests  1 failed | 1 passed | 18 skipped (20)
+ FAIL  tests/integration/scope-purge-guide.test.ts > scope purge guide on sqlite > the step-4 check finds a remaining row when another scope deletes during the check
+AssertionError: expected undefined to deeply equal [ 'bdx2l8Gq8GD6nVc9SS0BFFVr8ygwMjGs' ]
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+### mysql
+      Tests  1 failed | 1 passed | 18 skipped (20)
+ FAIL  tests/integration/scope-purge-guide.test.ts > scope purge guide on mysql > the step-4 check finds a remaining row when another scope deletes during the check
+AssertionError: expected undefined to deeply equal [ 'drWj4yWTul6g2ijalXjLdMWTQGxDEBls' ]
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+### postgres
+      Tests  1 failed | 1 passed | 18 skipped (20)
+ FAIL  tests/integration/scope-purge-guide.test.ts > scope purge guide on postgres > the step-4 check finds a remaining row when another scope deletes during the check
+AssertionError: expected undefined to deeply equal [ 'SiJG9iSIrUE06iO9hUkVuPUj7VbKxx7t' ]
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+### mongodb
+      Tests  1 failed | 1 passed | 18 skipped (20)
+ FAIL  tests/integration/scope-purge-guide.test.ts > scope purge guide on mongodb > the step-4 check finds a remaining row when another scope deletes during the check
+AssertionError: expected undefined to deeply equal [ '6b16adc47dfe4684ee67e34f' ]
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+### memory: the test pins the memory adapter's skip (OBSERVED) and passes with keyset and with offset paging alike; the scenario cannot discriminate there. Stated in the guide.
+restored afterwards: cmp identical

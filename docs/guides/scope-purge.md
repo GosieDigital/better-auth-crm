@@ -335,9 +335,14 @@ Both lists give only the model and each row's id, never its field values:
 `review` may name another customer's rows, so look at them only as far as
 you need to decide.
 
-The check pages by `id`, continuing after the last id it read, so writes
-and deletes in other scopes while it runs cannot make it skip a row of
-this one. The check reads whole tables, so it takes longer than the purge on a large
+The check pages by `id`, continuing after the last id it read, not by
+position. On SQLite, PostgreSQL, MySQL and MongoDB the tests delete a row
+of another scope while the check runs, and the check still finds the
+remaining row of the purged scope. Better Auth's memory adapter sorts ids
+one way and compares them another, so there the check can skip rows: do
+not rely on it with that adapter.
+
+The check reads whole tables, so it takes longer than the purge on a large
 database. It finds link rows only through the ids read in step 2, so it
 cannot show a link written during the purge (step 1).
 

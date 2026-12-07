@@ -490,31 +490,63 @@ describe.each(getTestKinds())("scope purge guide on %s", (kind) => {
 
   it("the step-4 check finds a remaining row when another scope deletes during the check", async () => {
     const { world } = await setup();
-    // Three tags with ids that sort first: two of tenant-b, then one of
-    // tenant-a that remains. Hexadecimal, so MongoDB accepts them as ObjectIds.
-    const id = (n: number) => `${"0".repeat(23)}${n}`;
-    for (const [n, scopeId] of [
-      [1, "tenant-b"],
-      [2, "tenant-b"],
-      [3, "tenant-a"],
-    ] as const) {
-      await world.db.create({
+    const tag = (scopeId: string, n: number, id?: string) =>
+      world.db.create<{ id: string }>({
         model: CRM_MODELS.tag,
         data: {
-          id: id(n),
+          ...(id === undefined ? {} : { id }),
           scopeId,
-          name: `first${n}`,
-          slug: `first${n}`,
+          name: `k${n}`,
+          slug: `k${n}`,
           createdAt: new Date(),
           updatedAt: new Date(),
         },
-        forceAllowId: true,
+        ...(id === undefined ? {} : { forceAllowId: true }),
+      });
+    let order: string[];
+    if (kind === "memory") {
+      // Better Auth's memory adapter sorts with localeCompare but compares
+      // `gt` by code units, so for mixed-case ids its keyset order does not
+      // hold. Ids that sort first: "000a", "000b", then "000C" (after "000b"
+      // for localeCompare, before it by code units).
+      for (const [n, id] of ["000a", "000b", "000C"].entries()) await tag("tenant-b", n, id);
+      order = ["000a", "000b", "000C"];
+    } else {
+      // Ids as the database generates them, in the order it returns them.
+      for (let n = 0; n < 2; n++) await tag("tenant-b", n);
+      const rows = await world.db.findMany<{ id: string }>({
+        model: CRM_MODELS.tag,
+        sortBy: { field: "id", direction: "asc" },
+        limit: 100,
+      });
+      order = rows.map((row) => row.id);
+      if (kind !== "mongodb") {
+        // Generated ids mix upper and lower case (MongoDB's are lower-case hex).
+        expect(order.join("")).toMatch(/[A-Z]/);
+        expect(order.join("")).toMatch(/[a-z]/);
+      }
+    }
+    expect(order.length).toBeGreaterThanOrEqual(3);
+    const [first, second, third] = order as [string, string, string];
+    // The first two rows belong to other scopes; the third is the one row of
+    // the purged scope, and remains.
+    for (const [n, id] of [first, second].entries()) {
+      await world.db.update({
+        model: CRM_MODELS.tag,
+        where: [{ field: "id", value: id }],
+        update: { scopeId: `other${n}` },
       });
     }
-    let deleted = false;
-    // Pages of two rows. After the first page of tags, tenant-b deletes its
-    // first tag: with offset paging the remaining tenant-a tag would move
-    // from the third place to the second and be skipped.
+    await world.db.update({
+      model: CRM_MODELS.tag,
+      where: [{ field: "id", value: third }],
+      update: { scopeId: "purged" },
+    });
+
+    // Pages of two rows. After the first page of tags, the other scope deletes
+    // its first tag: with offset paging, the remaining row would move from the
+    // third place to the second and be skipped.
+    const firstPage: string[] = [];
     const guide = guideFor(
       world.auth,
       (adapter) =>
@@ -524,11 +556,11 @@ describe.each(getTestKinds())("scope purge guide on %s", (kind) => {
             if (key !== "findMany") return value;
             return async (input: { model: string }) => {
               const rows = (await value.call(on, input)) as { id: string }[];
-              if (input.model === CRM_MODELS.tag && !deleted && rows[0]?.id === id(1)) {
-                deleted = true;
+              if (input.model === CRM_MODELS.tag && firstPage.length === 0) {
+                firstPage.push(...rows.map((row) => row.id));
                 await world.db.delete({
                   model: CRM_MODELS.tag,
-                  where: [{ field: "id", value: id(1) }],
+                  where: [{ field: "id", value: first }],
                 });
               }
               return rows;
@@ -537,9 +569,17 @@ describe.each(getTestKinds())("scope purge guide on %s", (kind) => {
         }),
       2,
     );
-    const check = await guide.checkScopeGone("tenant-a", {});
-    expect(deleted).toBe(true);
-    expect(check.left[CRM_MODELS.tag]).toContain(id(3));
+    const check = await guide.checkScopeGone("purged", {});
+    // The precondition: the deleted row was read on page 1, the remaining row
+    // comes after the page boundary.
+    expect(firstPage).toEqual([first, second]);
+    if (kind === "memory") {
+      // OBSERVED, a known limitation stated in the guide: on the memory
+      // adapter the check skips the remaining row.
+      expect(check.left[CRM_MODELS.tag]).toBeUndefined();
+      return;
+    }
+    expect(check.left[CRM_MODELS.tag]).toEqual([third]);
   });
 
   it("reads and purges every link of a record with more links than one page (AUD-015-D10)", async () => {
