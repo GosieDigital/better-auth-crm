@@ -5530,6 +5530,104 @@ would be more accurate, but it is optional.
 - **Open:** D22 (MEDIUM, test), D23 (LOW, text), and the release-commit
   checks D02, P05, P06 and Q01.
 
+## R39. Release-commit checks on candidate `9a7f40b` (CI run 47767846141)
+
+### R39.1 The candidate and its CI run, checked from primary sources
+
+- **The run.** `gh api …/actions/runs/47767846141` reports:
+  - head SHA `9a7f40bc082e878089574acaf09a45fd18fa3153` on
+    `feature/v0.1.5-privacy-compliance`, event `pull_request`;
+  - attempt 1, so the run was not re-run;
+  - conclusion `success`.
+- **What CI actually tested.** A `pull_request` run checks out the PR's
+  merge ref. `origin/main` is `2533f41` (v0.1.4), an ancestor of
+  `9a7f40b`, so the merge ref has the candidate's tree.
+- **What the candidate contains.** `9a7f40b` contains my `2372b56`, the
+  inverted D21 probe. It does not contain `16edb8a` (R38), which is only
+  the audit report.
+- **All 10 jobs succeeded.** I read every job log myself:
+
+| Job                                    | Better Auth resolved | Tests                                                |
+| -------------------------------------- | -------------------- | ---------------------------------------------------- |
+| Lint, typecheck, test, build (Node 22) | 1.7.28 (lockfile)    | 2,979 passed, 23 skipped; `pnpm build` ran           |
+| Lint, typecheck, test, build (Node 24) | 1.7.28               | 2,979 passed, 23 skipped                             |
+| PostgreSQL 16 (full test suite)        | 1.7.28               | 2,979 passed, 23 skipped (2,379 "on postgres" lines) |
+| MySQL 8.4 (full test suite)            | 1.7.28               | 2,979 passed, 23 skipped (934 "on mysql" lines)      |
+| MongoDB 7 (full test suite)            | 1.7.28               | 2,979 passed, 23 skipped (852 "on mongodb" lines)    |
+| Better Auth 1.6.0                      | 1.6.0                | 2,932 passed, 67 skipped                             |
+| Better Auth release-1.6                | 1.6.35               | 2,932 passed, 67 skipped                             |
+| Better Auth 1.7.0                      | 1.7.0                | 2,979 passed, 23 skipped                             |
+| Better Auth latest                     | 1.7.29               | 2,979 passed, 23 skipped                             |
+| Better Auth beta                       | 1.8.0-beta.12        | 2,979 passed, 23 skipped                             |
+
+The counts equal my local runs at `2372b56`: 2,979/23 on 1.7 and 2,932/67
+on 1.6.0 (R38).
+
+### R39.2 Findings closed on this evidence
+
+- **AUD-015-Q01: CLOSED.** CI ran the full suite on PostgreSQL 16,
+  MySQL 8.4 and MongoDB 7, against the real adapters (the per-adapter
+  lines above). It also ran on Better Auth 1.6.0, 1.6.35, 1.7.0, 1.7.29
+  and 1.8 beta. All are green on the candidate.
+- **AUD-015-D02: CLOSED.**
+  - T-CLAIMS runs in CI: `tests/unit/claims-guard.test.ts`, 89 tests,
+    including IMP-19, passed in the Node 22 job.
+  - After `changeset version` in a throwaway worktree of `9a7f40b`,
+    `claims-guard` and `erasure-contract-docs` pass (281 tests).
+  - The new `## 0.1.5` section contains no "No migration is needed".
+- **AUD-015-P05, P06: CLOSED.**
+  - Both documented-behaviour tests run and pass in CI on the candidate:
+    `privacy-round1-evidence` › "AUD-015-P05: deal timeline entries keep
+    a deleted contact's id" and "AUD-015-P06: timeline entries keep a
+    deleted Better Auth user's id (H-4)".
+  - The residue stays documented. The user-reference footprint and the
+    H-4 scrub recipe are at `privacy.md:587`.
+  - Legal confirmed that R-12 and R-16 documentation suffices (my R15
+    condition).
+- **AUD-015-Q04, Q05: release text confirmed.** After `changeset version`,
+  "Tied sort values multiply list reads (since 0.1.4)" and "Scope ids
+  longer than 191 characters fail on MySQL" are in `CHANGELOG.md` §0.1.5,
+  word for word as in the changeset (diff empty).
+- **AUD-015-D21: CLOSED on substance.**
+  - Every R37.3 criterion is met.
+  - The inverted probe and DX's R-38-M1 tests pass on Better Auth 1.6.0,
+    1.6.35 and every 1.7.x job, and on MySQL.
+  - Its remaining condition was D22.
+
+### R39.3 Still open
+
+- **AUD-015-D22 (MEDIUM, test-only): not resolved by the green run.**
+  - The order-dependent assertion at `contact-erasure.test.ts:1382` is
+    unchanged in `9a7f40b`.
+  - The MySQL job passed it this time. The same code failed 4 of 6 local
+    MySQL runs (R38.4), so one green run is not evidence of determinism.
+  - Released as is, the candidate's MySQL job fails about two times in
+    three on any re-run, and so does any later CI run of the same commit.
+- **AUD-015-D23 (LOW, text):** the ADR 0038 decision 3 exception is
+  missing (R38.4).
+
+### R39.4 Recommendation
+
+**Not approvable as `9a7f40b`.** Every release-commit check passes except
+D22 and D23. Both are corrected without a `src` change: a test-only
+assertion and one ADR sentence.
+
+The fix:
+
+1. One commit with both corrections.
+2. One push and one complete CI run.
+3. My re-check: D22 by 10 of 10 local MySQL runs of `-t "R-38-M1"`; D23
+   by reading the ADR; and a diff of the new candidate against `9a7f40b`
+   that touches nothing else.
+
+If that diff is limited to those two files, I will not repeat the other
+release-commit checks. Q01, D02, P05, P06 and the Q04/Q05 CHANGELOG check
+carry over.
+
+The release decision stays with the Orchestrator and the maintainer.
+D-100 still applies: draft PR only, no merge, tag, publish or
+announcement.
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
