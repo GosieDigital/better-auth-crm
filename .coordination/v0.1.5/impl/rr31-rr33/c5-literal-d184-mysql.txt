@@ -423,3 +423,5 @@ run: ok
 ## main-1.7.28-plan: plugins crm, crm 0.1.4, better-auth 1.7.28, mode plan
 plan: 1 statements
   ;
+## Addendum (D-184 Legal criterion 1): binary selection before removal
+SELECT id, scopeId FROM crmTag WHERE scopeId COLLATE utf8mb4_0900_bin = 'Tenant-A' AND slug = 'vip'; -- on rr31_d28c (after step 1) and on rr31_d28 (before): both return only t2 Tenant-A. Plain scopeId = 'Tenant-A' on rr31_d28 returns t1 and t2.

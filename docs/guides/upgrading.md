@@ -168,8 +168,11 @@ run the steps on a copy of the database first.
 
    If a row lists more than one scope id, step 1 has not been run on that
    table. A row that lists one scope id is a real duplicate within that
-   scope (or a link stored twice); resolve it before you continue. The
-   tested database had none after step 1.
+   scope (or a link stored twice); resolve it before you continue. Before
+   you change or remove such a row, select it by its exact scope id, for
+   example `WHERE scopeId COLLATE utf8mb4_0900_bin = '…'`: a plain `=` on
+   a column that step 1 has not changed also matches the other spellings.
+   The tested database had none after step 1.
 3. **Check that no value is longer than 191 characters.** Each count must
    be 0:
 
