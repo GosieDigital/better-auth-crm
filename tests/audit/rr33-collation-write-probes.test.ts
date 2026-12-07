@@ -57,7 +57,7 @@ describe.each(getTestKinds())("RR-33 collation, write paths, on %s", (kind) => {
     else expect(second).toBe("created");
   });
 
-  it("OBSERVED scope-purge guide: purging one scope leaves the other scope's rows", async () => {
+  it("scope-purge guide: purging one scope never reads or deletes the other scope's rows (D25, R46)", async () => {
     const { world, a, b } = await setup();
     await world.auth.api.crmCreateContact({ body: { email: "keep@a.example" }, headers: a });
     await world.auth.api.crmCreateContact({ body: { email: "drop@b.example" }, headers: b });
@@ -69,18 +69,32 @@ describe.each(getTestKinds())("RR-33 collation, write paths, on %s", (kind) => {
       scopeRows: (s: string) => Promise<Record<string, { scopeId?: string }[]>>;
       purgeScope: (s: string) => Promise<void>;
     };
-    const rowsOfB = (await guide.scopeRows(B))[CRM_MODELS.contact] ?? [];
-    const exportedForeign = rowsOfB.filter((r) => r.scopeId !== B).length;
-    await guide.purgeScope(B);
+    const outcome = (p: Promise<unknown>) =>
+      p.then(
+        () => "ok",
+        (e: Error) => `threw: ${e.message}`,
+      );
+    const rowsOutcome = await outcome(guide.scopeRows(B));
+    const purgeOutcome = await outcome(guide.purgeScope(B));
     const aLeft = await strictCount(world, CRM_MODELS.contact, A);
     const bLeft = await strictCount(world, CRM_MODELS.contact, B);
     console.log(
-      `AUDIT rr33w ${kind} purge: scopeRows(B) contacts=${rowsOfB.length} foreign=${exportedForeign} after purge(B): A=${aLeft} B=${bLeft}`,
+      `AUDIT rr33w ${kind} purge: scopeRows(B)=${rowsOutcome.slice(0, 80)} purgeScope(B)=${purgeOutcome.slice(0, 80)} A=${aLeft} B=${bLeft}`,
     );
-    expect(bLeft).toBe(0);
-    // AUD-015-D25 (OBSERVED, to invert once the guide is fixed): on MySQL the
-    // guide's scopeRows returns the other scope's row and purgeScope deletes it.
-    expect(exportedForeign).toBe(kind === "mysql" ? 1 : 0);
-    expect(aLeft).toBe(kind === "mysql" ? 0 : 1);
+    // Scope A's row is never deleted, on any adapter.
+    expect(aLeft).toBe(1);
+    if (kind === "mysql") {
+      // MySQL's default collation returns A's row for B: the guide stops
+      // before any export or delete, so B's row is still there.
+      const stop =
+        /^threw: Scope purge stopped: the database returned a row of another scope \(crmContact\)\. This run deleted nothing/;
+      expect(rowsOutcome).toMatch(stop);
+      expect(purgeOutcome).toMatch(stop);
+      expect(bLeft).toBe(1);
+    } else {
+      expect(rowsOutcome).toBe("ok");
+      expect(purgeOutcome).toBe("ok");
+      expect(bLeft).toBe(0);
+    }
   });
 });

@@ -35,6 +35,10 @@ type Auth = ReturnType<typeof typed>;
 type Guide = {
   scopeRows: (scopeId: string) => Promise<Record<string, { id: string }[]>>;
   purgeScope: (scopeId: string) => Promise<void>;
+  checkScopeGone: (
+    scopeId: string,
+    before: Record<string, unknown[]>,
+  ) => Promise<{ left: Record<string, string[]>; review: Record<string, string[]> }>;
 };
 
 type Adapter = Record<string, (...args: never[]) => Promise<unknown>>;
@@ -54,7 +58,7 @@ function guideWith(auth: unknown, wrap?: (adapter: Adapter) => Adapter): Guide {
   return runGuideCode(
     guideBlock(GUIDE, "async function purgeScope"),
     { auth: fakeAuth, CRM_MODELS },
-    ["scopeRows", "purgeScope"],
+    ["scopeRows", "purgeScope", "checkScopeGone"],
   ) as Guide;
 }
 
@@ -202,10 +206,21 @@ describe.each(getTestKinds())("IMP-11 audit probes on %s", (kind) => {
         updatedAt: new Date(),
       },
     });
+    // Anchored on the first delete of a scoped model (R46): since IMP-21 the
+    // guide deletes scoped rows only by the ids it read, so the first such
+    // delete is the first one after the link phase, whichever model it is.
+    const linkModels = new Set<string>([
+      CRM_MODELS.contactTag,
+      CRM_MODELS.companyTag,
+      CRM_MODELS.dealTag,
+      CRM_MODELS.dealContact,
+      CRM_MODELS.activityRecordTag,
+    ]);
+    const before = await guideWith(world.auth).scopeRows("tenant-a");
     let injected = false;
     const guide = guideWith(world.auth, (adapter) =>
       intercept(adapter, async ({ model }) => {
-        if (model === CRM_MODELS.webhookDelivery && !injected) {
+        if (!linkModels.has(model) && !injected) {
           injected = true;
           await world.db.create({
             model: CRM_MODELS.contactTag,
@@ -216,8 +231,8 @@ describe.each(getTestKinds())("IMP-11 audit probes on %s", (kind) => {
     );
     await guide.purgeScope("tenant-a");
     expect(injected).toBe(true);
-    const check = await guideWith(world.auth).scopeRows("tenant-a");
-    const checkEmpty = Object.values(check).every((rows) => rows.length === 0);
+    const { left } = await guideWith(world.auth).checkScopeGone("tenant-a", before);
+    const checkEmpty = Object.values(left).every((ids) => ids.length === 0);
     const orphans = (await allRows())[CRM_MODELS.contactTag]?.filter((id) => id !== undefined);
     const orphan = await world.db.findMany<{ id: string }>({
       model: CRM_MODELS.contactTag,
@@ -226,7 +241,12 @@ describe.each(getTestKinds())("IMP-11 audit probes on %s", (kind) => {
     console.log(
       `R24-OBSERVED ${kind}: step-4 check empty=${checkEmpty}; orphan link rows left=${orphan.length}; contactTag rows total=${orphans?.length}`,
     );
+    // The guide states (step 4) that the check cannot show a link written
+    // during the purge: `left` is empty while the late link row remains.
     expect(checkEmpty).toBe(true);
+    // OBSERVED (R46): on SQLite and PostgreSQL the database's foreign-key
+    // cascade deletes the late link with its contact; elsewhere it remains.
+    expect(orphan.length).toBe(kind === "sqlite" || kind === "postgres" ? 0 : 1);
   });
 
   it("modules disabled: the purge skips their models and completes", async () => {
