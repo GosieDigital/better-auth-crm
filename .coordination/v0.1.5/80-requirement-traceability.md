@@ -41,16 +41,16 @@ Legal's and are not changed here.
 
 ## Findings that touch requirements (open and closed)
 
-| Finding                    | Severity          | Requirement               | State                                                                        |
-| -------------------------- | ----------------- | ------------------------- | ---------------------------------------------------------------------------- |
-| AUD-015-D10                | MEDIUM            | R-08, R-13                | CLOSED (§R26)                                                                |
-| AUD-015-D11                | LOW               | R-08                      | CLOSED (§R26)                                                                |
-| AUD-015-D12, D13           | LOW               | R-16, R-12                | CLOSED (§R27)                                                                |
-| AUD-015-P03                | MEDIUM            | R-07                      | CLOSED (R32, D-130)                                                          |
-| AUD-015-A04                | LOW               | R-02                      | CLOSED (Auditor R30, D-121)                                                  |
-| AUD-015-D02, P05, P06, Q01 | LOW               | R-03, R-12, IMP-14        | CLOSED (Auditor R39, D-149)                                                  |
-| AUD-015-D21                | MEDIUM            | R-01, R-02, R-14          | CLOSED (Auditor R40; IMP-20, maintainer D-141)                               |
-| AUD-015-D22, D23           | MEDIUM, LOW       | R-01, R-02                | CLOSED (Auditor R40, D-153)                                                  |
-| AUD-015-D24                | MEDIUM (process)  | IMP-14                    | CLOSED (Auditor R42, D-156)                                                  |
-| AUD-015-D25                | MEDIUM (blocking) | R-08                      | **OPEN**: IMP-21 routed (D-158); Auditor approval of 5f1773d suspended (R43) |
-| AUD-015-D26                | LOW               | R-08, R-12 (release text) | **OPEN**: IMP-21 routed (D-158)                                              |
+| Finding                    | Severity          | Requirement               | State                                                |
+| -------------------------- | ----------------- | ------------------------- | ---------------------------------------------------- |
+| AUD-015-D10                | MEDIUM            | R-08, R-13                | CLOSED (§R26)                                        |
+| AUD-015-D11                | LOW               | R-08                      | CLOSED (§R26)                                        |
+| AUD-015-D12, D13           | LOW               | R-16, R-12                | CLOSED (§R27)                                        |
+| AUD-015-P03                | MEDIUM            | R-07                      | CLOSED (R32, D-130)                                  |
+| AUD-015-A04                | LOW               | R-02                      | CLOSED (Auditor R30, D-121)                          |
+| AUD-015-D02, P05, P06, Q01 | LOW               | R-03, R-12, IMP-14        | CLOSED (Auditor R39, D-149)                          |
+| AUD-015-D21                | MEDIUM            | R-01, R-02, R-14          | CLOSED (Auditor R40; IMP-20, maintainer D-141)       |
+| AUD-015-D22, D23           | MEDIUM, LOW       | R-01, R-02                | CLOSED (Auditor R40, D-153)                          |
+| AUD-015-D24                | MEDIUM (process)  | IMP-14                    | CLOSED (Auditor R42, D-156)                          |
+| AUD-015-D25                | MEDIUM (blocking) | R-08                      | **CLOSED** (R46, D-181; green CI 47833355771, D-182) |
+| AUD-015-D26                | LOW               | R-08, R-12 (release text) | **CLOSED** (R46, D-181)                              |

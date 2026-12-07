@@ -1,6 +1,6 @@
 # v0.1.5 — Outstanding items register (Mission 002 closure, Workstream E)
 
-> **Status:** as of D-160 (2026-12-07). Owner: Orchestrator. Every item that
+> **Status:** updated D-182 (2026-12-07). Earlier: as of D-160 (2026-12-07). Owner: Orchestrator. Every item that
 > is not closed by its owner or by a maintainer decision is listed here, with
 > the fields the closure assignment requires. Nothing here is closed, accepted
 > or authorised by being listed. Sources: `01-status.md` (D-xx),
@@ -26,7 +26,7 @@ not assessable). **Target** = proposed; the maintainer decides.
 | Dependencies        | None for the fix; release depends on it                                                                                                                                                                                                                                                                        |
 | Acceptance criteria | Legal R-40-M1…M5 met on the diff; Auditor R43 criteria (probes inverted and passing on MySQL; `scope-purge-guide.test.ts` on all adapters; guards; diff limited to guide, notes, text and tests); fresh (a)–(c); one complete green CI run                                                                     |
 | Target              | v0.1.5 (before any release)                                                                                                                                                                                                                                                                                    |
-| Status              | **Open**; IMP-21 in progress (D-158)                                                                                                                                                                                                                                                                           |
+| Status              | **Closed** (Auditor R46, D-181; green CI 47833355771 on 324fd99, D-182). IMP-21 merged at fe730ee                                                                                                                                                                                                              |
 
 ### OI-02 — AUD-015-D26: "long scope ids fail" is true only in strict SQL mode
 
@@ -42,23 +42,23 @@ not assessable). **Target** = proposed; the maintainer decides.
 | Dependencies        | OI-01 (same commit)                                                                                                                                                                                                                                                                        |
 | Acceptance criteria | As OI-01; no unconditional "fail" in release text                                                                                                                                                                                                                                          |
 | Target              | v0.1.5                                                                                                                                                                                                                                                                                     |
-| Status              | **Open**; in IMP-21                                                                                                                                                                                                                                                                        |
+| Status              | **Closed** (Auditor R46, D-181)                                                                                                                                                                                                                                                            |
 
 ### OI-03 — VETO-LEG-001 lift on hold; Auditor approval suspended
 
-| Field               | Value                                                                                                       |
-| ------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Description         | Legal §40 puts the lift for `5f1773d` on hold (not revoked); Auditor R43 suspends its approval of `5f1773d` |
-| Affects             | All release gates (90 G-1, G-2)                                                                             |
-| Priority            | P0                                                                                                          |
-| L / I               | n/a (gate)                                                                                                  |
-| Evidence            | Legal register §40 (`0349382`); `50-audit-report.md` R43.4, R44                                             |
-| Recommended action  | Complete OI-01/OI-02 on a new candidate                                                                     |
-| Responsible         | Legal; Auditor (only they can lift or re-approve)                                                           |
-| Dependencies        | OI-01, OI-02                                                                                                |
-| Acceptance criteria | Legal confirms the lift for the new candidate; Auditor approves it                                          |
-| Target              | v0.1.5                                                                                                      |
-| Status              | **Open**                                                                                                    |
+| Field               | Value                                                                                                                                                           |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Description         | Legal §40 puts the lift for `5f1773d` on hold (not revoked); Auditor R43 suspends its approval of `5f1773d`                                                     |
+| Affects             | All release gates (90 G-1, G-2)                                                                                                                                 |
+| Priority            | P0                                                                                                                                                              |
+| L / I               | n/a (gate)                                                                                                                                                      |
+| Evidence            | Legal register §40 (`0349382`); `50-audit-report.md` R43.4, R44                                                                                                 |
+| Recommended action  | Complete OI-01/OI-02 on a new candidate                                                                                                                         |
+| Responsible         | Legal; Auditor (only they can lift or re-approve)                                                                                                               |
+| Dependencies        | OI-01, OI-02                                                                                                                                                    |
+| Acceptance criteria | Legal confirms the lift for the new candidate; Auditor approves it                                                                                              |
+| Target              | v0.1.5                                                                                                                                                          |
+| Status              | **Closed**: VETO-LEG-001 lifted for 75adf81 (Legal §41, D-180); Auditor suspension lifted for 75adf81 + 56977b8 (R46), conditions met by CI 47833355771 (D-182) |
 
 ### OI-04 — Release authorisation
 
@@ -90,7 +90,7 @@ not assessable). **Target** = proposed; the maintainer decides.
 | Dependencies        | Briefing corrections (OI-06)                                                                                                                    |
 | Acceptance criteria | Corrected briefing; maintainer's engagement decision recorded                                                                                   |
 | Target              | Before the v0.1.5 publication decision                                                                                                          |
-| Status              | Briefing written; corrections pending; **no contact made**                                                                                      |
+| Status              | Briefing written and updated (Legal §41, fdb463f); **no contact made**; external use needs maintainer approval                                  |
 
 ### OI-06 — Briefing corrections B1–B6
 
@@ -106,7 +106,7 @@ not assessable). **Target** = proposed; the maintainer decides.
 | Dependencies        | None                                                                                                                                                               |
 | Acceptance criteria | Six corrections applied; claims guard passes                                                                                                                       |
 | Target              | Before OI-05 engagement                                                                                                                                            |
-| Status              | **Open**; routed (D-160)                                                                                                                                           |
+| Status              | **Done** (B1–B6 corrected, D-161; §4.8 updated in §41)                                                                                                             |
 
 ## B. Open, not blocking the release text (maintainer decision needed)
 

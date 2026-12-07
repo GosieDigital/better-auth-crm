@@ -1,42 +1,46 @@
 # v0.1.5 — Release Readiness Report (Mission 002, deliverable 11)
 
-> **Status:** as of D-156 (2026-12-07). Owner: Orchestrator. This report
-> covers release candidate `5f1773d46131b146788bbb72560c835a1bbc5aa2` on
-> `feature/v0.1.5-privacy-compliance`. It is not a legal certification, and
-> v0.1.5 makes no claim of compliance with any law.
+> **Status:** as of D-182 (2026-12-07). Owner: Orchestrator. This report
+> covers release candidate `324fd99ea214a48e65cfd98f8a5fdf67d8510aad` on
+> `feature/v0.1.5-privacy-compliance`. The product content is that of `75adf81`
+> plus the Auditor's probe commit `56977b8` (tests only). It is not a legal
+> certification, and v0.1.5 makes no claim of compliance with any law.
 
 ## Verdict
 
-**NOT READY (D-157).** The Auditor suspended its approval of `5f1773d` on a
-new blocking finding, AUD-015-D25: on MySQL the v0.1.5 scope-purge guide
-recipe can delete another scope's data. v0.1.5 is not released, and nothing
-in this report authorises a release. The sections below describe the state as
-of D-156 and are being revised (Workstream A).
+**Review gates met; release NOT authorised.** v0.1.5 is unreleased.
 
-- Legal & Privacy: VETO-LEG-001 lifted for `5f1773d` (§39.6, D-155).
-  VETO-LEG-002 is armed, not triggered.
-- Independent Auditor: candidate `5f1773d` APPROVED (R42, D-156). Every
-  AUD-015 finding is closed.
-- CI: run `47792583809` on `5f1773d`, attempt 1, 10 of 10 jobs passed.
-- Release-commit checks (Legal §35.5 (a)–(c)): run on the code of this
-  candidate (D-150). The only change since then is a test-timeout line, which
-  Legal ruled needs no new (a)–(c) (D-154).
+- Legal & Privacy: VETO-LEG-001 lifted for `75adf81` (§41, D-180) on the
+  §37.3 terms, with the probe fix covered under §37.6. VETO-LEG-002 is armed,
+  not triggered.
+- Independent Auditor: R46 (D-181). D25 and D26 are closed, and the R43
+  suspension is lifted for `75adf81` + `56977b8`, conditional on one green CI
+  run. That condition is met by run `47833355771`.
+- CI: run `47833355771` on `324fd99`, attempt 1, 10 of 10 jobs passed.
+- Release-commit checks (Legal §35.5 (a)–(c)): run by the Orchestrator on
+  `fe730ee`/`75adf81` (D-178). Changes since then are `docs/legal`,
+  `tests/audit` and `.coordination` only; lint 0 and guards 154/154 after
+  each merge.
 
 The maintainer has authorised a draft PR only (D-100). Merging into `main`,
 tagging v0.1.5, publishing to npm and announcing all remain **not
 authorised**. They are the maintainer's decision.
 
 Before any publication, Legal recommends counsel review of the citations
-marked [u] (unverified) and of open legal questions Q-L-01…07 (§37.3 term 5,
-§39). That recommendation is not met by this report.
+marked [u] (unverified) and of open legal questions Q-L-01…07 (§37.3 term 5).
+No counsel has been contacted; that needs the maintainer's approval.
+
+Open non-blocking items: D27 (LOW, docs: the §6 duplicate query should
+collate as binary) and nit N46-1. RR-31 and RR-33 code options await a
+maintainer decision (`96-outstanding-items.md` OI-07, OI-08).
 
 ## 1. Release gates
 
 | #   | Gate                                                         | State                                                                                       | Evidence                                                                      |
 | --- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | G-1 | VETO-LEG-001 lifted for the candidate                        | Met for `75adf81`: Legal §41 (D-180), on §37.3 terms                                        | Legal register §39, §39.5, §39.6; D-148–155; D25 assessment requested (D-157) |
-| G-2 | No release-blocking audit finding                            | **NOT MET**: AUD-015-D25 open (blocking), D26 open; approval of `5f1773d` suspended (R43)   | `50-audit-report.md` R38–R42; D-156                                           |
-| G-3 | Full suite on real databases and supported Better Auth range | Met: PG 16, MySQL 8.4, Mongo 7; BA 1.6.0, release-1.6, 1.7.0, latest, 1.8 beta              | CI `47792583809`; Auditor R42 read all logs                                   |
+| G-2 | No release-blocking audit finding                            | Met: D25/D26 closed; suspension lifted (R46, D-181/182)                                     | `50-audit-report.md` R46; CI `47833355771`                                    |
+| G-3 | Full suite on real databases and supported Better Auth range | Met: PG 16, MySQL 8.4, Mongo 7; BA 1.6.0, release-1.6, 1.7.0, latest, 1.8 beta              | CI `47833355771`: 3014/23 skipped (1.7.x, beta, DBs); 2967/67 (1.6.x)         |
 | G-4 | Claims and egress guards on the versioned release text       | Met: 154/154 after `changeset version` (throwaway); Auditor 281/281 with erasure-docs tests | D-150; Auditor R39                                                            |
 | G-5 | Maintainer decisions implemented                             | Met: Q-01…Q-05, ADR 0038, D21 Remedy B (D-141)                                              | §2                                                                            |
 | G-6 | Release authorisation                                        | **Not given**                                                                               | D-100                                                                         |
@@ -108,7 +112,7 @@ Legal and the Auditor:
 - MySQL scope ids (RR-33): ids of 192–255 characters are rejected in strict
   SQL mode (the default) but silently truncated to 191 without it (D26); and
   MySQL's default collation compares ids case- and accent-insensitively
-  (D25). Release text being corrected (IMP-21).
+  (D25). Documented in `docs/guides/upgrading.md` and the changeset (IMP-21), including the paths compared only in the database (uniqueness, limits, `crmPruneWebhookEvents`, stats).
 
 ## 5. Process notes
 
