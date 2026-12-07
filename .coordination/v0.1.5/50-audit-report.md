@@ -6391,6 +6391,34 @@ agreed diff limit.
   infrastructure, the suspension resumes.
 - D-100 is unchanged: draft PR only.
 
+## R47. CI condition of R46 met on `324fd99`: D25 closed, suspension lifted
+
+CI run 47833355771 ran on feature `324fd99`, which contains my `85628f5`
+(and `56977b8`). Outside `.coordination`, `85628f5..324fd99` changes
+nothing. The run completed **success, 10/10 jobs**. I read the job logs
+myself:
+
+- Node 22, Node 24, PostgreSQL 16, MySQL 8.4, MongoDB 7, and Better Auth
+  1.7.0, latest and beta: 3014 passed, 23 skipped, 0 failed.
+- Better Auth 1.6.0 and release-1.6: 2967 passed, 67 skipped, 0 failed.
+  These are the 1.6 transaction skips seen in earlier runs.
+- In every job, `imp11-scope-purge-probes` (10), `rr33-collation-write-probes`
+  (4) and `r46-prune-case-scope` (2) ran and passed. None of them was
+  skipped.
+
+Rulings:
+
+- **D25: CLOSED** (R46.2 condition met).
+- **The R43.4 suspension is LIFTED.** Candidate `324fd99` is APPROVED from
+  the audit side.
+- Open, non-blocking: **D27** (LOW) and **N46-1** (nit). Both are to be
+  fixed before any v0.1.5 tag or publication, with one more CI run and an
+  auditor re-check against D27's re-audit criterion.
+- No veto is active.
+- Approval does not authorize a release. D-100 is unchanged: draft PR
+  only, with no merge to main, tag, npm publish or announcement without
+  the maintainer.
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
