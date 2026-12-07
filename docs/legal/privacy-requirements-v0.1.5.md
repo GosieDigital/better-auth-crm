@@ -3392,3 +3392,23 @@ points 1–5, which apply unchanged:
 
 §37 (the lift for `624ba54`) is superseded, because that commit is not the
 candidate. §38 is closed. VETO-LEG-002 stays armed, not triggered.
+
+### 39.5 Lift extended to `d9c45cb` (2026-12-07)
+
+Candidate: `d9c45cbc4f55fb5f1aa1d180bcbdd216efb80319`. Its diff against
+`9a7f40b`, which I checked with `git diff`, is:
+
+- **Test.** In `tests/integration/contact-erasure.test.ts`, one ordered
+  assertion becomes a set comparison (length 2, with the same two
+  payloads). The assertion is no weaker.
+- **ADR 0038, decision 3.** It now says "the in-process handlers once
+  where `contact.deleted` was recorded", which matches the §38.4 edge. The
+  text is more precise and claims nothing new.
+- **This register.** My own entries only.
+
+The fresh run of steps (a)–(c) passes: the full suite, compat 1.6.0, and
+claims-guard with egress-guard at 154 of 154 on the versioned tree. The
+CHANGELOG is unchanged.
+
+**VETO-LEG-001 stays lifted and now covers `d9c45cb`**, on the §37.3
+terms. That lift does not authorize a merge, tag or publish.
