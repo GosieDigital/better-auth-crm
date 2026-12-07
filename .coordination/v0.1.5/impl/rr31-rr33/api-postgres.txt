@@ -1,0 +1,29 @@
+## postgres
+# case: case and accent variants of a scope id
+  create contact in ["Acme"]: ok id=wtSET9 stored.scopeId=["Acme"]
+  list contacts in ["acme"]: ok 0 item(s): 
+  get wtSET9 in ["acme"]: FAILED NOT_FOUND CONTACT_NOT_FOUND
+  update wtSET9 in ["acme"]: FAILED NOT_FOUND CONTACT_NOT_FOUND
+  list contacts in ["Acme"]: ok 1 item(s): AcmeUpper@["Acme"]
+  create contact in ["café"]: ok id=fDAatA stored.scopeId=["café"]
+  list contacts in ["cafe"]: ok 0 item(s): 
+  get fDAatA in ["CAFE"]: FAILED NOT_FOUND CONTACT_NOT_FOUND
+  create contact in ["pad"]: ok id=o70367 stored.scopeId=["pad"]
+  list contacts in ["pad "]: ok 0 item(s): 
+  create tag "VIP" in ["Acme"]: ok slug=vip
+  create tag "VIP" in ["acme"]: ok slug=vip
+# case: lengths
+  create contact in [xxx…xx1 len=191]: ok id=fAu3h7 stored.scopeId=[xxx…xx1 len=191]
+  create contact in [xxx…xx1 len=192]: ok id=b9dMsu stored.scopeId=[xxx…xx1 len=192]
+  create contact in [xxx…xx2 len=255]: ok id=ajlWik stored.scopeId=[xxx…xx2 len=255]
+# case: two ids of 200 characters sharing a 191-character prefix, and the prefix itself
+  create contact in [ppp…AAA len=200]: ok id=P6iUph stored.scopeId=[ppp…AAA len=200]
+  list contacts in [ppp…AAA len=200]: ok 1 item(s): InA@[ppp…AAA len=200]
+  create contact in [ppp…BBB len=200]: ok id=FHh4kd stored.scopeId=[ppp…BBB len=200]
+  list contacts in [ppp…BBB len=200]: ok 1 item(s): InB@[ppp…BBB len=200]
+  list contacts in [ppp…ppp len=191]: ok 0 item(s): 
+  get P6iUph in [ppp…ppp len=191]: FAILED NOT_FOUND CONTACT_NOT_FOUND
+  get P6iUph in [ppp…BBB len=200]: FAILED NOT_FOUND CONTACT_NOT_FOUND
+  create tag "Shared" in [ppp…AAA len=200]: ok slug=shared
+  create tag "Shared" in [ppp…BBB len=200]: ok slug=shared
+

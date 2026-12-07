@@ -1,0 +1,27 @@
+## mysql
+# case: case and accent variants of a scope id
+  create contact in ["Acme"]: ok id=OuPinL stored.scopeId=["Acme"]
+  list contacts in ["acme"]: FAILED  findCrmScopedPage: adapter returned a row outside the scope
+  get OuPinL in ["acme"]: FAILED NOT_FOUND CONTACT_NOT_FOUND
+  update OuPinL in ["acme"]: FAILED NOT_FOUND CONTACT_NOT_FOUND
+  list contacts in ["Acme"]: ok 1 item(s): AcmeUpper@["Acme"]
+  create contact in ["café"]: ok id=b9MHZk stored.scopeId=["café"]
+  list contacts in ["cafe"]: FAILED  findCrmScopedPage: adapter returned a row outside the scope
+  get b9MHZk in ["CAFE"]: FAILED NOT_FOUND CONTACT_NOT_FOUND
+  create contact in ["pad"]: ok id=7ND4cI stored.scopeId=["pad"]
+  list contacts in ["pad "]: ok 0 item(s): 
+  create tag "VIP" in ["Acme"]: ok slug=vip
+  create tag "VIP" in ["acme"]: FAILED CONFLICT DUPLICATE_TAG
+# case: lengths
+  create contact in [xxx…xx1 len=191]: ok id=ECigC2 stored.scopeId=[xxx…xx1 len=191]
+  create contact in [xxx…xx1 len=192]: FAILED  Data too long for column 'scopeId' at row 1
+  create contact in [xxx…xx2 len=255]: FAILED  Data too long for column 'scopeId' at row 1
+# case: two ids of 200 characters sharing a 191-character prefix, and the prefix itself
+  create contact in [ppp…AAA len=200]: FAILED  Data too long for column 'scopeId' at row 1
+  list contacts in [ppp…AAA len=200]: ok 0 item(s): 
+  create contact in [ppp…BBB len=200]: FAILED  Data too long for column 'scopeId' at row 1
+  list contacts in [ppp…BBB len=200]: ok 0 item(s): 
+  list contacts in [ppp…ppp len=191]: ok 0 item(s): 
+  create tag "Shared" in [ppp…AAA len=200]: FAILED  Data too long for column 'scopeId' at row 1
+  create tag "Shared" in [ppp…BBB len=200]: FAILED  Data too long for column 'scopeId' at row 1
+
