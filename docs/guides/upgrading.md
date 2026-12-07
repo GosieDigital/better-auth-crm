@@ -180,8 +180,9 @@ run the steps on a copy of the database first.
      default collation treats them as equal, so the unique index rejects
      them. Resolve them within that scope only: rename one of the two tags
      in the CRM (a rename computes a new slug), or merge them (move the
-     second tag's assignments to the first, then delete the second).
-     Attribute keys allow only lowercase letters, digits and `_`, so the
+     second tag's assignments to the first, then delete the second). If
+     you run the CRM for that customer as its processor, agree the change
+     with the customer first. Attribute keys allow only lowercase letters, digits and `_`, so the
      CRM does not create such pairs of keys.
    - One scope id and one spelling: the same value stored twice in that
      scope (or a link stored twice). Resolve it within that scope.
