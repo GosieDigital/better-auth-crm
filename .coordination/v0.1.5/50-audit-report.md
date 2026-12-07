@@ -5395,6 +5395,141 @@ is the maintainer's.
   - full matrix and both 1.6 CI jobs green;
   - the text corrected only where the behaviour changed.
 
+## R38. Review of the Better Auth 1.6 gating (`7df7e65`), IMP-20 (`c43688b`, `73a4f06`) and the D21 re-audit
+
+I merged DX's stack (`claude/practical-shannon-peigk8`, tip `73a4f06`)
+into my branch. The review below is of my merge commit `2372b56`.
+
+### R38.1 Better Auth 1.6 gating (`7df7e65`; the Orchestrator also named `f6b5270`): approved
+
+- **New helper.** `tests/helpers/transactions.ts` adds
+  `runsTransactions(kind)`, which is cached and uses the same identity
+  test as `src/plugin.ts:202`, and `outboxFor(kind)`.
+- **No assertion removed or weakened.** Every removed line in
+  `tests/integration` is configuration (`outbox: "transactional"` replaced
+  by a parameter) or part of the injector.
+- **Skips only on atomic semantics.**
+  - In `contact-erasure-activity-records`, all 14 tests of the mode suite
+    skip only for `mode === "transactional" && !t.atomic`, through
+    `runnable(ctx)` or an explicit check. The best-effort tests still run.
+  - The three ungated tests there are outside the mode suite and use
+    best-effort explicitly.
+  - No other file skips. `contact-deleted-reason`,
+    `webhook-erasure-warning`, `privacy-guide-recipes` and
+    `scope-purge-guide` only choose the outbox with `outboxFor(kind)`.
+- **The injector change** (`contact-erasure`): `inTransaction` now
+  follows the depth of open `transaction()` callbacks. Before the change,
+  on an adapter that hands out itself, an in-callback step counted as
+  "not in a transaction", so the H-1 tests failed the wrong step on 1.6.
+  With real transactions, the transaction adapter is still wrapped as
+  before. The H-1 tests' own lines are unchanged.
+
+### R38.2 IMP-20 against R37.3 and Legal R-38-M3/M4/M5
+
+**Source** (`deleteContactErasing`; the diff was read in full):
+
+- With `trx !== access.adapter` (a real transaction) the path is
+  unchanged: `return afterRowDelete()`, so a failure rolls back.
+- Without transactions, a failure in `events.record` or `eraseIn` after
+  the row delete is kept in `failure`. The callback returns, so the
+  recorded event is kept. Then the final pass runs (`failure ??=`), then
+  `afterCommit`, then the H-1 branch: hooks with their errors logged, and
+  `emit()`. Finally the 500 is thrown. **R-38-M4 is met:** the error is
+  only deferred, never swallowed.
+- `activities.afterCommit()` runs only activity after-hooks, and
+  `runCrmAfterHooks` catches and logs hook errors
+  (`src/core/hooks.ts:611-615`). So nothing between the failure and the
+  contact's `afterDelete` hooks can skip them. The guide's "an
+  `afterDelete` hook, which runs in every case above" holds.
+- Identity test: an adapter wrapper whose non-transactional `trx` is a
+  different object would keep the old behaviour. The plugin's startup
+  probe makes the same assumption. Noted, not raised.
+
+**D21 re-audit (R37.3, Remedy B):**
+
+| Criterion                                                                                                        | Evidence                                                                                                                                                                                | Result                          |
+| ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| Probe inverted: 1.6 SQLite `seen` is `["hook","event"]` after the failed delete and unchanged after the recovery | `tests/audit/besteffort-nontx-probes.test.ts` (`2372b56`) on 1.6.0                                                                                                                      | Met                             |
+| Probe fails against the old code                                                                                 | Mutation: `service.ts` from `e9283ed` on 1.6.0, both probe cases fail                                                                                                                   | Met                             |
+| A test for a failure of `events.record` after the delete                                                         | DX: "recording contact.deleted fails … the hook runs, the handler does not". My probe: "R37 care point". On 1.6.0: hook only, 500, the recovery stores one event with `reason`, no PII. | Met                             |
+| Existing H-1 tests unchanged                                                                                     | Diff: only the injector lines changed                                                                                                                                                   | Met                             |
+| Control: atomic adapters unchanged                                                                               | My probe on 1.7 (SQLite, memory, PG, Mongo); DX's control test                                                                                                                          | Met                             |
+| Full matrix and both 1.6 CI jobs green                                                                           | Local: 1.6.0 full suite 2,932 passed, 67 skipped, 0 failed; 1.7 default 2,979 passed, 23 skipped. The CI run of the candidate is outstanding.                                           | **Pending CI. Blocked by D22.** |
+| Text corrected where the behaviour changed                                                                       | R38.3                                                                                                                                                                                   | Met, except D23                 |
+
+**R-38-M5 (Legal):** DX's R-38-M1 tests replace `transaction()` with
+Better Auth 1.6's behaviour, so they run on every version. My probe runs
+on real 1.6.0. Each sentence in §7 cites its test by name.
+
+### R38.3 Release text
+
+- **Changeset `contact-delete-erases-webhook-events`:**
+  - Line 20: the false "reported only after … have run" is gone. It now
+    states the cases, the record-failure exception, that a throwing hook
+    does not stop the 500, and the general rule.
+  - Line 11 carries the general rule too.
+  - Legal §38.5 is met.
+- **Erasure guide §7** gives the cases with tests, the exception, the
+  general rule, and idempotency.
+- **Privacy guide §4** gives the rule and the exception.
+- **Upgrade notes** put the rule in the transactional bullet, which Legal
+  §38.5 accepted.
+
+### R38.4 New findings
+
+#### AUD-015-D22 (MEDIUM, test-only; blocks a green CI): order-dependent assertion in the R-38-M1 test fails at random on MySQL
+
+- **Requirement.** CI must be green on the release candidate (Q01/D02).
+  Tests must be deterministic.
+- **Affected code.** `tests/integration/contact-erasure.test.ts:1382`.
+  It asserts the two stored `contact.deleted` payloads in order (plain,
+  then with `reason`). `t.outbox()` (line 142) is `findMany` without
+  `sortBy`, and MySQL returns rows in primary-key order, which is
+  arbitrary for random string ids.
+- **Evidence and reproduction.** On local MySQL 8.4, running
+  `CRM_TEST_ADAPTERS=mysql … contact-erasure.test.ts -t "R-38-M1"` six
+  times failed four times: "expected [ { scopeId: 'default', …(2) }, …(1)
+] to deeply equal …". The event with `reason` came first. PG and Mongo
+  passed in my runs. Product behaviour is correct: both events are
+  stored.
+- **Impact.** The MySQL CI job of the candidate would probably fail. That
+  costs another push and CI run, or a red Q01/D02.
+- **Corrective action.** Use an order-independent check: `toHaveLength(2)`
+  plus `toEqual(expect.arrayContaining([...]))`. Line 1423 has a single
+  element and is fine.
+- **Re-audit criteria.** I will run `-t "R-38-M1"` 10 times on MySQL; all
+  10 must pass.
+
+#### AUD-015-D23 (LOW, text): ADR 0038 decision 3 omits the record-failure exception
+
+- **Requirement.** T-CLAIMS. Legal R-38-S1 asked for "the in-process
+  handler where the event was recorded".
+- **Affected text.** `docs/adr/0038-contact-erasure-contract.md:68-72`:
+  "the call runs the `afterDelete` hooks and in-process handlers once".
+- **Evidence.** DX's test and my probe: when recording `contact.deleted`
+  fails, the handler does not run.
+- **Corrective action.** Add "and, where `contact.deleted` was recorded,
+  the in-process handlers".
+- **Re-audit criteria.** The ADR states the exception.
+
+### R38.5 Log wording (Orchestrator's question)
+
+The `erasing` wrapper (`service.ts:798-815`) now also covers a failure of
+`events.record`. It logs "erasing a deleted contact's webhook events
+failed (ClassName [code])". For a record failure that is slightly broad,
+but it logs no personal data, and no doc or test quotes it. **Not a
+finding.** A wording like "completing a deleted contact's erasure failed"
+would be more accurate, but it is optional.
+
+### R38.6 Status
+
+- **7df7e65: approved.**
+- **IMP-20 src and text: approved, subject to D22 and D23.**
+- **D21:** closes when D22 is fixed and the candidate's CI run is green,
+  including both 1.6 jobs and MySQL.
+- **Open:** D22 (MEDIUM, test), D23 (LOW, text), and the release-commit
+  checks D02, P05, P06 and Q01.
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
