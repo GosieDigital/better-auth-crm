@@ -8,8 +8,15 @@
 > timeline and server-side tracking. See [Project status](#project-status).
 > While the version is `0.x`, a minor release may contain breaking changes;
 > the changelog calls each one out. Before production use, review the
-> [security model](docs/architecture/security.md) and the known limitations
-> linked from each module document.
+> [security model](docs/architecture/security.md), the
+> [privacy guide](docs/guides/privacy.md) and the known limitations linked
+> from each module document.
+>
+> **Release status.** The latest published version is `0.1.4`. The features
+> marked **0.1.5** below (contact erasure, contact data export, webhook
+> retention controls) are on the development branch and are **not in a
+> published release yet**; check the [changelog](CHANGELOG.md) and npm for
+> the version you install.
 
 ## Vision
 
@@ -34,6 +41,7 @@ build whatever interface you need on top of them.
 | **Type-safe**             | Configured stage names become TypeScript unions in endpoint inputs, results and events.                |
 | **Modular**               | Each capability is a module you switch on. Disabled modules add no tables.                             |
 | **Secure by default**     | HTTP CRM actions are denied unless you configure an `authorize` policy.                                |
+| **No telemetry**          | Sends nothing to its maintainers. Its only network access is webhook delivery to URLs you configure.   |
 | **Lightweight**           | Runtime dependencies: `zod`, plus `better-auth` as a peer.                                             |
 
 ## Better Auth compatibility
@@ -52,29 +60,32 @@ compilation alone does not count. The peer range is
 
 ## Project status
 
-| Capability                                                                                                                                                                            | Status                                                                                   |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Plugin registration (`crm()`, `crmClient()`)                                                                                                                                          | ✅ Implemented                                                                           |
-| Configuration validation and module dependencies                                                                                                                                      | ✅ Implemented                                                                           |
-| **Configurable lifecycle models** (stages, labels, metadata, defaults, order, outcomes)                                                                                               | ✅ Implemented                                                                           |
-| **Transition rules** (optional allow-lists, final stages), centralized checks                                                                                                         | ✅ Implemented                                                                           |
-| Type inference of configured stages (`$Infer`, endpoint inputs/results, events)                                                                                                       | ✅ Implemented                                                                           |
-| Schema / migrations: contacts, companies, **deals**, activities, notes, tags                                                                                                          | ✅ Implemented (later schema changes are announced in the changelog)                     |
-| **Contacts API**: create, get, list (filters, pagination), update (lifecycle transitions), delete — HTTP + `auth.api`                                                                 | ✅ Implemented ([contacts.md](docs/architecture/contacts.md))                            |
-| **Companies API**: create, get, list (filters, pagination), update (owner assignment, lifecycle transitions), delete; contacts ↔ companies (0..1)                                     | ✅ Implemented ([companies.md](docs/architecture/companies.md))                          |
-| **Deals API**: create, get, list (filters, pagination), update (owner assignment), stage moves, delete; deal → company (0..1), deal ↔ contacts (n..m)                                 | ✅ Implemented ([deals.md](docs/architecture/deals.md#api))                              |
-| **Activities API**: calls, meetings, emails, tasks (status, due date, completion); optional links to a contact, company and deal; kept when those are deleted                         | ✅ Implemented ([activities.md](docs/architecture/activities.md))                        |
-| Lifecycle activities (`crm.lifecycle.stage_changed`, `crm.deal.*`, `crm.contact.*`, `crm.company.*`) and events (`contact.*`, `company.*`, `deal.*`, `lifecycle.stageChanged`)        | ✅ Emitted by the contact, company and deal endpoints                                    |
-| **Tags API**: tags shared per scope (case-insensitive unique names) on contacts, companies, deals and activities; assign/unassign, list a record's tags or a tag's records            | ✅ Implemented ([tags.md](docs/architecture/tags.md))                                    |
-| **Server-side tracking** (`auth.api.crmTrackActivity`): application events on a contact's, company's or deal's timeline; server-only, no HTTP route; `activity.tracked` event         | ✅ Implemented ([activities.md](docs/architecture/activities.md))                        |
-| **Timeline read API**: a contact's, company's or deal's timeline entries, newest first, with type filter and pagination (`crmListTimeline`)                                           | ✅ Implemented ([activities.md](docs/architecture/activities.md#timeline))               |
-| **Notes API**: notes on a contact, company or deal (one subject, author = caller); create, get, list a record's notes (newest first), update content, delete; removed with the record | ✅ Implemented ([notes.md](docs/architecture/notes.md))                                  |
-| **Custom attributes**: fields defined at runtime per scope (string, number, boolean, date, enum, multi-enum) on contacts, companies and deals; no migration per field                 | ✅ Implemented in 0.1.2 ([custom-attributes.md](docs/architecture/custom-attributes.md)) |
-| **Query model**: one validated filter language (`and` / `or`, 13 operators) over standard fields and custom attributes of contacts, companies and deals (`crmQueryContacts` …)        | ✅ Implemented in 0.1.2 ([query.md](docs/architecture/query.md))                         |
-| **Segments**: saved query-model filters over contacts, companies or deals; members evaluated on every read, never cached, never wider than the reader's own list                      | ✅ Implemented in 0.1.2 ([segments.md](docs/architecture/segments.md))                   |
-| **Webhooks**: signed (HMAC-SHA256), retried HTTP delivery of every CRM event per scope; transactional outbox, server-only dispatcher, SSRF protection, secret rotation                | ✅ Implemented in 0.1.3 ([webhooks.md](docs/architecture/webhooks.md))                   |
-| **Lifecycle hooks**: typed `before*` / `after*` hooks for create, update, delete, stage moves, links, tag assignments and tracking; veto or rewrite input, after-commit reactions     | ✅ Implemented in 0.1.3 ([hooks.md](docs/guides/hooks.md))                               |
-| Automations, integrations                                                                                                                                                             | 💭 Future, outside the MVP                                                               |
+| Capability                                                                                                                                                                                                                       | Status                                                                                                                               |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Plugin registration (`crm()`, `crmClient()`)                                                                                                                                                                                     | ✅ Implemented                                                                                                                       |
+| Configuration validation and module dependencies                                                                                                                                                                                 | ✅ Implemented                                                                                                                       |
+| **Configurable lifecycle models** (stages, labels, metadata, defaults, order, outcomes)                                                                                                                                          | ✅ Implemented                                                                                                                       |
+| **Transition rules** (optional allow-lists, final stages), centralized checks                                                                                                                                                    | ✅ Implemented                                                                                                                       |
+| Type inference of configured stages (`$Infer`, endpoint inputs/results, events)                                                                                                                                                  | ✅ Implemented                                                                                                                       |
+| Schema / migrations: contacts, companies, **deals**, activities, notes, tags                                                                                                                                                     | ✅ Implemented (later schema changes are announced in the changelog)                                                                 |
+| **Contacts API**: create, get, list (filters, pagination), update (lifecycle transitions), delete — HTTP + `auth.api`                                                                                                            | ✅ Implemented ([contacts.md](docs/architecture/contacts.md))                                                                        |
+| **Companies API**: create, get, list (filters, pagination), update (owner assignment, lifecycle transitions), delete; contacts ↔ companies (0..1)                                                                                | ✅ Implemented ([companies.md](docs/architecture/companies.md))                                                                      |
+| **Deals API**: create, get, list (filters, pagination), update (owner assignment), stage moves, delete; deal → company (0..1), deal ↔ contacts (n..m)                                                                            | ✅ Implemented ([deals.md](docs/architecture/deals.md#api))                                                                          |
+| **Activities API**: calls, meetings, emails, tasks (status, due date, completion); optional links to a contact, company and deal; kept when those are deleted                                                                    | ✅ Implemented ([activities.md](docs/architecture/activities.md))                                                                    |
+| Lifecycle activities (`crm.lifecycle.stage_changed`, `crm.deal.*`, `crm.contact.*`, `crm.company.*`) and events (`contact.*`, `company.*`, `deal.*`, `lifecycle.stageChanged`)                                                   | ✅ Emitted by the contact, company and deal endpoints                                                                                |
+| **Tags API**: tags shared per scope (case-insensitive unique names) on contacts, companies, deals and activities; assign/unassign, list a record's tags or a tag's records                                                       | ✅ Implemented ([tags.md](docs/architecture/tags.md))                                                                                |
+| **Server-side tracking** (`auth.api.crmTrackActivity`): application events on a contact's, company's or deal's timeline; server-only, no HTTP route; `activity.tracked` event                                                    | ✅ Implemented ([activities.md](docs/architecture/activities.md))                                                                    |
+| **Timeline read API**: a contact's, company's or deal's timeline entries, newest first, with type filter and pagination (`crmListTimeline`)                                                                                      | ✅ Implemented ([activities.md](docs/architecture/activities.md#timeline))                                                           |
+| **Notes API**: notes on a contact, company or deal (one subject, author = caller); create, get, list a record's notes (newest first), update content, delete; removed with the record                                            | ✅ Implemented ([notes.md](docs/architecture/notes.md))                                                                              |
+| **Custom attributes**: fields defined at runtime per scope (string, number, boolean, date, enum, multi-enum) on contacts, companies and deals; no migration per field                                                            | ✅ Implemented in 0.1.2 ([custom-attributes.md](docs/architecture/custom-attributes.md))                                             |
+| **Query model**: one validated filter language (`and` / `or`, 13 operators) over standard fields and custom attributes of contacts, companies and deals (`crmQueryContacts` …)                                                   | ✅ Implemented in 0.1.2 ([query.md](docs/architecture/query.md))                                                                     |
+| **Segments**: saved query-model filters over contacts, companies or deals; members evaluated on every read, never cached, never wider than the reader's own list                                                                 | ✅ Implemented in 0.1.2 ([segments.md](docs/architecture/segments.md))                                                               |
+| **Webhooks**: signed (HMAC-SHA256), retried HTTP delivery of every CRM event per scope; transactional outbox, server-only dispatcher, SSRF protection, secret rotation                                                           | ✅ Implemented in 0.1.3 ([webhooks.md](docs/architecture/webhooks.md))                                                               |
+| **Lifecycle hooks**: typed `before*` / `after*` hooks for create, update, delete, stage moves, links, tag assignments and tracking; veto or rewrite input, after-commit reactions                                                | ✅ Implemented in 0.1.3 ([hooks.md](docs/guides/hooks.md))                                                                           |
+| **Contact erasure**: `crmDeleteContact` erases the contact's stored webhook events and cancels their undelivered deliveries; server-only `crmEraseContact` also erases activity records and completes failed or earlier erasures | 🚧 0.1.5, not yet released ([erasure guide](docs/guides/erasure.md))                                                                 |
+| **Contact data export**: server-only `crmExportContactData`, a read-only JSON export of what the CRM stores about one contact, as raw material for an access or portability request                                              | 🚧 0.1.5, not yet released ([contacts.md](docs/architecture/contacts.md#exporting-a-contacts-data-crmexportcontactdata-server-only)) |
+| **Webhook retention controls**: `failedOlderThanSeconds` for dead letters in `crmPruneWebhookEvents`; a warning for webhooks that receive contact data without `contact.deleted`                                                 | 🚧 0.1.5, not yet released ([retention guide](docs/guides/retention.md))                                                             |
+| Automations, integrations                                                                                                                                                                                                        | 💭 Future, outside the MVP                                                                                                           |
 
 ## Lifecycles: you define them
 
@@ -239,6 +250,20 @@ organization members under `crmOrganizationScope()`), so records never
 reference users of another tenant. Details and security rules:
 [docs/architecture/multi-tenancy.md](docs/architecture/multi-tenancy.md).
 
+**Scope ids on MySQL.** With MySQL's default collation, scope ids that
+differ only in case or accents (`tenant-a`, `Tenant-A`) compare as equal
+in the database: the CRM's own reads compare the scope exactly and refuse
+such rows, but unique names, per-scope limits, webhook pruning and
+statistics by scope, and your own queries by `scopeId` can reach both
+scopes. On MySQL databases that Better Auth 1.7 created, several tables
+hold `scopeId` as `varchar(191)`: longer scope ids fail there with strict
+SQL mode (the default), and without it they are silently cut off, so a
+cut-off id can collide with another scope. Keep scope ids distinct
+regardless of case and accents and at most 191 characters, keep strict
+mode on, or make the `scopeId` columns compare exactly as the
+[upgrading guide](docs/guides/upgrading.md#mysql-scope-ids-that-differ-only-in-case-or-accents)
+shows.
+
 ```ts
 // auth-client.ts
 import { createAuthClient } from "better-auth/client";
@@ -357,6 +382,16 @@ const ok = await verifyCrmWebhookSignature({
 });
 ```
 
+Stored events and their deliveries stay in the outbox until your code
+prunes them: **nothing is pruned unless you schedule `crmPruneWebhookEvents`**
+(loop while `hasMore` is `true`; [retention guide](docs/guides/retention.md)).
+Since 0.1.5 (not yet released), deleting a contact also erases its stored
+events and cancels their undelivered deliveries (see
+[Privacy and personal data](#privacy-and-personal-data)). A receiver learns
+of a contact's deletion only if its webhook subscribes to `contact.deleted`
+(or `"*"`); creating or updating a webhook that receives contact data
+without that subscription logs a warning.
+
 Guide (signature verification, BullMQ, Inngest, Trigger.dev, Cloudflare
 Workers, cron): [docs/guides/webhooks.md](docs/guides/webhooks.md).
 Design and guarantees: [docs/architecture/webhooks.md](docs/architecture/webhooks.md).
@@ -404,6 +439,141 @@ webhooks, with examples: [docs/guides/integration.md](docs/guides/integration.md
 Generate or run migrations with the Better Auth CLI as usual (`npx @better-auth/cli generate` / `migrate`).
 Every endpoint is listed in the [API reference](docs/api/api-design.md).
 
+## Privacy and personal data
+
+The CRM stores personal data about the people in it, in ordinary database
+columns of your own database ([data inventory](docs/legal/data-inventory.md)).
+You, the organization that deploys it and decides how its data is used,
+are the controller of that data. The library runs in your infrastructure
+and sends its maintainers nothing. Which data-protection laws apply, and
+whether your use of the CRM meets them, depends on your deployment and is
+for you and your counsel to decide. This section and the guides it links
+to are not legal advice.
+
+### What the library does
+
+Technical controls (the linked guides cite the tests that cover them):
+
+- HTTP CRM actions are denied unless your `authorize` policy allows them,
+  and the CRM's endpoints read and write only the request's scope, subject
+  to the MySQL caveats under [Operating models](#operating-models)
+  ([security model](docs/architecture/security.md),
+  [multi-tenancy](docs/architecture/multi-tenancy.md)).
+- Error responses carry fixed codes and messages, and the library's own
+  log lines carry ids, event names and error classes, never field values.
+  Webhook secrets are encrypted; everything else is stored in plain
+  columns.
+- **Deleting a contact** (`crmDeleteContact`, 0.1.5) erases the contact's
+  stored webhook events (their data is replaced by an erasure marker with
+  the contact id) and cancels their undelivered deliveries. Erasure takes
+  precedence over at-least-once delivery.
+- **Erasing a contact** (server-only `auth.api.crmEraseContact`, 0.1.5)
+  does the same, and with `activityRecords: "erase"` (the default) also
+  deletes the contact's activity records, or redacts them where they are
+  linked to a company or deal. It completes an erasure that failed and
+  erases the stored events of contacts deleted earlier. It records
+  `contact.deleted` with `reason: "erasure"`.
+- **Exporting a contact's data** (server-only
+  `auth.api.crmExportContactData`, 0.1.5) returns a read-only JSON export
+  of what the CRM stores about one contact, including which webhooks
+  received its events. It is raw material for your answer to an access or
+  portability request, not an answer ready to hand over.
+- **Retention controls**: `crmPruneWebhookEvents` prunes delivered events
+  and, with `failedOlderThanSeconds` (0.1.5), dead letters.
+
+```ts
+// Server code only: neither call has an HTTP route or a client method.
+await auth.api.crmEraseContact({
+  body: { contactId, scopeId, activityRecords: "erase" }, // or "keep"; default "erase"
+});
+
+const data = await auth.api.crmExportContactData({
+  body: { contactId, scopeId, maxRecords: 10_000 }, // maxRecords optional
+});
+```
+
+`crmEraseContact` and `crmExportContactData` do not consult the `authorize`
+policy. **Never expose them on a route without your own authentication,
+authorization and, for requests from the people in your CRM, identity
+verification** ([privacy guide §4](docs/guides/privacy.md#4-requests-from-the-people-in-your-crm)).
+Which call to use, and what each one deletes, keeps and leaves to you:
+[erasure guide](docs/guides/erasure.md).
+
+### What remains your responsibility
+
+- Decide which laws apply, your legal bases, your retention periods and
+  who may call the server-only operations
+  ([privacy guide §3](docs/guides/privacy.md#3-your-checklist)).
+- Schedule pruning: nothing is pruned unless your code calls
+  `crmPruneWebhookEvents` ([retention guide](docs/guides/retention.md)).
+- Tell recipients about an erasure. Data already delivered to a webhook
+  receiver is outside the CRM, and a receiver learns of a deletion only if
+  its webhook subscribes to `contact.deleted` (or `"*"`). Review the
+  subscriptions of webhooks created before 0.1.5 by hand
+  ([erasure guide §4](docs/guides/erasure.md#4-receivers)).
+- Find what the CRM cannot attribute to a person: notes and records on
+  companies and deals, segment filters that name the person, and records
+  detached by earlier deletes
+  ([erasure guide §5](docs/guides/erasure.md#5-what-you-must-find-yourself)).
+- Encrypt the database and its backups, use TLS to the database, protect
+  your logs (your hooks, handlers and database driver can log data), and
+  delete backups and copies according to your retention periods
+  ([security model](docs/architecture/security.md#personal-data-the-librarys-part-and-yours)).
+- Use the `"transactional"` outbox mode where the adapter supports
+  transactions. After any `500 CONTACT_ERASURE_FAILED`, repeat the call and
+  check that your own downstream cleanup ran for that contact id: a repeat
+  never runs your `afterDelete` hooks or `contact.deleted` handlers again
+  ([erasure guide §7](docs/guides/erasure.md#7-failures-and-recovery)).
+
+### Known limitations
+
+- `crmDeleteContact` keeps the text of the contact's activity records and
+  only detaches them; use `crmEraseContact` when they may hold the
+  person's data. Records already detached can no longer be found by
+  contact.
+- Contacts deleted before 0.1.5 keep their stored events' data until those
+  events are pruned or `crmEraseContact` is called with the contact's id.
+- Erasure and export read the scope's whole outbox, so their cost grows
+  with the number of stored events in the scope, not with the person's own
+  data. Run them as background jobs, prune on a schedule and create the
+  0.1.5 outbox index ([erasure guide §9](docs/guides/erasure.md#9-cost-and-scale)).
+- The export lists a webhook as a recipient only while its delivery rows
+  are stored: pruning or deleting the webhook removes that history.
+- A receiver can get `contact.deleted` more than once for one contact.
+  Receivers must be idempotent.
+- On MySQL, scope ids that differ only in case or accents, or that are
+  longer than 191 characters, need care (see
+  [Operating models](#operating-models)).
+
+The library and its documentation make no claim that a deployment meets
+any data-protection law, and the maintainers are not your processor for
+the data in your CRM. See
+[what this library does not claim](docs/guides/privacy.md#12-what-this-library-does-not-claim).
+
+## Upgrading
+
+Upgrade notes for each version are in the [changelog](CHANGELOG.md) and
+the [upgrading guide](docs/guides/upgrading.md). From 0.1.4 to 0.1.5 (not
+yet released):
+
+- **One new index**, `crmOutbox_scopeId_createdAt_idx` on
+  `crmOutbox (scopeId, createdAt)`, only where webhooks are enabled. It adds
+  no table and alters no existing column. With Better Auth 1.7, Better
+  Auth's migration creates it on SQL databases (MongoDB: at application
+  start); with Better Auth 1.6, create it by hand. Without it, erasure and
+  export work and return the same results, but are not faster.
+- **MySQL databases first migrated with Better Auth 1.6** need a tested
+  sequence of manual steps before Better Auth 1.7's migration succeeds
+  ([upgrading guide](docs/guides/upgrading.md#mysql-databases-first-migrated-with-better-auth-16)).
+  On a fresh MySQL database created by Better Auth 1.7,
+  `crmOutbox.scopeId` is `varchar(191)` instead of `varchar(255)`.
+- **Behaviour change:** with webhooks enabled, `crmDeleteContact` erases
+  the contact's stored events and cancels their undelivered deliveries.
+  New error codes: `500 CONTACT_ERASURE_FAILED`, `409 WEBHOOK_EVENT_ERASED`,
+  `500 CONTACT_EXPORT_FAILED`. `contact.deleted` gains an optional
+  `reason: "erasure"`. No API is removed.
+- Rolling back to 0.1.4 needs no change: 0.1.4 ignores the index.
+
 ## Database portability
 
 Every table is declared through Better Auth's plugin schema, using only
@@ -421,7 +591,8 @@ Tested databases: the full test suite runs on SQLite, PostgreSQL 16, MySQL
 Better Auth's memory adapter. Database-specific behavior is in
 [Better Auth compatibility](docs/architecture/better-auth-compatibility.md):
 [MySQL](docs/architecture/better-auth-compatibility.md#mysql) (no foreign
-keys, `timestamp` date range, case- and accent-insensitive collation) and
+keys, `timestamp` date range, case- and accent-insensitive collation, which
+affects scope ids: see [Operating models](#operating-models)) and
 [MongoDB](docs/architecture/better-auth-compatibility.md#mongodb) (replica set
 for transactions, index setup at startup).
 
@@ -440,7 +611,8 @@ for transactions, index setup at startup).
 - [Relationships](docs/architecture/relationships.md)
 - [Multi-tenancy](docs/architecture/multi-tenancy.md)
 - [Security](docs/architecture/security.md)
-- [Privacy guide for integrators](docs/guides/privacy.md) · [erasing a person](docs/guides/erasure.md) · [retention](docs/guides/retention.md)
+- [Privacy guide for integrators](docs/guides/privacy.md) · [erasing a person](docs/guides/erasure.md) · [retention](docs/guides/retention.md) · [purging a scope](docs/guides/scope-purge.md) · [data inventory](docs/legal/data-inventory.md) · [erasure contract (ADR 0038)](docs/adr/0038-contact-erasure-contract.md)
+- [Upgrading guide](docs/guides/upgrading.md) · [changelog](CHANGELOG.md)
 - [Better Auth compatibility](docs/architecture/better-auth-compatibility.md)
 - [Better Auth integration & database strategy](docs/architecture/better-auth-integration.md)
 - [Data model](docs/architecture/data-model.md)
@@ -493,7 +665,8 @@ See [docs/architecture/testing.md](docs/architecture/testing.md).
 7. **Custom attributes** ✅ (0.1.2, [ADR 0033](docs/adr/0033-custom-attributes-query-model-and-segments.md)), the **query model** and **segments** ✅ (0.1.2).
 8. **Webhooks** ✅ (0.1.3, [ADR 0034](docs/adr/0034-webhooks-transactional-outbox.md)): event metadata, transactional outbox, signed delivery.
 9. **Lifecycle hooks** ✅ (0.1.3, [ADR 0035](docs/adr/0035-lifecycle-hooks.md)): typed before/after hooks for record and relationship operations, with optimistic concurrency.
-10. **Later**: automations, import/export, integrations.
+10. **Privacy** 🚧 (0.1.5, not yet released, [ADR 0038](docs/adr/0038-contact-erasure-contract.md)): contact erasure, contact data export, webhook retention controls, privacy, erasure, retention and scope-purge guides.
+11. **Later**: automations, bulk import/export, integrations.
 
 How the MVP was scoped and completed: [docs/roadmap/mvp-completion-plan.md](docs/roadmap/mvp-completion-plan.md) (historical).
 
