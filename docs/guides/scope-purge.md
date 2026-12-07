@@ -18,7 +18,8 @@ deletes the rows of a scope whose id differs only in case or accents"; ›
 "stops before any delete when the database returns a row of another scope";
 › "stops before any delete when an id of another scope differs only in
 case"; › "never deletes a row of another scope whose id differs only in
-case"; › "the step-4 check reads without the scope filter"). Those tests run on
+case"; › "the step-4 check reads without the scope filter"; › "the step-4
+check finds a remaining row when another scope deletes during the check"). Those tests run on
 SQLite, PostgreSQL, MySQL (default collation) and MongoDB, and on Better
 Auth's memory adapter. Every read pages with `limit`: without one, Better
 Auth returns at most 100 rows by default and does not say that more exist.
@@ -262,12 +263,14 @@ async function checkScopeGone(
   };
   for (const model of SCOPED_MODELS) {
     if (!(model in tables)) continue;
-    for (let offset = 0; ; offset += PAGE) {
+    // Paged by `id` from the last id read, not by offset: other scopes keep
+    // writing, and a delete before the offset would shift a row past it.
+    for (let after: string | undefined; ; ) {
       const rows = await adapter.findMany<{ id: string; scopeId: string }>({
         model,
+        where: after === undefined ? [] : [{ field: "id", operator: "gt", value: after }],
         sortBy: { field: "id", direction: "asc" },
         limit: PAGE,
-        offset,
       });
       for (const row of rows) {
         if (row.scopeId === scopeId) add(left, model, [row.id]);
@@ -278,6 +281,7 @@ async function checkScopeGone(
           add(review, model, [row.id]);
       }
       if (rows.length < PAGE) break;
+      after = rows[rows.length - 1]?.id;
     }
   }
   for (const model of new Set(LINK_MODELS.map(([model]) => model))) {
@@ -327,7 +331,9 @@ another scope's row count as this one's.
   and `ae`), which this check does not list; `left` does not depend on
   this, and the purge itself compares exactly.
 
-The check reads whole tables, so it takes longer than the purge on a large
+The check pages by `id`, continuing after the last id it read, so writes
+and deletes in other scopes while it runs cannot make it skip a row of
+this one. The check reads whole tables, so it takes longer than the purge on a large
 database. It finds link rows only through the ids read in step 2, so it
 cannot show a link written during the purge (step 1).
 

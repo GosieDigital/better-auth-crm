@@ -195,12 +195,14 @@ async function checkScopeGone(
   };
   for (const model of SCOPED_MODELS) {
     if (!(model in tables)) continue;
-    for (let offset = 0; ; offset += PAGE) {
+    // Paged by `id` from the last id read, not by offset: other scopes keep
+    // writing, and a delete before the offset would shift a row past it.
+    for (let after: string | undefined; ; ) {
       const rows = await adapter.findMany<{ id: string; scopeId: string }>({
         model,
+        where: after === undefined ? [] : [{ field: "id", operator: "gt", value: after }],
         sortBy: { field: "id", direction: "asc" },
         limit: PAGE,
-        offset,
       });
       for (const row of rows) {
         if (row.scopeId === scopeId) add(left, model, [row.id]);
@@ -211,6 +213,7 @@ async function checkScopeGone(
           add(review, model, [row.id]);
       }
       if (rows.length < PAGE) break;
+      after = rows[rows.length - 1]?.id;
     }
   }
   for (const model of new Set(LINK_MODELS.map(([model]) => model))) {

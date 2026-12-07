@@ -60,7 +60,7 @@ const ACCENT_VARIANT = "tenant-á";
 
 describe.each(getTestKinds())("scope purge guide on %s", (kind) => {
   /** The guide's functions, with `auth.$context` returning `wrap(adapter)`. */
-  function guideFor(auth: unknown, wrap?: (adapter: Adapter) => Adapter): Guide {
+  function guideFor(auth: unknown, wrap?: (adapter: Adapter) => Adapter, page?: number): Guide {
     const real = auth as { $context: Promise<{ adapter: Adapter; tables: unknown }> };
     const viewed = wrap
       ? {
@@ -70,7 +70,12 @@ describe.each(getTestKinds())("scope purge guide on %s", (kind) => {
         }
       : auth;
     return runGuideCode(
-      guideBlock(GUIDE, "async function purgeScope"),
+      page === undefined
+        ? guideBlock(GUIDE, "async function purgeScope")
+        : guideBlock(GUIDE, "async function purgeScope").replace(
+            "const PAGE = 500;",
+            `const PAGE = ${page};`,
+          ),
       { auth: viewed, CRM_MODELS },
       ["SCOPED_MODELS", "LINK_MODELS", "scopeRows", "purgeScope", "checkScopeGone"],
     ) as Guide;
@@ -481,6 +486,60 @@ describe.each(getTestKinds())("scope purge guide on %s", (kind) => {
     expect(longCheck.review).toEqual({ [CRM_MODELS.tag]: [cut.id] });
     // tenant-b is neither left nor under review.
     expect((await guide.checkScopeGone("tenant-b", {})).review).toEqual({});
+  });
+
+  it("the step-4 check finds a remaining row when another scope deletes during the check", async () => {
+    const { world } = await setup();
+    // Three tags with ids that sort first: two of tenant-b, then one of
+    // tenant-a that remains. Hexadecimal, so MongoDB accepts them as ObjectIds.
+    const id = (n: number) => `${"0".repeat(23)}${n}`;
+    for (const [n, scopeId] of [
+      [1, "tenant-b"],
+      [2, "tenant-b"],
+      [3, "tenant-a"],
+    ] as const) {
+      await world.db.create({
+        model: CRM_MODELS.tag,
+        data: {
+          id: id(n),
+          scopeId,
+          name: `first${n}`,
+          slug: `first${n}`,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+        forceAllowId: true,
+      });
+    }
+    let deleted = false;
+    // Pages of two rows. After the first page of tags, tenant-b deletes its
+    // first tag: with offset paging the remaining tenant-a tag would move
+    // from the third place to the second and be skipped.
+    const guide = guideFor(
+      world.auth,
+      (adapter) =>
+        new Proxy(adapter, {
+          get(on, key, receiver) {
+            const value = Reflect.get(on, key, receiver) as (...args: unknown[]) => unknown;
+            if (key !== "findMany") return value;
+            return async (input: { model: string }) => {
+              const rows = (await value.call(on, input)) as { id: string }[];
+              if (input.model === CRM_MODELS.tag && !deleted && rows[0]?.id === id(1)) {
+                deleted = true;
+                await world.db.delete({
+                  model: CRM_MODELS.tag,
+                  where: [{ field: "id", value: id(1) }],
+                });
+              }
+              return rows;
+            };
+          },
+        }),
+      2,
+    );
+    const check = await guide.checkScopeGone("tenant-a", {});
+    expect(deleted).toBe(true);
+    expect(check.left[CRM_MODELS.tag]).toContain(id(3));
   });
 
   it("reads and purges every link of a record with more links than one page (AUD-015-D10)", async () => {

@@ -24,3 +24,20 @@
  FAIL  tests/integration/scope-purge-guide.test.ts > scope purge guide on mysql > stops before any delete when an id of another scope differs only in case
 ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
 restored afterwards: cmp identical
+
+## mutation 3: checkScopeGone back to offset paging (before amendment D)
+### sqlite
+      Tests  2 failed | 18 skipped (20)
+     × the step-4 check finds a remaining row when another scope deletes during the check 447ms
+     × the step-4 check finds a remaining row when another scope deletes during the check 595ms
+ FAIL  tests/integration/scope-purge-guide.test.ts > scope purge guide on memory > the step-4 check finds a remaining row when another scope deletes during the check
+ FAIL  tests/integration/scope-purge-guide.test.ts > scope purge guide on sqlite > the step-4 check finds a remaining row when another scope deletes during the check
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+### mysql
+      Tests  2 failed | 18 skipped (20)
+     × the step-4 check finds a remaining row when another scope deletes during the check 2082ms
+     × the step-4 check finds a remaining row when another scope deletes during the check 465ms
+ FAIL  tests/integration/scope-purge-guide.test.ts > scope purge guide on memory > the step-4 check finds a remaining row when another scope deletes during the check
+ FAIL  tests/integration/scope-purge-guide.test.ts > scope purge guide on mysql > the step-4 check finds a remaining row when another scope deletes during the check
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+restored afterwards: cmp identical

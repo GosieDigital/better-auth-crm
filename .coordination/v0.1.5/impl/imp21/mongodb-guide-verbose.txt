@@ -1,11 +1,11 @@
- ✓ tests/audit/rr33-collation-write-probes.test.ts > RR-33 collation, write paths, on mongodb > OBSERVED unique tag slug: the same tag name in two scopes 1565ms
- ✓ tests/audit/rr33-collation-write-probes.test.ts > RR-33 collation, write paths, on mongodb > OBSERVED scope-purge guide: purging one scope leaves the other scope's rows 856ms
- ✓ tests/audit/rr33-collation-write-probes.test.ts > RR-33 collation, write paths, on memory > OBSERVED unique tag slug: the same tag name in two scopes 232ms
- ✓ tests/audit/rr33-collation-write-probes.test.ts > RR-33 collation, write paths, on memory > OBSERVED scope-purge guide: purging one scope leaves the other scope's rows 253ms
- ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > cites evidence 2ms
- ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/audit/privacy-erasure-evidence.test.ts › crmDeleteContact documented behaviour (AUD-015-P02): activity records are detached and keep their text exists 2ms
+ ✓ tests/audit/rr33-collation-write-probes.test.ts > RR-33 collation, write paths, on mongodb > OBSERVED unique tag slug: the same tag name in two scopes 1581ms
+ ✓ tests/audit/rr33-collation-write-probes.test.ts > RR-33 collation, write paths, on mongodb > OBSERVED scope-purge guide: purging one scope leaves the other scope's rows 798ms
+ ✓ tests/audit/rr33-collation-write-probes.test.ts > RR-33 collation, write paths, on memory > OBSERVED unique tag slug: the same tag name in two scopes 158ms
+ ✓ tests/audit/rr33-collation-write-probes.test.ts > RR-33 collation, write paths, on memory > OBSERVED scope-purge guide: purging one scope leaves the other scope's rows 254ms
+ ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > cites evidence 1ms
+ ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/audit/privacy-erasure-evidence.test.ts › crmDeleteContact documented behaviour (AUD-015-P02): activity records are detached and keep their text exists 1ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/integration/contacts.test.ts › deletes the contact and its dependent rows only, keeping users, deals, tags and other scopes exists 1ms
- ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/integration/custom-attributes.test.ts › removes values with their record and with their definition exists 4ms
+ ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/integration/custom-attributes.test.ts › removes values with their record and with their definition exists 1ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/integration/contacts.test.ts › deletes the contact and its dependent rows only, keeping users, deals, tags and other scopes exists 1ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/integration/deals.test.ts › removes the link, not the deal, when the contact is deleted exists 1ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/audit/privacy-erasure-evidence.test.ts › crmDeleteContact documented behaviour (AUD-015-P02): activity records are detached and keep their text exists 0ms
@@ -15,17 +15,17 @@
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/unit/erasure-classification.test.ts › matches the legal register §16.6 exactly exists 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/integration/contact-erasure.test.ts › T-ERASE-OUTBOX: redacts every in-scope event, cancels pending deliveries, keeps the rest exists 1ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/integration/relationships.test.ts › deleting a contact applies exactly the declared actions exists 0ms
- ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/audit/privacy-round1-evidence.test.ts › crm.deal.contact_linked still references the contact after crmDeleteContact exists 0ms
+ ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/audit/privacy-round1-evidence.test.ts › crm.deal.contact_linked still references the contact after crmDeleteContact exists 1ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/unit/erasure-classification.test.ts › matches the legal register §16.6 exactly exists 0ms
- ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/integration/contacts.test.ts › deletes the contact and its dependent rows only, keeping users, deals, tags and other scopes exists 1ms
- ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/integration/contacts.test.ts › deletes the contact and its dependent rows only, keeping users, deals, tags and other scopes exists 3ms
+ ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/integration/contacts.test.ts › deletes the contact and its dependent rows only, keeping users, deals, tags and other scopes exists 2ms
+ ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/integration/contacts.test.ts › deletes the contact and its dependent rows only, keeping users, deals, tags and other scopes exists 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/integration/contact-erasure.test.ts › (d) scope isolation without a contact row: another scope's rows are untouched exists 1ms
- ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/integration/contact-erasure.test.ts › erases nothing when the delete is not authorized exists 1ms
- ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/integration/contact-erasure.test.ts › is idempotent: repeating the erasure changes nothing and does not fail exists 1ms
+ ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/integration/contact-erasure.test.ts › erases nothing when the delete is not authorized exists 0ms
+ ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/integration/contact-erasure.test.ts › is idempotent: repeating the erasure changes nothing and does not fail exists 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/unit/erasure-classification.test.ts › matches the legal register §16.6 exactly exists 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/unit/erasure-classification.test.ts › is a structural match, not a text search exists 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/audit/privacy-erasure-evidence.test.ts › redacts a deleted contact's name/email/phone and refuses a retry exists 0ms
- ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/audit/imp05-activity-erasure-probes.test.ts › a 409 RECORD_CONFLICT leaves the contact; a repeated call completes the erasure exists 0ms
+ ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/audit/imp05-activity-erasure-probes.test.ts › a 409 RECORD_CONFLICT leaves the contact; a repeated call completes the erasure exists 1ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/integration/contact-erasure.test.ts › M-3 (a): an event written for the contact after the final pass is never sent and is redacted exists 1ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/integration/contact-erasure.test.ts › AUD-015-A01: an event committed and fanned out inside the erasure window is never sent exists 1ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/integration/contact-erasure.test.ts › M-3 (b): erasure while a fan-out holds its lease: the fan-out is undone and nothing is sent exists 1ms
@@ -39,23 +39,23 @@
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/integration/contact-erasure-activity-records.test.ts › a record created after the pre-check is erased too, without a before-hook exists 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/integration/contact-erasure-activity-records.test.ts › events: activity.deleted carries ids only; activity.updated carries the new values and field names, never the old text exists 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/integration/contact-erasure-activity-records.test.ts › keep: records stay with their text, detached; their outbox copies are still erased (F-3) exists 0ms
- ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/integration/contact-erasure.test.ts › failure injection: a database error during the erasure is a fixed 500 without PII, and a repeat completes exists 1ms
+ ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/integration/contact-erasure.test.ts › failure injection: a database error during the erasure is a fixed 500 without PII, and a repeat completes exists 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/integration/contact-erasure.test.ts › H-1 (legal §18.3): a failed final pass still runs afterDelete hooks and in-process handlers, once exists 1ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/integration/contact-erasure.test.ts › the outbox-erasure step fails after the contact row is deleted: 500, and the hook and handler run once exists 1ms
- ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/integration/contact-erasure.test.ts › §18.5: an id that matches nothing succeeds and says so exists 2ms
+ ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/integration/contact-erasure.test.ts › §18.5: an id that matches nothing succeeds and says so exists 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/integration/contact-erasure.test.ts › (e) legacy residue: redacts a contact deleted before 0.1.5 and records contact.deleted exists 1ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > tests/integration/relationships.test.ts › deleting a Better Auth user clears every CRM reference to it and deletes no CRM data exists 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > src/core/activity-log.ts exists 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/erasure.md > src/modules/segments/schema.ts exists 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/retention.md > cites evidence 0ms
- ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/retention.md > tests/integration/webhooks.test.ts › prunes in bounded batches and reports whether more remain exists 1ms
+ ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/retention.md > tests/integration/webhooks.test.ts › prunes in bounded batches and reports whether more remain exists 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/retention.md > tests/integration/webhooks.test.ts › reports no more work when a full batch could delete nothing (no endless prune loop) exists 1ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/retention.md > tests/integration/webhooks.test.ts › prunes old succeeded deliveries and their events; keeps recent, pending and failed rows exists 1ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/retention.md > tests/integration/webhooks.test.ts › unset: today's behaviour (failed rows kept without includeFailed) exists 1ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/retention.md > tests/integration/webhooks.test.ts › deletes dead letters only once they are older than their own age exists 1ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/retention.md > tests/audit/imp07-prune-probes.test.ts › a dead-letter age shorter than olderThanSeconds removes the delivery but keeps its event's payload until olderThanSeconds exists 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/retention.md > tests/integration/webhooks.test.ts › never prunes pending deliveries, retrying ones or rows under a lease exists 1ms
- ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/retention.md > tests/integration/webhooks.test.ts › prunes and reports one scope only exists 2ms
+ ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/retention.md > tests/integration/webhooks.test.ts › prunes and reports one scope only exists 1ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/architecture/security.md > cites evidence 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/architecture/security.md > tests/unit/webhook-signing.test.ts › fails closed with another key or tampered data exists 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/architecture/security.md > tests/integration/contact-erasure.test.ts › failure injection: a database error during the erasure is a fixed 500 without PII, and a repeat completes exists 1ms
@@ -74,32 +74,33 @@
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/architecture/security.md > src/core/activity-log.ts exists 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/architecture/security.md > src/plugin.ts exists 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/adr/0038-contact-erasure-contract.md > cites evidence 0ms
- ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/adr/0038-contact-erasure-contract.md > tests/integration/contact-erasure.test.ts › AQ-02: erasure after the final pre-send check: the outcome is discarded and never retried exists 3ms
+ ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/adr/0038-contact-erasure-contract.md > tests/integration/contact-erasure.test.ts › AQ-02: erasure after the final pre-send check: the outcome is discarded and never retried exists 2ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/privacy.md > cites evidence 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/privacy.md > tests/unit/egress-guard.test.ts › finds no network access outside the transport exists 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/privacy.md > tests/integration/contact-erasure.test.ts › recording contact.deleted fails after the contact row is deleted: 500, the hook runs, the handler does not exists 1ms
- ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/privacy.md > tests/integration/contact-erasure.test.ts › an afterDelete hook that throws after the failure does not stop the 500 or the handler exists 1ms
+ ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/privacy.md > tests/integration/contact-erasure.test.ts › an afterDelete hook that throws after the failure does not stop the 500 or the handler exists 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/privacy.md > tests/integration/privacy-guide-recipes.test.ts › the recipient lookup finds the webhook that received an erased contact's event exists 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/privacy.md > tests/integration/privacy-guide-recipes.test.ts › the recipient lookup pages: more than 100 deliveries of one chunk of events are all found (AUD-015-D10) exists 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/privacy.md > tests/integration/contacts.test.ts › deletes the contact and its dependent rows only, keeping users, deals, tags and other scopes exists 1ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/privacy.md > tests/integration/privacy-guide-recipes.test.ts › the send check refuses an objection or a restriction, whatever the consent exists 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/privacy.md > tests/integration/privacy-guide-recipes.test.ts › the outreach segment excludes objections and restrictions, set or unset exists 0ms
- ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/privacy.md > tests/integration/privacy-guide-recipes.test.ts › a restricted contact refuses changes except lifting the restriction, and stays readable exists 0ms
- ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/privacy.md > tests/integration/privacy-guide-recipes.test.ts › links, tags and deal links of a restricted contact are refused; delete and erase stay possible exists 0ms
- ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/privacy.md > tests/integration/privacy-guide-recipes.test.ts › a contact beforeDelete veto stops both crmDeleteContact and crmEraseContact exists 0ms
+ ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/privacy.md > tests/integration/privacy-guide-recipes.test.ts › a restricted contact refuses changes except lifting the restriction, and stays readable exists 6ms
+ ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/privacy.md > tests/integration/privacy-guide-recipes.test.ts › links, tags and deal links of a restricted contact are refused; delete and erase stay possible exists 1ms
+ ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/privacy.md > tests/integration/privacy-guide-recipes.test.ts › a contact beforeDelete veto stops both crmDeleteContact and crmEraseContact exists 1ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/privacy.md > tests/integration/privacy-guide-recipes.test.ts › deleting a company, tag, deal, user or the attribute still changes a restricted contact exists 0ms
- ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/privacy.md > tests/integration/privacy-guide-recipes.test.ts › deleting a company, tag, deal, user or the attribute still changes a restricted contact exists 0ms
+ ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/privacy.md > tests/integration/privacy-guide-recipes.test.ts › deleting a company, tag, deal, user or the attribute still changes a restricted contact exists 1ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/privacy.md > tests/integration/relationships.test.ts › deleting a Better Auth user clears every CRM reference to it and deletes no CRM data exists 0ms
- ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/privacy.md > tests/integration/privacy-guide-recipes.test.ts › the user-id scrub removes a deleted user's id from every timeline entry and keeps the entries exists 0ms
+ ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/privacy.md > tests/integration/privacy-guide-recipes.test.ts › the user-id scrub removes a deleted user's id from every timeline entry and keeps the entries exists 1ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/scope-purge.md > cites evidence 0ms
- ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/scope-purge.md > tests/integration/scope-purge-guide.test.ts › purges every CRM model of the scope and leaves another scope untouched exists 0ms
+ ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/scope-purge.md > tests/integration/scope-purge-guide.test.ts › purges every CRM model of the scope and leaves another scope untouched exists 1ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/scope-purge.md > tests/integration/scope-purge-guide.test.ts › reads the scope's rows before the purge, for returning them exists 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/scope-purge.md > tests/integration/scope-purge-guide.test.ts › reads and purges every link of a record with more links than one page (AUD-015-D10) exists 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/scope-purge.md > tests/integration/scope-purge-guide.test.ts › never reads or deletes the rows of a scope whose id differs only in case or accents exists 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/scope-purge.md > tests/integration/scope-purge-guide.test.ts › stops before any delete when the database returns a row of another scope exists 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/scope-purge.md > tests/integration/scope-purge-guide.test.ts › stops before any delete when an id of another scope differs only in case exists 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/scope-purge.md > tests/integration/scope-purge-guide.test.ts › never deletes a row of another scope whose id differs only in case exists 0ms
- ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/scope-purge.md > tests/integration/scope-purge-guide.test.ts › the step-4 check reads without the scope filter exists 0ms
+ ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/scope-purge.md > tests/integration/scope-purge-guide.test.ts › the step-4 check reads without the scope filter exists 1ms
+ ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/scope-purge.md > tests/integration/scope-purge-guide.test.ts › the step-4 check finds a remaining row when another scope deletes during the check exists 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence in docs/guides/scope-purge.md > tests/integration/relationships.test.ts › deleting a Better Auth user clears every CRM reference to it and deletes no CRM data exists 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 store table (AUD-015-D07) > has its rows 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 store table (AUD-015-D07) > contact row, custom attribute values: the evidence cell holds a well-formed citation 1ms
@@ -115,9 +116,9 @@
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 store table (AUD-015-D07) > linked Better Auth user (`linkedUserId`), owner (`ownerUserId`): the evidence cell holds a well-formed citation 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 store table (AUD-015-D07) > another scope: the evidence cell holds a well-formed citation 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence checker > finds citations split over lines and several names per file 0ms
- ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence checker > ignores skipped, todo, failing and commented-out tests (AUD-015-D07) 1ms
+ ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence checker > ignores skipped, todo, failing and commented-out tests (AUD-015-D07) 3ms
  ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence checker > flags a citation without › and an empty evidence cell (AUD-015-D07) 1ms
- ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence checker > reads test titles, including it.each and describe 0ms
+ ✓ tests/unit/erasure-contract-docs.test.ts > IMP-08 evidence checker > reads test titles, including it.each and describe 1ms
  ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > scans docs/, .changeset/ and README.md 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > README.md has no unqualified claim 2ms
  ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > .changeset/README.md has no unqualified claim 0ms
@@ -137,12 +138,12 @@
  ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/adr/0007-modular-architecture.md has no unqualified claim 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/adr/0008-custom-attribute-storage.md has no unqualified claim 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/adr/0009-mvp-scope.md has no unqualified claim 0ms
- ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/adr/0010-crm-model-naming-and-subject-references.md has no unqualified claim 0ms
+ ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/adr/0010-crm-model-naming-and-subject-references.md has no unqualified claim 2ms
  ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/adr/0011-secure-by-default-authorization.md has no unqualified claim 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/adr/0012-tooling.md has no unqualified claim 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/adr/0013-better-auth-multi-version-compatibility.md has no unqualified claim 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/adr/0014-configurable-lifecycle-architecture.md has no unqualified claim 0ms
- ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/adr/0015-deal-entity-architecture.md has no unqualified claim 3ms
+ ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/adr/0015-deal-entity-architecture.md has no unqualified claim 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/adr/0016-lifecycle-transition-strategy.md has no unqualified claim 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/adr/0017-type-inference-strategy.md has no unqualified claim 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/adr/0018-tenant-scoped-access-and-list-contract.md has no unqualified claim 0ms
@@ -153,7 +154,7 @@
  ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/adr/0023-activities-api.md has no unqualified claim 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/adr/0024-tags-api.md has no unqualified claim 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/adr/0025-list-authorization.md has no unqualified claim 0ms
- ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/adr/0026-scope-membership-of-user-references.md has no unqualified claim 0ms
+ ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/adr/0026-scope-membership-of-user-references.md has no unqualified claim 1ms
  ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/adr/0027-configuration-matches-runtime.md has no unqualified claim 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/adr/0028-server-only-activity-tracking.md has no unqualified claim 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/adr/0029-timeline-read-api.md has no unqualified claim 0ms
@@ -172,18 +173,18 @@
  ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/architecture/activities.md has no unqualified claim 1ms
  ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/architecture/better-auth-compatibility.md has no unqualified claim 1ms
  ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/architecture/better-auth-integration.md has no unqualified claim 1ms
- ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/architecture/companies.md has no unqualified claim 1ms
+ ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/architecture/companies.md has no unqualified claim 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/architecture/contacts.md has no unqualified claim 1ms
  ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/architecture/crm-api-foundation.md has no unqualified claim 1ms
- ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/architecture/custom-attributes.md has no unqualified claim 0ms
+ ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/architecture/custom-attributes.md has no unqualified claim 1ms
  ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/architecture/data-model.md has no unqualified claim 1ms
  ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/architecture/deals.md has no unqualified claim 1ms
  ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/architecture/extensibility.md has no unqualified claim 1ms
- ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/architecture/lifecycle.md has no unqualified claim 0ms
+ ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/architecture/lifecycle.md has no unqualified claim 1ms
  ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/architecture/module-conventions.md has no unqualified claim 1ms
- ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/architecture/multi-tenancy.md has no unqualified claim 1ms
+ ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/architecture/multi-tenancy.md has no unqualified claim 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/architecture/notes.md has no unqualified claim 0ms
- ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/architecture/overview.md has no unqualified claim 0ms
+ ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/architecture/overview.md has no unqualified claim 1ms
  ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/architecture/query.md has no unqualified claim 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/architecture/relationships.md has no unqualified claim 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/architecture/security.md has no unqualified claim 1ms
@@ -195,48 +196,50 @@
  ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/guides/erasure.md has no unqualified claim 2ms
  ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/guides/getting-started.md has no unqualified claim 0ms
  ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/guides/hooks.md has no unqualified claim 1ms
- ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/guides/integration.md has no unqualified claim 0ms
+ ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/guides/integration.md has no unqualified claim 1ms
  ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/guides/privacy.md has no unqualified claim 1ms
- ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/guides/releasing.md has no unqualified claim 0ms
- ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/guides/retention.md has no unqualified claim 0ms
+ ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/guides/releasing.md has no unqualified claim 1ms
+ ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/guides/retention.md has no unqualified claim 1ms
  ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/guides/scope-purge.md has no unqualified claim 1ms
- ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/guides/upgrading.md has no unqualified claim 0ms
+ ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/guides/upgrading.md has no unqualified claim 3ms
  ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/guides/webhooks.md has no unqualified claim 1ms
- ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/roadmap/0.1.2-quality-plan.md has no unqualified claim 5ms
- ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/roadmap/mvp-completion-plan.md has no unqualified claim 5ms
+ ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/roadmap/0.1.2-quality-plan.md has no unqualified claim 1ms
+ ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > docs/roadmap/mvp-completion-plan.md has no unqualified claim 4ms
  ✓ tests/unit/erasure-contract-docs.test.ts > A04-M1 guard: receivers learn of a deletion only by subscription (legal §26 L-1) > flags the old sentence and accepts the qualified one 0ms
- ✓ tests/unit/docs-examples.test.ts > documentation examples > docs/guides/integration.md: its TypeScript examples are compiled by tests/type-tests/integration-guide.test-d.ts 3ms
- ✓ tests/unit/docs-examples.test.ts > documentation examples > docs/guides/retention.md: its TypeScript examples are compiled by tests/type-tests/retention-guide.test-d.ts 1ms
+ ✓ tests/unit/docs-examples.test.ts > documentation examples > docs/guides/integration.md: its TypeScript examples are compiled by tests/type-tests/integration-guide.test-d.ts 2ms
+ ✓ tests/unit/docs-examples.test.ts > documentation examples > docs/guides/retention.md: its TypeScript examples are compiled by tests/type-tests/retention-guide.test-d.ts 0ms
  ✓ tests/unit/docs-examples.test.ts > documentation examples > docs/guides/privacy.md: its TypeScript examples are compiled by tests/type-tests/privacy-guide.test-d.ts 1ms
  ✓ tests/unit/docs-examples.test.ts > documentation examples > docs/guides/scope-purge.md: its TypeScript examples are compiled by tests/type-tests/scope-purge-guide.test-d.ts 1ms
- ✓ tests/unit/docs-examples.test.ts > documentation examples > README.md: its TypeScript examples are compiled by tests/type-tests/integration-guide.test-d.ts 1ms
- ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on mongodb > names every CRM model 3505ms
- ✓ tests/audit/imp11-scope-purge-probes.test.ts > IMP-11 audit probes on mongodb > paging: 501 tagged contacts are purged, and scopeRows returns all 502 of their links (AUD-015-D10, inverted after IMP-11-R1) 5543ms
- ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on mongodb > purges every CRM model of the scope and leaves another scope untouched 2843ms
- ✓ tests/audit/imp11-scope-purge-probes.test.ts > IMP-11 audit probes on mongodb > a failure part-way leaves the scope purgeable: the rerun completes it 1721ms
- × tests/audit/imp11-scope-purge-probes.test.ts > IMP-11 audit probes on mongodb > a link written during the purge, after the link phase (OBSERVED per adapter) 1278ms
- ✓ tests/audit/imp11-scope-purge-probes.test.ts > IMP-11 audit probes on mongodb > modules disabled: the purge skips their models and completes 662ms
- ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on mongodb > never reads or deletes the rows of a scope whose id differs only in case or accents 4445ms
- ✓ tests/audit/imp11-scope-purge-probes.test.ts > IMP-11 audit probes on mongodb > privacy.md §4 recipientsAfterErasure: more than 100 deliveries in a chunk are all found (AUD-015-D10, inverted after IMP-09-F2) 3791ms
- ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on mongodb > stops before any delete when the database returns a row of another scope 2366ms
- ✓ tests/audit/imp11-scope-purge-probes.test.ts > IMP-11 audit probes on memory > paging: 501 tagged contacts are purged, and scopeRows returns all 502 of their links (AUD-015-D10, inverted after IMP-11-R1) 310ms
- ✓ tests/audit/imp11-scope-purge-probes.test.ts > IMP-11 audit probes on memory > a failure part-way leaves the scope purgeable: the rerun completes it 267ms
- × tests/audit/imp11-scope-purge-probes.test.ts > IMP-11 audit probes on memory > a link written during the purge, after the link phase (OBSERVED per adapter) 217ms
+ ✓ tests/unit/docs-examples.test.ts > documentation examples > README.md: its TypeScript examples are compiled by tests/type-tests/integration-guide.test-d.ts 0ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on mongodb > names every CRM model 3735ms
+ ✓ tests/audit/imp11-scope-purge-probes.test.ts > IMP-11 audit probes on mongodb > paging: 501 tagged contacts are purged, and scopeRows returns all 502 of their links (AUD-015-D10, inverted after IMP-11-R1) 5694ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on mongodb > purges every CRM model of the scope and leaves another scope untouched 2658ms
+ ✓ tests/audit/imp11-scope-purge-probes.test.ts > IMP-11 audit probes on mongodb > a failure part-way leaves the scope purgeable: the rerun completes it 1534ms
+ × tests/audit/imp11-scope-purge-probes.test.ts > IMP-11 audit probes on mongodb > a link written during the purge, after the link phase (OBSERVED per adapter) 1302ms
+ ✓ tests/audit/imp11-scope-purge-probes.test.ts > IMP-11 audit probes on mongodb > modules disabled: the purge skips their models and completes 819ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on mongodb > never reads or deletes the rows of a scope whose id differs only in case or accents 4437ms
+ ✓ tests/audit/imp11-scope-purge-probes.test.ts > IMP-11 audit probes on mongodb > privacy.md §4 recipientsAfterErasure: more than 100 deliveries in a chunk are all found (AUD-015-D10, inverted after IMP-09-F2) 3363ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on mongodb > stops before any delete when the database returns a row of another scope 2139ms
+ ✓ tests/audit/imp11-scope-purge-probes.test.ts > IMP-11 audit probes on memory > paging: 501 tagged contacts are purged, and scopeRows returns all 502 of their links (AUD-015-D10, inverted after IMP-11-R1) 369ms
+ ✓ tests/audit/imp11-scope-purge-probes.test.ts > IMP-11 audit probes on memory > a failure part-way leaves the scope purgeable: the rerun completes it 297ms
+ × tests/audit/imp11-scope-purge-probes.test.ts > IMP-11 audit probes on memory > a link written during the purge, after the link phase (OBSERVED per adapter) 251ms
  ✓ tests/audit/imp11-scope-purge-probes.test.ts > IMP-11 audit probes on memory > modules disabled: the purge skips their models and completes 198ms
- ✓ tests/audit/imp11-scope-purge-probes.test.ts > IMP-11 audit probes on memory > privacy.md §4 recipientsAfterErasure: more than 100 deliveries in a chunk are all found (AUD-015-D10, inverted after IMP-09-F2) 501ms
- ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on mongodb > stops before any delete when an id of another scope differs only in case 2117ms
- ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on mongodb > never deletes a row of another scope whose id differs only in case 1718ms
- ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on mongodb > the step-4 check reads without the scope filter 1718ms
- ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on mongodb > reads and purges every link of a record with more links than one page (AUD-015-D10) 4087ms
- ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on mongodb > reads the scope's rows before the purge, for returning them 1803ms
- ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on memory > names every CRM model 366ms
- ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on memory > purges every CRM model of the scope and leaves another scope untouched 340ms
- ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on memory > never reads or deletes the rows of a scope whose id differs only in case or accents 600ms
- ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on memory > stops before any delete when the database returns a row of another scope 317ms
- ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on memory > stops before any delete when an id of another scope differs only in case 313ms
- ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on memory > never deletes a row of another scope whose id differs only in case 292ms
- ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on memory > the step-4 check reads without the scope filter 299ms
- ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on memory > reads and purges every link of a record with more links than one page (AUD-015-D10) 389ms
- ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on memory > reads the scope's rows before the purge, for returning them 361ms
+ ✓ tests/audit/imp11-scope-purge-probes.test.ts > IMP-11 audit probes on memory > privacy.md §4 recipientsAfterErasure: more than 100 deliveries in a chunk are all found (AUD-015-D10, inverted after IMP-09-F2) 591ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on mongodb > stops before any delete when an id of another scope differs only in case 2074ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on mongodb > never deletes a row of another scope whose id differs only in case 1619ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on mongodb > the step-4 check reads without the scope filter 2118ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on mongodb > the step-4 check finds a remaining row when another scope deletes during the check 1883ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on mongodb > reads and purges every link of a record with more links than one page (AUD-015-D10) 3854ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on mongodb > reads the scope's rows before the purge, for returning them 1976ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on memory > names every CRM model 390ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on memory > purges every CRM model of the scope and leaves another scope untouched 345ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on memory > never reads or deletes the rows of a scope whose id differs only in case or accents 675ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on memory > stops before any delete when the database returns a row of another scope 308ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on memory > stops before any delete when an id of another scope differs only in case 348ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on memory > never deletes a row of another scope whose id differs only in case 307ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on memory > the step-4 check reads without the scope filter 335ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on memory > the step-4 check finds a remaining row when another scope deletes during the check 347ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on memory > reads and purges every link of a record with more links than one page (AUD-015-D10) 460ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on memory > reads the scope's rows before the purge, for returning them 351ms
 ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
-      Tests  2 failed | 238 passed (240)
+      Tests  2 failed | 241 passed (243)

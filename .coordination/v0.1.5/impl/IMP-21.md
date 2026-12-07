@@ -46,13 +46,44 @@ Still docs and tests only: no change to `src/` or `tests/audit/`.
 | Guide tests plus the imp11 and rr33 probes on PostgreSQL / MySQL / MongoDB                               | PG 30/32, MySQL 29/32, MongoDB 30/32. Every failure is one of the two probes ruled expected                               | `imp21/adapter-*.txt`                              |
 | Mutation 2: the exact id check in `rowsWhereIn` removed                                                  | SQLite 2 fail, MySQL 2 fail (the new id test, on the adapter and memory). Restored (`cmp` identical)                      | `imp21/mutation.txt`                               |
 
+## Amendment D: keyset paging in the step-4 check (D-170, R-40-M3)
+
+The Auditor found that step 1 freezes writes to the purged scope only, while
+`checkScopeGone` read whole tables with offset paging. A delete in another
+scope, of a row sorting before the current offset, shifted the next page by
+one and could skip a remaining row of the purged scope: a false "nothing
+left". Fix (a), as preferred:
+
+- `checkScopeGone` now pages each scoped model by `id`, with
+  `where id > <last id read>`, sorted by `id`, `limit PAGE`. It does not use
+  offset. The order and the comparison are the database's own on both sides
+  (also on MySQL's collation). `scopeIds` and `scopeRows` keep offset paging:
+  their `scopeId` filter confines them to the frozen scope.
+- Step 4 text: "The check pages by `id`, continuing after the last id it
+  read, so writes and deletes in other scopes while it runs cannot make it
+  skip a row of this one."
+- New test, every adapter: › "the step-4 check finds a remaining row when
+  another scope deletes during the check". Pages of 2 (the test replaces
+  `PAGE`). Three tags with the first ids: tenant-b, tenant-b, tenant-a.
+  After the first page, tenant-b's first tag is deleted. The tenant-a tag
+  must be in `left`. The ids are hexadecimal, so MongoDB accepts them as
+  ObjectIds.
+- Mutation 3 (offset paging restored): the test fails on SQLite and MySQL,
+  and on memory in each run. Restored (`cmp` identical). `imp21/mutation.txt`.
+
+Verification after D: biome and typecheck exit 0. Default suite 3,010
+passed / 2 failed (imp11 on sqlite and memory, ruled expected) / 23 skipped.
+Guards 154 passed. Guide, docs-examples, erasure-contract-docs and the two
+probe files: MySQL 240/243 (exactly the three expected), PostgreSQL 241/243,
+MongoDB 241/243 (imp11 on the adapter and memory).
+
 ## Amendment C: D-167 points (Legal a–c, R-40-M3, R-40-S1; Auditor probe names)
 
 1. **R-40-M6 (retention.md):** in `1e4bd4d` (Amendment B): the effect in one sentence plus a link, not a link alone.
 2. **Legal (a), R-40-M2 message:** now says that "an earlier run of this procedure or of an earlier version of it, or other code that queries these tables by scopeId, may already have read or deleted another customer's rows: check this, and consider whether that customer must be informed". It says nothing on whether a breach occurred. It names the model only, with no scope id (asserted by the injection test). Guide § 6 says the same and names the per-scope prune as such other code.
 3. **Legal (b):** `scopeRows` applies the same strict check: every scoped row `row.scopeId !== scopeId` → throw before anything is returned; link rows through `rowsWhereIn` (exact record ids). Shown by › "never reads or deletes the rows of a scope whose id differs only in case or accents" (MySQL: `scopeRows` rejects, `:261`), › "stops before any delete when the database returns a row of another scope" and › "stops before any delete when an id of another scope differs only in case" (every adapter).
 4. **Legal (c):** guide § 6 now separates record ids from `scopeId` explicitly ("This is about the `id` column of each row, not about `scopeId`") and has a per-database list of what the tests show: PostgreSQL, SQLite and MongoDB compare `scopeId` exactly, and the recipe deletes exactly the scope's rows; MySQL (default collation) returns variant scopes' rows, the recipe stops before its first delete and cannot purge such a scope until the columns compare exactly; on every database a foreign row or non-exact record id stops it; rows written during the purge are not covered.
-5. **R-40-M3:** `checkScopeGone` reads every row of each scoped model without a filter, paged by `id`, and compares `scopeId === scopeId` in JavaScript, so it cannot report `left` empty while a row of the scope remains, given step 1 (no writes during the check: an offset page could otherwise shift). Link rows are checked by the exact ids read in step 2. A link written after step 2 is not seen (stated in step 4).
+5. **R-40-M3:** `checkScopeGone` reads every row of each scoped model without a filter, paged by `id`, and compares `scopeId === scopeId` in JavaScript, so it cannot report `left` empty while a row of the scope remains, (Amendment D: keyset paging, so writes in other scopes cannot shift a page). Link rows are checked by the exact ids read in step 2. A link written after step 2 is not seen (stated in step 4).
 6. **R-40-S1:** "Before you start" (first bullet) says run on a copy first; § 6 now opens its MySQL steps with "take a backup and try the steps below on a copy of the database first", and the `ALTER` part says "run them on a copy of the database first, and then in a maintenance window".
 7. **Auditor, MySQL probe run:** exactly the three expected (`imp21/mysql-guide-verbose.txt`, `--reporter=verbose | grep ×`): rr33-collation-write-probes "OBSERVED scope-purge guide: purging one scope leaves the other scope's rows" on mysql; imp11 "a link written during the purge, after the link phase (OBSERVED per adapter)" on mysql and on memory. PostgreSQL and MongoDB: the imp11 test on the adapter and on memory only.
 
