@@ -7,3 +7,20 @@
 [sqlite mutant]      × stops before any delete when the database returns a row of another scope 333ms
 [sqlite mutant] ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
 [sqlite mutant]       Tests  2 failed | 12 passed (14)
+
+## mutation 2: the exact id check in rowsWhereIn removed
+### sqlite
+      Tests  2 failed | 16 passed (18)
+     × stops before any delete when an id of another scope differs only in case 251ms
+     × stops before any delete when an id of another scope differs only in case 308ms
+ FAIL  tests/integration/scope-purge-guide.test.ts > scope purge guide on memory > stops before any delete when an id of another scope differs only in case
+ FAIL  tests/integration/scope-purge-guide.test.ts > scope purge guide on sqlite > stops before any delete when an id of another scope differs only in case
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+### mysql
+      Tests  2 failed | 16 passed (18)
+     × stops before any delete when an id of another scope differs only in case 1710ms
+     × stops before any delete when an id of another scope differs only in case 330ms
+ FAIL  tests/integration/scope-purge-guide.test.ts > scope purge guide on memory > stops before any delete when an id of another scope differs only in case
+ FAIL  tests/integration/scope-purge-guide.test.ts > scope purge guide on mysql > stops before any delete when an id of another scope differs only in case
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+restored afterwards: cmp identical

@@ -72,6 +72,36 @@ async function scopeIds(scopeId: string, model: string): Promise<string[]> {
   }
 }
 
+// Reads the rows whose `field` is one of `values`. The database may compare
+// ids loosely too, so a row whose `field` is not exactly one of `values` (an
+// id of another scope that differs only in case) stops the run.
+async function rowsWhereIn(
+  model: string,
+  field: string,
+  values: string[],
+): Promise<Record<string, unknown>[]> {
+  const { adapter } = await auth.$context;
+  const rows: Record<string, unknown>[] = [];
+  for (let i = 0; i < values.length; i += PAGE) {
+    const chunk = values.slice(i, i + PAGE);
+    const exact = new Set(chunk);
+    // One chunk of records can have more links than one page: page them too.
+    for (let offset = 0; ; offset += PAGE) {
+      const page = await adapter.findMany<Record<string, unknown>>({
+        model,
+        where: [{ field, operator: "in", value: chunk }],
+        sortBy: { field: "id", direction: "asc" },
+        limit: PAGE,
+        offset,
+      });
+      if (page.some((row) => !exact.has(row[field] as string))) throw foreignScopeRow(model);
+      rows.push(...page);
+      if (page.length < PAGE) break;
+    }
+  }
+  return rows;
+}
+
 async function scopeRows(scopeId: string): Promise<Record<string, unknown[]>> {
   const { adapter, tables } = await auth.$context;
   const result: Record<string, unknown[]> = {};
@@ -96,21 +126,12 @@ async function scopeRows(scopeId: string): Promise<Record<string, unknown[]>> {
     const seen = new Set((result[model] ?? []).map((row) => (row as { id: string }).id));
     // The parent ids of this scope, as checked above.
     const ids = (result[parent] ?? []).map((row) => (row as { id: string }).id);
-    for (let i = 0; i < ids.length; i += PAGE) {
-      // One chunk of records can have more links than one page: page them too.
-      for (let offset = 0; ; offset += PAGE) {
-        const rows = await adapter.findMany<{ id: string }>({
-          model,
-          where: [{ field, operator: "in", value: ids.slice(i, i + PAGE) }],
-          sortBy: { field: "id", direction: "asc" },
-          limit: PAGE,
-          offset,
-        });
-        result[model] = [...(result[model] ?? []), ...rows.filter((row) => !seen.has(row.id))];
-        for (const row of rows) seen.add(row.id);
-        if (rows.length < PAGE) break;
-      }
-    }
+    const rows = await rowsWhereIn(model, field, ids);
+    result[model] = [
+      ...(result[model] ?? []),
+      ...rows.filter((row) => !seen.has(row.id as string)),
+    ];
+    for (const row of rows) seen.add(row.id as string);
   }
   return result;
 }
@@ -121,6 +142,15 @@ async function purgeScope(scopeId: string): Promise<void> {
   const ids: Record<string, string[]> = {};
   for (const model of SCOPED_MODELS) {
     if (model in tables) ids[model] = await scopeIds(scopeId, model);
+  }
+  // Read what each delete below matches, still before the first delete: the
+  // database compares ids loosely too, so an id of another scope that differs
+  // only in case stops the run here instead of being deleted.
+  for (const [model, field, parent] of LINK_MODELS) {
+    if (model in tables && ids[parent]) await rowsWhereIn(model, field, ids[parent]);
+  }
+  for (const model of SCOPED_MODELS) {
+    if (ids[model]) await rowsWhereIn(model, "id", ids[model]);
   }
   for (const [model, field, parent] of LINK_MODELS) {
     const parents = ids[parent];
@@ -185,18 +215,16 @@ async function checkScopeGone(
   for (const model of new Set(LINK_MODELS.map(([model]) => model))) {
     if (!(model in tables)) continue;
     const ids = (before[model] ?? []).map((row) => (row as { id: string }).id);
+    const exact = new Set(ids);
     for (let i = 0; i < ids.length; i += PAGE) {
       const rows = await adapter.findMany<{ id: string }>({
         model,
         where: [{ field: "id", operator: "in", value: ids.slice(i, i + PAGE) }],
         limit: PAGE,
       });
-      if (rows.length > 0)
-        add(
-          left,
-          model,
-          rows.map((row) => row.id),
-        );
+      // Only the exact ids: another scope's link whose id differs in case is not left.
+      const found = rows.map((row) => row.id).filter((id) => exact.has(id));
+      if (found.length > 0) add(left, model, found);
     }
   }
   return { left, review };

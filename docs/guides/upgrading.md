@@ -182,12 +182,22 @@ case and accents, or make the `scopeId` columns compare exactly: the
 statements, and what to check before and after. Until then the database
 does not keep such scopes apart. The CRM's own reads compare the scope
 again, exactly, and refuse a row of another scope, so a list in such a
-scope fails instead of returning it. But a tag name or custom attribute key
-used in one such scope is refused in the other, per-scope limits can count
-both, and code that queries the CRM tables by `scopeId` directly reads and
-deletes both, as the scope purge recipe of earlier 0.1.5 drafts did. Scope
-ids that Better Auth generates (organization ids included) are random, and
-two that differ only in case do not occur in practice.
+scope fails instead of returning it. These parts of the CRM compare the
+scope id only in the database, and so treat such scopes as one:
+
+- uniqueness checks: a tag name or custom attribute key used in one such
+  scope is refused in the other, and a user linked to a contact in one is
+  refused in the other;
+- per-scope limits (segments, webhooks, custom attributes) count both;
+- `crmPruneWebhookEvents({ scopeId })` also prunes the other scope's
+  deliveries and events that match the call's age and status options, and `crmGetWebhookStats({ scopeId })`
+  counts both;
+- code of your own that queries the CRM tables by `scopeId` reads and
+  deletes both, as the scope purge recipe of earlier 0.1.5 drafts did.
+
+Scope ids that Better Auth generates (organization ids included) are
+random, so two of them that differ only in case are unlikely; ids derived
+from names, slugs or domains, or from your own `generateId`, may.
 
 ### Rolling back
 

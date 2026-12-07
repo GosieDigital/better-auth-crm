@@ -334,6 +334,128 @@ describe.each(getTestKinds())("scope purge guide on %s", (kind) => {
     expect(await snapshot(world)).toEqual(all);
   });
 
+  it("stops before any delete when an id of another scope differs only in case", async () => {
+    const { world } = await setup();
+    const all = await snapshot(world);
+    let deletes = 0;
+    // An adapter that compares ids loosely: a query by a list of ids also
+    // returns a row of another scope whose id differs only in case.
+    const swap = (id: string) =>
+      id.replace(/[a-z]/gi, (c) => (c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase()));
+    for (const target of [
+      { model: CRM_MODELS.contactTag, field: "contactId" },
+      { model: CRM_MODELS.contact, field: "id" },
+    ]) {
+      const guide = guideFor(
+        world.auth,
+        (adapter) =>
+          new Proxy(adapter, {
+            get(on, key, receiver) {
+              const value = Reflect.get(on, key, receiver) as (...args: unknown[]) => unknown;
+              if (key === "deleteMany") {
+                return async (...args: unknown[]) => {
+                  deletes++;
+                  return value.apply(on, args);
+                };
+              }
+              if (key !== "findMany") return value;
+              return async (input: {
+                model: string;
+                where?: { field: string; operator?: string; value: unknown }[];
+              }) => {
+                const rows = (await value.call(on, input)) as Record<string, unknown>[];
+                const clause = input.where?.find(
+                  (c) => c.field === target.field && c.operator === "in",
+                );
+                if (input.model !== target.model || !clause || rows.length === 0) return rows;
+                const first = String((clause.value as string[])[0]);
+                return [
+                  ...rows,
+                  { ...rows[0], id: `zz-${swap(first)}`, [target.field]: swap(first) },
+                ];
+              };
+            },
+          }),
+      );
+      const error = await guide.purgeScope("tenant-a").then(
+        () => undefined,
+        (e: Error) => e,
+      );
+      expect(error?.message, target.model).toMatch(
+        new RegExp(`row of another scope \\(${target.model}\\)`),
+      );
+      expect(error?.message).toMatch(/deleted nothing and returned nothing/);
+      if (target.field !== "id") {
+        await expect(guide.scopeRows("tenant-a")).rejects.toThrow(/row of another scope/);
+      }
+    }
+    expect(deletes).toBe(0);
+    expect(await snapshot(world)).toEqual(all);
+  });
+
+  it("never deletes a row of another scope whose id differs only in case", async () => {
+    const { world, guide } = await setup();
+    const [tagA] = await world.db.findMany<{ id: string }>({
+      model: CRM_MODELS.tag,
+      where: [{ field: "scopeId", value: "tenant-a" }],
+      limit: 1,
+    });
+    const [contactB] = await world.db.findMany<{ id: string }>({
+      model: CRM_MODELS.contact,
+      where: [{ field: "scopeId", value: "tenant-b" }],
+      limit: 1,
+    });
+    const twinId = (tagA?.id ?? "").replace(/[a-z]/gi, (c) =>
+      c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase(),
+    );
+    expect(twinId).not.toBe(tagA?.id);
+    // A tag of tenant-b whose id differs from tenant-a's tag only in case,
+    // and a link of it.
+    const twin = () =>
+      world.db.create({
+        model: CRM_MODELS.tag,
+        data: {
+          id: twinId,
+          scopeId: "tenant-b",
+          name: "twin",
+          slug: "twin",
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+        forceAllowId: true,
+      });
+    if (kind === "mysql" || kind === "mongodb") {
+      // MySQL's default collation compares ids loosely too, and MongoDB
+      // stores ids as ObjectIds (hex, so case does not matter): the primary
+      // key refuses an id that differs from a stored one only in case. Such
+      // ids cannot both exist in one table.
+      const all = await snapshot(world);
+      await expect(twin()).rejects.toThrow(/Duplicate entry|duplicate key/);
+      expect(await snapshot(world)).toEqual(all);
+      return;
+    }
+    await twin();
+    await world.db.create({
+      model: CRM_MODELS.contactTag,
+      data: { contactId: contactB?.id, tagId: twinId, createdAt: new Date() },
+    });
+    const before = await guide.scopeRows("tenant-a");
+    await guide.purgeScope("tenant-a");
+    expect((await guide.checkScopeGone("tenant-a", before)).left).toEqual({});
+    // The twin tag and its link are still there.
+    const links = await world.db.findMany<{ id: string; tagId: string }>({
+      model: CRM_MODELS.contactTag,
+      where: [{ field: "contactId", value: contactB?.id ?? "" }],
+      limit: 100,
+    });
+    expect(links.some((link) => link.tagId === twinId)).toBe(true);
+    expect(
+      (await world.db.findMany<{ id: string }>({ model: CRM_MODELS.tag, limit: 100 })).some(
+        (tag) => tag.id === twinId,
+      ),
+    ).toBe(true);
+  }, 120_000);
+
   it("the step-4 check reads without the scope filter", async () => {
     const { world, guide } = await setup();
     const before = await guide.scopeRows("tenant-a");

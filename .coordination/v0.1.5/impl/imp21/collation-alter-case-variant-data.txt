@@ -112,3 +112,10 @@ plan: 1 statements
 +----------+-----------+-----------------------------+
 | Tenant-A |         3 | Tenant-A,tenant-a,tenant-á  |
 +----------+-----------+-----------------------------+
+
+## note added with the D-163 amendment
+"plan: 1 statements" in the re-plan above is the probe's count of the
+compiled SQL text ";" (an empty plan: compileMigrations returned no
+statement, only the terminator; the probe logs the statements on the
+following lines, and none is listed). Raw logs: scratch probe output
+m-coll / m-coll2 / m-wa, each "plan: 1 statements" followed by "  ;".

@@ -16,7 +16,9 @@ before the purge, for returning them"; › "reads and purges every link of a
 record with more links than one page (AUD-015-D10)"; › "never reads or
 deletes the rows of a scope whose id differs only in case or accents"; ›
 "stops before any delete when the database returns a row of another scope";
-› "the step-4 check reads without the scope filter"). Those tests run on
+› "stops before any delete when an id of another scope differs only in
+case"; › "never deletes a row of another scope whose id differs only in
+case"; › "the step-4 check reads without the scope filter"). Those tests run on
 SQLite, PostgreSQL, MySQL (default collation) and MongoDB, and on Better
 Auth's memory adapter. Every read pages with `limit`: without one, Better
 Auth returns at most 100 rows by default and does not say that more exist.
@@ -61,8 +63,9 @@ customer needs; they are raw rows, not an export format.
 `purgeScope` first reads the ids of every row of the scope, with the same
 exact check as `scopeRows`. If any read returns a row of another scope, it
 stops before deleting anything ([section 6](#6-rows-of-another-scope)).
-Then it deletes by those ids, never by `scopeId`, in an order that respects
-the foreign keys:
+Still before the first delete, it reads the rows each delete will match and
+checks their ids exactly too. Then it deletes by those ids, never by
+`scopeId`, in an order that respects the foreign keys:
 first the tag and deal-contact links (they have no `scopeId`, so they are
 found through the scope's tags, contacts, companies, deals and activity
 records), then the webhook deliveries, stored events and webhooks, then
@@ -136,6 +139,36 @@ async function scopeIds(scopeId: string, model: string): Promise<string[]> {
   }
 }
 
+// Reads the rows whose `field` is one of `values`. The database may compare
+// ids loosely too, so a row whose `field` is not exactly one of `values` (an
+// id of another scope that differs only in case) stops the run.
+async function rowsWhereIn(
+  model: string,
+  field: string,
+  values: string[],
+): Promise<Record<string, unknown>[]> {
+  const { adapter } = await auth.$context;
+  const rows: Record<string, unknown>[] = [];
+  for (let i = 0; i < values.length; i += PAGE) {
+    const chunk = values.slice(i, i + PAGE);
+    const exact = new Set(chunk);
+    // One chunk of records can have more links than one page: page them too.
+    for (let offset = 0; ; offset += PAGE) {
+      const page = await adapter.findMany<Record<string, unknown>>({
+        model,
+        where: [{ field, operator: "in", value: chunk }],
+        sortBy: { field: "id", direction: "asc" },
+        limit: PAGE,
+        offset,
+      });
+      if (page.some((row) => !exact.has(row[field] as string))) throw foreignScopeRow(model);
+      rows.push(...page);
+      if (page.length < PAGE) break;
+    }
+  }
+  return rows;
+}
+
 async function scopeRows(scopeId: string): Promise<Record<string, unknown[]>> {
   const { adapter, tables } = await auth.$context;
   const result: Record<string, unknown[]> = {};
@@ -160,21 +193,12 @@ async function scopeRows(scopeId: string): Promise<Record<string, unknown[]>> {
     const seen = new Set((result[model] ?? []).map((row) => (row as { id: string }).id));
     // The parent ids of this scope, as checked above.
     const ids = (result[parent] ?? []).map((row) => (row as { id: string }).id);
-    for (let i = 0; i < ids.length; i += PAGE) {
-      // One chunk of records can have more links than one page: page them too.
-      for (let offset = 0; ; offset += PAGE) {
-        const rows = await adapter.findMany<{ id: string }>({
-          model,
-          where: [{ field, operator: "in", value: ids.slice(i, i + PAGE) }],
-          sortBy: { field: "id", direction: "asc" },
-          limit: PAGE,
-          offset,
-        });
-        result[model] = [...(result[model] ?? []), ...rows.filter((row) => !seen.has(row.id))];
-        for (const row of rows) seen.add(row.id);
-        if (rows.length < PAGE) break;
-      }
-    }
+    const rows = await rowsWhereIn(model, field, ids);
+    result[model] = [
+      ...(result[model] ?? []),
+      ...rows.filter((row) => !seen.has(row.id as string)),
+    ];
+    for (const row of rows) seen.add(row.id as string);
   }
   return result;
 }
@@ -185,6 +209,15 @@ async function purgeScope(scopeId: string): Promise<void> {
   const ids: Record<string, string[]> = {};
   for (const model of SCOPED_MODELS) {
     if (model in tables) ids[model] = await scopeIds(scopeId, model);
+  }
+  // Read what each delete below matches, still before the first delete: the
+  // database compares ids loosely too, so an id of another scope that differs
+  // only in case stops the run here instead of being deleted.
+  for (const [model, field, parent] of LINK_MODELS) {
+    if (model in tables && ids[parent]) await rowsWhereIn(model, field, ids[parent]);
+  }
+  for (const model of SCOPED_MODELS) {
+    if (ids[model]) await rowsWhereIn(model, "id", ids[model]);
   }
   for (const [model, field, parent] of LINK_MODELS) {
     const parents = ids[parent];
@@ -249,18 +282,16 @@ async function checkScopeGone(
   for (const model of new Set(LINK_MODELS.map(([model]) => model))) {
     if (!(model in tables)) continue;
     const ids = (before[model] ?? []).map((row) => (row as { id: string }).id);
+    const exact = new Set(ids);
     for (let i = 0; i < ids.length; i += PAGE) {
       const rows = await adapter.findMany<{ id: string }>({
         model,
         where: [{ field: "id", operator: "in", value: ids.slice(i, i + PAGE) }],
         limit: PAGE,
       });
-      if (rows.length > 0)
-        add(
-          left,
-          model,
-          rows.map((row) => row.id),
-        );
+      // Only the exact ids: another scope's link whose id differs in case is not left.
+      const found = rows.map((row) => row.id).filter((id) => exact.has(id));
+      if (found.length > 0) add(left, model, found);
     }
   }
   return { left, review };
@@ -326,9 +357,10 @@ scope fails instead of returning it, but its uniqueness checks and
 per-scope limits run in the database: a tag name or custom attribute key
 used in one such scope is refused in the other, and limits can count both.
 
-**What the recipe does.** Every read compares `scopeId` exactly. When a
-read returns a row of another scope, `scopeRows` and `purgeScope` stop with
-an error that names the model. `purgeScope` reads all ids before its first
+**What the recipe does.** Every read compares `scopeId` exactly, and every
+read by a list of ids compares the ids exactly. When a read returns a row
+of another scope, `scopeRows` and `purgeScope` stop with an error that
+names the model. `purgeScope` reads all ids before its first
 delete, so that run deleted nothing. The error tells you that an earlier
 run of this procedure, or of an earlier version of it (which deleted by
 `scopeId` and kept every row the database returned), may already have read
@@ -363,14 +395,27 @@ WHERE table_schema = DATABASE() AND table_name LIKE 'crm%' AND column_name = 'sc
 ORDER BY table_name;
 ```
 
-Read the 13 statements it returns, then run them in a maintenance window:
-each rewrites its table. They lose no row and cannot fail on existing data,
-because exact comparison only separates ids, never joins them; the unique
-indexes on `(scopeId, slug)` and `(scopeId, entityType, key)` are rebuilt.
-Afterwards Better Auth's migration (1.6 and 1.7) plans nothing for these
-columns, and the query above, run again, still lists the ids that differ
-only in case or accents, now as separate scopes. Verified on MySQL 8.4
-(`.coordination/v0.1.5/impl/IMP-21.md`).
+It returns one statement for each of these 13 columns (fewer if a module
+is disabled): `crmActivity`, `crmActivityRecord`, `crmAttributeDefinition`,
+`crmAttributeValue`, `crmCompany`, `crmContact`, `crmDeal`, `crmNote`,
+`crmOutbox`, `crmSegment`, `crmTag`, `crmWebhook` and `crmWebhookDelivery`,
+each `.scopeId`. Read them, then run them on a copy of the database first,
+and then in a maintenance window:
+
+- Each statement rewrites its table, and in `crmTag` and
+  `crmAttributeDefinition` rebuilds the unique indexes on
+  `(scopeId, slug)` and `(scopeId, entityType, key)`. On a large table this
+  takes time, and writes to it may wait until it finishes.
+- Exact comparison only separates ids, never joins them, so data that the
+  old unique indexes accepted also fits the rebuilt ones. In our test on
+  MySQL 8.4, with rows of `tenant-a`, `Tenant-A` and `tenant-á`, all 13
+  statements succeeded, the tag and attribute rows were all still there,
+  and Better Auth's migration (1.6 and 1.7) planned nothing afterwards.
+- The statements change how ids are compared, not the rows. They do not
+  separate rows that are already mixed: a row stored under a cut-off id
+  (see the upgrading guide) or written into the wrong scope stays where it
+  is. Run the query above again afterwards: it still lists the ids that
+  differ only in case or accents, now as separate scopes.
 
 The change does not undo what happened before it: rows that an earlier
 purge already deleted stay deleted (restore them from a backup if needed),
@@ -379,8 +424,17 @@ had it was never created. Tell the customers concerned, if any, and let
 them create it again. Read [the upgrading guide](upgrading.md#mysql-crmoutboxscopeid-on-fresh-databases)
 for scope ids longer than 191 characters.
 
-**What the recipe does not cover.** Link rows have no `scopeId`; they are
-found and deleted through the ids of the scope's records, which MySQL also
-compares without regard to case. Better Auth's generated ids are random, so
-two that differ only in case do not occur in practice; if your
-`generateId` produces such ids, the recipe cannot tell their links apart.
+**Ids that differ only in case.** Link rows have no `scopeId`; the recipe
+finds and deletes them through the ids of the scope's records. Under
+MySQL's default collation, and in MongoDB (whose ids are hexadecimal
+ObjectIds), a table cannot hold two ids that differ only in case: the
+primary key refuses the second, so such ids cannot belong to two scopes
+there. PostgreSQL and SQLite keep them apart. On every database, the recipe also checks every id it reads
+exactly and stops, with the error above, before its first delete if one
+does not match.
+
+**What the recipe does not cover.** A link written during the purge
+(step 1). And the CRM itself: on MySQL with the default collation, its
+uniqueness checks, per-scope limits, `crmPruneWebhookEvents({ scopeId })`
+and `crmGetWebhookStats({ scopeId })` still compare scope ids in the
+database ([upgrading guide](upgrading.md#mysql-scope-ids-that-differ-only-in-case-or-accents)).
