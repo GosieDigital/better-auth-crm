@@ -7,8 +7,11 @@
 
 ## Verdict
 
-**The candidate meets every release gate set for this mission. It is not
-released, and nothing in this report authorises a release.**
+**NOT READY (D-157).** The Auditor suspended its approval of `5f1773d` on a
+new blocking finding, AUD-015-D25: on MySQL the v0.1.5 scope-purge guide
+recipe can delete another scope's data. v0.1.5 is not released, and nothing
+in this report authorises a release. The sections below describe the state as
+of D-156 and are being revised (Workstream A).
 
 - Legal & Privacy: VETO-LEG-001 lifted for `5f1773d` (§39.6, D-155).
   VETO-LEG-002 is armed, not triggered.
