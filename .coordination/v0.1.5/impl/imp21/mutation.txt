@@ -1,0 +1,9 @@
+[mysql mutant]      × never reads or deletes the rows of a scope whose id differs only in case or accents 3072ms
+[mysql mutant]      × stops before any delete when the database returns a row of another scope 1719ms
+[mysql mutant]      × stops before any delete when the database returns a row of another scope 365ms
+[mysql mutant] ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+[mysql mutant]       Tests  3 failed | 11 passed (14)
+[sqlite mutant]      × stops before any delete when the database returns a row of another scope 221ms
+[sqlite mutant]      × stops before any delete when the database returns a row of another scope 333ms
+[sqlite mutant] ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+[sqlite mutant]       Tests  2 failed | 12 passed (14)

@@ -25,8 +25,9 @@ Constraints:
   option A); no new table and no altered column. Side effect on MySQL:
   on a database Better Auth 1.7 creates fresh, `crmOutbox.scopeId` is
   `varchar(191)` instead of `varchar(255)`, because it belongs to a
-  compound index; scope ids of 192–255 characters then fail there, as
-  they already do in five other tables since 0.1.4
+  compound index; with MySQL's default strict SQL mode, scope ids of
+  192–255 characters then fail there, as they already do in five other
+  tables since 0.1.4, and without strict mode they are stored cut off
   ([upgrading guide](../guides/upgrading.md#mysql-crmoutboxscopeid-on-fresh-databases)).
 - Delivery rows must stay: they are the only record of which receiver got
   which event.

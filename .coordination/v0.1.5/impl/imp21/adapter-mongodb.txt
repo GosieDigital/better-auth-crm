@@ -1,0 +1,10 @@
+ ❯ tests/audit/imp11-scope-purge-probes.test.ts (10 tests | 2 failed) 16360ms
+     × a link written during the purge, after the link phase (OBSERVED per adapter) 1271ms
+     × a link written during the purge, after the link phase (OBSERVED per adapter) 217ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  tests/audit/imp11-scope-purge-probes.test.ts > IMP-11 audit probes on mongodb > a link written during the purge, after the link phase (OBSERVED per adapter)
+ ❯ tests/audit/imp11-scope-purge-probes.test.ts:218:22
+ FAIL  tests/audit/imp11-scope-purge-probes.test.ts > IMP-11 audit probes on memory > a link written during the purge, after the link phase (OBSERVED per adapter)
+ ❯ tests/audit/imp11-scope-purge-probes.test.ts:218:22
+ Test Files  1 failed | 4 passed (5)
+      Tests  2 failed | 39 passed (41)

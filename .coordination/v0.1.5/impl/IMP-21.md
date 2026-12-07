@@ -1,0 +1,160 @@
+# IMP-21: scope purge recipe and MySQL scope ids (AUD-015-D25, D26)
+
+Approved by the maintainer as D-158. The outcomes are Legal §40
+(R-40-M1..M5, R-40-S1, R-03/IMP-19). Docs and tests only: no change to
+`src/`, and no change to `tests/audit/` (the Auditor inverts its own
+probes). The base is the feature tip `1d43c27`, which is after `facd459`.
+
+## Changes
+
+| File                                           | Change                                                                                                                                                                                                                                                                                            |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `docs/guides/scope-purge.md`                   | Recipe rewritten (detail below). New line in "Before you start" (R-40-S1). Steps 2–4 rewritten. New § 6 "Rows of another scope" (why it happens, what the recipe does, the MySQL check and the `ALTER` generator, what the change does not undo, conditions not covered). Test citations extended |
+| `tests/type-tests/scope-purge-guide.test-d.ts` | The compiled copy of the guide block, regenerated from the guide. Types of `checkScopeGone` asserted                                                                                                                                                                                              |
+| `tests/integration/scope-purge-guide.test.ts`  | Case- and accent-variant scopes, `guideFor` (adapter wrapper), `snapshot` (unfiltered, by id), `comparesLoosely`. The main test also runs the step-4 check. Three new tests (below)                                                                                                               |
+| `docs/guides/upgrading.md`                     | § "MySQL: `crmOutbox.scopeId` on fresh databases": the length paragraph now distinguishes strict mode from non-strict (D26, R-40-M5). New § "MySQL: scope ids that differ only in case or accents" (R-40-M4)                                                                                      |
+| `.changeset/upgrade-notes-0-1-5.md`            | The long-id limitation is reworded per D26, a case/accent limitation bullet is added, and the "Migration" paragraph is qualified by strict mode                                                                                                                                                   |
+| `docs/adr/0038-contact-erasure-contract.md`    | One clause: "fail there" is now "with MySQL's default strict SQL mode … without strict mode they are stored cut off" (R-40-M5)                                                                                                                                                                    |
+
+### The recipe
+
+- **`scopeIds` / `scopeRows`** keep the database filter `scopeId = X`, and
+  compare every returned row again **exactly** in JavaScript. A row with a
+  different `scopeId` throws `foreignScopeRow(model)` and nothing is
+  returned. `scopeRows` now finds link rows through the parent ids it has
+  already read and checked, instead of a second unchecked read.
+- **`purgeScope`** reads the ids of every scoped model first, with the
+  exact check. Only then does it delete:
+  - the links, by the checked parent ids;
+  - the scoped rows, **by those ids** (`id in …`), never by `scopeId`.
+
+  So a foreign row stops the run before its first delete. The order of
+  models is unchanged, and a part-way failure is still resumed by a rerun.
+- **`checkScopeGone(scopeId, before)`** is new, for step 4. It reads every
+  row of the scoped models **without** a scope filter, paged by id, and
+  compares in JavaScript.
+  - `left` holds the rows with exactly this `scopeId`, plus the link rows
+    from `before` that still exist.
+  - `review` holds rows of _other_ scope ids that a loose comparison could
+    confuse with this one: equal after removing case and accents
+    (`NFKD`, marks stripped, `toUpperCase().toLowerCase()`, so `ß` = `ss`),
+    or a prefix of it of 191 characters or more, i.e. a cut-off id.
+
+  These rows are not counted as left.
+- **The error message** (R-40-M2), verbatim:
+
+  > Scope purge stopped: the database returned a row of another scope
+  > (`<model>`). This run deleted nothing and returned nothing. An earlier
+  > run of this procedure, or of an earlier version of it, may already have
+  > read or deleted another customer's rows: check this, and consider
+  > whether that customer must be informed. See "Rows of another scope" in
+  > docs/guides/scope-purge.md.
+
+  It names the model only. It contains no scope id and no row data. It
+  says nothing about whether a breach occurred, or what notification is
+  due.
+
+## Legal §40 outcomes and where each is shown
+
+| Outcome                                                                                                                                                              | Shown by                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **R-40-M1**: purge and read never delete, return or count a row of a different scopeId, even by case or accents only, on every adapter                               | `scope-purge-guide.test.ts` › "never reads or deletes the rows of a scope whose id differs only in case or accents". It runs on SQLite, PostgreSQL, MySQL (default `utf8mb4_0900_ai_ci`), MongoDB and memory, with variants `Tenant-A` and `tenant-á` of `tenant-a`. It pins the database's looseness per adapter: `expect(loose).toBe(kind === "mysql")`. **MySQL:** `scopeRows` and `purgeScope` throw, and the unfiltered snapshot of every CRM table is unchanged, so nothing of any scope was deleted. **Others:** exactly the rows read for `tenant-a` are gone, every other row is there, and each variant still reads its own contact. The recipe has no count. **Not covered** (stated in guide § 6): link rows are found by record ids, which MySQL also compares case-insensitively. Better Auth's random ids make such pairs not occur in practice. A custom `generateId` that produces ids differing only in case is outside this coverage |
+| **R-40-M2**: stops before any further delete, hands nothing over, tells the operator                                                                                 | › "stops before any delete when the database returns a row of another scope". On every adapter, an adapter wrapper adds a foreign contact row to the scoped contact read. `purgeScope` and `scopeRows` both reject with the message above (asserted phrase by phrase, and asserted to contain no scope id). The number of `deleteMany` calls is 0, and the unfiltered snapshot is unchanged. On MySQL the same path also runs without injection (M1 test)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| **R-40-M3**: the step-4 check never reports "empty" while rows remain, never reports another scope's row as the scope's own, and does not rely on the lenient filter | › "the step-4 check reads without the scope filter". After a purge, three tag rows are inserted directly: one with exactly `tenant-a`, one with `Tenant-A`, and one under the 191-character prefix of a 200-character id. `left` = the `tenant-a` row only; `review` = the `Tenant-A` row only. For the 200-character id, `left` = {} and `review` = the cut-off row. `tenant-b` gets no review rows. In the M1 test on MySQL, `left` counts 1 contact (tenant-a's) while the database's filter returns 3                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| **R-40-M4**: tell MySQL deployers, say what to do, don't claim separation                                                                                            | upgrading.md § "MySQL: scope ids that differ only in case or accents"; scope-purge.md § 6; changeset bullet. Each states that the database does not keep such scopes apart, what the CRM's own reads do (a list fails), and what is shared (tag names and attribute keys verified; limits "can count both", from the code). What to do: keep ids distinct regardless of case and accents, or switch the `scopeId` columns to `utf8mb4_0900_bin` (statements in § 6)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| **R-40-M5**: D26 not stated as unconditional failure                                                                                                                 | upgrading.md (strict: rejected; without strict: stored cut off at 191, rows become readable by the scope whose id is those 191 characters, tags collide), changeset bullet and "Migration" paragraph, ADR 0038 clause. The 191-character advice is kept, plus "keep strict SQL mode on". Evidence: `rr31-rr33/api-mysql-0900_ai_ci-nonstrict.txt`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| **R-40-S1**                                                                                                                                                          | scope-purge.md "Before you start", first bullet: wrong-customer deletion or return is a data-protection matter (Art. 5(1)(f), Art. 32); test on a copy first. No claim that the recipe meets Art. 32                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| **R-03/IMP-19**                                                                                                                                                      | `git diff -U0 docs .changeset \| grep "^+" \| grep -iE "\bsafe\|guarantee\|compliant\|ensures?\b"` gives no match. claims-guard passes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| "leaves another scope untouched" citation                                                                                                                            | Still cited for the two-scope test, which passes on every adapter. The guide now also cites the three new tests and names the adapters. On MySQL, "untouched" for case variants is shown by the throw path: unchanged snapshot                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+
+## Auditor R45 points
+
+**(1) Existing mixed data.** The guide (§ 6) says what the collation change
+does not undo:
+
+- rows an earlier purge deleted stay deleted (restore from a backup);
+- a tag or attribute that one scope could not create because the other had
+  it was never created.
+
+The check to run before and after, verified in both states
+(`imp21/collation-alter-case-variant-data.txt`):
+
+```sql
+SELECT scopeId COLLATE utf8mb4_0900_ai_ci AS loose_id,
+       COUNT(DISTINCT CAST(scopeId AS BINARY)) AS exact_ids,
+       GROUP_CONCAT(DISTINCT scopeId) AS ids
+FROM crmContact GROUP BY loose_id HAVING exact_ids > 1;
+```
+
+After the `ALTER`, it still lists `Tenant-A, tenant-a, tenant-á` as one
+loose group of 3 exact ids, because the `COLLATE` is explicit. A form
+without the explicit `COLLATE` would group by the new binary collation and
+show nothing. Run it per table with a `scopeId` column.
+
+**(2) Index rebuild, settled with evidence** (MySQL 8.4.13, fresh
+database, 0.1.5 tree, Better Auth 1.7.30,
+`imp21/collation-alter-case-variant-data.txt`):
+
+- **Unique indexes that include `scopeId`:** exactly two,
+  `crmTag_scopeId_slug_uidx (scopeId, slug)` and
+  `crmAttributeDefinition_scopeId_entityType_key_uidx (scopeId, entityType, key)`.
+  The other unique indexes in the CRM tables are listed in the same file;
+  none contains `scopeId`.
+- **Seeded under `ai_ci`:** scopes `Tenant-A`, `tenant-a` and `tenant-á`,
+  with 3 tags, 2 attribute definitions and 3 contacts. The same slug or
+  key in a variant scope is refused (`ERROR 1062`), which is the
+  interference.
+- **The 13 generated `ALTER`s** (type and NULL-ness copied: `varchar(191)`
+  or `varchar(255)`, `NOT NULL`) ran with mysql exit 0. All 13 columns are
+  `utf8mb4_0900_bin` afterwards.
+- **After the `ALTER`:**
+  - `WHERE scopeId='tenant-a'` matches 1 row instead of 3;
+  - the slug and key refused before are accepted in the variant scope;
+  - the same slug within one scope is still refused;
+  - no row was lost.
+- **Re-plan:** Better Auth 1.7.30 and 1.6.0 plan nothing (an empty plan).
+  The same holds on a 1.6-created database upgraded to 1.7.30
+  (`rr31-rr33/migrate-mysql-m-wa.txt`).
+  - Better Auth 1.7.0's plan on a database that 1.7.30 created stops at
+    Better Auth's own `account_issuer_accountId_uidx`. That is unrelated
+    to the CRM and to the collation (RR-31 analysis C2).
+
+Why it cannot fail: rows that are distinct under `ai_ci` stay distinct
+under `_bin`, because binary comparison only separates values and never
+merges them. A unique index that held under `ai_ci` therefore holds under
+`_bin`.
+
+## Verification
+
+| Run                                                                          | Result                                                                                                                                                                                                                                        | Evidence                                                              |
+| ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `biome check .`                                                              | exit 0 (one pre-existing size warning on an IMP-15 JSON file)                                                                                                                                                                                 |                                                                       |
+| `pnpm typecheck` (`tsc --noEmit`)                                            | exit 0                                                                                                                                                                                                                                        | `imp21/typecheck.txt`                                                 |
+| Default suite (`vitest run`, SQLite + memory)                                | 3,001 passed, **2 failed**, 23 skipped. Both failures are the Auditor probe `tests/audit/imp11-scope-purge-probes.test.ts` › "a link written during the purge, after the link phase (OBSERVED per adapter)", on sqlite and memory (see below) | `imp21/default-suite.txt`                                             |
+| claims-guard + egress-guard                                                  | 154 passed                                                                                                                                                                                                                                    | `imp21/guards.txt`                                                    |
+| Changed files on PostgreSQL / MongoDB (`scope-purge-guide`, `docs-examples`) | 19 / 19 passed each                                                                                                                                                                                                                           | `imp21/postgres-guide-verbose.txt`, `imp21/mongodb-guide-verbose.txt` |
+| `scope-purge-guide` on MySQL, verbose                                        | 14 / 14 passed (mysql + memory). The throw path runs                                                                                                                                                                                          | `imp21/mysql-guide-verbose.txt`                                       |
+| Changed files plus the affected audit probes on PG / MySQL / MongoDB         | PG 39 / 41, MySQL 38 / 41, MongoDB 39 / 41. Every failure is in `tests/audit/` (below)                                                                                                                                                        | `imp21/adapter-*.txt`                                                 |
+| Mutation: the two exact-match checks removed from the guide                  | MySQL: 3 tests fail (the variant test, and the injection test on mysql and memory). SQLite: 2 fail (the injection test). Restored afterwards (`cmp` identical)                                                                                | `imp21/mutation.txt`                                                  |
+
+**Auditor probes affected (not edited; for the Auditor to invert or adjust):**
+
+1. `tests/audit/rr33-collation-write-probes.test.ts` › "OBSERVED
+   scope-purge guide: purging one scope leaves the other scope's rows", on
+   MySQL. It pinned D25 as "to invert once the guide is fixed". The fixed
+   `scopeRows` now throws the R-40-M2 error at `:72`, so that pin fails as
+   intended.
+2. `tests/audit/imp11-scope-purge-probes.test.ts` › "a link written during
+   the purge, after the link phase", on every adapter (`:218`,
+   `expect(injected).toBe(true)`). This is a **precondition** of the probe,
+   not a recipe property. The probe injects its late link from the
+   `deleteMany` of `crmWebhookDelivery`. Its setup creates no webhook, so
+   the scope has no delivery rows, and the new recipe issues no delete for
+   a model with no rows of the scope. Previously it called
+   `deleteMany where scopeId` on every model, even when the model was
+   empty. Hooking a model with rows (for example `crmDeal`) would restore
+   the simulation. The guide's statements about such a late link (steps 1
+   and 4) are unchanged.
+
+The other imp11 probes (paging AUD-015-D10, part-way failure and rerun,
+disabled modules) pass on every adapter.

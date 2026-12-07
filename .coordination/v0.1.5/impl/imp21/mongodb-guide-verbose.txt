@@ -1,0 +1,20 @@
+ ✓ tests/unit/docs-examples.test.ts > documentation examples > docs/guides/integration.md: its TypeScript examples are compiled by tests/type-tests/integration-guide.test-d.ts 3ms
+ ✓ tests/unit/docs-examples.test.ts > documentation examples > docs/guides/retention.md: its TypeScript examples are compiled by tests/type-tests/retention-guide.test-d.ts 1ms
+ ✓ tests/unit/docs-examples.test.ts > documentation examples > docs/guides/privacy.md: its TypeScript examples are compiled by tests/type-tests/privacy-guide.test-d.ts 1ms
+ ✓ tests/unit/docs-examples.test.ts > documentation examples > docs/guides/scope-purge.md: its TypeScript examples are compiled by tests/type-tests/scope-purge-guide.test-d.ts 1ms
+ ✓ tests/unit/docs-examples.test.ts > documentation examples > README.md: its TypeScript examples are compiled by tests/type-tests/integration-guide.test-d.ts 1ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on mongodb > names every CRM model 3045ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on mongodb > purges every CRM model of the scope and leaves another scope untouched 2641ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on mongodb > never reads or deletes the rows of a scope whose id differs only in case or accents 3263ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on mongodb > stops before any delete when the database returns a row of another scope 2163ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on mongodb > the step-4 check reads without the scope filter 2291ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on mongodb > reads and purges every link of a record with more links than one page (AUD-015-D10) 3851ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on mongodb > reads the scope's rows before the purge, for returning them 1815ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on memory > names every CRM model 403ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on memory > purges every CRM model of the scope and leaves another scope untouched 390ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on memory > never reads or deletes the rows of a scope whose id differs only in case or accents 790ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on memory > stops before any delete when the database returns a row of another scope 349ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on memory > the step-4 check reads without the scope filter 336ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on memory > reads and purges every link of a record with more links than one page (AUD-015-D10) 432ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on memory > reads the scope's rows before the purge, for returning them 328ms
+      Tests  19 passed (19)

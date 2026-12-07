@@ -10,6 +10,12 @@ import { createCrmWorld } from "../helpers/world";
  * IMP-11 (R-08, LEG-011): docs/guides/scope-purge.md, run as written. Two
  * scopes hold a row in every CRM model; purging one leaves zero rows of it
  * in every model and the other scope unchanged.
+ *
+ * IMP-21 (AUD-015-D25, Legal §40 R-40-M1..M3): scopes whose ids differ only
+ * in case or accents. MySQL's default collation compares them as equal, the
+ * other adapters do not; the recipe compares exactly, stops at a row of
+ * another scope before any delete, and its step-4 check reads without the
+ * database's scope filter.
  */
 
 const GUIDE = "docs/guides/scope-purge.md";
@@ -40,24 +46,50 @@ type Guide = {
   LINK_MODELS: [model: string, field: string, parent: string][];
   scopeRows: (scopeId: string) => Promise<Record<string, { id: string }[]>>;
   purgeScope: (scopeId: string) => Promise<void>;
+  checkScopeGone: (
+    scopeId: string,
+    before: Record<string, unknown[]>,
+  ) => Promise<{ left: Record<string, string[]>; review: Record<string, string[]> }>;
 };
 
+type Adapter = Record<string, (...args: never[]) => Promise<unknown>>;
+
+/** The case and accent variants of "tenant-a" used below. */
+const CASE_VARIANT = "Tenant-A";
+const ACCENT_VARIANT = "tenant-á";
+
 describe.each(getTestKinds())("scope purge guide on %s", (kind) => {
-  async function setup() {
+  /** The guide's functions, with `auth.$context` returning `wrap(adapter)`. */
+  function guideFor(auth: unknown, wrap?: (adapter: Adapter) => Adapter): Guide {
+    const real = auth as { $context: Promise<{ adapter: Adapter; tables: unknown }> };
+    const viewed = wrap
+      ? {
+          get $context() {
+            return real.$context.then((ctx) => ({ ...ctx, adapter: wrap(ctx.adapter) }));
+          },
+        }
+      : auth;
+    return runGuideCode(
+      guideBlock(GUIDE, "async function purgeScope"),
+      { auth: viewed, CRM_MODELS },
+      ["SCOPED_MODELS", "LINK_MODELS", "scopeRows", "purgeScope", "checkScopeGone"],
+    ) as Guide;
+  }
+
+  /**
+   * `variants`: also populates the case and accent variants of "tenant-a"
+   * (their tag name and attribute key differ, because MySQL's default
+   * collation would refuse the same ones across these scopes).
+   */
+  async function setup(variants = false) {
     const tenantOf = new Map<string, string>();
     const world = await createCrmWorld<Auth>(kind, plugin(tenantOf, await outboxFor(kind)));
     const api = world.auth.api;
-    const guide = runGuideCode(
-      guideBlock(GUIDE, "async function purgeScope"),
-      {
-        auth: world.auth,
-        CRM_MODELS,
-      },
-      ["SCOPED_MODELS", "LINK_MODELS", "scopeRows", "purgeScope"],
-    ) as Guide;
+    const guide = guideFor(world.auth);
 
     /** One row in every CRM model of `scopeId`. */
-    async function populate(email: string, scopeId: string) {
+    async function populate(email: string, scopeId: string, n = "") {
+      const domain = n ? `variant${n}` : scopeId;
       const user = await world.signUp(email);
       tenantOf.set(user.id, scopeId);
       const headers = user.headers;
@@ -66,16 +98,20 @@ describe.each(getTestKinds())("scope purge guide on %s", (kind) => {
         headers,
       });
       await api.crmCreateAttribute({
-        body: { entityType: "contact", key: "tier", label: "Tier", type: "string" },
+        body: { entityType: "contact", key: `tier${n}`, label: "Tier", type: "string" },
         headers,
       });
       const company = await api.crmCreateCompany({ body: { name: `Co ${scopeId}` }, headers });
       const contact = await api.crmCreateContact({
-        body: { email: `p@${scopeId}.example`, companyId: company.id, attributes: { tier: "a" } },
+        body: {
+          email: `p@${domain}.example`,
+          companyId: company.id,
+          attributes: { [`tier${n}`]: "a" },
+        },
         headers,
       });
       const erased = await api.crmCreateContact({
-        body: { email: `e@${scopeId}.example` },
+        body: { email: `e@${domain}.example` },
         headers,
       });
       const deal = await api.crmCreateDeal({ body: { name: "D", companyId: company.id }, headers });
@@ -85,7 +121,7 @@ describe.each(getTestKinds())("scope purge guide on %s", (kind) => {
         headers,
       });
       await api.crmCreateNote({ body: { contactId: contact.id, content: "Note" }, headers });
-      const tag = await api.crmCreateTag({ body: { name: "vip" }, headers });
+      const tag = await api.crmCreateTag({ body: { name: `vip${n}` }, headers });
       for (const [entityType, entityId] of [
         ["contact", contact.id],
         ["company", company.id],
@@ -98,7 +134,7 @@ describe.each(getTestKinds())("scope purge guide on %s", (kind) => {
         body: {
           entityType: "contact",
           name: "Tier a",
-          filter: { field: "attributes.tier", op: "eq", value: "a" },
+          filter: { field: `attributes.tier${n}`, op: "eq", value: "a" },
         },
         headers,
       });
@@ -110,7 +146,41 @@ describe.each(getTestKinds())("scope purge guide on %s", (kind) => {
 
     await populate("a@example.com", "tenant-a");
     await populate("b@example.com", "tenant-b");
+    if (variants) {
+      await populate("c@example.com", CASE_VARIANT, "2");
+      await populate("d@example.com", ACCENT_VARIANT, "3");
+    }
     return { world, guide };
+  }
+
+  /** Every row of every CRM model, by id, read without any filter. */
+  async function snapshot(world: Awaited<ReturnType<typeof setup>>["world"]) {
+    const result: Record<string, string[]> = {};
+    for (const model of Object.values(CRM_MODELS)) {
+      const ids: string[] = [];
+      for (let offset = 0; ; offset += 500) {
+        const rows = await world.db.findMany<{ id: string }>({
+          model,
+          sortBy: { field: "id", direction: "asc" },
+          limit: 500,
+          offset,
+        });
+        ids.push(...rows.map((row) => row.id));
+        if (rows.length < 500) break;
+      }
+      result[model] = ids.sort();
+    }
+    return result;
+  }
+
+  /** Whether the database's `scopeId` filter also returns case variants. */
+  async function comparesLoosely(world: Awaited<ReturnType<typeof setup>>["world"]) {
+    const rows = await world.db.findMany<{ scopeId: string }>({
+      model: CRM_MODELS.contact,
+      where: [{ field: "scopeId", value: "tenant-a" }],
+      limit: 100,
+    });
+    return rows.some((row) => row.scopeId !== "tenant-a");
   }
 
   /** Rows of `scopeId` per model: scoped models by `scopeId`, links by their records. */
@@ -170,9 +240,125 @@ describe.each(getTestKinds())("scope purge guide on %s", (kind) => {
       );
     }
 
+    // The step-4 check: nothing left, nothing to review.
+    expect(await guide.checkScopeGone("tenant-a", before)).toEqual({ left: {}, review: {} });
+
     // Repeating the purge is harmless.
     await guide.purgeScope("tenant-a");
     expect(await counts(world, guide, "tenant-b")).toEqual(otherCounts);
+  });
+
+  it("never reads or deletes the rows of a scope whose id differs only in case or accents", async () => {
+    const { world, guide } = await setup(true);
+    const loose = await comparesLoosely(world);
+    // MySQL's default collation (utf8mb4_0900_ai_ci) is the only loose one.
+    expect(loose).toBe(kind === "mysql");
+    const all = await snapshot(world);
+
+    if (loose) {
+      // The recipe meets the variants' rows and stops: it returns nothing,
+      // and the purge deletes nothing at all, of any scope.
+      await expect(guide.scopeRows("tenant-a")).rejects.toThrow(/row of another scope/);
+      await expect(guide.purgeScope("tenant-a")).rejects.toThrow(/row of another scope/);
+      expect(await snapshot(world)).toEqual(all);
+      // The step-4 check does not count the variants' rows as the scope's.
+      const check = await guide.checkScopeGone("tenant-a", {});
+      expect(check.left[CRM_MODELS.contact]?.length).toBe(1);
+      expect(check.review[CRM_MODELS.contact]?.length).toBe(2);
+      return;
+    }
+    const before = await guide.scopeRows("tenant-a");
+    for (const model of guide.SCOPED_MODELS) {
+      for (const row of (before[model] ?? []) as unknown as { scopeId: string }[]) {
+        expect(row.scopeId, model).toBe("tenant-a");
+      }
+    }
+    await guide.purgeScope("tenant-a");
+    // Exactly the rows read for tenant-a are gone; every other row is there.
+    const purged = new Set(Object.values(before).flatMap((rows) => rows.map((row) => row.id)));
+    const after = await snapshot(world);
+    for (const model of Object.values(CRM_MODELS)) {
+      expect(after[model], model).toEqual((all[model] ?? []).filter((id) => !purged.has(id)));
+    }
+    const check = await guide.checkScopeGone("tenant-a", before);
+    expect(check.left).toEqual({});
+    // The variants are listed for review, not as the scope's own rows.
+    expect(check.review[CRM_MODELS.contact]?.length).toBe(2);
+    for (const variant of [CASE_VARIANT, ACCENT_VARIANT]) {
+      const rows = await guide.scopeRows(variant);
+      expect(rows[CRM_MODELS.contact]?.length, variant).toBe(1);
+    }
+  }, 120_000);
+
+  it("stops before any delete when the database returns a row of another scope", async () => {
+    const { world } = await setup();
+    const all = await snapshot(world);
+    let deletes = 0;
+    // An adapter that compares loosely: the contact query also returns a row
+    // of another scope.
+    const guide = guideFor(
+      world.auth,
+      (adapter) =>
+        new Proxy(adapter, {
+          get(target, key, receiver) {
+            const value = Reflect.get(target, key, receiver) as (...args: unknown[]) => unknown;
+            if (key === "deleteMany") {
+              return async (...args: unknown[]) => {
+                deletes++;
+                return value.apply(target, args);
+              };
+            }
+            if (key !== "findMany") return value;
+            return async (input: { model: string; where?: { field: string }[] }) => {
+              const rows = (await value.call(target, input)) as Record<string, unknown>[];
+              const scoped = input.where?.some((clause) => clause.field === "scopeId");
+              if (input.model !== CRM_MODELS.contact || !scoped) return rows;
+              return [...rows, { ...rows[0], id: "zz-foreign", scopeId: "other-customer" }];
+            };
+          },
+        }),
+    );
+    for (const run of [() => guide.purgeScope("tenant-a"), () => guide.scopeRows("tenant-a")]) {
+      const error = await run().then(
+        () => undefined,
+        (e: Error) => e,
+      );
+      expect(error?.message).toMatch(/row of another scope \(crmContact\)/);
+      expect(error?.message).toMatch(/deleted nothing and returned nothing/);
+      expect(error?.message).toMatch(/may already have read or deleted another customer's rows/);
+      expect(error?.message).toMatch(/consider whether that customer must be informed/);
+      // No scope id in the message.
+      expect(error?.message).not.toMatch(/tenant-a|other-customer/);
+    }
+    expect(deletes).toBe(0);
+    expect(await snapshot(world)).toEqual(all);
+  });
+
+  it("the step-4 check reads without the scope filter", async () => {
+    const { world, guide } = await setup();
+    const before = await guide.scopeRows("tenant-a");
+    await guide.purgeScope("tenant-a");
+    const tag = (scopeId: string, slug: string) =>
+      world.db.create<{ id: string }>({
+        model: CRM_MODELS.tag,
+        data: { scopeId, name: slug, slug, createdAt: new Date(), updatedAt: new Date() },
+      });
+    // A row of the scope written after the purge, a row of a case variant,
+    // and a row stored under a 191-character prefix of a longer scope id
+    // (what MySQL without strict mode stores for it).
+    const remaining = await tag("tenant-a", "late");
+    const variant = await tag(CASE_VARIANT, "other");
+    const long = `${"s".repeat(191)}${"t".repeat(9)}`;
+    const cut = await tag(long.slice(0, 191), "cut");
+
+    const check = await guide.checkScopeGone("tenant-a", before);
+    expect(check.left).toEqual({ [CRM_MODELS.tag]: [remaining.id] });
+    expect(check.review).toEqual({ [CRM_MODELS.tag]: [variant.id] });
+    const longCheck = await guide.checkScopeGone(long, {});
+    expect(longCheck.left).toEqual({});
+    expect(longCheck.review).toEqual({ [CRM_MODELS.tag]: [cut.id] });
+    // tenant-b is neither left nor under review.
+    expect((await guide.checkScopeGone("tenant-b", {})).review).toEqual({});
   });
 
   it("reads and purges every link of a record with more links than one page (AUD-015-D10)", async () => {

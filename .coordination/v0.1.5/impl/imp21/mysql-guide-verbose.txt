@@ -1,0 +1,15 @@
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on mysql > names every CRM model 2368ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on mysql > purges every CRM model of the scope and leaves another scope untouched 2036ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on mysql > never reads or deletes the rows of a scope whose id differs only in case or accents 2231ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on mysql > stops before any delete when the database returns a row of another scope 1439ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on mysql > the step-4 check reads without the scope filter 1642ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on mysql > reads and purges every link of a record with more links than one page (AUD-015-D10) 5486ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on mysql > reads the scope's rows before the purge, for returning them 1708ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on memory > names every CRM model 351ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on memory > purges every CRM model of the scope and leaves another scope untouched 366ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on memory > never reads or deletes the rows of a scope whose id differs only in case or accents 859ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on memory > stops before any delete when the database returns a row of another scope 373ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on memory > the step-4 check reads without the scope filter 329ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on memory > reads and purges every link of a record with more links than one page (AUD-015-D10) 378ms
+ ✓ tests/integration/scope-purge-guide.test.ts > scope purge guide on memory > reads the scope's rows before the purge, for returning them 368ms
+      Tests  14 passed (14)
