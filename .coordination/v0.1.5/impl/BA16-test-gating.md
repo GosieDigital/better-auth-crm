@@ -38,13 +38,13 @@ outbox mode. All pass on 1.6 (best-effort).
 
 ## Results (local)
 
-| Run | Result |
-| --- | --- |
+| Run                           | Result                                                |
+| ----------------------------- | ----------------------------------------------------- |
 | compat 1.6.0, sqlite + memory | 2,903 passed, 66 skipped, 19 failed (all tests/audit) |
-| 1.7.28 sqlite (default) | 2,967 passed, 21 skipped |
-| 1.7.28 PostgreSQL 16 | 2,967 passed, 21 skipped |
-| 1.7.28 MySQL 8.4 | 2,967 passed, 21 skipped |
-| 1.7.28 MongoDB 7 | 2,967 passed, 21 skipped |
+| 1.7.28 sqlite (default)       | 2,967 passed, 21 skipped                              |
+| 1.7.28 PostgreSQL 16          | 2,967 passed, 21 skipped                              |
+| 1.7.28 MySQL 8.4              | 2,967 passed, 21 skipped                              |
+| 1.7.28 MongoDB 7              | 2,967 passed, 21 skipped                              |
 
 ## Observation for the Orchestrator (no change made)
 
