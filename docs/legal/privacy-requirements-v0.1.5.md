@@ -3412,3 +3412,19 @@ CHANGELOG is unchanged.
 
 **VETO-LEG-001 stays lifted and now covers `d9c45cb`**, on the §37.3
 terms. That lift does not authorize a merge, tag or publish.
+
+### 39.6 Lift extended to `5f1773d` (2026-12-07)
+
+Candidate: `5f1773d46131b146788bbb72560c835a1bbc5aa2`. Its diff against
+`d9c45cb`, outside `.coordination/`, which I checked with `git diff`, is:
+
+- `vitest.config.ts`: the 30 s `testTimeout` now also applies when
+  `CRM_TEST_ADAPTERS` names postgres or mysql, and the comment is updated.
+  This is test configuration and has no legal effect. The docs promise no
+  duration.
+- this register (§39.5).
+
+It qualifies under §37.6 as pre-agreed, so no fresh run of steps (a)–(c)
+is needed. **VETO-LEG-001 stays lifted and covers `5f1773d`**, on the
+§37.3 terms. This is subject to CI run 47792583809 passing: if it fails
+and the fix touches src, release text or egress code, §37.6 applies again.
