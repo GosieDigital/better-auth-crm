@@ -6289,6 +6289,39 @@ about scope and are the two that matter. All are text edits in
 `docs/legal`, which is Legal's file. The claims and egress guards must
 still pass afterwards.
 
+## R45. Re-check of the corrected briefing (Legal `ea755eb`)
+
+I re-read the changed parts of
+`docs/legal/external-review-briefing-v0.1.5.md` against the code at
+`5f1773d` and my R43 and R44 notes. This is a technical-accuracy check
+only.
+
+**B1–B6: all addressed.**
+
+| Item | Where it was fixed                                | What I checked                                                                                                                                                                                                                                              |
+| ---- | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| B1   | §4.4 table, and a new "In-scope events" paragraph | Delete covers notes, tag assignments, timeline, attribute values and deal links, and the deals stay. Erasure is a structural match; company, deal, `segment.*` and ids-only events are kept. This matches `erasure.md` §2–§3 and `CRM_EVENT_ERASURE_SCOPE`. |
+| B2   | §4.1 caveat, and new §4.8                         | The caveat matches R43.3. §4.8 states correctly that the plugin's own API paths do not mix scopes, and that the guide is new in 0.1.5.                                                                                                                      |
+| B3   | §4.5                                              | The warning fires on create, on an events update and on re-enable, and not per delivery. `warnIfErasureNotSubscribed` exists at `webhooks/service.ts:114`.                                                                                                  |
+| B4   | §4.6                                              | `"best-effort"` works on any adapter. The final pass runs after commit, and a failure after the delete is possible on any adapter. Matches `erasure.md` §7.                                                                                                 |
+| B5   | §3.1, R-11                                        | Now privacy guide §2 and §5.                                                                                                                                                                                                                                |
+| B6   | §7                                                | Adds RR-09, RR-26, RR-33, and D25/D26.                                                                                                                                                                                                                      |
+
+**Nits, not blocking:**
+
+1. The "In-scope events" paragraph says "`note.*`, `activity.*`". The
+   in-scope set is `note.created` and `note.updated`, plus
+   `activity.created`, `activity.updated` and `activity.tracked`.
+   `note.deleted` and `activity.deleted` are kept, as ids-only events. The
+   same paragraph's "`*.deleted` … kept" resolves the contradiction, but
+   naming the five events would be exact.
+2. In §7, the new rows RR-09, RR-26, RR-33 and D25/D26 have no "What
+   counsel could add" cell. That is formatting only.
+3. Once IMP-21 lands, §4.8 and the D25/D26 row ("release on hold; fix or
+   removal pending") need updating to the fixed state.
+
+No technical inaccuracy remains in §3, §4 or §7.
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
