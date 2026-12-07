@@ -3729,3 +3729,77 @@ review from me, if two conditions hold:
 
 Any wider change to the guide, such as new prose or a changed claim, needs
 my review.
+
+**N46-1** (2026-12-07). Guide §6, line 437: "and Better Auth's migration
+(1.6 and 1.7) planned nothing afterwards" becomes "… planned nothing
+afterwards on the databases each created". The change only narrows a
+statement. It is pre-agreed on the same terms as D27. The D27 and N46-1
+changes may land in one commit, provided only those two expressions in
+the guide change and the claims and IMP-19 guards pass.
+
+### 41.5 Docs candidate `b8e389a`: D27, N46-1, N48-1, D28 (2026-12-07)
+
+Candidate: DX `b8e389a`, on the remote. I read the diff from `324fd99` to
+`b8e389a` outside `.coordination/` and `docs/legal/` **[V]**. Only two
+files change: `docs/guides/scope-purge.md` and
+`docs/guides/upgrading.md`. Nothing changes in `src/`, the changeset or
+egress code.
+
+- **D27, N46-1.** Exactly the two pre-agreed expressions (§41.4). Met.
+- **N48-1** (scope-purge §6). The statements cover only the `scopeId`
+  columns that exist when they are run, and the guide says to run the
+  generator again after each upgrade. There is no claim that one run is
+  enough. Met.
+- **D28 / RR-31** (upgrading.md, "Moving such a database to Better Auth
+  1.7"):
+  - It is stated as tested on MySQL 8.4, with Better Auth 1.6.0 to 1.7.28
+    and the data shape named. Backup and a run on a copy come first
+    (R-40-S1).
+  - Step 1 makes `scopeId` compare exactly before any duplicate check. It
+    says the rows of case-variant scopes "belong to different customers.
+    Do not delete them".
+  - Step 2 groups by the index columns and lists every exact spelling. If
+    it finds more than one scope id, the operator must not touch the rows
+    and must run step 1 instead. Rows are resolved within one scope only.
+    Before any change, the row is selected by id and exact scope id. "Never
+    change or remove another scope's rows". Renaming or merging within a
+    scope must be agreed with the customer where the deployer acts as its
+    processor (Art. 28(3)(a), D-188).
+  - Steps 3 and 4 narrow `status` and `eventId`, not `scopeId`. The guide
+    says to stop if a value is too long and never to cut it, and to run
+    with strict mode on, with the check and the `SET SESSION` statement
+    given. It records the non-strict truncation as tested.
+  - A failure part way through is described with how to resume, and there
+    is no guarantee wording.
+  - The statement that no workaround was tested is removed. The new text
+    calls the steps "the alternative" to creating the index by hand, so
+    the unchanged changeset bullet (`.changeset/upgrade-notes-0-1-5.md:28`)
+    stays accurate. All of this is met.
+
+The register's quote at §31 ("No workaround for the older indexes has been
+tested", in the RR-21 row) is historical. It records the text as it stood
+at that review, and D28 replaces it.
+
+**Decision.** Once `b8e389a` is merged into the feature branch, the §41
+lift covers the merged commit, on the §37.3 terms. This holds if the merge
+brings nothing outside `.coordination/` and `docs/legal/` beyond the
+reviewed diff, and if CI on the merged commit passes. A tests-only fix to
+make CI pass qualifies under §37.6. Anything else needs my review. No
+merge, tag or publish is authorized.
+
+### 41.6 Merged head `bf9d954` (2026-12-07)
+
+The feature branch is at `bf9d9546f93a9a93667eb91b8625b0404eaeb450`; it
+merges `b8e389a` in `1e387c0` **[V: git]**. Against `324fd99`, outside
+`.coordination/` and `docs/legal/`, the diff for `docs/guides/` is
+byte-identical to the diff I reviewed in §41.5. The only other change is
+`CONTRIBUTING.md`, which adds a "Test before commit and push" section
+(45 lines). That is contributor process text. It makes no legal, privacy
+or compliance statement, and it is not in the published package
+(`package.json` `files`: `dist`, `README.md`, `LICENSE`, `CHANGELOG.md`).
+It has no legal effect on the release, so I accept it without conditions.
+CI run 47864991264 on `bf9d954` completed with success **[V: GitHub API]**.
+
+**The §41 lift for VETO-LEG-001 covers `1e387c0` and `bf9d954`**, on the
+§37.3 terms. No merge to main, tag, publish, announcement or contact with
+counsel is authorized.
