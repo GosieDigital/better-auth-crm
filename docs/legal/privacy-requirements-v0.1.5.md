@@ -3608,3 +3608,94 @@ since v0.1.4.
 
 VETO-LEG-001 stays on hold under §40.3. My review of IMP-21 under §37.6
 will include R-40-M6 and R-40-M7.
+
+## 41. Candidate `75adf81`: IMP-21 review and VETO-LEG-001 (2026-12-07)
+
+Candidate: `75adf81c6c550e10fd83dec687aa6aae5ad3a0ca`, the feature branch
+after IMP-21 (DX `2983904`; D-178). I read the diff `5f1773d..75adf81`
+outside `.coordination/` with `git diff`. It touches 11 files. None of
+them is under `src/`, `package.json` or egress code. The release text
+changed: the changeset, ADR 0038, and the retention, scope-purge and
+upgrading guides. The other files are tests and my own two files.
+
+### 41.1 Against §40.4 and §40.6 [V: files at `75adf81`]
+
+- **R-40-M1.** `scopeIds`, `scopeRows` and `rowsWhereIn` compare
+  `scopeId`, and the ids of link rows, exactly in JavaScript and throw
+  before returning anything. `purgeScope` reads every id, and every row
+  each delete will match, before its first delete. It then deletes by id,
+  never by `scopeId`. The guide lists its tests and says on which databases
+  they run. CI runs the suites with postgres, mysql and mongodb
+  (`.github/workflows/ci.yml`). It also states what is not covered: links
+  written during the purge; the CRM's own uniqueness checks, limits,
+  statistics and per-scope prune on MySQL; and pairs MySQL treats as equal
+  that the step-4 `review` list does not show (`æ`/`ae`). **Met.**
+- **R-40-M2.** The stop message (`foreignScopeRow`) says that the run
+  deleted and returned nothing. It says that an earlier run, an earlier
+  version, or other code querying by `scopeId` may already have read or
+  deleted another customer's rows, and asks the operator to check this and
+  consider informing that customer. It makes no breach statement and names
+  no scope id. Guide §6 repeats this and suggests a backup or run logs as
+  evidence. **Met.**
+- **R-40-M3.** `checkScopeGone` reads without the scope filter, compares in
+  JavaScript, and pages by `id` after the last id read. `left` holds the
+  exact scope; `review` holds look-alike scopes and is not counted as left.
+  Both return ids only, and the guide tells the operator to look only as far
+  as needed. The claim that it cannot skip is limited to SQLite,
+  PostgreSQL, MySQL and MongoDB, as what the tests show. The memory adapter
+  is excluded next to that claim (D-174). **Met.**
+- **R-40-M4 and R-40-M7.** `upgrading.md` has a new section on scope ids
+  that differ only in case or accents. It lists the paths compared only in
+  the database and gives the advice. It says the database "does not keep
+  such scopes apart". The changeset says the same, and no text claims
+  separation. "Practically impossible" is used only for Better Auth's random
+  default ids, with ids derived from names named as the risk. **Met.**
+- **R-40-M5 (D26).** The changeset, ADR 0038 and `upgrading.md` now
+  separate strict mode (rejected) from non-strict mode (cut off, and
+  readable by the scope whose id is those 191 characters). They advise
+  keeping strict mode on and ids at 191 characters or fewer. **Met.**
+- **R-40-M6.** `retention.md` states the per-scope prune effect, with an
+  example and a link. **Met.**
+- **R-40-S1.** "Before you start" names Art. 5(1)(f) and Art. 32 without
+  claiming either, and says to run on a copy first. §6 says to take a
+  backup and test on a copy, then use a maintenance window. **Met.**
+- **R-40-S2.** Recorded under RR-33 in the risk register (verified on the
+  remote, D-167). **Met.**
+- **R-03.** No "safe", "guaranteed" or "compliant". §6 says the ALTER
+  statements "cannot fail because of duplicate keys" and gives the
+  reasoning: exact comparison only separates values. It also names other
+  ways the statements can fail and cites the MySQL 8.4 test. This is a
+  technical statement with its basis given. Its accuracy is the Auditor's
+  to confirm. I see no assurance problem in it.
+
+### 41.2 Steps (a)–(c) and tests
+
+The Orchestrator ran (a)–(c) on the versioned text (D-178): the guards
+passed 154 of 154, and lint, typecheck and build passed. I re-ran the
+scope-purge and RR-33 tests locally on SQLite and memory: 40 passed and
+2 failed. Both failures are the audit probe "a link written during the
+purge, after the link phase (OBSERVED per adapter)" in
+`tests/audit/imp11-scope-purge-probes.test.ts`. The probe injects its
+write when the purge deletes from `crmWebhookDelivery`. The new purge
+deletes by id and makes no delete call for a model where the scope has no
+rows, so the injection never fires (`injected` stays false). That is a
+stale test hook, not a defect in the recipe. The guide's step-1 and step-4
+text still says plainly that such a link is not covered. The Orchestrator
+reports these as expected.
+
+### 41.3 Decision
+
+**The §40.3 hold ends. VETO-LEG-001 is lifted for `75adf81`**, on the
+§37.3 terms. The lift does not authorize a merge, tag or publish. It is not
+a compliance statement and not legal advice, and counsel review is still
+recommended (`external-review-briefing-v0.1.5.md`).
+
+This is subject to CI run 47828836528. If CI fails only on the stale probe
+above, a fix that touches only `tests/**`, `.coordination/**` or this
+register qualifies under §37.6 without a new review. A fix that weakens the
+guide's step-1 or step-4 statements, or that touches src, release text or
+egress code, needs my review.
+
+VETO-LEG-002 is unaffected. The briefing's §4.8 and D25/D26 row are updated
+with this section, including the prune behaviour that has existed since
+0.1.4 (§40.6).
