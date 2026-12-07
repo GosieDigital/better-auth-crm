@@ -130,6 +130,19 @@ HTTP routes and run under your `authorize` policy, like any other change.
 **If access and erasure are both requested, export first, then erase.**
 After the erasure the export can no longer find the contact.
 
+**After any `500 CONTACT_ERASURE_FAILED`, check that your own downstream
+cleanup ran for that contact id, and run it if not.** A repeated call
+completes the CRM's own erasure; it never runs your hooks or handlers
+again. If storing `contact.deleted` fails, the `afterDelete` hooks run but
+the in-process handler does not, so do downstream cleanup in an
+`afterDelete` hook, or check it after every `500`. A hook that throws is
+logged and does not stop the `500`
+([erasure guide §7](erasure.md#7-failures-and-recovery);
+`tests/integration/contact-erasure.test.ts` › "recording contact.deleted
+fails after the contact row is deleted: 500, the hook runs, the handler
+does not"; › "an afterDelete hook that throws after the failure does not
+stop the 500 or the handler").
+
 A receiver of your webhooks learns of an erasure only if its webhook
 subscribes to `contact.deleted` (or `"*"`); tell every other recipient
 yourself ([erasure guide, section 4](erasure.md#4-receivers)).
