@@ -442,6 +442,10 @@ and then in a maintenance window:
   (see the upgrading guide) or written into the wrong scope stays where it
   is. Run the query above again afterwards: it still lists the ids that
   differ only in case or accents, now as separate scopes.
+- The statements cover the `scopeId` columns that exist when you run them.
+  A table that a later version of the CRM adds gets the database's default
+  collation: after each upgrade, run the generator again and run the
+  statements it returns for new columns.
 
 The change does not undo what happened before it: rows that an earlier
 purge already deleted stay deleted (restore them from a backup if needed),

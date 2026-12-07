@@ -552,7 +552,7 @@ so they act only on a row that passed the exact check.
 
 | Site                                                            | Operation                       | Effect with a case-/accent-variant scope on default MySQL                                                                       |
 | --------------------------------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `tags/service.ts:122,154`                                       | slug uniqueness lookup          | 409 `CRM_TAG_SLUG_EXISTS` for a tag that exists only in the other scope (D3(b)); plus the unique index (D2)                     |
+| `tags/service.ts:122,154`                                       | slug uniqueness lookup          | 409 `DUPLICATE_TAG` for a tag that exists only in the other scope (D3(b)); plus the unique index (D2)                           |
 | `custom-attributes:126`                                         | duplicate-key lookup            | 409 for a key that exists only in the other scope; plus the unique index                                                        |
 | `contacts/service.ts:176,202`                                   | linked-user uniqueness          | refusal when the user is linked in the other scope                                                                              |
 | `segments:103`, `webhooks/service:158`, `custom-attributes:136` | `count` for limits              | over-counts; a limit may be reached early. Nothing is returned or changed                                                       |
@@ -569,7 +569,7 @@ statistics, and the prune deleting age-eligible rows of the variant scope.
 ### D8. The tag 409 across case-variant scopes (Auditor D25)
 
 - Reproduced in D3(b): tag "VIP" in scope `Acme`, then "VIP" in scope `acme` →
-  `409 CRM_TAG_SLUG_EXISTS` on default MySQL; succeeds on PostgreSQL, SQLite,
+  `409 DUPLICATE_TAG` on default MySQL; succeeds on PostgreSQL, SQLite,
   MongoDB and memory.
 - Two layers cause it: the service lookup (`tags/service.ts:122`) and the
   unique index `crmTag_scopeId_slug_uidx` under `utf8mb4_0900_ai_ci`. A JS

@@ -135,8 +135,71 @@ either**. Create the new index by hand with the MySQL statement in the
 [1.6 section](#better-auth-16-create-the-index-by-hand). It fits the key
 limit (`scopeId` is `varchar(255)` there), and it succeeded on such a
 database (tested manual step); later Better Auth 1.7 migrations still
-stop at the older index. No workaround for the older indexes has been
-tested.
+stop at the older index until you take the steps below.
+
+**Moving such a database to Better Auth 1.7.** We tested the steps below on
+MySQL 8.4: a database that Better Auth 1.6.0 had migrated, holding rows of
+two scopes whose ids differ only in case (`tenant-a` and `Tenant-A`, each
+with a tag `vip`), with and without the new index created by hand
+beforehand, then Better Auth 1.7.28's migration. Take a backup, and
+run the steps on a copy of the database first.
+
+1. **Make the `scopeId` columns compare exactly.** Run the check query and
+   the generated statements from the
+   [scope purge guide](scope-purge.md#6-rows-of-another-scope), § 6. Do this
+   first: under MySQL's default collation, scopes whose ids differ only in
+   case or accents look like one, and the check in step 2 would report
+   their rows as duplicates. Those rows belong to different customers. Do
+   not delete them to pass the check: after this step they no longer
+   collide.
+2. **Check for rows that the new unique indexes would reject.** The query
+   must return no rows. Drop the lines of modules you have not enabled.
+
+   ```sql
+   SELECT 'crmTag(scopeId,slug)' AS idx, GROUP_CONCAT(DISTINCT scopeId COLLATE utf8mb4_0900_bin) AS scope_ids, slug AS k, COUNT(*) AS n FROM crmTag GROUP BY scopeId, slug HAVING n > 1
+   UNION ALL SELECT 'crmAttributeDefinition(scopeId,entityType,key)', GROUP_CONCAT(DISTINCT scopeId COLLATE utf8mb4_0900_bin), CONCAT(entityType, '/', `key`), COUNT(*) AS n FROM crmAttributeDefinition GROUP BY scopeId, entityType, `key` HAVING n > 1
+   UNION ALL SELECT 'crmContactTag(contactId,tagId)', contactId, tagId, COUNT(*) AS n FROM crmContactTag GROUP BY contactId, tagId HAVING n > 1
+   UNION ALL SELECT 'crmCompanyTag(companyId,tagId)', companyId, tagId, COUNT(*) AS n FROM crmCompanyTag GROUP BY companyId, tagId HAVING n > 1
+   UNION ALL SELECT 'crmDealTag(dealId,tagId)', dealId, tagId, COUNT(*) AS n FROM crmDealTag GROUP BY dealId, tagId HAVING n > 1
+   UNION ALL SELECT 'crmActivityRecordTag(activityId,tagId)', activityId, tagId, COUNT(*) AS n FROM crmActivityRecordTag GROUP BY activityId, tagId HAVING n > 1
+   UNION ALL SELECT 'crmDealContact(dealId,contactId)', dealId, contactId, COUNT(*) AS n FROM crmDealContact GROUP BY dealId, contactId HAVING n > 1
+   UNION ALL SELECT 'crmWebhookDelivery(webhookId,eventId)', webhookId, eventId, COUNT(*) AS n FROM crmWebhookDelivery GROUP BY webhookId, eventId HAVING n > 1;
+   ```
+
+   If a row lists more than one scope id, step 1 has not been run on that
+   table. A row that lists one scope id is a real duplicate within that
+   scope (or a link stored twice); resolve it before you continue. The
+   tested database had none after step 1.
+3. **Check that no value is longer than 191 characters.** Each count must
+   be 0:
+
+   ```sql
+   SELECT COUNT(*) FROM crmOutbox WHERE CHAR_LENGTH(status) > 191;
+   SELECT COUNT(*) FROM crmWebhookDelivery WHERE CHAR_LENGTH(status) > 191 OR CHAR_LENGTH(eventId) > 191;
+   ```
+
+   Values the CRM writes are far shorter. With MySQL's strict mode (the
+   default) step 4 refuses an oversized value; without strict mode it
+   would cut the value off silently.
+4. **Bound the three columns:**
+
+   ```sql
+   ALTER TABLE `crmOutbox` MODIFY `status` varchar(191) NOT NULL;
+   ALTER TABLE `crmWebhookDelivery` MODIFY `status` varchar(191) NOT NULL, MODIFY `eventId` varchar(191) NOT NULL;
+   ```
+
+   Both statements rewrite their table. On a large outbox, prune first
+   ([retention guide](retention.md)) or run them in a maintenance window.
+5. **Run Better Auth 1.7's migration.** It creates the indexes that 1.6
+   never created, the new 0.1.5 index included.
+
+In the test, step 2 listed no rows, the migration ran, and a second
+migration planned nothing; every row was still there. If a unique index
+fails anyway, the migration stops part-way and keeps what it has already
+created (MySQL commits each statement on its own). Resolve the duplicate
+and run it again: it continues with the remaining statements. Better Auth
+1.7.0 stops earlier, on an index of its own `account` table; later 1.7
+releases do not, so use the latest one.
 
 ### MySQL: `crmOutbox.scopeId` on fresh databases
 
