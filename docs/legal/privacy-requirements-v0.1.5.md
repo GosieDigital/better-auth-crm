@@ -3557,3 +3557,54 @@ IMP-19 guard rejects.
 
 D25 and D26 are added to `external-review-briefing-v0.1.5.md`: §4.8, a row
 in §7, and question G-11.
+
+### 40.6 D-163: `crmPruneWebhookEvents` and other database-only scope comparisons (2026-12-07)
+
+**What I checked [V].** `crmPruneWebhookEvents({ scopeId })` filters by
+scope through `scopeClause` in `src/modules/webhooks/maintenance.ts`, which
+compares in the database only. The same function exists in v0.1.4
+(`a5f98e4`), so the behaviour is not new in v0.1.5. The prune deletes only
+rows that are finished, or failed or canceled, and older than the age the
+caller sets. The MySQL collation behaviour is the Auditor's finding. I have
+not reproduced it.
+
+**Assessment [I].** With the default MySQL collation, a per-scope prune can
+also delete old outbox and delivery rows of a scope whose id differs only in
+case or accents. This is less serious than D25: nothing is disclosed, and
+live CRM records are not touched. It still matters where a deployer runs
+different retention periods per customer, for example because each
+customer's contract sets one. Another customer's delivery history can then
+disappear early. That history is what `crmExportContactData` uses to name
+recipients (Art. 15(1)(c)), and it can serve as the deployer's own
+evidence.
+
+The other database-only paths the Auditor lists, uniqueness checks, limit
+counts and stats, cause interference, not deletion. A uniqueness conflict
+or a count can reveal to one scope that something exists in a case-variant
+scope. For linked users, that could concern a person. The likelihood is
+low, because it needs case-variant scope ids, which the deployer chooses.
+
+**Ruling.**
+
+(1) Naming prune in the release text, with the advice to use distinct ids
+or a binary collation, meets R-40-M4 for v0.1.5, on three conditions:
+
+- **R-40-M6 (Must).** The text must say what can happen: on MySQL with the
+  default collation, a per-scope prune can also delete old finished,
+  failed or canceled rows of scopes whose ids differ only in case or
+  accents. The same point must also appear in `docs/guides/retention.md`,
+  where per-scope pruning is described, not only in `upgrading.md`.
+- **R-40-M7 (Must).** The MySQL note must cover the other database-only
+  comparisons in general terms. Uniqueness checks, limits and statistics
+  may treat such scopes as one. No sentence may say that scopes are always
+  kept apart on MySQL.
+- **R-40-S2 (Should).** The v0.1.6 follow-up, re-checking the scope
+  strictly on these paths, should be recorded in the risk register under
+  RR-33.
+
+(2) Yes, this belongs in the counsel briefing. I will add it to §4.8 and
+the D25/D26 row when I update them for IMP-21, marked as pre-existing
+since v0.1.4.
+
+VETO-LEG-001 stays on hold under §40.3. My review of IMP-21 under §37.6
+will include R-40-M6 and R-40-M7.
