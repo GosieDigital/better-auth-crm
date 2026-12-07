@@ -5845,6 +5845,99 @@ Either of these, or both:
 6. D24 then closes. Until then, no candidate is approvable, because
    none can be CI-green except by chance.
 
+## R42. Re-audit of AUD-015-D24 on candidate `5f1773d` (CI run 47792583809)
+
+### R42.1 Criterion 1: the diff is limited to the D24 change
+
+- `d9c45cb` is an ancestor of `5f1773d46131b146788bbb72560c835a1bbc5aa2`.
+- `git diff --stat d9c45cb 5f1773d -- . ':!.coordination'` lists exactly
+  two files:
+  - `vitest.config.ts` (+7/−3);
+  - `docs/legal/privacy-requirements-v0.1.5.md` (+20, Legal §39.5).
+- **The `vitest.config.ts` change** extends the existing MongoDB
+  `testTimeout: 30_000` to `postgres` and `mysql`, with a reason comment.
+  - `hookTimeout` is unchanged.
+  - There is no `retry`, `bail` or skip in the file.
+  - SQLite and memory-only runs keep the 5 s default.
+- **The CI jobs it affects** set `CRM_TEST_ADAPTERS` to `postgres`,
+  `mysql` and `mongodb` (`ci.yml:48, 97, 156`). Memory suites in those
+  jobs also get 30 s, which is harmless.
+- **The package is unaffected.** `src`, the changesets and the release
+  text are untouched, and `vitest.config.ts` is not in the package. The
+  R39 and R40 checks carry over.
+
+### R42.2 Criterion 2: headroom, from CI logs
+
+- **DX's measurement** (`.coordination/v0.1.5/impl/D24-test-timeout.md`):
+  I re-derived its MySQL table from the job log of run 47777803000 myself.
+  It has 868 timed tests, and the top values match exactly: 12,245,
+  9,366, 8,178, 7,350, 7,349, 6,942, 5,290, 5,007 (timed out), 4,988 and
+  4,956 ms.
+- **The test that timed out.** DX's figure for it, about 8.3 s, is an
+  estimate: the CI value was cut off at 5 s, and DX applied the worst
+  observed CI/local ratio of 5.30. I accept it as an estimate, and the
+  new run below bears it out.
+- **Run 47792583809 on `5f1773d`.**
+  - MySQL: the slowest test is 8,282 ms ("fails closed above 1000
+    relationship rows", which sets its own 60 s timeout).
+  - MySQL: the slowest test on the new 30 s limit is 2,970 ms ("names
+    every CRM model"), about one tenth of 30 s.
+  - "operations without hooks do not run them" took 1,277 ms.
+  - PostgreSQL: the slowest test is 2,589 ms.
+  - The only database test above 10 s is a MongoDB one (9,359 ms, under
+    the 30 s it already had). Criterion 2 holds on real CI data.
+
+### R42.3 Criterion 3: mutation check
+
+I added a temporary test that never resolves, run per adapter, at
+`5f1773d`. It was not committed and has been removed.
+
+| `CRM_TEST_ADAPTERS` | Failed at                 | Error                                         |
+| ------------------- | ------------------------- | --------------------------------------------- |
+| `mysql`             | 30,018 ms (memory 30,031) | `TestTimeoutError: Test timed out in 30000ms` |
+| `postgres`          | 30,010 ms (memory 30,027) | `TestTimeoutError`                            |
+| unset (SQLite)      | 5,010 ms (memory 5,004)   | `TestTimeoutError: Test timed out in 5000ms`  |
+
+The timeout is still enforced, and a real hang still fails.
+
+### R42.4 Criterion 4: one complete CI run
+
+Run 47792583809:
+
+- head `5f1773d46131b146788bbb72560c835a1bbc5aa2`, event `pull_request`;
+- **run attempt 1, conclusion `success`, 10 of 10 jobs passed**, no
+  re-run.
+
+I read every job log myself:
+
+| Job                                                   | Tests                          |
+| ----------------------------------------------------- | ------------------------------ |
+| Node 22, Node 24, PostgreSQL 16, MySQL 8.4, MongoDB 7 | 2,979 passed / 23 skipped each |
+| Better Auth 1.7.0, latest, beta                       | 2,979 / 23 each                |
+| Better Auth 1.6.0, release-1.6                        | 2,932 / 67 each                |
+
+- The MySQL job has 933 "on mysql" lines, so it ran the real adapter.
+- `main` (`2533f41`) is an ancestor of `5f1773d`, so the tested merge
+  tree equals the candidate's.
+
+### R42.5 Result
+
+- **AUD-015-D24: CLOSED.** All five R41.4 criteria are met.
+- **Candidate `5f1773d`: APPROVED by the Auditor.**
+  - All of my AUD-015 findings are closed; none remain open.
+  - The release-commit checks (R39) and the D21, D22 and D23 closures
+    (R40) carry over, since the diff since `d9c45cb` touches no package
+    content.
+  - The Legal register change is Legal's.
+- **What this approval does not cover.**
+  - It is not a merge, tag, publish or announcement authorization. D-100
+    still allows a draft PR only.
+  - It is not a legal or compliance statement.
+  - The final release decision stays with the Orchestrator and the
+    maintainer.
+  - The approval is for this hash only. Any later change outside
+    `.coordination/**` needs a fresh diff check by me.
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
