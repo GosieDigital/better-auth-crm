@@ -5628,6 +5628,128 @@ The release decision stays with the Orchestrator and the maintainer.
 D-100 still applies: draft PR only, no merge, tag, publish or
 announcement.
 
+## R40. Re-check of candidate `d9c45cb` (DX `e1ac5e3`, D22 and D23)
+
+### R40.1 The diff is limited to the two files (checked myself)
+
+- `9a7f40b` is an ancestor of `d9c45cb`.
+- `git diff --stat 9a7f40b d9c45cb -- . ':!.coordination' ':!docs/legal'`
+  lists exactly two files:
+  - `tests/integration/contact-erasure.test.ts` (+9/−4);
+  - `docs/adr/0038-contact-erasure-contract.md` (+2/−1).
+- No `src`, package, changeset or CI change, so the R39 release-commit
+  checks (Q01, D02, P05, P06, Q04/Q05 CHANGELOG) carry over unchanged.
+
+### R40.2 AUD-015-D22: CLOSED
+
+- **The fix.** The assertion now checks `toHaveLength(2)` plus
+  `toEqual(expect.arrayContaining([...]))` over the two `contact.deleted`
+  payloads. This is the remedy R38 proposed.
+- **It compares the same thing as before.** Both elements are distinct,
+  each must equal one stored payload exactly (`arrayContaining` uses
+  recursive equality, so the payload without `reason` cannot match the
+  one with it), and there are exactly two rows. So it is still an exact
+  set comparison; only the order no longer matters.
+- **Determinism, local MySQL 8.4.** I ran `-t "R-38-M1"` 10 times on
+  `d9c45cb` with `CRM_TEST_ADAPTERS=mysql`:
+  - all 10 runs passed, 8 passed / 96 skipped each;
+  - the four R-38-M1 tests ran "on mysql" and "on memory" (verbose
+    reporter).
+  - At `9a7f40b` the same test failed 4 of 6 runs (R38.4).
+- **Mutation check.** I changed the expected `reason: "erasure"` to
+  `"export"` in the worktree. The suite then fails (4 failed), so the new
+  assertion still catches a wrong payload.
+
+### R40.3 AUD-015-D23: CLOSED
+
+ADR 0038 decision 3 now reads: "the call runs the `afterDelete` hooks
+once, and the in-process handlers once where `contact.deleted` was
+recorded, then fails with `500 CONTACT_ERASURE_FAILED`; a repeat never
+runs them again."
+
+That matches:
+
+- the code (R38): `emit()` dispatches only recorded events;
+- my probe `besteffort-nontx-probes` test 2: hook yes, handler no;
+- DX's third R-38-M1 test;
+- Legal §38.4.
+
+### R40.4 AUD-015-D21: CLOSED
+
+Its last condition was D22. It is met.
+
+### R40.5 CI run 47777803000 on `d9c45cb`
+
+**Result: FAILURE, 9 of 10 jobs passed** (run attempt 1, `pull_request`
+event, head `d9c45cbc4f55fb5f1aa1d180bcbdd216efb80319`).
+
+- **Passed:** Node 22, Node 24, PostgreSQL 16, MongoDB 7, and Better Auth
+  1.6.0, release-1.6, 1.7.0, latest and beta.
+- **Failed: MySQL 8.4,** 1 failed / 2,978 passed / 23 skipped.
+  - The one failure is `tests/integration/hooks.test.ts > lifecycle hooks
+    on mysql > every resource and operation > operations without hooks do
+    not run them`.
+  - Error: `TestTimeoutError: Test timed out in 5000ms` (5,007 ms).
+- **D22 passed in that job.** The R-38-M1 tests passed on MySQL there.
+
+**The failure is not caused by `e1ac5e3`.**
+
+- `hooks.test.ts` has no commit in `2533f41..d9c45cb`; it is the v0.1.4
+  file.
+- The diff (R40.1) touches no `src`.
+- The same test took 1,397 ms in the MySQL job of run 47767846141 on
+  `9a7f40b`.
+- Locally on MySQL 8.4 at `d9c45cb`, `hooks.test.ts` passed 5 of 5 runs
+  (150/150 each).
+- The whole job was slower this time: 53 durations of 4 s or more,
+  against 35 in the previous run.
+
+**AUD-015-D24 (LOW, quality, new).**
+
+- **Requirement:** the release candidate's CI must be green, MySQL
+  included (D-136, D-137 (e)), and a CI result must be reproducible.
+- **Affected:** the MySQL 8.4 job; the Vitest default `testTimeout` of
+  5,000 ms. Many MySQL tests take 1 to 4 s in CI.
+- **Evidence:** two 5,000 ms timeouts in three candidate runs, in two
+  different tests, neither changed by the commit under test:
+  - `624ba54`: `contact-erasure-activity-records`, the best-effort
+    beforeDelete veto test (D-136);
+  - `d9c45cb`: `hooks.test.ts` above.
+- **Reproduction:** not locally reproducible: 5 of 5 local runs passed.
+  It depends on CI runner load.
+- **Impact:** a candidate's MySQL result is decided partly by chance.
+  - A real regression could hide among "it is the flake again" results.
+  - A good candidate can be red, as here.
+  - This is not a defect in the shipped package.
+- **Corrective action:** the Orchestrator or the maintainer decides; the
+  rule against retries is theirs (D-137 (e)). Options:
+  - (a) Set an explicit `testTimeout` for the external-database jobs, for
+    example 15 s, as configuration. This skips nothing and loosens no
+    assertion.
+  - (b) A one-time re-run of the MySQL job on `d9c45cb`, recorded as such,
+    with D24 left open.
+  - (c) Accept the red result as it is. I do not recommend this.
+- **Re-audit criterion:** a green MySQL 8.4 job on the candidate commit.
+  If (a) is chosen, also a diff showing only the timeout setting.
+
+### R40.6 Recommendation
+
+- **The `e1ac5e3` fix: APPROVED.**
+  - AUD-015-D21, D22 and D23 are CLOSED.
+  - The diff against `9a7f40b` is limited to the two files.
+  - Every R39 check carries over.
+- **Candidate `d9c45cb`: not approvable on this CI run.** The MySQL 8.4
+  job is red, from a cause outside the diff (D24). I do not count a red
+  job as green, whatever the cause.
+- **What I need to approve.**
+  - A green MySQL 8.4 job on `d9c45cb`, or on a successor whose diff
+    against `d9c45cb` contains only the D24 test configuration.
+  - With (b) or (c) of D24, D24 stays open as a LOW quality finding. It
+    does not block on its own once the job is green.
+- **Unchanged:** D-100 still applies (draft PR only; no merge, tag,
+  publish or announcement). The release decision stays with the
+  Orchestrator and the maintainer.
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
