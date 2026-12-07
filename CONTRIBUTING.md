@@ -56,7 +56,8 @@ Rules that always apply:
   validation means running the affected checks again.
 - No commit is pushed unless its exact contents passed the required checks.
 - A push must not include unrelated or unreviewed commits without saying so.
-- Local tests do not replace independent review.
+- Local tests do not replace independent review, and approval to push is not
+  a review approval.
 
 How much to run depends on the change:
 

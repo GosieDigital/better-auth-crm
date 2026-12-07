@@ -50,3 +50,15 @@ now, per commit:
   passed full CI.
 - **Not rewritten:** these commits are already public on the feature branch. The
   failure is recorded here and in D-189, and is not hidden by a history rewrite.
+
+## Amendment (D-190): push approval is not review approval
+
+- Base `174645b`; tested tree `c0934f6b35407fe667e797ef33c009438f26340f`, staged and exported with
+  `git archive` into a clean directory. Files: `CONTRIBUTING.md`,
+  `.coordination/WORKFLOW-test-before-commit.md`, `.coordination/v0.1.5/01-status.md`.
+- `pnpm lint`: exit 0 (the same single pre-existing warning). `pnpm typecheck`: exit 0.
+- All 5 guards plus the 6 docs and release-metadata test files: 676 passed.
+- The complete default suite was not re-run: the change is two sentences of documentation,
+  and run 5 above covers the rest of the tree unchanged.
+- This evidence section is added in the same commit. That changes the tree only by this file,
+  which is coordination-only and passes lint (WORKFLOW §4).

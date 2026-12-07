@@ -44,6 +44,9 @@ validation has passed for the exact changes being committed.
   candidate's CI run is in progress.
 - Local tests do not replace the Auditor's independent review or Legal's
   approval.
+- A maintainer's approval of a push is not an audit or legal approval. A
+  pushed commit is never presented as audited or legally reviewed until the
+  Auditor or Legal says so for that commit (Auditor, D-190).
 - The merge to `main`, tags, npm publication and announcements remain
   separate maintainer decisions (D-100) and are not covered by a push approval.
 
