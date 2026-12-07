@@ -5750,6 +5750,101 @@ event, head `d9c45cbc4f55fb5f1aa1d180bcbdd216efb80319`).
   publish or announcement). The release decision stays with the
   Orchestrator and the maintainer.
 
+## R41. AUD-015-D24 reclassified: systemic, MEDIUM (Orchestrator D-151)
+
+### R41.1 Classification
+
+**Systemic: yes.** D24 was LOW in R40; it is now **MEDIUM**. The severity
+is for the release process, not the package: no shipped code is at fault.
+
+The evidence:
+
+1. **Three incidents.** The tests involved differ each time, and none of
+   them changed in the commit that failed:
+   - D-135: CI on `624ba54`, MySQL, the best-effort beforeDelete veto test;
+   - D-143: DX's local cold run, PostgreSQL 16, three tests in hooks,
+     list-authorization and scope-membership;
+   - D-151: CI on `d9c45cb`, MySQL, `hooks.test.ts` "operations without
+     hooks do not run them".
+2. **No headroom against the limit.** The `d9c45cb` MySQL job log has
+   many tests at 1 to 4.2 s against the 5,000 ms Vitest default. The
+   job's durations of 4 s or more went from 35 to 53 between two runs
+   of nearly the same tree. A slower runner alone pushes a test over.
+3. **The configuration already admits the cause, for one adapter
+   only.** `vitest.config.ts:7-10` (since `9726669`, v0.1.4 line) gives
+   MongoDB `testTimeout: 30_000` because "test instances create a
+   database and its indexes per test … longer than the 5 s default
+   allows on a busy runner". PostgreSQL and MySQL do the same per-test
+   database work. Lines 11-14 give them only `hookTimeout: 120_000` for
+   the `afterAll` teardown, and no `testTimeout`. The default 5 s
+   `testTimeout` was never revisited for them.
+4. **Not reproducible on demand.** Locally, `hooks.test.ts` on MySQL
+   passed 5 of 5. Whether it fails depends on runner load.
+
+**Why MEDIUM and not LOW.**
+
+- It has now made two candidates non-green (`624ba54`, `d9c45cb`). The
+  release gate cannot be met reliably.
+- The only way through without a fix is re-running until green. The
+  Orchestrator correctly rejects that (D-151).
+- A recurring "it's the timeout again" habit could hide a real hang or
+  lock wait on MySQL or PostgreSQL. A deadlock or lock wait in erasure
+  code would show up as exactly this error.
+
+**Why not HIGH.**
+
+- No package behaviour is wrong.
+- Every timed-out test passed on its other runs and in local reruns.
+- Nothing is skipped or loosened today.
+
+### R41.2 Fixes I would accept
+
+Either of these, or both:
+
+- **(A) Configuration, mirroring the MongoDB precedent.** Give PostgreSQL
+  and MySQL an explicit `testTimeout`, for example 30 s as for MongoDB,
+  in `vitest.config.ts`, with a comment that gives the reason.
+  - The change must be configuration only.
+  - The timeout stays finite, so a real hang still fails.
+  - `vitest.config.ts` is outside `tests/**`. Whether that needs Legal's
+    §37.6 look is for Legal and the Orchestrator to decide. From my
+    side, the file affects no package content: `pnpm pack --dry-run`
+    lists only CHANGELOG, LICENSE, package.json, README and `dist/*`.
+- **(B) Root cause in the test setup.** Reduce the per-test database
+  cost on PostgreSQL and MySQL. For example, reuse an instance per file
+  where tests do not depend on a fresh database.
+  - No assertion may be weakened.
+  - No test may be moved out of a database job.
+
+### R41.3 Fixes I would not accept
+
+- `retry` (Vitest or CI), or re-running a job until green.
+- `skip`, `skipIf` or `todo` on the affected tests, or narrowing
+  `CRM_TEST_ADAPTERS` for them.
+- An unbounded or very large timeout, 0 or more than 120 s, which would
+  hide a real hang.
+- A per-test timeout on just the three tests seen so far. The cause is
+  shared by every database test; the next incident would land on a
+  fourth test.
+
+### R41.4 Re-audit criteria
+
+1. The diff against `d9c45cb` contains only the D24 change: `vitest.config.ts`
+   for (A); test helpers or setup for (B). I confirm this by hash.
+2. DX's measurement shows headroom on MySQL and PostgreSQL in CI:
+   - the slowest per-test duration under one third of the new timeout
+     for (A);
+   - or under one third of 5 s after the fix for (B).
+   - DX should state the source: CI job logs, not a single local run.
+3. **Mutation check:** a test that never resolves still fails with
+   `TestTimeoutError` on a database job. That is, the timeout is still
+   enforced.
+4. One complete CI run on the new candidate: 10 of 10 jobs green, first
+   attempt, no re-run.
+5. The R39 and R40 checks carry over if criterion 1 holds.
+6. D24 then closes. Until then, no candidate is approvable, because
+   none can be CI-green except by chance.
+
 ## Sources (external, for the citation spot-check)
 
 - EUR-Lex, appeal notice C-703/25 P: https://eur-lex.europa.eu/eli/C/2025/6610/oj/eng
