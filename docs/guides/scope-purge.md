@@ -113,10 +113,11 @@ const PAGE = 500;
 function foreignScopeRow(model: string): Error {
   return new Error(
     `Scope purge stopped: the database returned a row of another scope (${model}). ` +
-      "This run deleted nothing and returned nothing. An earlier run of this procedure, " +
-      "or of an earlier version of it, may already have read or deleted another " +
-      "customer's rows: check this, and consider whether that customer must be " +
-      'informed. See "Rows of another scope" in docs/guides/scope-purge.md.',
+      "This run deleted nothing and returned nothing. An earlier run of this procedure " +
+      "or of an earlier version of it, or other code that queries these tables by scopeId, " +
+      "may already have read or deleted another customer's rows: check this, and " +
+      "consider whether that customer must be informed. " +
+      'See "Rows of another scope" in docs/guides/scope-purge.md.',
   );
 }
 
@@ -365,13 +366,15 @@ read by a list of ids compares the ids exactly. When a read returns a row
 of another scope, `scopeRows` and `purgeScope` stop with an error that
 names the model. `purgeScope` reads all ids before its first
 delete, so that run deleted nothing. The error tells you that an earlier
-run of this procedure, or of an earlier version of it (which deleted by
-`scopeId` and kept every row the database returned), may already have read
-or deleted another customer's rows. Check this, for example against a
+run of this procedure or of an earlier version of it (which deleted by
+`scopeId` and kept every row the database returned), or other code that
+queries these tables by `scopeId` (such as a per-scope prune, below), may
+already have read or deleted another customer's rows. Check this, for example against a
 backup or your logs of earlier runs, and consider whether that customer
 must be informed.
 
-**Before you run it again on MySQL**, make the `scopeId` columns compare
+**Before you run it again on MySQL**, take a backup and try the steps
+below on a copy of the database first. Then make the `scopeId` columns compare
 exactly. First list the scope ids that the database treats as one but that
 differ (run it for each CRM table with a `scopeId` column; no rows means
 none):
@@ -431,14 +434,28 @@ had it was never created. Tell the customers concerned, if any, and let
 them create it again. Read [the upgrading guide](upgrading.md#mysql-crmoutboxscopeid-on-fresh-databases)
 for scope ids longer than 191 characters.
 
-**Ids that differ only in case.** Link rows have no `scopeId`; the recipe
-finds and deletes them through the ids of the scope's records. Under
-MySQL's default collation, and in MongoDB (whose ids are hexadecimal
-ObjectIds), a table cannot hold two ids that differ only in case: the
-primary key refuses the second, so such ids cannot belong to two scopes
-there. PostgreSQL and SQLite keep them apart. On every database, the recipe also checks every id it reads
-exactly and stops, with the error above, before its first delete if one
-does not match.
+**Record ids that differ only in case.** This is about the `id` column of
+each row, not about `scopeId`. Link rows have no `scopeId`; the recipe
+finds and deletes them through the record ids of the scope's records.
+Under MySQL's default collation, and in MongoDB (whose ids are hexadecimal
+ObjectIds), one table cannot hold two record ids that differ only in case:
+the primary key refuses the second. PostgreSQL and SQLite compare record
+ids exactly. On every database, the recipe also checks every record id it
+reads exactly, and stops with the error above, before its first delete, if
+one does not match.
+
+**What the tests show, per database** (the tests cited at the top):
+
+- **PostgreSQL, SQLite, MongoDB:** the database compares `scopeId`
+  exactly. The recipe read and deleted exactly the rows of the scope, and
+  the rows of scopes whose ids differ only in case or accents stayed.
+- **MySQL with the default collation:** the database returns the rows of
+  such scopes too. The recipe stopped with the error above before its first
+  delete, returned nothing, and every row of every scope stayed. Until the
+  `scopeId` columns compare exactly, it cannot purge such a scope.
+- **Every database:** when a read returns a row of another scope, or a
+  record id that is not exactly one asked for, the recipe stops before its
+  first delete. Rows written during the purge are not covered (step 1).
 
 **What the recipe does not cover.** A link written during the purge
 (step 1). And the CRM itself: on MySQL with the default collation, its

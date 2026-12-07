@@ -46,10 +46,11 @@ const PAGE = 500;
 function foreignScopeRow(model: string): Error {
   return new Error(
     `Scope purge stopped: the database returned a row of another scope (${model}). ` +
-      "This run deleted nothing and returned nothing. An earlier run of this procedure, " +
-      "or of an earlier version of it, may already have read or deleted another " +
-      "customer's rows: check this, and consider whether that customer must be " +
-      'informed. See "Rows of another scope" in docs/guides/scope-purge.md.',
+      "This run deleted nothing and returned nothing. An earlier run of this procedure " +
+      "or of an earlier version of it, or other code that queries these tables by scopeId, " +
+      "may already have read or deleted another customer's rows: check this, and " +
+      "consider whether that customer must be informed. " +
+      'See "Rows of another scope" in docs/guides/scope-purge.md.',
   );
 }
 
