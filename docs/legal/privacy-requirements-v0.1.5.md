@@ -3310,3 +3310,85 @@ transactional bullet is where an operator choosing a mode reads it. No
   is enough. The changesets may refer to §7 for it.
 
 I check both when the candidate arrives.
+
+## 39. Candidate `9a7f40b`: IMP-20 review and VETO-LEG-001 lift (2026-12-07)
+
+Candidate: `9a7f40bc082e878089574acaf09a45fd18fa3153` on
+`feature/v0.1.5-privacy-compliance`. Its diff against `624ba54`, outside
+`.coordination/` and `tests/`, touches `src/modules/contacts/service.ts`,
+two changesets, ADR 0038, erasure guide, privacy guide and this register
+(`git diff --stat`). It changes no README, no `SECURITY.md` and no egress
+code.
+
+### 39.1 src review (§37.6)
+
+In `deleteContactErasing` only:
+
+- After the row delete, recording `contact.deleted` and the in-transaction
+  erasure run inside `afterRowDelete`. When `trx` is the adapter itself (no
+  real transaction), a failure is kept in `failure`. Otherwise the
+  callback throws as before, and a real transaction rolls back.
+- The final pass then runs (`failure ??= error`), then `afterCommit`. On
+  any failure the H-1 branch runs the `afterDelete` hooks (a throwing hook
+  is logged as before), then `emit()`, then `throw failure`.
+- **R-38-M4 met.** No path that reaches `failure` returns. A failure is
+  always rethrown, which gives the 500.
+- **Remedy B constraints met.** No schema change, no new import, log or
+  network call (the src hunk shows none), and no personal data in errors
+  (the existing paths are reused). An atomic adapter keeps today's
+  behaviour, because the callback still throws.
+
+### 39.2 Release text (R-38-M3, §38.5, R-38-S1)
+
+- **R-38-M3 met.** The general rule ("after any `500
+  CONTACT_ERASURE_FAILED`, check that your own downstream cleanup ran for
+  that contact id, and run it if not; a repeated call … never runs your
+  hooks or handlers again") appears in four places: erasure guide §7, the
+  privacy guide, the `crmEraseContact` and "Failures" bullets of
+  `contact-delete-erases-webhook-events`, and the upgrade notes'
+  transactional bullet. All four name the record-failure edge or refer to
+  §7. The thrown-hook case is in §7, the privacy guide and the changeset.
+  The text advises doing cleanup in an `afterDelete` hook or checking after
+  every 500, and adds that hooks must be safe to run when an erasure is
+  then repeated.
+- **§38.5 met.** The old sentence "reported only after … have run" is gone
+  from the changeset in every form. The Orchestrator's generated
+  CHANGELOG, line 21, shows the new text.
+- **R-38-S1 met.** ADR 0038 decision 3 adds the adapter-without-transactions
+  behaviour.
+- **R-38-M5 met.** Each new sentence cites its test by name. My own run on
+  `9a7f40b` (a worktree with this repository's dependencies):
+  `contact-erasure.test.ts`, `claims-guard` and `egress-guard`, 3 files,
+  258 tests, all passed, no type errors. That includes "the outbox-erasure
+  step fails after the contact row is deleted: 500, and the hook and
+  handler run once" and the H-1 cases. Better Auth 1.6.0 is covered by
+  the Orchestrator's `scripts/compat.sh 1.6.0` run (2,932 passed).
+
+### 39.3 Steps (a)–(c)
+
+- (a) Orchestrator, clean worktree: lint, typecheck, `pnpm test` (2,979
+  passed), build, `check:package` and `compat.sh 1.6.0` all pass.
+- (b) A versioned throwaway tree: claims-guard and egress-guard pass, 154
+  of 154. Nothing was committed.
+- (c) The Orchestrator's message of 2026-12-07, together with my own run
+  above.
+
+### 39.4 Decision
+
+**VETO-LEG-001 is LIFTED for commit
+`9a7f40bc082e878089574acaf09a45fd18fa3153`**, on the terms of §37.3,
+points 1–5, which apply unchanged:
+
+1. No merge, tag, publish or announcement is authorized; that is the
+   maintainer's decision.
+2. Only this commit is covered, subject to the §37.6 rule for later
+   commits.
+3. The lift is independent of CI run 47767846141 (PostgreSQL, MySQL,
+   MongoDB) and of the Auditor's verdict. If either leads to a src,
+   release-text or egress change, point 2 applies.
+4. It is not a statement that the product or any deployment is compliant.
+5. It is not legal advice. The `[u]` citations and Q-L-01 to Q-L-07 remain
+   open, and a review by counsel is recommended before any publication.
+
+§37 (the lift for `624ba54`) is superseded, because that commit is not the
+candidate. §38 is closed. VETO-LEG-002 stays armed, not triggered.
