@@ -3,7 +3,7 @@
 | Item         | Value                                                                                                                                                     |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Product      | `@gosiedigital/better-auth-crm`, an MIT-licensed npm library (a plugin for the Better Auth authentication framework)                                      |
-| Version      | 0.1.5, **unreleased**. Release candidate `5f1773d` on branch `feature/v0.1.5-privacy-compliance`, draft pull request #41. Latest published version: 0.1.4 |
+| Version      | 0.1.5, **unreleased**. Release candidate `75adf81` on branch `feature/v0.1.5-privacy-compliance`, draft pull request #41. Latest published version: 0.1.4 |
 | Prepared by  | Legal research and privacy requirements role of the project (an AI agent), 2026-12-07                                                                     |
 | Purpose      | To brief qualified counsel. It asks questions; it does not answer them                                                                                    |
 | Distribution | Internal until the maintainer approves contact with a law firm                                                                                            |
@@ -208,7 +208,7 @@ The "Implemented by" column follows `.coordination/v0.1.5/80-requirement-traceab
 ## 4. Technical context
 
 Facts in this section are **[V]**, from the repository at the release
-candidate `5f1773d` unless stated. File paths are given so they can be
+candidate `5f1773d`, and for section 4.8 at `75adf81`, unless stated. File paths are given so they can be
 checked.
 
 ### 4.1 What the product is
@@ -338,21 +338,45 @@ duration, advise running these calls as background jobs and pruning on a
 schedule, and recommend creating the new outbox index first (D-100 Q-05;
 LQ-04).
 
-### 4.8 Scope purge recipe on MySQL (AUD-015-D25, D26)
+### 4.8 Scope ids on MySQL, and the scope purge recipe (AUD-015-D25, D26, D-163)
 
-`docs/guides/scope-purge.md` (IMP-11, R-08) is a recipe a deployer can
-run to read and then delete all CRM data of one customer scope, for
-example at the end of a processing contract (GDPR Art. 28(3)(g)). It
-selects rows by `scopeId` equality only **[V: file at `facd459`]**. The
-project's auditor reports, and reproduced with probes, that on MySQL with
-its default collation this comparison ignores case and accents. On that
-database the recipe would delete, and list for return, the rows of a
-different scope whose id differs only in case or accents. The CRM's own
-API paths do not do this, according to the auditor. The recipe has not
-been published: 0.1.4 does not contain it **[V]**. A fix or removal is
-pending, and the release is on hold until then (register §40). D26 is
-related: without MySQL strict mode, scope ids of 192 characters or more
-are cut to 191, and their rows can become readable by another scope.
+**The underlying behaviour [V: auditor findings and project tests; not
+reproduced by this role].** With MySQL's default collation, scope ids that
+differ only in case or accents (`tenant-a`, `Tenant-A`) compare as equal in
+the database. This has been so since 0.1.0. The CRM's own reads re-check
+the scope exactly and refuse a foreign row. Its uniqueness checks,
+per-scope limits, webhook statistics and the per-scope prune
+(`crmPruneWebhookEvents({ scopeId })`, unchanged since 0.1.4) compare only
+in the database. The prune can therefore also delete another scope's old
+finished, failed or canceled outbox and delivery rows. Without MySQL strict
+mode, scope ids longer than 191 characters are cut to 191, and their rows
+become readable by the scope whose id equals those 191 characters (D26).
+
+**What 0.1.5 does [V: files at `75adf81`].** The release text explains all
+of this. It advises keeping such scope ids distinct, or making the
+`scopeId` columns compare exactly, and keeping strict mode on
+(`docs/guides/upgrading.md`, `docs/guides/retention.md`, the changeset).
+It does not claim that scopes are kept apart on MySQL. The scope purge
+recipe (`docs/guides/scope-purge.md`), which earlier drafts wrote with a
+database-only filter (D25), now:
+
+- compares every scope id and record id exactly;
+- reads everything it will delete before its first delete;
+- deletes by id only;
+- stops if it meets a row of another scope. Its error says that nothing was
+  deleted or returned, and that earlier runs or other code may already have
+  affected another customer.
+
+Its final check reads without the database filter. It returns ids only.
+The guide states the limits as what the tests show, per database, and
+excludes Better Auth's memory adapter. On MySQL with the default collation,
+the recipe refuses to purge such a scope until the columns compare exactly.
+The recipe was never published in an earlier version.
+
+**Remaining [I].** Fixing the CRM's own paths that compare only in the
+database is planned for v0.1.6 (RR-33). Until then, on MySQL, these effects
+depend on how the deployer chooses scope ids. The project's assessment is
+in register §40 and §41.
 
 ---
 
@@ -407,26 +431,26 @@ legal conclusions.
 From `.coordination/v0.1.5/40-risk-register.md` and register §11.
 Likelihood and impact are the project's own estimates **[I]**.
 
-| ID              | Risk                                                                                                                           | Treatment so far                                                      | What counsel could add                                                                                                           |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| RR-21           | Legal citations not verified against official text (section 1.2)                                                               | Marked `[u]`; no veto depends on them                                 | Verify or correct (section 0, point 1)                                                                                           |
-| RR-22           | EU-US Data Privacy Framework invalidated on appeal (C-703/25 P)                                                                | Guide tells deployers to re-check the transfer basis                  | Advise on fallback wording (SCCs)                                                                                                |
-| RR-23           | Digital Omnibus changes GDPR definitions                                                                                       | Monitor                                                               | Flag if adoption is imminent                                                                                                     |
-| RR-24           | Maintainer offers hosting or support and becomes processor or service provider                                                 | Not applicable now (A-01)                                             | Conditions under which it would apply (section 8.1, G-6)                                                                         |
-| RR-25           | CRA or PLD obligations for the maintainer                                                                                      | Open                                                                  | Answer Q-L-04                                                                                                                    |
-| RR-20, RR-32    | Erasure and export time grows with retained events, and more with many small groups of identical timestamps                    | Documented; index; no duration promised                               | LQ-04                                                                                                                            |
-| RR-30           | Receivers not subscribed to `contact.deleted` never learn of an erasure                                                        | Warning log; docs say the deployer must inform them (Art. 19)         | Adequacy of the documented split                                                                                                 |
-| RR-34           | Best-effort edge: hooks run, in-process handler does not, when recording `contact.deleted` fails                               | IMP-20; documented                                                    | LQ-05                                                                                                                            |
-| RISK-02         | Activity-record text survives `crmDeleteContact`                                                                               | `crmEraseContact` handles it; documented                              | Q-L-01, OQ-04                                                                                                                    |
-| RISK-03         | Deployers read the docs as a compliance assurance                                                                              | Claims guard (R-03); disclaimers                                      | Review of the disclaimers' wording                                                                                               |
-| RISK-04         | Webhook receivers outside the EEA or Switzerland without a transfer basis                                                      | Guide §7                                                              | LQ-09                                                                                                                            |
-| RISK-06         | Special-category data in free text or custom fields                                                                            | Warnings in the guide (R-11)                                          | Adequacy of the warnings                                                                                                         |
-| RISK-07         | Better Auth user ids remain in timeline entries after the user is deleted                                                      | Scrub recipe (R-12), limited to exact matches                         | OQ-03                                                                                                                            |
-| RR-09           | Stored events, failed deliveries and timeline entries are kept until the deployer prunes them; nothing is pruned automatically | `failedOlderThanSeconds`; retention guide; deployer schedules pruning | Whether documented pruning without automatic pruning is adequate for storage limitation (Art. 5(1)(e)); LQ-04                    |
-| RR-26           | No threat model, external security review or penetration test                                                                  | Backlog                                                               | Whether the lack of a threat model or external review matters for deployer guidance (Art. 25, 32) or under the CRA (X-1, Q-L-04) |
-| RR-33           | MySQL: long scope ids (`varchar(191)`); extended by AUD-015-D25 (collation) and D26 (truncation without strict mode)           | Open; see the next row and section 4.8                                | Section 8.1, G-11                                                                                                                |
-| AUD-015-D25/D26 | A published deletion recipe deletes or returns another customer's data on MySQL (collation; truncation)                        | Release on hold; fix or removal pending (register §40)                | Section 8.1, G-10 and G-11                                                                                                       |
-| LQ-01           | The check-to-send window                                                                                                       | Documented; never retried                                             | Section 8.1, G-3                                                                                                                 |
+| ID                     | Risk                                                                                                                                                                                                                                                                      | Treatment so far                                                                                                                                                 | What counsel could add                                                                                                           |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| RR-21                  | Legal citations not verified against official text (section 1.2)                                                                                                                                                                                                          | Marked `[u]`; no veto depends on them                                                                                                                            | Verify or correct (section 0, point 1)                                                                                           |
+| RR-22                  | EU-US Data Privacy Framework invalidated on appeal (C-703/25 P)                                                                                                                                                                                                           | Guide tells deployers to re-check the transfer basis                                                                                                             | Advise on fallback wording (SCCs)                                                                                                |
+| RR-23                  | Digital Omnibus changes GDPR definitions                                                                                                                                                                                                                                  | Monitor                                                                                                                                                          | Flag if adoption is imminent                                                                                                     |
+| RR-24                  | Maintainer offers hosting or support and becomes processor or service provider                                                                                                                                                                                            | Not applicable now (A-01)                                                                                                                                        | Conditions under which it would apply (section 8.1, G-6)                                                                         |
+| RR-25                  | CRA or PLD obligations for the maintainer                                                                                                                                                                                                                                 | Open                                                                                                                                                             | Answer Q-L-04                                                                                                                    |
+| RR-20, RR-32           | Erasure and export time grows with retained events, and more with many small groups of identical timestamps                                                                                                                                                               | Documented; index; no duration promised                                                                                                                          | LQ-04                                                                                                                            |
+| RR-30                  | Receivers not subscribed to `contact.deleted` never learn of an erasure                                                                                                                                                                                                   | Warning log; docs say the deployer must inform them (Art. 19)                                                                                                    | Adequacy of the documented split                                                                                                 |
+| RR-34                  | Best-effort edge: hooks run, in-process handler does not, when recording `contact.deleted` fails                                                                                                                                                                          | IMP-20; documented                                                                                                                                               | LQ-05                                                                                                                            |
+| RISK-02                | Activity-record text survives `crmDeleteContact`                                                                                                                                                                                                                          | `crmEraseContact` handles it; documented                                                                                                                         | Q-L-01, OQ-04                                                                                                                    |
+| RISK-03                | Deployers read the docs as a compliance assurance                                                                                                                                                                                                                         | Claims guard (R-03); disclaimers                                                                                                                                 | Review of the disclaimers' wording                                                                                               |
+| RISK-04                | Webhook receivers outside the EEA or Switzerland without a transfer basis                                                                                                                                                                                                 | Guide §7                                                                                                                                                         | LQ-09                                                                                                                            |
+| RISK-06                | Special-category data in free text or custom fields                                                                                                                                                                                                                       | Warnings in the guide (R-11)                                                                                                                                     | Adequacy of the warnings                                                                                                         |
+| RISK-07                | Better Auth user ids remain in timeline entries after the user is deleted                                                                                                                                                                                                 | Scrub recipe (R-12), limited to exact matches                                                                                                                    | OQ-03                                                                                                                            |
+| RR-09                  | Stored events, failed deliveries and timeline entries are kept until the deployer prunes them; nothing is pruned automatically                                                                                                                                            | `failedOlderThanSeconds`; retention guide; deployer schedules pruning                                                                                            | Whether documented pruning without automatic pruning is adequate for storage limitation (Art. 5(1)(e)); LQ-04                    |
+| RR-26                  | No threat model, external security review or penetration test                                                                                                                                                                                                             | Backlog                                                                                                                                                          | Whether the lack of a threat model or external review matters for deployer guidance (Art. 25, 32) or under the CRA (X-1, Q-L-04) |
+| RR-33                  | MySQL: long scope ids (`varchar(191)`); extended by AUD-015-D25 (collation) and D26 (truncation without strict mode)                                                                                                                                                      | Open; see the next row and section 4.8                                                                                                                           | Section 8.1, G-11                                                                                                                |
+| AUD-015-D25/D26, D-163 | MySQL treats scope ids differing only in case or accents as equal, and without strict mode cuts long ids: uniqueness checks, limits, stats and the per-scope prune can reach another scope; the earlier draft purge recipe could delete or return another customer's data | Recipe fixed (exact checks, stop before delete); release text explains the behaviour and gives advice; CRM paths re-checked in v0.1.6 (RR-33); register §40, §41 | Section 8.1, G-10 and G-11                                                                                                       |
+| LQ-01                  | The check-to-send window                                                                                                                                                                                                                                                  | Documented; never retried                                                                                                                                        | Section 8.1, G-3                                                                                                                 |
 
 ---
 
