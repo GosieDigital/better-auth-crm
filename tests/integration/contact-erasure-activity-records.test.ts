@@ -5,6 +5,7 @@ import { CRM_MODELS, crm } from "../../src";
 import { CRM_ERASED_ACTIVITY_TITLE } from "../../src/modules/activities/erasure";
 import { decodeOutboxPayload } from "../../src/modules/webhooks/outbox";
 import { getTestKinds } from "../helpers/test-instance";
+import { runsTransactions } from "../helpers/transactions";
 import { createCrmWorld, rejection } from "../helpers/world";
 
 /**
@@ -58,6 +59,10 @@ async function setup(
   mode: Mode,
   extra: { hooks?: unknown; events?: unknown; activities?: boolean } = {},
 ) {
+  // Better Auth 1.6 test databases run no transactions, and crm() refuses
+  // the transactional outbox there: the world is built best-effort, and every
+  // transactional test skips on `!t.atomic` before it uses it.
+  const atomic = await runsTransactions(kind);
   const world = await createCrmWorld<Auth>(
     kind,
     crm({
@@ -67,12 +72,11 @@ async function setup(
       lifecycle,
       activities: extra.activities ?? true,
       tags: true,
-      webhooks: { outbox: mode, transport: async () => ({ status: 200 }) },
+      webhooks: { outbox: atomic ? mode : "best-effort", transport: async () => ({ status: 200 }) },
       ...(extra.hooks ? { hooks: extra.hooks } : {}),
       ...(extra.events ? { events: extra.events } : {}),
     } as never),
   );
-  const atomic = await world.db.transaction(async (trx) => (trx as unknown) !== world.db);
   const me = await world.signUp("ops@example.com");
   const api = world.auth.api;
   const headers = me.headers;

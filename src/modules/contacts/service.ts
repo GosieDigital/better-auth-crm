@@ -876,6 +876,8 @@ async function deleteContactErasing(
     : undefined;
   const bestEffort = webhooks?.outbox === "best-effort";
   let deletedEventRecorded = false;
+  /** A failure after the contact was deleted for good (reported as a 500). */
+  let failure: unknown;
   // `crmEraseContact` only (IMP-05): a veto of an activity-record hook
   // fails the call before anything is written.
   await activities?.prepare();
@@ -899,35 +901,50 @@ async function deleteContactErasing(
       model: CRM_MODELS.contact,
       where: [{ field: "id", value: contact.id }, ...crmScopeWhere(access)],
     });
-    deletedEventRecorded = await events.record(trx, "contact.deleted", {
-      contactId: contact.id,
-      scopeId: contact.scopeId,
-      ...(reason === undefined ? {} : { reason }),
-    });
-    // After the contact row is gone (AUD-015-A01 (b)): with enforced
-    // foreign keys, a concurrent writer of an event about the contact waits
-    // for this transaction and then fails.
-    await erasing(access, () => erasure?.eraseIn(trx));
+    const afterRowDelete = async () => {
+      deletedEventRecorded = await events.record(trx, "contact.deleted", {
+        contactId: contact.id,
+        scopeId: contact.scopeId,
+        ...(reason === undefined ? {} : { reason }),
+      });
+      // After the contact row is gone (AUD-015-A01 (b)): with enforced
+      // foreign keys, a concurrent writer of an event about the contact waits
+      // for this transaction and then fails.
+      await erasing(access, () => erasure?.eraseIn(trx));
+    };
+    // A real transaction rolls the delete back on a failure. An adapter
+    // without transactions (Better Auth passes the adapter itself; only the
+    // best-effort outbox allows one) has deleted the contact for good: the
+    // failure is kept, the callback returns so the recorded event is kept,
+    // and the hooks and handlers below still run before the 500 (IMP-20,
+    // legal §38).
+    if ((trx as unknown) !== access.adapter) return afterRowDelete();
+    try {
+      await erasing(access, afterRowDelete);
+    } catch (error) {
+      failure = error;
+    }
   });
   // Best-effort mode: rows written while the delete ran (30 §3.5).
-  let finalPassFailure: unknown;
   if (bestEffort) {
     try {
       await erasing(access, () => erasure?.finalPass());
     } catch (error) {
-      finalPassFailure = error;
+      failure ??= error;
     }
   }
   await activities?.afterCommit();
-  if (finalPassFailure === undefined) {
+  if (failure === undefined) {
     await runCrmAfterHooks(access, "contact", "afterDelete", { contact: deleted });
     await events.emit();
     return { eventsErased: erasure?.erasedCount ?? 0, deletedEventRecorded };
   }
-  // The delete has committed: after-delete hooks and in-process handlers
-  // still learn of it (`contact.deleted`, legal §18.3 H-1) before the
-  // incomplete erasure is reported. The recovery (`crmEraseContact`) finds
-  // the recorded `contact.deleted` and does not emit it again.
+  // The delete is final: after-delete hooks and in-process handlers still
+  // learn of it (`contact.deleted`, legal §18.3 H-1, §38) before the
+  // incomplete erasure is reported. A `contact.deleted` whose recording
+  // failed was never queued, so no handler receives it (legal §38.4). The
+  // recovery (`crmEraseContact`) finds the recorded `contact.deleted` and
+  // does not emit it again.
   try {
     await runCrmAfterHooks(access, "contact", "afterDelete", { contact: deleted });
   } catch (error) {
@@ -940,7 +957,7 @@ async function deleteContactErasing(
     );
   }
   await events.emit();
-  throw finalPassFailure;
+  throw failure;
 }
 
 /** Result of `crmEraseContact`. */

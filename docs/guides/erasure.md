@@ -273,16 +273,34 @@ erased (F-3)").
 - **The same holds for the export.** A `500 CONTACT_EXPORT_FAILED` or a
   timeout of `crmExportContactData` means "repeat", never "nothing found".
 - In the `"best-effort"` mode a failure can come after the contact row was
-  deleted. `crmEraseContact` with that id completes the erasure of its
-  stored events and stores `contact.deleted` with `reason: "erasure"`
-  unless one with that reason is already stored
-  (`tests/integration/contact-erasure.test.ts` › "(c) completes an erasure
-  whose final pass failed after the contact delete"). The in-process
-  `contact.deleted` handler and the `afterDelete` hooks ran once, with the
-  failed call; the recovery does not call them again
+  deleted: in the final pass, or, on an adapter without transactions, in
+  any step after the delete. The call still fails with
+  `500 CONTACT_ERASURE_FAILED`, never success. Before it fails, the
+  `afterDelete` hooks and the in-process `contact.deleted` handler run once
   (`tests/integration/contact-erasure.test.ts` › "H-1 (legal §18.3): a
   failed final pass still runs afterDelete hooks and in-process handlers,
-  once").
+  once"; › "the outbox-erasure step fails after the contact row is deleted:
+  500, and the hook and handler run once"). One exception: if storing
+  `contact.deleted` itself fails, the hooks run but the in-process handler
+  does not, because there is no event to hand it (› "recording
+  contact.deleted fails after the contact row is deleted: 500, the hook
+  runs, the handler does not"). An `afterDelete` hook that throws is logged
+  by error class only and does not stop the `500` (› "H-1: a throwing
+  afterDelete hook does not hide the incomplete erasure"; › "an afterDelete
+  hook that throws after the failure does not stop the 500 or the
+  handler"). `crmEraseContact` with that id completes the erasure of its
+  stored events and stores `contact.deleted` with `reason: "erasure"`
+  unless one with that reason is already stored (› "(c) completes an
+  erasure whose final pass failed after the contact delete").
+- **After any `500 CONTACT_ERASURE_FAILED`, check that your own downstream
+  cleanup ran for that contact id, and run it if not.** A repeated call
+  completes the CRM's own erasure; it never runs your hooks or handlers
+  again (› "the outbox-erasure step fails after the contact row is
+  deleted: 500, and the hook and handler run once"). Do downstream cleanup
+  in an `afterDelete` hook, which runs in every case above, or check it
+  after every `500`. Hooks and handlers can therefore run in a call that
+  fails: make them safe to run for a contact whose erasure is then
+  repeated.
 - **Success is not proof.** `crmEraseContact` succeeds for an id that
   matches nothing (`contactDeleted: false`, `eventsErased: 0`), for example
   a mistyped id (`tests/integration/contact-erasure.test.ts` › "§18.5: an id
