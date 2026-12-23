@@ -61,7 +61,7 @@ Every relationship write follows the same rules (see
    `400 INVALID_REFERENCE`. Clearing a 0..1 reference needs only step 1.
 3. For join tables, reject duplicates (`assertCrmRelationshipAbsent`,
    `409 DUPLICATE_RELATIONSHIP`); the compound unique index is the final
-   guard on Better Auth ≥ 1.7.
+   guard.
 4. Inside the write transaction, re-check every newly referenced target —
    CRM records with `assertCrmRecordInScope`, Better Auth users (owners,
    linked users) with `assertCrmScopeUser(access, { userId, reference }, trx)`,
@@ -101,9 +101,7 @@ Every relationship write follows the same rules (see
   ([compatibility › MySQL](better-auth-compatibility.md#mysql)). The memory adapter has no transaction isolation.
   Adapters without transactions enabled run the re-check immediately before
   the write ([Transactions](better-auth-compatibility.md#transactions)).
-- Uniqueness that the database cannot express portably remains
-  check-then-insert for join-table pairs on Better Auth 1.6 (the compound
-  unique index exists on ≥ 1.7). One linked contact per user per scope is
+- Pairs in join tables are unique through a compound unique index. One linked contact per user per scope is
   checked before the write, inside its transaction and again after commit,
   where a request that lost the race undoes its own write
   ([contacts.md › Linking](contacts.md#link--unlink-a-better-auth-user)).

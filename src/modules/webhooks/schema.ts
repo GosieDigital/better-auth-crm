@@ -1,4 +1,5 @@
 import type { CrmSchema } from "../../core/compat";
+import { jsonArrayTransform } from "../../core/json-array";
 import { CRM_MODELS, scopeField, timestampFields } from "../../core/schema";
 
 /**
@@ -28,7 +29,7 @@ export function webhookSchema(): CrmSchema {
         ...scopeField(),
         url: { type: "string", required: true },
         description: { type: "string", required: false },
-        events: { type: "json", required: true },
+        events: { type: "json", required: true, transform: jsonArrayTransform },
         enabled: { type: "boolean", required: true, defaultValue: true },
         secret: { type: "string", required: true },
         previousSecret: { type: "string", required: false },

@@ -1,7 +1,7 @@
 # Better Auth integration & database strategy
 
-Verified against the published packages of **1.6.0, 1.6.35, 1.7.0, 1.7.28
-and 1.8.0-beta.11**. That means their type declarations, first-party plugin
+Verified against the published packages of **1.7.16, 1.7.28
+and 1.7.31**. That means their type declarations, first-party plugin
 sources, and a full test run per version. Version differences and the peer
 range are documented in [better-auth-compatibility.md](better-auth-compatibility.md).
 
@@ -18,7 +18,7 @@ range are documented in [better-auth-compatibility.md](better-auth-compatibility
 | Session types           | `User`, `Session`                                                                                                                                                                                                                                       | `better-auth/types`          | ✅ used                           |
 | Errors                  | `APIError.from(status, { code, message })`                                                                                                                                                                                                              | `better-auth/api`            | ✅ used                           |
 | HTTP endpoints          | `createAuthEndpoint(path, options, handler)`                                                                                                                                                                                                            | `better-auth/api`            | ✅ used (every HTTP endpoint)     |
-| Server-only endpoints   | path-less `createAuthEndpoint(options, handler)` + `SERVER_ONLY_METADATA` (what `createAuthEndpoint.serverOnly` does; `serverOnly` itself is missing in 1.6.0)                                                                                          | `better-auth/api`            | ✅ used (`crmTrackActivity`)      |
+| Server-only endpoints   | path-less `createAuthEndpoint(options, handler)` + `SERVER_ONLY_METADATA` (what `createAuthEndpoint.serverOnly` does)                                                                                                                                   | `better-auth/api`            | ✅ used (`crmTrackActivity`)      |
 | Session guard           | `sessionMiddleware`                                                                                                                                                                                                                                     | `better-auth/api`            | ✅ used (every HTTP endpoint)     |
 | DB access in handlers   | `ctx.context.adapter` (`create`, `findOne`, `update`, `transaction`, …)                                                                                                                                                                                 | (endpoint context)           | ✅ used (all CRM services)        |
 | Client plugin           | `BetterAuthClientPlugin` with `$InferServerPlugin`                                                                                                                                                                                                      | `better-auth/client`         | ✅ used                           |

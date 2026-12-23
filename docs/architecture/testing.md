@@ -29,15 +29,16 @@ All tests run with **Vitest**. Type tests use Vitest's built-in
 | Scope membership      | User references (owners, linked users) must belong to the scope: `scope-membership.test.ts` on SQLite and memory — every write path with the real organization plugin, custom scopes with/without `isUserInScope`, write-boundary re-check, identical errors, cleanup, attribution, single-tenant compatibility; `unit/scope-membership.test.ts`; `foundation.test-d.ts` ([ADR 0026](../adr/0026-scope-membership-of-user-references.md))                                                                                                                                                                                                                                                                                                                                                                                                                                                           | ✅                                                        |
 | Adapter compatibility | `CRM_TEST_ADAPTERS` matrix; full suite on PostgreSQL 16, MySQL 8.4 and MongoDB 7 in CI; `database-portability.test.ts` (stored date range, collation-dependent tag identity, tag paging) on every database and the memory adapter                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | ✅ SQLite; PostgreSQL 16, MySQL 8.4 in CI; MongoDB opt-in |
 | Type inference        | `plugin.test-d.ts`, `lifecycle.test-d.ts` (stage unions, config errors, transitions, events), `deals.test-d.ts` (`auth.api` and client inputs/results, no endpoint leakage)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | ✅                                                        |
-| Better Auth versions  | `scripts/compat.sh`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | ✅ 1.6.0, 1.6.35, 1.7.0, 1.7.28, 1.8.0-beta.11            |
+| Better Auth versions  | `scripts/compat.sh`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | ✅ 1.7.16, 1.7.28, 1.7.31                                 |
 
 ## Better Auth version matrix
 
 `scripts/compat.sh <versions…>` copies the repository (tracked and
 untracked, non-ignored files) into a temporary directory, installs the
 requested `better-auth` version, and runs `pnpm typecheck && pnpm test`.
-`pnpm test:compat` runs `1.6.0 release-1.6 1.7.0 latest beta`. CI runs the
-same matrix per PR and weekly. Results and the version-difference table are
+`pnpm test:compat` runs `1.7.16 latest beta`. CI runs the
+same matrix per PR and weekly. The beta runs on SQLite and the memory adapter
+only. Results and the version-difference table are
 in [better-auth-compatibility.md](better-auth-compatibility.md).
 
 Tests that depend on a version difference branch on
@@ -98,10 +99,13 @@ CRM_TEST_ADAPTERS=postgres pnpm test
 - **Connection settings** are fixed by Better Auth's test utilities:
   `postgres://user:password@localhost:5432/better_auth`. These are test-only
   credentials, not secrets.
+- **Lowest Better Auth version:** the job `PostgreSQL 16, Better Auth 1.7.16
+(full test suite)` runs the suite again with 1.7.16. It runs one test file at
+  a time (`pnpm test --no-file-parallelism`): the migration of that version
+  reads the tables of every schema and fails when another file drops its
+  schemas at that moment.
 - **Isolation:** each test instance gets its own schema (`ba_test_<uuid>`),
-  dropped when its file finishes. Better Auth 1.6.0's test utilities share the
-  `public` schema instead, so the PostgreSQL job uses the pinned Better Auth
-  devDependency, not the compatibility matrix.
+  dropped when its file finishes.
 - **Transactions:** `createCrmTestInstance` enables Better Auth's
   `transaction` option for Postgres and MySQL. Better Auth's test utilities
   pass a Kysely instance, and without the option its adapter runs
@@ -130,10 +134,7 @@ CRM_TEST_ADAPTERS=mysql pnpm test
 - **Connection settings** are fixed by Better Auth's test utilities:
   `mysql://root:root_password@127.0.0.1:3306`. Test-only credentials.
 - **Isolation:** each test instance creates its own database
-  (`ba_test_<uuid>`), dropped when its file finishes. Better Auth 1.6's test
-  utilities share one `better_auth` database (user `user`/`password`) and
-  cannot isolate parallel files, so 1.6 + MySQL is not run (see
-  [better-auth-compatibility.md](better-auth-compatibility.md#mysql)).
+  (`ba_test_<uuid>`), dropped when its file finishes.
 - **Transactions:** enabled as for PostgreSQL (`createCrmTestInstance`).
 - **Runtime:** about 2.5 minutes locally, in a job that runs in parallel with
   the others.

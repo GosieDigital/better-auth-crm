@@ -1,4 +1,5 @@
 import type { CrmSchema } from "../../core/compat";
+import { jsonArrayTransform } from "../../core/json-array";
 import type { ResolvedCrmOptions } from "../../core/options";
 import {
   CRM_MODELS,
@@ -34,7 +35,7 @@ export function customAttributeSchema(options: ResolvedCrmOptions): CrmSchema {
         key: { type: "string", required: true, index: true },
         label: { type: "string", required: true },
         type: { type: "string", required: true },
-        options: { type: "json", required: false },
+        options: { type: "json", required: false, transform: jsonArrayTransform },
         ...versionField(),
         ...timestampFields(),
       },

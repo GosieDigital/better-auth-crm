@@ -1,7 +1,7 @@
 {
   "name": "@gosiedigital/better-auth-crm",
   "version": "0.1.4",
-  "description": "Headless, framework-agnostic and database-agnostic CRM / customer relationship layer for Better Auth.",
+  "description": "Headless, framework-agnostic CRM / customer relationship layer for Better Auth.",
   "keywords": [
     "better-auth",
     "better-auth-plugin",
@@ -58,10 +58,10 @@
     "version-packages": "changeset version",
     "release": "pnpm build && changeset publish",
     "prepublishOnly": "pnpm build",
-    "test:compat": "scripts/compat.sh 1.6.0 release-1.6 1.7.0 latest beta"
+    "test:compat": "scripts/compat.sh 1.7.16 latest beta"
   },
   "peerDependencies": {
-    "better-auth": ">=1.6.0 <1.8.0 || >=1.8.0-beta.11 <1.8.0"
+    "better-auth": ">=1.7.16 <1.8.0 || >=1.8.0-beta.11 <1.8.0"
   },
   "dependencies": {
     "zod": "^4.5.4"

@@ -204,15 +204,10 @@ contact_unlinked { contactId }`), so deleting a contact or editing a deal
 | `PIPELINE_NOT_CONFIGURED` | the deal's pipeline was removed from the configuration                                     |
 
 Limits: a duplicate link created concurrently is caught only by the compound
-unique index on Better Auth ≥ 1.7 (surfacing as a database error); on 1.6 the
-check is check-then-insert. The stage-move conflict is tested with a
+unique index (surfacing as a database error). The stage-move conflict is tested with a
 deterministic interleaving (a competing move between the read and the write)
 on SQLite and the memory adapter, not with truly parallel requests against a
-networked database. On Better Auth 1.6's MySQL adapter (untested), `update`
-cannot report "no row matched", so the service recognizes a lost race by the
-returned row's stage: two concurrent moves to the _same_ target stage may then
-both report success (the stored state is still valid; the transition activity
-and events may be recorded twice). The interleaving tests run on SQLite, the
+networked database. The interleaving tests run on SQLite, the
 memory adapter, and PostgreSQL 16 and MySQL 8.4 (Better Auth 1.7) in CI.
 `expectedCloseDate` must lie between 1970-01-02 and 2038-01-18 (UTC), the
 range MySQL's `timestamp` columns can hold

@@ -19,8 +19,7 @@ belong to their record: they are removed with it.
 | `createdAt` / `updatedAt`            | date   |                                                                                   |
 
 Indexes: `scopeId`, each subject column, and `(subject, createdAt)` per
-enabled subject module (Better Auth ≥ 1.7 creates compound indexes; 1.6
-ignores them, see [compatibility](better-auth-compatibility.md#16-limitations)).
+enabled subject module.
 
 "Exactly one subject" is enforced by the service, as for timeline entries:
 Better Auth's schema has no portable CHECK constraint

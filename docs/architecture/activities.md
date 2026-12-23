@@ -393,8 +393,6 @@ await authClient.crm.timeline.list({
   meeting would need a join table (ADR 0023, alternatives).
 - No recurring tasks, reminders, calendar or email sync.
 - Edits other than status are last-write-wins.
-- On Better Auth 1.6's MySQL adapter (untested), two concurrent changes to
-  the _same_ status may both succeed (see [deals.md](deals.md#api)).
 - Stored dates (`occurredAt`, `dueAt`, and `occurredAt` of tracked entries)
   must lie between 1970-01-02 and 2038-01-18 (UTC), the range MySQL's
   `timestamp` columns can hold; others are rejected with `400`. Filters are

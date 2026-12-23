@@ -2,12 +2,13 @@ import type { BetterAuthOptions } from "better-auth";
 import type { BetterAuthClientOptions } from "better-auth/client";
 import { getTestInstance } from "better-auth/test";
 import { createCrmMongoTestInstance } from "./mongodb-instance";
+import { createCrmMysqlTestInstance } from "./mysql-instance";
 
 /**
  * Database adapters to run integration tests against.
  *
- * Uses Better Auth's own `getTestInstance`, which creates an isolated database
- * per call and runs Better Auth's migrations — so the CRM schema is exercised
+ * Uses Better Auth's own `getTestInstance` (MySQL and MongoDB: helpers of the
+ * same shape), which creates an isolated database per call and runs Better Auth's migrations — so the CRM schema is exercised
  * exactly as users' migrations would see it.
  *
  * Defaults to `sqlite` (Node's built-in `node:sqlite`, no extra dependencies).
@@ -69,12 +70,20 @@ export function createCrmTestInstance<O extends Partial<BetterAuthOptions>>(
       typeof getTestInstance<O, BetterAuthClientOptions>
     >;
   }
+  if (adapter === "mysql") {
+    // Own instance (see mysql-instance.ts): Better Auth's MySQL test path
+    // keeps every pool open until the file ends, and shares one database
+    // before 1.7.18. The cast hides the members the suite does not use.
+    return createCrmMysqlTestInstance(options) as unknown as ReturnType<
+      typeof getTestInstance<O, BetterAuthClientOptions>
+    >;
+  }
   return getTestInstance<O, BetterAuthClientOptions>(options, {
     testWith: adapter,
-    // Better Auth's test utilities pass a Kysely instance for Postgres and
-    // MySQL, and its Kysely adapter then runs `adapter.transaction()` without
-    // a database transaction unless told otherwise. Applications passing a
-    // `pg` Pool / `mysql2` pool get real transactions, so the tests do too.
-    ...(adapter === "postgres" || adapter === "mysql" ? { transaction: true } : {}),
+    // Better Auth's test utilities pass a Kysely instance for Postgres, and
+    // its Kysely adapter then runs `adapter.transaction()` without a database
+    // transaction unless told otherwise. Applications passing a `pg` Pool get
+    // real transactions, so the tests do too.
+    ...(adapter === "postgres" ? { transaction: true } : {}),
   });
 }

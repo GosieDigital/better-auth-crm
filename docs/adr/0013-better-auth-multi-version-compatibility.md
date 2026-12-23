@@ -1,6 +1,7 @@
 # 0013. Better Auth multi-version compatibility strategy
 
-- **Status:** Accepted
+- **Status:** Accepted; the supported versions were changed in 0.1.5: the minimum is
+  now Better Auth 1.7.16 ([compatibility](../architecture/better-auth-compatibility.md#minimum-version-1716))
 - **Date:** 2026-11-27
 
 ## Context

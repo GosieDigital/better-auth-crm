@@ -8,7 +8,6 @@ import {
   type CrmTag,
   crm,
 } from "../../src";
-import { betterAuthCapabilities } from "../helpers/better-auth-version";
 import { createCrmTestInstance, getTestAdapters } from "../helpers/test-instance";
 
 /**
@@ -106,13 +105,8 @@ describe.each(getTestAdapters())("crm schema on %s", (adapter) => {
       model: CRM_MODELS.contactTag,
       data: { contactId: contact.id, tagId: tag.id },
     });
-    if (betterAuthCapabilities.tableIndexes) {
-      // Compound unique index (contactId, tagId) — Better Auth ≥ 1.7.
-      await expect(duplicate).rejects.toThrow();
-    } else {
-      // Better Auth 1.6 ignores table-level indexes: services must dedupe.
-      await expect(duplicate).resolves.toBeDefined();
-    }
+    // Compound unique index (contactId, tagId).
+    await expect(duplicate).rejects.toThrow();
   });
 
   it("creates contacts without a lifecycle column when no contact model is configured", async () => {

@@ -170,8 +170,7 @@ in the same transaction as the delete, on every adapter:
   key rejects because of a delete in between is also reported as
   `400 INVALID_REFERENCE`, not a 500.
 - **Duplicate assignments and names.** Each write looks up an existing
-  assignment or slug inside its transaction before inserting. On Better Auth
-  ≥ 1.7 the compound unique indexes are the final guard. An insert they
+  assignment or slug inside its transaction before inserting. The compound unique indexes are the final guard. An insert they
   reject is resolved by reading the winner again: the existing assignment, or
   `409 DUPLICATE_TAG`. It is never a 500.
 - **Edits** to a tag's name, color and description are last-write-wins. A
@@ -188,10 +187,7 @@ in-transaction check:
 | Database                   | Duplicate names / assignments                                            |
 | -------------------------- | ------------------------------------------------------------------------ |
 | SQL, Better Auth ≥ 1.7     | prevented by the database (unique indexes); losers get 409 or the winner |
-| SQLite, Better Auth 1.6    | prevented: SQLite serializes write transactions                          |
-| Postgres / MySQL, 1.6      | best effort: two truly simultaneous requests can both insert             |
 | MongoDB, Better Auth ≥ 1.7 | prevented: the adapter creates the unique indexes (tested on MongoDB 7)  |
-| MongoDB, Better Auth 1.6   | best effort: 1.6 creates no compound indexes                             |
 | Memory adapter             | best effort (one process, no transaction isolation; for tests)           |
 
 Tested on SQLite, the memory adapter, and in CI on PostgreSQL 16 and MySQL 8.4

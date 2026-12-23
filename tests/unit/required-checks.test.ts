@@ -63,6 +63,10 @@ const documented = (() => {
 
 describe("required status checks for main", () => {
   const jobs = ["check", "postgres", "mysql", "mongodb", "better-auth-compat"];
+  // Runs on every pull request and must pass, but is not in the ruleset yet:
+  // adding a required check is a repository setting, which the owner changes
+  // (docs/guides/releasing.md). Then it moves to `jobs`.
+  const notYetRequired = ["postgres-lowest"];
   const results = jobs.map(checkNames);
   const required = results.flatMap((r) => r.required);
   const informational = results.flatMap((r) => r.informational);
@@ -71,7 +75,9 @@ describe("required status checks for main", () => {
     const on = ci.slice(ci.indexOf("\non:"), ci.indexOf("\npermissions:"));
     expect(on).toMatch(/\n {2}pull_request:\n/);
     expect(on).not.toMatch(/paths(-ignore)?:|branches-ignore:/);
-    expect(ci.match(/\n {2}[a-z][\w-]*:\n {4}(?:#[^\n]*\n {4})*name:/g)).toHaveLength(jobs.length);
+    expect(ci.match(/\n {2}[a-z][\w-]*:\n {4}(?:#[^\n]*\n {4})*name:/g)).toHaveLength(
+      jobs.length + notYetRequired.length,
+    );
   });
 
   it("documents exactly the CI checks that must pass", () => {
@@ -82,11 +88,19 @@ describe("required status checks for main", () => {
       "PostgreSQL 16 (full test suite)",
       "MySQL 8.4 (full test suite)",
       "MongoDB 7 (full test suite)",
-      "Better Auth 1.6.0",
-      "Better Auth release-1.6",
-      "Better Auth 1.7.0",
+      "Better Auth 1.7.16",
       "Better Auth latest",
     ]);
+  });
+
+  it("names the checks that are not required yet in the guide, and lets none of them fail unnoticed", () => {
+    for (const name of notYetRequired) {
+      expect(job(name)).not.toContain("continue-on-error");
+      for (const check of checkNames(name).required) {
+        expect(documented).not.toContain(check);
+        expect(guide).toContain(`\`${check}\``);
+      }
+    }
   });
 
   it("never requires the informational Better Auth beta check", () => {
