@@ -2,7 +2,7 @@
 # Runs typecheck + the full test suite against specific Better Auth versions,
 # each in an isolated copy of the repository so the real lockfile is untouched.
 #
-#   scripts/compat.sh 1.6.0 1.6.35 1.7.0 latest beta
+#   scripts/compat.sh 1.7.16 latest beta
 #
 # Exit code is non-zero if any version fails. A summary table is printed last.
 set -uo pipefail
@@ -10,7 +10,7 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="${COMPAT_WORKDIR:-$(mktemp -d)}"
 VERSIONS=("$@")
-[ ${#VERSIONS[@]} -eq 0 ] && VERSIONS=(1.6.35 latest beta)
+[ ${#VERSIONS[@]} -eq 0 ] && VERSIONS=(1.7.16 latest beta)
 
 declare -a RESULTS=()
 status=0

@@ -10,7 +10,6 @@ import {
   type CrmScopeOptions,
   crm,
 } from "../../src";
-import { betterAuthCapabilities } from "../helpers/better-auth-version";
 import { getTestKinds } from "../helpers/test-instance";
 import { createCrmWorld, rejection } from "../helpers/world";
 
@@ -603,9 +602,8 @@ describe.each(getTestKinds())("custom attributes on %s", (kind) => {
   });
 
   // Needs transaction isolation: none on the memory adapter (relationships.md
-  // › Concurrency and limits), and none for Better Auth 1.6's SQLite test
-  // instances, which do not enable transactions (custom-attributes.md).
-  it.skipIf(kind === "memory" || (kind === "sqlite" && !betterAuthCapabilities.autoTransactions))(
+  // › Concurrency and limits).
+  it.skipIf(kind === "memory")(
     "never duplicates a value when two writes to one record race",
     async () => {
       // Both requests pass every check before either writes (policy barrier).

@@ -2,7 +2,6 @@ import type { DBAdapter, DBTransactionAdapter } from "better-auth/types";
 import { describe, expect, it } from "vitest";
 import { CRM_MODELS, crm } from "../../src";
 import { writeCrmRecordIf } from "../../src/core/compare-and-set";
-import { betterAuthCapabilities } from "../helpers/better-auth-version";
 import { getTestKinds, type TestKind } from "../helpers/test-instance";
 import { createCrmWorld } from "../helpers/world";
 
@@ -68,13 +67,10 @@ const noReferences = {};
  * Better Auth's memory adapter (1.7+) runs each transaction on a private
  * snapshot and merges it back last-writer-wins at commit ("isolation is at
  * row/table granularity … not production concurrency control"): no
- * conditional write can exclude a concurrent transaction there. On 1.6 it
- * runs no transactions at all. The cross-transaction tests therefore run on
- * real databases only, and on SQLite only where Better Auth runs its
- * transactions (≥ 1.7; see `betterAuthCapabilities.autoTransactions`).
+ * conditional write can exclude a concurrent transaction there. The
+ * cross-transaction tests therefore run on real databases only.
  */
-const realTransactions = (kind: TestKind) =>
-  kind !== "memory" && (kind !== "sqlite" || betterAuthCapabilities.autoTransactions);
+const realTransactions = (kind: TestKind) => kind !== "memory";
 
 describe.each(getTestKinds())("record version counter on %s", (kind) => {
   it("a new record starts at 0; each write increments the version by one", async () => {
@@ -245,7 +241,7 @@ describe.each(getTestKinds())("record version counter on %s", (kind) => {
 
   it("without transactions, concurrent writes without an expected version all apply and move the version", async () => {
     // Better Auth passes the adapter itself as `trx` when it runs no
-    // transaction (D1, Better Auth 1.6 defaults): no statement holds a row
+    // transaction (D1): no statement holds a row
     // lock, so other writes interleave between the write and its increment.
     const t = await world(kind);
     const deal = await t.create("Renewal");

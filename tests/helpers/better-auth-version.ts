@@ -25,20 +25,19 @@ export function installedBetterAuthVersion(): string {
   }
 }
 
-const [major = 0, minor = 0] = installedBetterAuthVersion().split(".").map(Number);
+const [major = 0, minor = 0, patch = 0] = installedBetterAuthVersion().split(/[.-]/).map(Number);
+/** Better Auth 1.7.`from` or newer. */
+const since17 = (from: number) =>
+  major > 1 || (major === 1 && (minor > 7 || (minor === 7 && patch >= from)));
 
 /**
  * Capabilities that differ between supported Better Auth versions.
  * Tests branch on these — never on raw version strings.
  */
 export const betterAuthCapabilities = {
-  /** Table-level (compound) indexes in plugin schemas: Better Auth ≥ 1.7. */
-  tableIndexes: major > 1 || (major === 1 && minor >= 7),
   /**
-   * Kysely-based adapters given a raw database handle (`node:sqlite`, a `pg`
-   * Pool, a `mysql2` pool) run `adapter.transaction()` in a real transaction
-   * automatically: Better Auth ≥ 1.7. On 1.6 only `{ db, type, transaction:
-   * true }` does (docs/architecture/better-auth-compatibility.md).
+   * The Kysely adapter writes a list in a `json` field to PostgreSQL as JSON:
+   * ≥ 1.7.23. Before, `pg` gets the array and PostgreSQL refuses it (22P02).
    */
-  autoTransactions: major > 1 || (major === 1 && minor >= 7),
+  postgresJsonLists: since17(23),
 };

@@ -44,12 +44,12 @@ The resulting conventions are:
 
 ## Two surfaces
 
-|               | HTTP endpoints                           | Server-only endpoints                                                                       |
-| ------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Created with  | `createAuthEndpoint(crmPath("/…"), …)`   | `createAuthEndpoint({ …, metadata: SERVER_ONLY_METADATA }, …)` (path-less; works on 1.6.0+) |
-| Reachable via | `auth.handler`, `authClient`, `auth.api` | `auth.api` only                                                                             |
-| Auth          | session + `authorize` policy             | trusted caller                                                                              |
-| Typical use   | Admin UIs, self-service profile          | Tracking from backend code, imports, jobs                                                   |
+|               | HTTP endpoints                           | Server-only endpoints                                                      |
+| ------------- | ---------------------------------------- | -------------------------------------------------------------------------- |
+| Created with  | `createAuthEndpoint(crmPath("/…"), …)`   | `createAuthEndpoint({ …, metadata: SERVER_ONLY_METADATA }, …)` (path-less) |
+| Reachable via | `auth.handler`, `authClient`, `auth.api` | `auth.api` only                                                            |
+| Auth          | session + `authorize` policy             | trusted caller                                                             |
+| Typical use   | Admin UIs, self-service profile          | Tracking from backend code, imports, jobs                                  |
 
 ## Implemented endpoints ✅
 

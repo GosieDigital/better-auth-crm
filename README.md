@@ -1,6 +1,6 @@
 # better-auth-crm
 
-> A headless, framework-agnostic and database-agnostic CRM / customer relationship layer for [Better Auth](https://better-auth.com).
+> A headless, framework-agnostic CRM / customer relationship layer for [Better Auth](https://better-auth.com).
 
 > [!NOTE]
 > **`0.x` release.** `0.1.0` is the first published version: HTTP APIs for
@@ -24,30 +24,30 @@ build whatever interface you need on top of them.
 
 ## Key principles
 
-| Principle                 | What it means here                                                                                     |
-| ------------------------- | ------------------------------------------------------------------------------------------------------ |
-| **Headless**              | No UI, components or dashboard. Ever.                                                                  |
-| **Framework-agnostic**    | Works wherever Better Auth works: no Next.js, Hono, SvelteKit or other framework dependency.           |
-| **Database-agnostic**     | All persistence goes through Better Auth's adapter. No direct database driver, no extra ORM.           |
-| **Better Auth native**    | Plugin schema, `createAuthEndpoint`, `$ERROR_CODES`, access-control statements, client plugin.         |
-| **No built-in lifecycle** | You define lifecycle models, stages and transitions. The stage names in this README are only examples. |
-| **Type-safe**             | Configured stage names become TypeScript unions in endpoint inputs, results and events.                |
-| **Modular**               | Each capability is a module you switch on. Disabled modules add no tables.                             |
-| **Secure by default**     | HTTP CRM actions are denied unless you configure an `authorize` policy.                                |
-| **Lightweight**           | Runtime dependencies: `zod`, plus `better-auth` as a peer.                                             |
+| Principle                   | What it means here                                                                                                |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| **Headless**                | No UI, components or dashboard. Ever.                                                                             |
+| **Framework-agnostic**      | Works wherever Better Auth works: no Next.js, Hono, SvelteKit or other framework dependency.                      |
+| **Better Auth's databases** | All persistence goes through the adapter of your Better Auth configuration. No adapter, driver or ORM of our own. |
+| **Better Auth native**      | Plugin schema, `createAuthEndpoint`, `$ERROR_CODES`, access-control statements, client plugin.                    |
+| **No built-in lifecycle**   | You define lifecycle models, stages and transitions. The stage names in this README are only examples.            |
+| **Type-safe**               | Configured stage names become TypeScript unions in endpoint inputs, results and events.                           |
+| **Modular**                 | Each capability is a module you switch on. Disabled modules add no tables.                                        |
+| **Secure by default**       | HTTP CRM actions are denied unless you configure an `authorize` policy.                                           |
+| **Lightweight**             | Runtime dependencies: `zod`, plus `better-auth` as a peer.                                                        |
 
 ## Better Auth compatibility
 
-| Better Auth    | Status         | Tested versions | Notes                                                                                                                                              |
-| -------------- | -------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **1.6.x**      | ✅ Supported   | 1.6.0, 1.6.35   | Compound (multi-column) unique indexes are not created on 1.6; see [compatibility](docs/architecture/better-auth-compatibility.md#16-limitations). |
-| **1.7.x**      | ✅ Supported   | 1.7.0, 1.7.28   | Reference version for development.                                                                                                                 |
-| **1.8.x beta** | 🧪 Beta-tested | 1.8.0-beta.11   | The peer range admits `1.8.0-beta.11` and later betas/RCs. **1.8.0 stable is not admitted until it is tested.**                                    |
+| Better Auth    | Status          | Tested versions                        | Notes                                                                                                                          |
+| -------------- | --------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| **< 1.7.16**   | ⛔ Refused      | —                                      | `crm()` refuses to start; see [compatibility](docs/architecture/better-auth-compatibility.md#minimum-version-1716).            |
+| **1.7.x**      | ✅ Supported    | 1.7.16, 1.7.28, 1.7.31                 | From 1.7.16. Install the newest 1.7.x. Reference version for development: 1.7.28.                                              |
+| **1.8.x beta** | 🧪 Experimental | 1.8.0-beta.13 (SQLite and memory only) | The peer range admits `1.8.0-beta.11` and later betas/RCs for trying out. **1.8.0 stable is not admitted until it is tested.** |
 
 "Tested" means the **full** typecheck and test suite passed against that exact
 version, including migrations and endpoint calls on SQLite. Passing
 compilation alone does not count. The peer range is
-`>=1.6.0 <1.8.0 || >=1.8.0-beta.11 <1.8.0`. Reproduce the matrix with
+`>=1.7.16 <1.8.0 || >=1.8.0-beta.11 <1.8.0`. Reproduce the matrix with
 `pnpm test:compat`. Details: [docs/architecture/better-auth-compatibility.md](docs/architecture/better-auth-compatibility.md).
 
 ## Project status
@@ -155,7 +155,7 @@ through `crmMoveDealStage`. See [docs/architecture/deals.md](docs/architecture/d
 
 ## Installation
 
-Requires Better Auth 1.6.x or 1.7.x ([compatibility](#better-auth-compatibility)).
+Requires Better Auth 1.7.16 or a later 1.7.x ([compatibility](#better-auth-compatibility)).
 
 ```sh
 pnpm add @gosiedigital/better-auth-crm better-auth
@@ -401,7 +401,7 @@ Guide (arguments, order, transactions, concurrency):
 [docs/guides/hooks.md](docs/guides/hooks.md). When to use hooks, events or
 webhooks, with examples: [docs/guides/integration.md](docs/guides/integration.md).
 
-Generate or run migrations with the Better Auth CLI as usual (`npx @better-auth/cli generate` / `migrate`).
+Generate or run migrations with the Better Auth CLI as usual (`npx auth@<your better-auth version> generate` / `migrate`).
 Every endpoint is listed in the [API reference](docs/api/api-design.md).
 
 ## Database portability
@@ -417,7 +417,8 @@ changes a SQL column default, which only matters for rows written outside
 Better Auth. Known limitations: [lifecycle.md › Known limitations](docs/architecture/lifecycle.md#known-limitations).
 
 Tested databases: the full test suite runs on SQLite, PostgreSQL 16, MySQL
-8.4 and MongoDB 7 (a replica set, with the pinned Better Auth version), and on
+8.4 and MongoDB 7 (a replica set, with the pinned Better Auth version; PostgreSQL also
+with 1.7.16), and on
 Better Auth's memory adapter. Database-specific behavior is in
 [Better Auth compatibility](docs/architecture/better-auth-compatibility.md):
 [MySQL](docs/architecture/better-auth-compatibility.md#mysql) (no foreign
@@ -460,7 +461,7 @@ pnpm lint:fix         # apply safe fixes
 pnpm typecheck        # tsc --noEmit (src, tests, examples)
 pnpm test             # unit + integration + type tests (Vitest)
 pnpm test:types       # type tests only
-pnpm test:compat      # full suite against Better Auth 1.6.0, 1.6.x, 1.7.0, latest, beta
+pnpm test:compat      # full suite against Better Auth 1.7.16, latest, beta
 pnpm build            # tsdown → dist/ (ESM + .d.ts)
 pnpm check:package    # publint + are-the-types-wrong on the packed tarball
 pnpm changeset        # record a change for the next release
@@ -484,7 +485,7 @@ See [docs/architecture/testing.md](docs/architecture/testing.md).
 ## Roadmap
 
 1. **Foundation**: architecture, schema, tooling, docs. ✅
-2. **Lifecycle & compatibility**: configurable lifecycles, transitions, deal scaffolding, Better Auth 1.6–1.8 matrix. ✅
+2. **Lifecycle & compatibility**: configurable lifecycles, transitions, deal scaffolding, Better Auth compatibility matrix. ✅
 3. **CRM API foundation** (authorization, CRM scope, lists) ✅, **Contacts API** ✅ (independent of Better Auth users, [ADR 0019](docs/adr/0019-independent-crm-domain-and-scope.md)), **Companies API** ✅ (with contacts ↔ companies, [ADR 0020](docs/adr/0020-companies-api-and-contact-company-relationship.md)).
 4. **Deals, part 2**: get/list/update/delete, HTTP endpoints, contact/company linking. ✅
 5. **Activities** API ✅, **Tags** API ✅, server-side `track` ✅, timeline listing ✅, **Notes** API ✅.

@@ -4,8 +4,10 @@
 > [README status table](../../README.md#project-status); every endpoint is in
 > the [API reference](../api/api-design.md).
 
-Supported Better Auth versions: 1.6.x, 1.7.x and 1.8 betas from
-`1.8.0-beta.11` ([compatibility](../architecture/better-auth-compatibility.md)).
+Supported Better Auth versions: 1.7.16 and later 1.7.x; install the newest.
+`crm()` refuses to start on older versions. 1.8 betas from `1.8.0-beta.11` are
+admitted for trying out, but not fully tested
+([compatibility](../architecture/better-auth-compatibility.md)).
 
 ## 1. Register the plugin and define your lifecycles
 
@@ -54,9 +56,12 @@ They always fail at startup with `CrmConfigurationError`. Examples:
 ## 2. Create the tables
 
 ```sh
-npx @better-auth/cli generate   # Prisma / Drizzle schema output
-npx @better-auth/cli migrate    # Kysely-based adapters
+npm ls better-auth              # shows the installed version, for example 1.7.31
+npx auth@1.7.31 migrate         # PostgreSQL, MySQL, SQLite: creates the tables
+npx auth@1.7.31 generate        # or: writes the SQL to a file, to review it first
 ```
+
+Use the version of `auth` that matches your `better-auth`. Do not use `npx @better-auth/cli`: it stops at 1.4 and leaves out the indexes over several columns. With Drizzle or Prisma, `generate` writes their schema instead; we have not verified the CRM with them. MongoDB needs no migration.
 
 > **Enabling a module later on PostgreSQL or MySQL.** If the database
 > already has CRM tables and the new module adds a table plus a column that

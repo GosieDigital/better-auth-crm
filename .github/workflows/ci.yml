@@ -85,6 +85,61 @@ jobs:
         if: failure()
         run: docker logs crm-postgres 2>&1 | tail -100
 
+  postgres-lowest:
+    # The PostgreSQL suite again, on the lowest supported Better Auth. Its
+    # adapter hands values to the `pg` driver differently from the pinned
+    # version (lists in `json` fields, src/core/json-array.ts), which the
+    # SQLite runs of `better-auth-compat` cannot show.
+    name: PostgreSQL 16, Better Auth 1.7.16 (full test suite)
+    runs-on: ubuntu-latest
+    env:
+      CRM_TEST_ADAPTERS: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install Better Auth 1.7.16
+        run: |
+          pnpm add -D better-auth@1.7.16
+          grep -m1 '"version"' node_modules/better-auth/package.json | grep -F '"1.7.16"'
+      # Not a `services:` container: those cannot take server arguments.
+      # max_connections: every test instance opens its own pool. Credentials
+      # and server settings as in the `postgres` job: the fixed
+      # test-only values Better Auth's getTestInstance connects with.
+      - name: Start PostgreSQL 16
+        run: |
+          docker run --detach --name crm-postgres \
+            --env POSTGRES_USER=user --env POSTGRES_PASSWORD=password \
+            --env POSTGRES_DB=better_auth --publish 5432:5432 \
+            --health-cmd "pg_isready -h 127.0.0.1 -U user -d better_auth" \
+            --health-interval 2s --health-timeout 5s --health-retries 30 \
+            postgres:16 -c max_connections=300
+          for _ in $(seq 1 60); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' crm-postgres)" = healthy ] && break
+            sleep 1
+          done
+          docker inspect -f '{{.State.Health.Status}}' crm-postgres | grep -qx healthy
+          docker exec crm-postgres psql -U user -d better_auth -Atc "select version()"
+      # One file at a time, in this job only: this version's migration reads
+      # the tables of every schema, which fails when another test file drops
+      # its schemas at that moment ("schema … does not exist").
+      - run: pnpm test --no-file-parallelism
+      # Fails if the suite did not actually use the database (for example a
+      # lost CRM_TEST_ADAPTERS would silently fall back to SQLite).
+      - name: Verify the suite ran on PostgreSQL
+        run: |
+          commits=$(docker exec crm-postgres psql -U user -d better_auth -Atc \
+            "select xact_commit from pg_stat_database where datname = 'better_auth'")
+          echo "PostgreSQL transactions committed: $commits" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$commits" -gt 10000 ]
+      - name: PostgreSQL logs
+        if: failure()
+        run: docker logs crm-postgres 2>&1 | tail -100
+
   mysql:
     # The full test suite with every database-backed suite on MySQL 8.4 LTS
     # (CRM_TEST_ADAPTERS=mysql; memory-adapter suites run as well). Mirrors
@@ -207,9 +262,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - better-auth: "1.6.0" # lowest supported
-          - better-auth: "release-1.6" # newest 1.6.x (npm dist-tag)
-          - better-auth: "1.7.0"
+          - better-auth: "1.7.16" # lowest supported (crm() refuses older versions)
           - better-auth: "latest" # newest 1.7.x today
           - better-auth: "beta" # 1.8 beta: informational until 1.8.0 is verified
             experimental: true

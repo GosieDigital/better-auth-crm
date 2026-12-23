@@ -1,4 +1,5 @@
 import type { BetterAuthPlugin } from "better-auth";
+import { assertSupportedBetterAuthVersion } from "./core/better-auth-version";
 import type { CrmSchema } from "./core/compat";
 import { assertValidModuleSelection, buildCrmSchema, getRequiredPlugins } from "./core/compose";
 import { CRM_PLUGIN_ID, CRM_VERSION } from "./core/constants";
@@ -186,6 +187,9 @@ function createCrmPlugin(options: CrmOptions | undefined): CrmPlugin<LifecycleMo
     id: CRM_PLUGIN_ID,
     version: CRM_VERSION,
     async init(ctx) {
+      // Better Auth < 1.7.16 is refused before anything else runs
+      // (core/better-auth-version.ts).
+      assertSupportedBetterAuthVersion(ctx.version);
       for (const pluginId of requiredPlugins) {
         if (!ctx.hasPlugin(pluginId)) {
           throw new CrmConfigurationError(

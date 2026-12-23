@@ -273,8 +273,7 @@ rules. The plugin performs no automatic migration or cleanup.
 
 - One scope per request. Cross-scope reporting needs one request per scope or
   trusted server code.
-- Tag-slug uniqueness within a scope is check-then-insert on Better Auth 1.6
-  (a compound unique index enforces it on ≥ 1.7). One linked contact per user
+- Tag-slug uniqueness within a scope is enforced by a compound unique index. One linked contact per user
   per scope is also verified after commit, and the losing write is undone
   ([contacts.md](contacts.md#link--unlink-a-better-auth-user)).
 - Scope membership of owners and linked users is checked at write time only.

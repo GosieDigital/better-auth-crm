@@ -213,7 +213,7 @@ See [ADR 0017](../adr/0017-type-inference-strategy.md) for the full reasoning.
 ## Database persistence
 
 - Stage ids are `string` columns, indexed. Deals are additionally indexed on
-  `(pipeline, stage)` (Better Auth ≥ 1.7).
+  `(pipeline, stage)`.
 - Deal `status` is denormalized from the stage outcome, so "open deals"
   queries use a plain `where status = 'open'`. Deal `closedAt` is set when a
   deal enters an outcome stage and cleared when it is reopened.
@@ -246,7 +246,5 @@ See [ADR 0017](../adr/0017-type-inference-strategy.md) for the full reasoning.
    with a SQL default, which existing rows receive. Changing `defaultStage`
    later does not rewrite the SQL default (Better Auth's migration only adds
    missing columns). That only affects rows inserted outside Better Auth.
-4. **Better Auth 1.6** does not create compound indexes
-   ([compatibility](better-auth-compatibility.md#16-limitations)).
-5. **Transactions** depend on the adapter. Adapters without transaction
+4. **Transactions** depend on the adapter. Adapters without transaction
    support run the deal update and its activity sequentially.

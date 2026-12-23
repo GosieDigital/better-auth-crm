@@ -154,14 +154,14 @@ Lint, typecheck, test, build (Node 24)
 PostgreSQL 16 (full test suite)
 MySQL 8.4 (full test suite)
 MongoDB 7 (full test suite)
-Better Auth 1.6.0
-Better Auth release-1.6
-Better Auth 1.7.0
+Better Auth 1.7.16
 Better Auth latest
 ```
 
 These are the CI jobs that run on every pull request
 (`tests/unit/required-checks.test.ts` keeps this list in sync with `ci.yml`).
+One more check runs on every pull request but is not in the rule yet; adding it
+is the owner's decision: `PostgreSQL 16, Better Auth 1.7.16 (full test suite)`.
 `Better Auth beta` is informational (`continue-on-error`) and must **not** be
 required. The Release workflow pushes only tags and the
 `changeset-release/main` branch, so the ruleset does not block releasing.
